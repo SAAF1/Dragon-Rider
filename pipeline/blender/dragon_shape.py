@@ -125,20 +125,19 @@ class Dragon:
         def add(region, rows, blend):
             out.append((region, *self.limb(rows), blend))
 
-        fore, hind = t["foreleg"], t["hindleg"]
-        add("foreleg", fore, 0.10)
-        add("hindleg", hind, 0.10)
-        # Muscle groups: shoulder blade, chest, upper arm, thigh, calf
-        add("foreleg", [(fore[0][0] + 6, fore[0][1] - 26, 20, 13), (fore[0][0] - 2, fore[0][1] + 6, 33, 19)], 0.09)
-        add("foreleg", [(fore[0][0] - 12, fore[0][1] + 8, 18, 16), (fore[1][0] - 10, fore[1][1] - 6, 38, 10)], 0.08)
-        add("foreleg", [(fore[1][0] + 1, fore[1][1] + 6, 45, 12), (fore[2][0] - 3, fore[2][1] + 14, 46, 8)], 0.05)
-        add("hindleg", [(hind[0][0] + 10, hind[0][1] - 4, 24, 20), (hind[2][0] + 8, hind[2][1] - 14, 42, 13)], 0.08)
-        add("hindleg", [(hind[2][0] + 8, hind[2][1] + 2, 42, 12), (hind[3][0] - 6, hind[3][1] - 1, 42, 8)], 0.05)
+        for region in ("foreleg", "hindleg"):
+            add(region, t[region], 0.10)
+            for blend, chain in t[f"{region}_muscle"]:
+                add(region, chain, blend)
         for region, foot in (("foreleg", "forefoot"), ("hindleg", "hindfoot")):
             for toe in self.toes(foot):
-                out.append((region, toe, np.array([7.2, 5.0, 4.6, 2.6]) * k, 0.035))
+                out.append((region, toe, np.array([6.6, 5.6, 4.2, 4.9, 2.6]) * k, 0.014))
         shoulder, elbow, wrist = self.wing_joints()
         root = shoulder + np.array([-12, -2, -6]) * k
+        # Shoulder blade and the muscles that tie the wing to the chest and flank
+        out.append(("tube", np.array([shoulder + np.array([-13, 16, -4]) * k, shoulder + np.array([-9, -4, -7]) * k]), np.array([10, 13]) * k, 0.07))
+        out.append(("tube", np.array([shoulder + np.array([-2, -3, -6]) * k, self.s.side(486, 640, 25)]), np.array([9, 8]) * k, 0.06))
+        out.append(("tube", np.array([shoulder + np.array([-3, 3, -4]) * k, self.s.side(560, 626, 24)]), np.array([8, 5]) * k, 0.06))
         out.append(("arm", np.array([root, shoulder, (shoulder + elbow) / 2, elbow]), np.array([15, 11, 9.5, 6.5]) * k, 0.09))
         out.append(("arm", np.array([elbow, elbow * 0.6 + wrist * 0.4, wrist]), np.array([6.8, 7.4, 5.6]) * k, 0.05))
         # Wing muscles: shoulder cap, biceps, the two forearm muscles, and the wrist knuckle
@@ -152,6 +151,11 @@ class Dragon:
         for region, chains in (("head", t["skull"]), ("jaw", t["jaw"])):
             for blend, chain in chains:
                 add(region, chain, blend)
+        # A raised collar of skin around the root of every horn
+        for *path, r in t["horns"] + t["frill"]:
+            a, b = self.s.side(*path[0]), self.s.side(*path[1])
+            way = (b - a) / np.linalg.norm(b - a)
+            out.append(("crest", np.array([a - way * r * k, a + way * r * 0.8 * k]), np.array([1.9, 1.15]) * r * k, 0.018))
         return out
 
     def tube(self, p):
@@ -166,6 +170,7 @@ class Dragon:
         """Distance to each part of the body on its own. Used for skin weights and for choosing scale sizes."""
         out = {"tube": self.tube(p)}
         for region, points, radii, _ in self.cones:
+            region = "head" if region == "crest" else region
             out[region] = np.minimum(out.get(region, np.inf), self.cone(p, region, points, radii))
         return out
 
@@ -212,12 +217,14 @@ class Dragon:
         heel, tip = self.s.side(hx, hy, hoff), self.s.side(tx, ty, toff)
         ahead = tip - heel
         out = []
-        for spread, reach in ((-0.55, 0.9), (0.0, 1.12), (0.55, 0.95)):
+        for spread, reach in ((-0.62, 0.92), (-0.06, 1.08), (0.50, 0.95)):
             c, s = np.cos(spread), np.sin(spread)
             way = np.array([ahead[0] * c - ahead[1] * s, ahead[0] * s + ahead[1] * c, ahead[2]]) * reach
-            out.append(np.array([heel, heel + way * 0.45 + [0, 0, 2.5 * k], heel + way * 0.8 + [0, 0, 1.5 * k], heel + way * 1.1 + [0, 0, 0]]))
-        back = np.array([-0.35 * ahead[1], -0.25 * ahead[1], 0]) * -1
-        out.append(np.array([heel + [0, 0, 3 * k], heel + back * 0.5 + [0, 0, 3 * k], heel + back * 0.9 + [0, 0, 1 * k], heel + back * 1.1]))
+            # Arched over two knuckles
+            out.append(np.array([heel + way * f + [0, 0, lift * k] for f, lift in ((0, 1), (0.36, 3.4), (0.64, 1.8), (0.86, 1.6), (1.1, -0.4))]))
+        back = np.array([-0.55, -0.12, 0]) * np.linalg.norm(ahead) * 0.62
+        base = heel + np.array([-2, 5, 2.5]) * k
+        out.append(np.array([base + back * f + [0, 0, lift * k] for f, lift in ((0, 1), (0.36, 1.6), (0.64, 0.4), (0.86, -0.6), (1.1, -2.4))]))
         return out
 
     def body(self, voxel=0.012):
@@ -248,7 +255,7 @@ class Dragon:
     # Hard parts -----------------------------------------------------------------------------------------------------
 
     @staticmethod
-    def spike(path, radius, sides=8, rings=7, flatten=1.0, flat_axis=None):
+    def spike(path, radius, sides=8, rings=7, flatten=1.0, flat_axis=None, ridges=0):
         """A tapering horn along a curved path."""
         c = curve(path, rings) if len(path) > 2 else np.linspace(path[0], path[1], rings)
         verts, faces = [], []
@@ -259,7 +266,10 @@ class Dragon:
             u = ref - tangent * (ref @ tangent)
             u = u / np.linalg.norm(u) if np.linalg.norm(u) > 1e-4 else np.cross(tangent, [0, 0, 1.0])
             v = np.cross(tangent, u)
-            r = radius * (1 - i / (rings - 1)) ** 0.75
+            t = i / (rings - 1)
+            r = radius * (1 - t) ** 0.75
+            if ridges:  # growth rings, fading towards the tip
+                r *= 1 + 0.10 * (1 - t) * ((t * ridges) % 1 - 0.5)
             for j in range(sides):
                 a = 2 * np.pi * j / sides
                 verts.append(p + r * (np.cos(a) * u * flatten + np.sin(a) * v))
@@ -277,37 +287,39 @@ class Dragon:
         t, k = self.t, self.s.k
         out = []
         for *path, r in t["horns"]:
-            out.append((*self.spike([self.s.side(*p) for p in path], r * k, 10, 12), "horn"))
+            out.append((*self.spike([self.s.side(*p) for p in path], r * k, 10, 24, ridges=9), "horn"))
         for a, b, r in t["frill"]:
             a, b = self.s.side(*a), self.s.side(*b)
-            out.append((*self.spike([a, (a + b) / 2 + [0, 0, 1.2 * k], b], r * k, 7, 6), "horn"))
+            out.append((*self.spike([a, (a + b) / 2 + [0, 0, 0.8 * k], b], r * k, 7, 6), "horn"))
         for a, b, r in t["elbow_spurs"]:
             out.append((*self.spike([self.s.side(*a), self.s.side(*b)], r * k, 7, 6), "horn"))
         for foot in ("forefoot", "hindfoot"):
             for toe in self.toes(foot):
-                way = toe[3] - toe[2]
+                way = (toe[-1] - toe[-2]) * [1, 1, 0]
                 way /= np.linalg.norm(way)
-                a = toe[3] - way * 0.02
-                out.append((*self.spike([a, a + way * 4.5 * k + [0, 0, 0.8 * k], a + way * 9 * k + [0, 0, -2.5 * k]], 2.5 * k, 8, 7), "claw"))
+                a = toe[-1] - way * 1.5 * k + [0, 0, 0.6 * k]
+                out.append((*self.spike([a, a + way * 5 * k + [0, 0, 1.2 * k], a + way * 10 * k + [0, 0, -2.4 * k]], 2.5 * k, 8, 8), "claw"))
         thumb = [self.on_wing(*p) for p in t["thumb"]]
         out.append((*self.spike([thumb[0], thumb[1] + [0, 0, 2 * k], thumb[2] + [0, 0, -1 * k]], 3.6 * k, 9, 9), "claw"))
         return out
 
     def back_spines(self):
         """Centre-line spines, already symmetrical."""
-        first, last, step, (h0, h1, h2) = self.t["spines"]
+        first, last, step, heights = self.t["spines"]
         k, out = self.s.k, []
+        self.spine_lines = []
         xs = np.arange(first, last, step)
         for n, x in enumerate(xs):
             y = self.s.side(x, 0)[1]
             i = int(np.argmin(np.abs(self.spine[:, 1] - y)))
-            height = np.interp(n / len(xs), [0, 0.42, 1], [h0, h1, h2]) * k
+            height = np.interp(n / len(xs), [0, 0.12, 0.42, 1], heights) * k
             n2, t2 = self.normal[i], self.tangent[i]
-            root = self.spine[i, 1:3] + n2 * (self.spine[i, 3] - 0.35 * height)
+            root = self.spine[i, 1:3] + n2 * (self.spine[i, 3] - 0.35 * min(height, 0.12))
             tip = root + n2 * height * 1.25 + t2 * height * 0.95
             mid = (root + tip) / 2 + n2 * height * 0.14
             path = [np.array([0, *root]), np.array([0, *mid]), np.array([0, *tip])]
-            out.append((*self.spike(path, height * 0.52, 8, 7, flatten=0.34), "horn"))
+            self.spine_lines.append(np.array([path[0], path[2]]))
+            out.append((*self.spike(path, min(height * 0.52, 0.062), 8, 7, flatten=0.34), "horn"))
         return out
 
     def teeth(self):
@@ -315,10 +327,37 @@ class Dragon:
         m = self.t["mouth"]
         for n, x in enumerate(np.linspace(m[0][0] + 4, m[-1][0] - 7, 13)):
             y = np.interp(x, [q[0] for q in m], [q[1] for q in m])
-            off = np.interp(x, [362, 368, 380, 402], [1.5, 5.2, 7.6, 11.5]) * self.t["head_width"] + 0.6
+            off = np.interp(x, [362, 368, 380, 402], [2.5, 6.5, 9.5, 13]) * self.t["head_width"]
             size = 3.0 if n in (1, 2) else 1.6
             out.append((*self.spike([self.s.side(x, y - 1.2, off - 1.4), self.s.side(x + 0.4, y + size, off - 1.0)], 0.75 * k, 6, 4), "tooth"))
             out.append((*self.spike([self.s.side(x + 2, y + 1.4, off - 2.4), self.s.side(x + 2.4, y - size * 0.8, off - 2.2)], 0.7 * k, 6, 4), "tooth"))
+        return out
+
+    def blades(self, scales):
+        """Raised pointed scales as real geometry on the crown, nape, back and shoulders, sitting on the painted ones."""
+        keep = np.flatnonzero((scales.centres[:, 0] >= 0) & (scales.raised > 0))
+        p, r, back = scales.centres[keep].astype(float), scales.r[keep].astype(float), scales.back[keep].astype(float)
+        e = 0.004
+        n = np.stack([self.blended(np.abs(p + d) * [1, 0, 0] + (p + d) * [0, 1, 1]) - self.blended(np.abs(p - d) * [1, 0, 0] + (p - d) * [0, 1, 1]) for d in np.eye(3) * e], 1)
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        back = back - n * (back * n).sum(1, keepdims=True)
+        back /= np.linalg.norm(back, axis=1, keepdims=True)
+        side = np.cross(n, back)
+        up = scales.raised[keep]
+        out = []
+        for c, ri, t, s_, n_, u in zip(p, r, back, side, n, up):
+            c = c - n_ * 0.10 * ri
+            front, left, right = c - t * 0.80 * ri, c + s_ * 0.80 * ri, c - s_ * 0.80 * ri
+            ridge, tip = c + t * 0.15 * ri + n_ * (0.24 + 0.06 * u) * ri, c + t * 1.35 * ri + n_ * (0.10 + 0.20 * u) * ri
+            quads = [(front, ridge, left), (left, ridge, tip), (tip, ridge, right), (right, ridge, front), (left, tip, right)]
+            verts = np.array([q for tri in quads for q in tri])
+            if abs(c[0]) < 1e-6:  # on the middle plane only one half is needed
+                keep_tri = [i for i in range(0, len(verts), 3) if verts[i:i + 3, 0].min() >= -1e-9]
+                if not keep_tri:
+                    continue
+                verts = np.concatenate([verts[i:i + 3] for i in keep_tri])
+            faces = np.arange(len(verts)).reshape(-1, 3)
+            out.append((verts, faces, "blade"))
         return out
 
     def finger_tubes(self):
@@ -358,6 +397,9 @@ class Dragon:
         n = len(a)
         v = np.linspace(0, 1, across + 1)
         reach = 1 - scallop * np.sin(np.pi * v) ** 0.8
+        if scallop and across > 7:  # small tears along the edge
+            rng = np.random.default_rng(int(abs(a[-1, 0]) * 1e4))
+            reach[1:-1] -= rng.random(across - 1) ** 4 * 0.07
         verts = np.empty((n, across + 1, 3))
         rows = np.arange(n)
         for j, (vj, r) in enumerate(zip(v, reach)):
@@ -387,11 +429,11 @@ class Dragon:
             return np.stack([np.interp(np.linspace(0, s[-1], n), s, path[:, c]) for c in range(3)], 1)
 
         for i, scallop in enumerate((0.10, 0.17, 0.20, 0.17)):
-            out.append((*self.sheet(even(cut[i]), even(cut[i + 1]), 8, scallop, 0.035), "wing", f"finger{i + 1}", f"finger{i + 2}"))
+            out.append((*self.sheet(even(cut[i]), even(cut[i + 1]), 12, scallop, 0.035), "wing", f"finger{i + 1}", f"finger{i + 2}"))
         y0, y1 = self.t["membrane_attach"]
         side = lambda y: self.s.top(self.t["top_centre"] + 24, y, 612)
         inner = np.array([wrist, wrist * 0.5 + elbow * 0.5, elbow, elbow * 0.5 + shoulder * 0.5, shoulder, side(y0 + 50), side(y1)])
-        out.append((*self.sheet(even(cut[4], 20), even(inner, 20), 14, 0.13, 0.03), "wing", "finger5", "inner"))
+        out.append((*self.sheet(even(cut[4], 18), even(inner, 18), 18, 0.13, 0.03), "wing", "finger5", "inner"))
         lead = curve([wrist, self.on_wing(772, 484), self.on_wing(715, 502), shoulder + np.array([-6, -9, 2]) * k], 12)
         arm = even(np.array([wrist, elbow, shoulder]), 12)
         out.append((*self.sheet(lead, arm, 3, 0.0), "wing", "lead", "arm"))
@@ -404,10 +446,25 @@ class Dragon:
             out.append((*self.sheet(even(a, 6), even(b, 6), 5, 0.26), "fin", "fin", "fin"))
 
         # Frill: skin between neighbouring cheek spikes
-        order = [self.t["frill"][i] for i in (4, 0, 1, 2, 3)]
-        spikes = [np.array([self.s.side(*a), self.s.side(*b)]) for a, b, _ in order]
+        spikes = self.webbed()
         for a, b in zip(spikes, spikes[1:]):
-            out.append((*self.sheet(even(a, 5), even(a * 0 + b, 5), 4, 0.35), "frill", "frill", "frill"))
+            out.append((*self.sheet(even(a, 6), even(b, 6), 5, 0.30), "frill", "frill", "frill"))
+
+        # Sail: skin between the neck spines
+        if not hasattr(self, "spine_lines"):
+            self.back_spines()
+        lines = [np.array([a, a + (b - a) * 0.88]) for a, b in self.spine_lines[: self.t["webbed_spines"]]]
+        for a, b in zip(lines, lines[1:]):
+            verts, faces, across = self.sheet(even(a, 5), even(b, 5), 4, 0.34)
+            verts[:, 0] = 0.003
+            out.append((verts, faces, across, "sail", "sail", "sail"))
+        return out
+
+    def webbed(self):
+        out = []
+        for i in self.t["webbed"]:
+            path = self.t["horns"][int(i[4:])] if isinstance(i, str) else self.t["frill"][i]
+            out.append(np.array([self.s.side(*path[0]), self.s.side(*path[-2])]))
         return out
 
     def tail_top(self, x, y):

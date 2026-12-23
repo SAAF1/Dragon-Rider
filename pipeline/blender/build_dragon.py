@@ -17,8 +17,8 @@ import dragon_skin as skin
 from dragon_shape import Dragon
 from dragon_traces import VAEL
 
-SKIN, HORN, CLAW, TOOTH, FINGER, LID = range(6)
-KINDS = {"horn": HORN, "claw": CLAW, "tooth": TOOTH, "finger": FINGER, "lid_upper": LID, "lid_lower": LID}
+SKIN, HORN, CLAW, TOOTH, FINGER, LID, BLADE = range(7)
+KINDS = {"horn": HORN, "claw": CLAW, "tooth": TOOTH, "finger": FINGER, "lid_upper": LID, "lid_lower": LID, "blade": BLADE}
 started = time.time()
 
 
@@ -70,7 +70,7 @@ def vertex_normals(v, f):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
-def solid_half(dragon, high, target):
+def solid_half(dragon, high, scales, target):
     """Everything opaque on the +x side, as one set of arrays."""
     verts, faces = high
     v, f = decimated_half(verts, faces, target)
@@ -78,7 +78,7 @@ def solid_half(dragon, high, target):
     V, F, N, K, A, Name = [v], [f], [normals], [np.zeros(len(f), int)], [np.zeros(len(v))], [np.full(len(v), "skin", object)]
     start = len(v)
     centre = [(a, b[(a[b][:, :, 0] >= -1e-6).all(1)], c) for a, b, c in dragon.back_spines()]
-    for pv, pf, kind in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids():
+    for pv, pf, kind in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids() + dragon.blades(scales):
         far = np.linalg.norm(pv - pv[:6].mean(0), axis=1)
         V.append(pv)
         F.append(pf + start)
@@ -154,9 +154,7 @@ def save(folder, name, pixels):
     return path
 
 
-def paint_solid(dragon, high, half, uv, size, folder):
-    scales = skin.Scales(dragon, *high)
-    log(len(scales.r), "scales")
+def paint_solid(dragon, scales, half, uv, size, folder):
     fields = surface_fields(dragon, half)
     f = half["f"]
     corners = {"uv": uv, "p": half["v"][f], "n": half["n"][f], "kind": half["kind"], "along": half["along"][f], **{k: x[f] for k, x in fields.items()}}
@@ -166,20 +164,30 @@ def paint_solid(dragon, high, half, uv, size, folder):
 
 
 def lay_out_sheets(dragon):
-    """Thin skin parts with UVs. Each group is a flat map: wings from above, tail fin from above, frill from the side."""
-    sheets = dragon.membranes()
-    spots = {"wing": (0, 1, 0.0, 0.0, 1.0), "fin": (0, 1, 0.0, 0.58, 0.40), "frill": (1, 2, 0.45, 0.58, 0.40)}  # axes, corner, width
+    """Thin skin parts, each doubled into two single-sided layers, with UVs.
+
+    Every group is a flat map: wings from above, tail fin from above, frill and neck sail from the side.
+    """
+    sheets = []
+    for v, f, across, name, a, b in dragon.membranes():
+        n = vertex_normals(v, f)
+        facing = n[:, 2].mean() if name in ("wing", "fin") else n[:, 0].mean()
+        if facing < 0:
+            f, n = f[:, ::-1], -n
+        sheets.append({"v": v, "f": f, "n": n, "across": across, "name": name, "a": a, "b": b, "rim": v[-len(np.unique(across)):]})
+        if name != "sail":  # the sail's other side comes from mirroring
+            sheets.append({**sheets[-1], "v": v - n * 0.004, "f": f[:, ::-1], "n": -n, "name": "wing_under" if name == "wing" else name})
+    # Axes that become u and v, lower-left corner on the map, and width on the map
+    spots = {"wing": (0, 1, 0.0, 0.0, 0.90), "wing_under": (0, 1, 0.0, 0.5, 0.90), "fin": (0, 1, 0.905, 0.0, 0.093), "frill": (1, 2, 0.905, 0.42, 0.093), "sail": (1, 2, 0.905, 0.62, 0.093)}
     groups = {}
     for name, (a, b, u0, v0, width) in spots.items():
-        flat = np.concatenate([s[0] for s in sheets if s[3] == name])[:, [a, b]]
-        lo, hi = flat.min(0) - 0.03, flat.max(0) + 0.03
-        k = width / (hi - lo).max() if name != "wing" else width / (hi - lo)[0]
-        groups[name] = {"axes": (a, b), "lo": lo, "hi": hi, "k": k, "at": np.array([u0, v0])}
+        flat = np.concatenate([s["v"] for s in sheets if s["name"] == name])[:, [a, b]]
+        lo, hi = flat.min(0) - 0.02, flat.max(0) + 0.02
+        k = min(width / (hi - lo)[0], 0.495 / (hi - lo)[1])
+        groups[name] = {"axes": [a, b], "lo": lo, "hi": hi, "k": k, "at": np.array([u0, v0])}
     for s in sheets:
-        g = groups[s[3]]
-        if s[3] != "frill" and vertex_normals(s[0], s[1])[:, 2].mean() < 0:
-            s[1][:] = s[1][:, ::-1]  # wings and fin face up
-        g.setdefault("uv", []).append((s[0][:, list(g["axes"])] - g["lo"]) * g["k"] + g["at"])
+        g = groups[s["name"]]
+        s["uv"] = (s["v"][:, g["axes"]] - g["lo"]) * g["k"] + g["at"]
     return sheets, groups
 
 
@@ -189,23 +197,29 @@ def paint_sheets(dragon, sheets, groups, size, folder):
     normal = np.tile(np.array([0.5, 0.5, 1], np.float32), (size, size, 1))
     orm = np.tile(np.array([1, 0.6, 0.5], np.float32), (size, size, 1))
     noise = skin.Noise(11)
-    dense = lambda path: np.concatenate([np.linspace(a, b, 24) for a, b in zip(path, path[1:])])
+
+    def dense(path, n=24):
+        return np.concatenate([np.linspace(a, b, n) for a, b in zip(path, path[1:])])
+
+    wing = np.concatenate([dense(f) for f in dragon.fingers()] + [dense(np.array([wrist, elbow, shoulder]))])
     bones = {
-        "wing": np.concatenate([dense(f) for f in dragon.fingers()] + [dense(np.array([wrist, elbow, shoulder]))]),
+        "wing": wing, "wing_under": wing,
         "fin": np.concatenate([dense(np.array([dragon.tail_top(*a), dragon.tail_top(*b)])) for a, b in dragon.t["tail_ribs"]] + [dense(np.array([dragon.tail_top(652, 795), dragon.tail_top(652, 905)]))]),
-        "frill": np.concatenate([dense(np.array([dragon.s.side(*a), dragon.s.side(*b)])) for a, b, _ in dragon.t["frill"][:5]]),
+        "frill": np.concatenate([dense(line, 60) for line in dragon.webbed()]),
+        "sail": np.concatenate([dense(line, 40) for line in dragon.spine_lines[: dragon.t["webbed_spines"]]]),
     }
     for name, g in groups.items():
         first = np.round(g["at"] * size).astype(int)
         count = np.minimum(np.ceil((g["hi"] - g["lo"]) * g["k"] * size).astype(int), size - first)
         x = g["lo"][0] + (np.arange(count[0]) + 0.5) / size / g["k"]
         y = g["lo"][1] + (np.arange(count[1]) + 0.5) / size / g["k"]
-        xy = np.stack(np.meshgrid(x, y), -1)
-        a = list(g["axes"])
-        flat = np.concatenate([s[0] for s in sheets if s[3] == name])[:, a]
-        c, n, o = skin.paint_membrane(xy, flat, bones[name][:, a], wrist[a], size, noise)
-        if name == "frill":
-            o[..., 2] = np.maximum(o[..., 2], 0.55)
+        a = g["axes"]
+        mine = [s for s in sheets if s["name"] == name]
+        rim = np.concatenate([dense(s["rim"][:, a], 12) for s in mine if s["a"] != "lead"])
+        flat = np.concatenate([s["v"] for s in mine])[:, a]
+        c, n, o = skin.paint_membrane(np.stack(np.meshgrid(x, y), -1), flat, bones[name][:, a], rim, wrist[a], size, noise, name == "wing")
+        if name not in ("wing", "wing_under"):
+            o[..., 2] = np.maximum(o[..., 2], 0.5)
         window = np.s_[first[1]:first[1] + count[1], first[0]:first[0] + count[0]]
         colour[window], normal[window], orm[window] = c, n, o
     log("painted membranes at", size)
@@ -214,7 +228,7 @@ def paint_sheets(dragon, sheets, groups, size, folder):
 
 def material(name, maps, translucent=False):
     mat = bpy.data.materials.new(name)
-    mat.use_backface_culling = not translucent
+    mat.use_backface_culling = True
     tree = mat.node_tree
     shader = tree.nodes["Principled BSDF"]
     colour, normal, orm = (*maps, None, None)[:3]
@@ -269,12 +283,9 @@ def assemble(name, dragon, half, uv, sheets, groups, mats):
     eye_v, eye_f, way = dragon.shell(1.0, (-np.pi, np.pi), (0.02, np.pi - 0.02), 21, 13)
     _, corner, up = dragon.eye_axes()
     eye_uv = 0.5 + 0.5 * np.c_[way @ corner, way @ up]
-    sv = np.concatenate([s[0] for s in sheets])
-    starts = np.cumsum([0] + [len(s[0]) for s in sheets])
-    sf = np.concatenate([s[1] + o for s, o in zip(sheets, starts)])
-    order = {k: iter(g["uv"]) for k, g in groups.items()}
-    suv = np.concatenate([next(order[s[3]]) for s in sheets])
-    sn = vertex_normals(sv, sf)
+    starts = np.cumsum([0] + [len(s["v"]) for s in sheets])
+    sv, sn, suv = (np.concatenate([s[k] for s in sheets]) for k in ("v", "n", "uv"))
+    sf = np.concatenate([s["f"] + o for s, o in zip(sheets, starts)])
     parts = [(half["v"], half["f"], uv, half["n"]), (sv, sf, suv[sf], sn), (eye_v, eye_f, eye_uv[eye_f], way)]
     V, F, UV, N, M, start = [], [], [], [], [], 0
     for slot, part in enumerate(parts):
@@ -301,12 +312,14 @@ def main():
     dragon = Dragon(traces)
     high = dragon.body(0.012)
     log("sculpted", len(high[1]), "triangles")
-    half = solid_half(dragon, high, 14500)
+    scales = skin.Scales(dragon, *high)
+    log(len(scales.r), "scales,", int((scales.raised > 0).sum()), "raised")
+    half = solid_half(dragon, high, scales, 14000)
     uv = unwrap(half)
     log("unwrapped", len(half["f"]), "triangles for one side")
     sheets, groups = lay_out_sheets(dragon)
     size = 2048 if preview else 4096
-    solid = paint_solid(dragon, high, half, uv, size, folder)
+    solid = paint_solid(dragon, scales, half, uv, size, folder)
     thin = paint_sheets(dragon, sheets, groups, 2048, folder)
     eye = save(folder, "eye", skin.paint_eye())
     mats = [material(f"{traces['name']}_skin", solid), material(f"{traces['name']}_membrane", thin, True), material(f"{traces['name']}_eye", [eye])]
