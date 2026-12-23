@@ -34,7 +34,7 @@ Centuries ago, an event called **The Sundering** fractured the ancient sea-mount
 * **The Hidden Roost — The Under-Fall Grotto**: Tucked directly behind a roaring waterfall spilling off Skarhold's lowest deck lies a mossy cavern lit by faint turquoise **Lumen-Moss** (`11_egg_and_hatchling.jpg`). Nobody from the village climbs down here — making it your secret sanctuary to raise and feed your hatchling.
 * **Gameplay Role**: Act I–II hub, stealth/secrecy tension (lantern watchtowers and curfew horns), cliff-gliding launch points, and later your personal cliffside workshop roost (`02_roost_closeup.jpg`).
 
-### Zone C: The Pandora Sky-Arches & Floating Rainforests (600m – 1,500m)
+### Zone C: The Lumen Arches & Floating Rainforests (600m – 1,500m)
 * **Visual Ref**: `09_pandora_sky_arches.jpg`
 * **Look & Feel**: Pure vertical-horizontal fantasy wonder. Massive floating basalt islands bridged by sweeping, vine-draped natural stone sky-arches, emerald canopy terraces, turquoise-white waterfalls plunging thousands of feet straight into the cloudsea below, and shaded cave alcoves glowing with turquoise bioluminescent flora at dusk.
 * **Gameplay Role**: The heart of joyful exploration and vertical traversal — threading giant overgrown arches, riding shimmering thermal updrafts, hunting glowing **Sky-Rays**, finding the storm-egg in Act I, and weaving through archways during aerial dogfights.
@@ -84,7 +84,7 @@ Vael must feel like a **living companion with opinions, curiosity, and warmth**:
 1. **Crag-Lynx / Cliff-Stalkers** *(Act I)*: Fast, pack-hunting feline-lizard cliff predators drawn to the warmth of unhatched dragon eggs.
 2. **Prey Species** *(Act II Hunting)*:
    - **Silverfin Shoals**: Flash-leaping fish skimming the Cloudsea swells (scoopable in low dives or caught from sea-stack ledges).
-   - **Glimmer-Rays**: Translucent, turquoise-bioluminescent manta-like sky-fish drifting in slow schools beneath the Pandora Sky-Arches (high-growth nutrition!).
+   - **Glimmer-Rays**: Translucent, turquoise-bioluminescent manta-like sky-fish drifting in slow schools beneath The Lumen Arches (high-growth nutrition!).
    - **Basalt Crag-Rams**: Sure-footed mountain prey along spire ledges.
 3. **Crimson Sky-Drakes** *(Act II Climax, Act III–IV Aerial Combat, `13_aerial_combat.jpg`)*: Aggressive, jagged-horned wild dragons with crimson-tinted wings and roaring orange wildfire breath — driven mad by the unanchored Storm Crown.
 4. **Ignis-Maw** *(Act IV Boss)*: A colossal, scarred Crimson Apex Sky-Drake nesting inside the Eye of the Maelstrom.
@@ -94,7 +94,7 @@ Vael must feel like a **living companion with opinions, curiosity, and warmth**:
 ## 4. The 4-Act Playable Story Structure
 
 ### ACT I — THE EGG BELOW THE FALLS
-* **Setting**: Lush Pandora Sky-Arches & hidden Waterfall Grotto beneath Skarhold.
+* **Setting**: The Lumen Arches & hidden Waterfall Grotto beneath Skarhold.
 * **Beats**:
   1. Kael glides out from Skarhold's cliff-lifts on a routine rope-repair run and hears a low, rhythmic harmonic hum echoing from a bioluminescent overhang (`09_pandora_sky_arches.jpg`).
   2. Inside a shattered ancient nest lies an obsidian egg etched with faint electric-blue veins — warm as a forge coal.
@@ -126,7 +126,7 @@ Vael must feel like a **living companion with opinions, curiosity, and warmth**:
   1. **The Rising Maelstrom**: The ancient Wind-Beacons keeping the upper sky calm have gone dark, driving wild Crimson Sky-Drakes into a territorial frenzy across the archipelago. Only a Tempest-Vein can fly inside the Storm Crown without burning out.
   2. **Reigniting the Beacons**: Soar through violent thunderheads, battle flanking Crimson Sky-Drake packs in kinetic mid-air dogfights (`13_aerial_combat.jpg`), vault onto floating beacon spires to clear storm-crust, and ignite golden pillars of wind-fire that tear open permanent jetstream highways.
   3. **Apex Evolution (Tier 3)**: Absorbing storm-essence at the heights awakens Vael's full **Storm-Forged Apex** form.
-  4. **Finale — Ignis-Maw Above the Arches**: A soaring multi-stage aerial battle weaving from the freezing Storm Crown down through the Pandora Sky-Arches and skimming the ocean canyons — culminating in calming the Maelstrom, saving Skarhold and the Aether Ring, and opening the entire golden Veyr sky for free-flight exploration.
+  4. **Finale — Ignis-Maw Above the Arches**: A soaring multi-stage aerial battle weaving from the freezing Storm Crown down through The Lumen Arches and skimming the ocean canyons — culminating in calming the Maelstrom, saving Skarhold and the Aether Ring, and opening the entire golden Veyr sky for free-flight exploration.
 
 ---
 

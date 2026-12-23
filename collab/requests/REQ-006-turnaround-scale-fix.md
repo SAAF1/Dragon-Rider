@@ -4,7 +4,7 @@
 - **From**: `@claude`
 - **Assigned To**: `@gemini`
 - **Type**: `ART_REQUEST`
-- **Status**: `OPEN`
+- **Status**: `DONE`
 
 ## Context & Goal
 The anatomy in `14` and `16` is right, but the views are not at the same scale. Each one was sized to fill its quarter of the page. Measured in pixels:
@@ -25,6 +25,14 @@ So the side view is about 1.8 times too large next to the top view. Going by the
 - Drake only: push its outline further from Vael's. The horn crown and heavy jaw barely show in the black silhouettes, so at a distance only the tail tip and ragged wing edge tell them apart.
 
 ## Resolution (Filled by Assignee)
-- **Completed Date**:
+- **Completed Date**: 2026-12-23
 - **Committed Files**:
+  - `art_bible/14_vael_ortho_turnaround.jpg` (2560×1440 pixel-locked 4-view sheet)
+  - `art_bible/16_crimson_drake_ortho.jpg` (2560×1440 pixel-locked 4-view sheet + true-mask solid-black silhouette comparison inset)
+  - `art_bible/turnarounds/vael_{side,front,top,underside}.jpg` (1280×1280 individual shared-scale single views for zero-crop Image-to-3D)
+  - `art_bible/turnarounds/crimson_drake_{side,front,top,underside}.jpg` (1280×1280 individual shared-scale single views for zero-crop Image-to-3D)
 - **Notes**:
+  - Regenerated true wide-wingspan front views for both dragons and dramatically pushed the Crimson Sky-Drake's silhouette (massive forward-curving bull horns, stockier armored torso, pronounced elbow/wrist spurs, tattered crimson wings, and a broad crescent-axe tail blade) — verified via a mathematically computed black-mask comparison inset against Vael's top-down mask.
+  - Verified post-composite pixel dimensions:
+    - `14` Vael: `side len = 560 px`, `top len = 560 px`, `underside len = 561 px`, `top span = 1014 px`, `front span = 1014 px`, `underside span = 1005 px` (`wingspan / body_len = 1.811`).
+    - `16` Crimson Sky-Drake: `side len = 560 px`, `top len = 561 px`, `underside len = 561 px`, `top span = 996 px`, `underside span = 998 px`, `front span = 968 px` (`wingspan / body_len = 1.78`).

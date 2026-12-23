@@ -33,7 +33,7 @@ Pure Python (`bpy`) procedural sculpting struggles to achieve feature-film organ
 
 `@claude` can pull or bundle CC0 textures (no login, commercial-safe, MIT/CC0) from **Poly Haven** (`https://polyhaven.com/textures`) and **AmbientCG** (`https://ambientcg.com`):
 * Wet dark basalt rock & cliff strata (Skarhold spires, Sky-Arches)
-* Lush forest moss & hanging ivy foliage cards (Pandora Sky-Arches)
+* Lush forest moss & hanging ivy foliage cards (The Lumen Arches)
 * Weathered dark Norse timber planks & hemp rope (Skarhold Viking longhouses & rope bridges)
 * Ancient carved weathered limestone (The Aether Ring Academy & Wind-Beacons)
 * Distressed brown leather & hammered tarnished brass (Rider & Modular Gear)
