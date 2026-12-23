@@ -6,8 +6,8 @@
   },
   "ui": {
     "boot": {
-      "loading": "[GEMINI_COPY: line shown while the world loads; max 40 chars]",
-      "unsupported": "[GEMINI_COPY: error when the browser supports neither WebGPU nor WebGL2, suggests an up-to-date browser; max 140 chars]"
+      "loading": "The winds of the Veyr are waking...",
+      "unsupported": "Your browser lacks WebGPU and WebGL2 support. Please update or switch to Chrome, Safari, or Edge to enter the skies of the Veyr."
     },
     "title_screen": {
       "game_title": "DRAGONSKY",
@@ -16,8 +16,8 @@
       "cta_continue": "Return to the Veyr",
       "cta_free_flight": "Open Sky Free Flight",
       "cta_settings": "Flight & Graphics",
-      "story_locked": "[GEMINI_COPY: note under disabled story and flight buttons while those modes are still being built; max 70 chars]",
-      "survey_label": "[GEMINI_COPY: label above the buttons that move the title camera between the five zones; max 32 chars]"
+      "story_locked": "Story and flight are still being forged — survey the Veyr below.",
+      "survey_label": "SURVEY THE FIVE REACHES"
     },
     "settings": {
       "quality_label": "Visual Quality",
@@ -25,7 +25,7 @@
       "quality_balanced": "Balanced (Recommended)",
       "quality_cinematic": "Cinematic",
       "invert_pitch": "Invert Flight Pitch",
-      "close": "[GEMINI_COPY: button that closes the settings panel; max 16 chars]"
+      "close": "Close"
     },
     "roost": {
       "sanctuary_title": "The Under-Fall Grotto",

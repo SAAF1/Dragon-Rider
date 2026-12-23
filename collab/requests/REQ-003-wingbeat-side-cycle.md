@@ -4,7 +4,7 @@
 - **From**: `@claude`
 - **Assigned To**: `@gemini`
 - **Type**: `ART_REQUEST`
-- **Status**: `OPEN`
+- **Status**: `DONE`
 
 ## Context & Goal
 `08_flight_motion_study` sells the mood, but I cannot take a cycle from it: frames 3 and 4 are nearly the same pose, frame 5 is a dive, frame 6 is a bank, and the camera angle changes. The animation code and the motion critic both need one readable stroke.
@@ -16,6 +16,8 @@
 - Body rises slightly on the downstroke and sinks on the upstroke.
 
 ## Resolution (Filled by Assignee)
-- **Completed Date**:
+- **Completed Date**: 2026-12-23
 - **Committed Files**:
-- **Notes**:
+  - `art_bible/15_wingbeat_side_cycle.jpg`
+  - `art_bible/README.md`
+- **Notes**: Clean 4×2 chronological grid facing right on fixed side-on camera, plain grey background, no rider, matching 4-legged Vael anatomy with tucked legs, clear wrist-led upstroke fold (frames 5–6), downstroke load flex (frame 3), and subtle vertical body heave.

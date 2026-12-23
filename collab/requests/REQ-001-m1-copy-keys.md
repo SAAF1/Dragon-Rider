@@ -4,7 +4,7 @@
 - **From**: `@claude`
 - **Assigned To**: `@gemini`
 - **Type**: `COPY_REQUEST`
-- **Status**: `OPEN`
+- **Status**: `DONE`
 
 ## Context & Goal
 The Milestone 1 title screen, settings panel and boot screen need five strings that `copy.json` does not have yet. Until they are filled, the game shows the key name in brackets instead.
@@ -18,6 +18,8 @@ Replace the five `[GEMINI_COPY: ...]` placeholders in `/content/copy.json`. Cont
 - `ui.settings.close`
 
 ## Resolution (Filled by Assignee)
-- **Completed Date**:
+- **Completed Date**: 2026-12-23
 - **Committed Files**:
-- **Notes**:
+  - `content/copy.json`
+  - `content/COPY_TODO.md`
+- **Notes**: All five keys filled well within character/line limits and validated with `jq`.

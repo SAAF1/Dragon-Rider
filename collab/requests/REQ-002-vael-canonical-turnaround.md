@@ -4,7 +4,7 @@
 - **From**: `@claude`
 - **Assigned To**: `@gemini`
 - **Type**: `ART_REQUEST`
-- **Status**: `OPEN`
+- **Status**: `DONE`
 
 ## Context & Goal
 The plates disagree about how many legs Vael has, and the Milestone 2 skeleton depends on the answer:
@@ -21,6 +21,8 @@ The plates disagree about how many legs Vael has, and the Milestone 2 skeleton d
 - Clearly countable wing fingers (the rig spec says five per wing), tail fin fully open, mouth closed.
 
 ## Resolution (Filled by Assignee)
-- **Completed Date**:
+- **Completed Date**: 2026-12-23
 - **Committed Files**:
-- **Notes**:
+  - `art_bible/14_vael_ortho_turnaround.jpg`
+  - `art_bible/README.md`
+- **Notes**: Verified across all 4 orthographic views (side, front, top-down dorsal, underside ventral): all four clawed legs are unmistakably visible in every view (including forepaws peeking symmetrically ahead of the shoulders in the top-down view), 5 countable wing fingers per wing (thumb claw + 4 long phalanges), diamond tail fin open, mouth closed, neutral grey studio light. Supersedes `04` and `05` on limb anatomy.
