@@ -1,26 +1,87 @@
 {
   "_meta": {
     "project": "DragonSky",
-    "owner": "Gemini (Copy & Narrative)",
-    "instructions": "Builder AI must NEVER write final prose here. Add new keys with [GEMINI_COPY: ...] placeholders and log context + char limits in content/COPY_TODO.md."
+    "owner": "@gemini (Creative Director, Narrative & Copy Lead)",
+    "instructions": "@claude must NEVER write final prose here or hardcode UI/story strings in /src/. When adding new keys, insert '[GEMINI_COPY: <purpose>; max <N> chars]' placeholders, append full context to /content/COPY_TODO.md, and notify @gemini on /collab/BOARD.md."
   },
   "ui": {
     "title_screen": {
-      "game_title": "DragonSky",
-      "tagline": "[GEMINI_COPY: Evocative 5-8 word tagline for title screen; max 60 chars]",
-      "cta_start": "[GEMINI_COPY: Start button label; max 18 chars]"
+      "game_title": "DRAGONSKY",
+      "tagline": "Raise the storm. Claim the sky.",
+      "cta_start": "Take Flight",
+      "cta_continue": "Return to the Veyr",
+      "cta_free_flight": "Open Sky Free Flight",
+      "cta_settings": "Flight & Graphics"
+    },
+    "settings": {
+      "quality_label": "Visual Quality",
+      "quality_performance": "Performance (M1 60 FPS)",
+      "quality_balanced": "Balanced (Recommended)",
+      "quality_cinematic": "Cinematic",
+      "invert_pitch": "Invert Flight Pitch"
     },
     "roost": {
-      "upgrade_saddle_title": "[GEMINI_COPY: Name for upgraded leather/brass saddle; max 28 chars]",
-      "upgrade_saddle_desc": "[GEMINI_COPY: 1-sentence tactical description of saddle upgrade; max 90 chars]",
-      "upgrade_tail_fin_title": "[GEMINI_COPY: Name for articulated tail-fin stabilizer; max 28 chars]",
-      "upgrade_tail_fin_desc": "[GEMINI_COPY: 1-sentence description of mechanical tail-fin stabilizer; max 90 chars]",
-      "upgrade_winch_title": "[GEMINI_COPY: Name for grappling rope winch & storm lantern; max 28 chars]",
-      "upgrade_winch_desc": "[GEMINI_COPY: 1-sentence description of winch & storm lantern; max 90 chars]"
+      "sanctuary_title": "The Under-Fall Grotto",
+      "academy_armory_title": "Aether Ring Armory",
+      "bond_level_label": "Bond Resonance",
+      "evolution_tier_0": "Hatchling — Fragile Spark",
+      "evolution_tier_1": "Tier I — Cliff Scout",
+      "evolution_tier_2": "Tier II — Thermal Soarer",
+      "evolution_tier_3": "Tier III — Storm-Forged Apex",
+      "upgrade_saddle_title": "Sky-Warden Saddle",
+      "upgrade_saddle_desc": "Stitched sea-ox leather and brass bolsters steady your seat through brutal canyon banks.",
+      "upgrade_tail_fin_title": "Articulated Tail-Fin",
+      "upgrade_tail_fin_desc": "A riveted canvas-and-brass rudder clasp that sharpens roll control and dive pull-outs.",
+      "upgrade_winch_title": "Storm-Lantern & Winch",
+      "upgrade_winch_desc": "A geared grappling tether and charged crystal lamp that pierces the darkest thunderheads."
     }
   },
   "hud": {
-    "thermal_detected": "[GEMINI_COPY: Terse HUD alert when entering an updraft; max 24 chars]",
-    "whistle_catch": "[GEMINI_COPY: Prompt to whistle for dragon mid-fall; max 24 chars]"
+    "thermal_detected": "THERMAL UPDRAFT",
+    "jetstream_entered": "JETSTREAM LOCKED",
+    "stall_warning": "AIRSPEED LOW — DIVE",
+    "whistle_catch": "WHISTLE FOR VAEL",
+    "vault_prompt": "VAULT & GLIDE",
+    "feed_prompt": "OFFER CATCH TO VAEL",
+    "stealth_alert": "WATCHTOWER BEAM NEAR",
+    "storm_charge_ready": "TEMPEST-FIRE CHARGED",
+    "beacon_ignite": "IGNITE WIND-BEACON",
+    "altitude_cloudsea": "The Cloudsea",
+    "altitude_skarhold": "Skarhold Spires",
+    "altitude_arches": "Pandora Sky-Arches",
+    "altitude_academy": "The Aether Ring",
+    "altitude_crown": "The Storm Crown"
+  },
+  "combat": {
+    "ability_ember": "Ember Burst",
+    "ability_flame_arc": "Focused Flame Arc",
+    "ability_tempest_fire": "Tempest-Fire Beam",
+    "ability_wing_gust": "Wing-Gust Parry",
+    "ability_storm_siphon": "Storm Siphon",
+    "enemy_cliff_stalker": "Crag-Lynx Stalker",
+    "enemy_crimson_drake": "Wild Crimson Sky-Drake",
+    "boss_ignis_maw": "Ignis-Maw, Scourge of the Crown"
+  },
+  "story": {
+    "act_1_title": "Act I — The Egg Below the Falls",
+    "act_1_objective_find": "Follow the harmonic hum beneath the glowing sky-arches.",
+    "act_1_objective_defend": "Drive the Crag-Lynx pack away from the warm storm-egg.",
+    "act_1_hatch_whisper": "Easy, little spark... you're safe now.",
+    "act_2_title": "Act II — Shadow Under Skarhold",
+    "act_2_objective_hunt": "Catch Silverfin or Glimmer-Rays to feed Vael's rapid growth.",
+    "act_2_objective_stealth": "Return to the Under-Fall Grotto without tripping the watchtower lanterns.",
+    "act_2_objective_raid": "Crimson Sky-Drakes are burning Skarhold's upper bridges — break cover and climb!",
+    "act_3_title": "Act III — The Aether Ring",
+    "act_3_objective_ascend": "Climb above the cloud deck to the floating stone rings of the Academy.",
+    "act_3_objective_trials": "Complete Master Soren's arch-weaving and combat sparring trials.",
+    "act_3_soren_reveal": "By the Old Winds... blue lightning in the membranes. A Tempest-Vein has returned.",
+    "act_4_title": "Act IV — The Storm Crown",
+    "act_4_objective_beacons": "Reignite the dormant Wind-Beacons to tear open the ancient Maelstrom.",
+    "act_4_objective_finale": "Meet Ignis-Maw above the arches and reclaim the Veyr."
+  },
+  "codex": {
+    "vael_lineage": "Thought vanished since the Sundering, Tempest-Veins drink raw storm charge through conductive wing capillaries—turning winds that shatter ordinary dragons into blinding speed.",
+    "skarhold_tithe": "By the Tithe of the Ring, any wild egg found along the sea-stacks must be surrendered to the Academy above. Skarhold's elders enforce the law not from cruelty, but from terror of Crimson raids.",
+    "aether_ring_creed": "Three floating stone rings suspended above the eternal mist. No blade, gold, or royal seal grants entry—only a dragon's chosen bond."
   }
 }
