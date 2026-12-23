@@ -1,7 +1,7 @@
 /**
  * Capture every available critic view at 1080p from the production build and check budgets.
  *
- *   npm run build && npm run capture [-- --only 05_pandora_arches] [--renderer webgpu] [--out renders/captures]
+ *   npm run build && npm run capture [-- --only 05_lumen_arches] [--renderer webgpu] [--out renders/captures]
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

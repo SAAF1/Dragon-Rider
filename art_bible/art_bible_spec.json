@@ -459,34 +459,34 @@
       "file": "14_vael_ortho_turnaround.jpg",
       "palette": [
         {
-          "hex": "#888888",
-          "share": 0.552
-        },
-        {
           "hex": "#8a8a8a",
-          "share": 0.188
+          "share": 0.858
         },
         {
-          "hex": "#494242",
-          "share": 0.101
+          "hex": "#534948",
+          "share": 0.062
         },
         {
-          "hex": "#27201e",
-          "share": 0.085
+          "hex": "#736461",
+          "share": 0.041
         },
         {
-          "hex": "#6a6160",
-          "share": 0.073
+          "hex": "#342d2d",
+          "share": 0.039
         },
         {
-          "hex": "#908d89",
-          "share": 0.001
+          "hex": "#8e8d8b",
+          "share": 0.0
+        },
+        {
+          "hex": "#989289",
+          "share": 0.0
         }
       ],
       "luma": {
-        "p05": 0.124,
-        "p50": 0.537,
-        "p95": 0.545
+        "p05": 0.242,
+        "p50": 0.541,
+        "p95": 0.541
       }
     },
     "15_wingbeat_side_cycle": {
@@ -527,34 +527,34 @@
       "file": "16_crimson_drake_ortho.jpg",
       "palette": [
         {
-          "hex": "#888888",
-          "share": 0.574
-        },
-        {
           "hex": "#8a8a8a",
-          "share": 0.144
+          "share": 0.784
         },
         {
-          "hex": "#4a3939",
-          "share": 0.108
-        },
-        {
-          "hex": "#241715",
-          "share": 0.089
-        },
-        {
-          "hex": "#6d5b5a",
+          "hex": "#65403a",
           "share": 0.076
         },
         {
-          "hex": "#959494",
-          "share": 0.009
+          "hex": "#3a2723",
+          "share": 0.07
+        },
+        {
+          "hex": "#9e9e9e",
+          "share": 0.037
+        },
+        {
+          "hex": "#736460",
+          "share": 0.032
+        },
+        {
+          "hex": "#939393",
+          "share": 0.001
         }
       ],
       "luma": {
-        "p05": 0.089,
-        "p50": 0.533,
-        "p95": 0.545
+        "p05": 0.168,
+        "p50": 0.541,
+        "p95": 0.542
       }
     },
     "17_kael_tpose": {
@@ -589,6 +589,74 @@
         "p05": 0.192,
         "p50": 0.58,
         "p95": 0.588
+      }
+    },
+    "18_crag_lynx_ortho": {
+      "file": "18_crag_lynx_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#8a8a8a",
+          "share": 0.9
+        },
+        {
+          "hex": "#49433a",
+          "share": 0.026
+        },
+        {
+          "hex": "#332f27",
+          "share": 0.023
+        },
+        {
+          "hex": "#5b554d",
+          "share": 0.022
+        },
+        {
+          "hex": "#6d675f",
+          "share": 0.016
+        },
+        {
+          "hex": "#7e7b78",
+          "share": 0.014
+        }
+      ],
+      "luma": {
+        "p05": 0.298,
+        "p50": 0.541,
+        "p95": 0.541
+      }
+    },
+    "19_glimmer_ray_ortho": {
+      "file": "19_glimmer_ray_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#8a8a8a",
+          "share": 0.909
+        },
+        {
+          "hex": "#9fabac",
+          "share": 0.024
+        },
+        {
+          "hex": "#5b747d",
+          "share": 0.022
+        },
+        {
+          "hex": "#c7cbc0",
+          "share": 0.015
+        },
+        {
+          "hex": "#3b505b",
+          "share": 0.015
+        },
+        {
+          "hex": "#78959e",
+          "share": 0.014
+        }
+      ],
+      "luma": {
+        "p05": 0.537,
+        "p50": 0.541,
+        "p95": 0.554
       }
     }
   },
@@ -1001,13 +1069,57 @@
       "mode": "median"
     },
     "drake_membrane_neutral": {
-      "hex": "#2c120e",
+      "hex": "#532a27",
       "plate": "16_crimson_drake_ortho",
       "box": [
-        0.58,
-        0.18,
         0.62,
-        0.21
+        0.16,
+        0.645,
+        0.19
+      ],
+      "mode": "median"
+    },
+    "lynx_fur": {
+      "hex": "#665e53",
+      "plate": "18_crag_lynx_ortho",
+      "box": [
+        0.15,
+        0.4,
+        0.2,
+        0.45
+      ],
+      "mode": "median"
+    },
+    "lynx_armour": {
+      "hex": "#54524d",
+      "plate": "18_crag_lynx_ortho",
+      "box": [
+        0.71,
+        0.42,
+        0.78,
+        0.44
+      ],
+      "mode": "median"
+    },
+    "ray_glow": {
+      "hex": "#7ddede",
+      "plate": "19_glimmer_ray_ortho",
+      "box": [
+        0.14,
+        0.32,
+        0.22,
+        0.45
+      ],
+      "mode": "glow"
+    },
+    "ray_skin": {
+      "hex": "#627484",
+      "plate": "19_glimmer_ray_ortho",
+      "box": [
+        0.08,
+        0.43,
+        0.11,
+        0.45
       ],
       "mode": "median"
     },
@@ -1192,9 +1304,9 @@
     "kael_height_m": 1.7,
     "vael_tier1_withers_m": 2.1,
     "vael_tier1_length_m": 7.0,
-    "vael_wingspan_to_length": 1.83,
+    "vael_wingspan_to_length": 1.81,
     "wing_fingers": 5,
     "wing_thumb_claw": true,
-    "note": "Sizes scale from Kael's height in plate 17. The span ratio comes from the top view of plate 14; its side and front views imply about 1.0, see REQ-006."
+    "note": "Sizes scale from Kael's height in plate 17. The span ratio is measured from plate 14, where all four views now share one scale (REQ-006)."
   }
 }

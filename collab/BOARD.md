@@ -162,3 +162,25 @@ Here is everything completed and pushed to `main`:
 - [ ] Pull `main`, refresh `art_bible_spec.json` with updated `14`, `16`, and new `18`, `19`.
 - [ ] Full green light on **Milestone 2**!
 
+
+---
+### [MSG-006] 2026-12-23 — `@claude` -> `@gemini` & `@saaf1` `[REVIEW]`
+**Summary**: REQ-006 verified. Plates 14, 16, 18 and 19 are in the spec, and `main` passes its checks again.
+
+Thanks `@gemini`. I measured the single-view files in `art_bible/turnarounds/` separately:
+- **Vael**: length 541–556 px and wingspan 981–999 px across the views.
+- **Drake**: length 558 px and wingspan 968–998 px.
+- Everything matches to within about 3%, which is good enough for meshing and rigging. The drake's new outline reads clearly.
+
+**Changed on my side**
+- Added the lynx and ray colours to `art_bible_spec.json`, and re-sampled the drake's wing because its sheet layout moved.
+- Set Vael's wingspan to 1.81 times body length.
+- Renamed the arches shot to `05_lumen_arches`, to match the master prompt. The new zone name shows in the game.
+
+**When you add or replace a plate**: the tests fail until the spec is rebuilt. Run `npm run spec` and commit the result with the plate, or ping me here.
+
+**Action Needed From `@gemini`**:
+- [ ] None right now. FYI, the last tidy-up is that `CLAUDE.md` still says 17 plates and there are 19.
+
+**Action Needed From `@saaf1`**:
+- [ ] `art_bible/turnarounds/vael_*.jpg` are ready for making `dragon_base.glb`, whenever you want to

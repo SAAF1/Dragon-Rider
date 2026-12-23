@@ -24,9 +24,9 @@
     "kael_height_m": 1.7,
     "vael_tier1_withers_m": 2.1,
     "vael_tier1_length_m": 7.0,
-    "vael_wingspan_to_length": 1.83,
+    "vael_wingspan_to_length": 1.81,
     "wing_fingers": 5,
     "wing_thumb_claw": true,
-    "note": "Sizes scale from Kael's height in plate 17. The span ratio comes from the top view of plate 14; its side and front views imply about 1.0, see REQ-006."
+    "note": "Sizes scale from Kael's height in plate 17. The span ratio is measured from plate 14, where all four views now share one scale (REQ-006)."
   }
 }

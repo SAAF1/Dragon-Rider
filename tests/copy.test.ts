@@ -36,7 +36,7 @@ describe('copy lint', () => {
   it.each([
     ['known key', 't("a.b"); el("p", "big title", "a.b");'],
     ['developer messages', 'throw new Error("Unknown shot id"); console.error("bad value here");'],
-    ['imports and identifiers', 'import x from "./a b.js"; const id = "05_pandora_arches";'],
+    ['imports and identifiers', 'import x from "./a b.js"; const id = "05_lumen_arches";'],
     ['CSS and queries', 'node.className = "big title"; matchMedia("(prefers-reduced-motion: reduce)");'],
     ['technical attributes', 'node.setAttribute("role", "status");'],
   ])('allows %s', (_, code) => expect(check(code)).toEqual([]));

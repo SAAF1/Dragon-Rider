@@ -60,7 +60,11 @@ SWATCHES = {
     "tempest_fire": ("13", (0.66, 0.72, 0.84, 0.86), "glow_blue"),
     "storm_vein": ("13", (0.12, 0.10, 0.24, 0.20), "glow_blue"),
     "drake_membrane": ("13", (0.51, 0.07, 0.56, 0.14), "median"),
-    "drake_membrane_neutral": ("16", (0.58, 0.18, 0.62, 0.21), "median"),
+    "drake_membrane_neutral": ("16", (0.62, 0.16, 0.645, 0.19), "median"),
+    "lynx_fur": ("18", (0.15, 0.40, 0.20, 0.45), "median"),
+    "lynx_armour": ("18", (0.71, 0.42, 0.78, 0.44), "median"),
+    "ray_glow": ("19", (0.14, 0.32, 0.22, 0.45), "glow"),
+    "ray_skin": ("19", (0.08, 0.43, 0.11, 0.45), "median"),
     "kael_jacket": ("17", (0.42, 0.41, 0.45, 0.44), "median"),
     "kael_cloak": ("17", (0.615, 0.55, 0.63, 0.60), "median"),
 }

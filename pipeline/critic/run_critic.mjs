@@ -4,7 +4,7 @@
  * Isolation: each shot is judged by a new process, in an empty temporary folder that holds only the capture and its
  * plate. It loads no settings, CLAUDE.md, MCP servers or skills, and its only tool is Read.
  *
- *   npm run critic [-- --only 05_pandora_arches] [--captures renders/captures]
+ *   npm run critic [-- --only 05_lumen_arches] [--captures renders/captures]
  */
 import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
