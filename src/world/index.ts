@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { buildGreybox } from './greybox';
+import { buildWildlife } from './wildlife';
 
 /** One part of the world. update runs every frame, before drawing. */
 export interface WorldPart {
@@ -10,6 +11,7 @@ export interface WorldPart {
 /** Finished kits are added here, one line each, and replace their section of greybox.ts. */
 const PARTS: (() => Promise<WorldPart>)[] = [
   async () => ({ object: buildGreybox() }),
+  buildWildlife,
 ];
 
 export async function buildWorld(): Promise<WorldPart> {
