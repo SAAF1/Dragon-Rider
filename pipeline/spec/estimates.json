@@ -1,0 +1,23 @@
+{
+  "_note": "Art-direction estimates by @claude, judged by eye from the plates. These cannot be measured from an image. @gemini may correct any value here; then run `npm run spec`.",
+  "looks": {
+    "golden_clouds":  { "plate": "01_cloud_bank", "sun_elevation_deg": 14, "sun_azimuth_deg": 35, "sun_intensity": 4.2, "ambient_intensity": 1.1, "fog_density": 0.00009, "cloud_cover": 0.55, "exposure": 0.95 },
+    "overcast_canyon":{ "plate": "03_canyon_downstroke", "sun_elevation_deg": 48, "sun_azimuth_deg": 10, "sun_intensity": 1.6, "ambient_intensity": 1.5, "fog_density": 0.0004, "cloud_cover": 0.85, "exposure": 0.9 },
+    "storm_crown":    { "plate": "04_storm_beacon", "sun_elevation_deg": 6, "sun_azimuth_deg": 20, "sun_intensity": 2.4, "ambient_intensity": 1.0, "fog_density": 0.0001, "cloud_cover": 0.75, "exposure": 0.95 },
+    "arches_golden":  { "plate": "09_pandora_sky_arches", "sun_elevation_deg": 12, "sun_azimuth_deg": 12, "sun_intensity": 4.0, "ambient_intensity": 1.2, "fog_density": 0.00012, "cloud_cover": 0.5, "exposure": 0.95 },
+    "skarhold_dusk":  { "plate": "10_vertical_viking_village", "sun_elevation_deg": 11, "sun_azimuth_deg": 50, "sun_intensity": 3.8, "ambient_intensity": 1.2, "fog_density": 0.00012, "cloud_cover": 0.55, "exposure": 0.95 },
+    "academy_gold":   { "plate": "12_dragon_academy", "sun_elevation_deg": 16, "sun_azimuth_deg": 40, "sun_intensity": 4.2, "ambient_intensity": 1.2, "fog_density": 0.0001, "cloud_cover": 0.5, "exposure": 0.95 }
+  },
+  "materials": {
+    "dragon_scale":     { "plate": "06_macro_materials", "roughness": [0.28, 0.75], "metalness": 0, "note": "glossy worn ridges, dusty crevices" },
+    "wing_bone":        { "plate": "06_macro_materials", "roughness": [0.4, 0.65], "metalness": 0, "note": "opaque in backlight" },
+    "wing_membrane":    { "plate": "06_macro_materials", "roughness": [0.45, 0.7], "metalness": 0, "note": "light passes through; veins darker and redder" },
+    "saddle_leather":   { "plate": "07_modular_gear", "roughness": [0.45, 0.8], "metalness": 0, "note": "worn edges smoother" },
+    "aged_brass":       { "plate": "07_modular_gear", "roughness": [0.3, 0.6], "metalness": 1, "note": "tarnish raises roughness" },
+    "wet_basalt":       { "plate": "03_canyon_downstroke", "roughness": [0.25, 0.7], "metalness": 0, "note": "glossy where wet near the waterline" },
+    "dry_basalt":       { "plate": "09_pandora_sky_arches", "roughness": [0.75, 0.95], "metalness": 0, "note": "horizontal strata" },
+    "moss":             { "plate": "11_egg_and_hatchling", "roughness": [0.85, 1.0], "metalness": 0, "note": "upward faces only" },
+    "weathered_timber": { "plate": "10_vertical_viking_village", "roughness": [0.7, 0.95], "metalness": 0, "note": "dark, low saturation" },
+    "ring_limestone":   { "plate": "12_dragon_academy", "roughness": [0.7, 0.9], "metalness": 0, "note": "large block courses" }
+  }
+}

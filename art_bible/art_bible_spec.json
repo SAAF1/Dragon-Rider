@@ -1,0 +1,1021 @@
+{
+  "_meta": {
+    "generated_by": "pipeline/spec/extract_spec.py (do not edit by hand)",
+    "measured": [
+      "plates",
+      "swatches"
+    ],
+    "estimated": [
+      "looks",
+      "materials"
+    ],
+    "colour_space": "sRGB, after the plate's own grading and lighting, so these are target screen colours and not albedo"
+  },
+  "plates": {
+    "01_cloud_bank": {
+      "file": "01_cloud_bank.jpg",
+      "palette": [
+        {
+          "hex": "#302a22",
+          "share": 0.217
+        },
+        {
+          "hex": "#d1c2a9",
+          "share": 0.191
+        },
+        {
+          "hex": "#aca394",
+          "share": 0.184
+        },
+        {
+          "hex": "#5e4f40",
+          "share": 0.145
+        },
+        {
+          "hex": "#8a8173",
+          "share": 0.138
+        },
+        {
+          "hex": "#eedfc3",
+          "share": 0.125
+        }
+      ],
+      "luma": {
+        "p05": 0.117,
+        "p50": 0.584,
+        "p95": 0.893
+      }
+    },
+    "02_roost_closeup": {
+      "file": "02_roost_closeup.jpg",
+      "palette": [
+        {
+          "hex": "#38322f",
+          "share": 0.265
+        },
+        {
+          "hex": "#1d1813",
+          "share": 0.248
+        },
+        {
+          "hex": "#574f47",
+          "share": 0.197
+        },
+        {
+          "hex": "#867560",
+          "share": 0.122
+        },
+        {
+          "hex": "#efede4",
+          "share": 0.093
+        },
+        {
+          "hex": "#b29f87",
+          "share": 0.076
+        }
+      ],
+      "luma": {
+        "p05": 0.05,
+        "p50": 0.249,
+        "p95": 0.93
+      }
+    },
+    "03_canyon_downstroke": {
+      "file": "03_canyon_downstroke.jpg",
+      "palette": [
+        {
+          "hex": "#1f2322",
+          "share": 0.279
+        },
+        {
+          "hex": "#3a3b38",
+          "share": 0.243
+        },
+        {
+          "hex": "#575854",
+          "share": 0.172
+        },
+        {
+          "hex": "#757c7a",
+          "share": 0.132
+        },
+        {
+          "hex": "#9fa4a4",
+          "share": 0.114
+        },
+        {
+          "hex": "#ced0cd",
+          "share": 0.06
+        }
+      ],
+      "luma": {
+        "p05": 0.089,
+        "p50": 0.27,
+        "p95": 0.774
+      }
+    },
+    "04_storm_beacon": {
+      "file": "04_storm_beacon.jpg",
+      "palette": [
+        {
+          "hex": "#5f6376",
+          "share": 0.249
+        },
+        {
+          "hex": "#454e64",
+          "share": 0.226
+        },
+        {
+          "hex": "#807a84",
+          "share": 0.201
+        },
+        {
+          "hex": "#a99791",
+          "share": 0.13
+        },
+        {
+          "hex": "#2e374a",
+          "share": 0.125
+        },
+        {
+          "hex": "#dcc1a6",
+          "share": 0.069
+        }
+      ],
+      "luma": {
+        "p05": 0.202,
+        "p50": 0.399,
+        "p95": 0.734
+      }
+    },
+    "05_orthographic_dragon": {
+      "file": "05_orthographic_dragon.jpg",
+      "palette": [
+        {
+          "hex": "#8a8a8a",
+          "share": 0.669
+        },
+        {
+          "hex": "#8c8c8b",
+          "share": 0.102
+        },
+        {
+          "hex": "#494949",
+          "share": 0.095
+        },
+        {
+          "hex": "#272624",
+          "share": 0.07
+        },
+        {
+          "hex": "#696869",
+          "share": 0.062
+        },
+        {
+          "hex": "#8d8d8c",
+          "share": 0.002
+        }
+      ],
+      "luma": {
+        "p05": 0.155,
+        "p50": 0.545,
+        "p95": 0.549
+      }
+    },
+    "06_macro_materials": {
+      "file": "06_macro_materials.jpg",
+      "palette": [
+        {
+          "hex": "#2d1d15",
+          "share": 0.322
+        },
+        {
+          "hex": "#493832",
+          "share": 0.261
+        },
+        {
+          "hex": "#904024",
+          "share": 0.157
+        },
+        {
+          "hex": "#c5713e",
+          "share": 0.137
+        },
+        {
+          "hex": "#816e61",
+          "share": 0.078
+        },
+        {
+          "hex": "#dfc5a8",
+          "share": 0.045
+        }
+      ],
+      "luma": {
+        "p05": 0.073,
+        "p50": 0.241,
+        "p95": 0.644
+      }
+    },
+    "07_modular_gear": {
+      "file": "07_modular_gear.jpg",
+      "palette": [
+        {
+          "hex": "#202325",
+          "share": 0.286
+        },
+        {
+          "hex": "#474849",
+          "share": 0.245
+        },
+        {
+          "hex": "#141718",
+          "share": 0.209
+        },
+        {
+          "hex": "#363636",
+          "share": 0.18
+        },
+        {
+          "hex": "#7d6e5b",
+          "share": 0.072
+        },
+        {
+          "hex": "#71a5bc",
+          "share": 0.007
+        }
+      ],
+      "luma": {
+        "p05": 0.072,
+        "p50": 0.164,
+        "p95": 0.455
+      }
+    },
+    "08_flight_motion_study": {
+      "file": "08_flight_motion_study.jpg",
+      "palette": [
+        {
+          "hex": "#c6d0d8",
+          "share": 0.273
+        },
+        {
+          "hex": "#e2e5e8",
+          "share": 0.236
+        },
+        {
+          "hex": "#aab6c1",
+          "share": 0.187
+        },
+        {
+          "hex": "#2e2f31",
+          "share": 0.125
+        },
+        {
+          "hex": "#87929b",
+          "share": 0.098
+        },
+        {
+          "hex": "#5a5d61",
+          "share": 0.081
+        }
+      ],
+      "luma": {
+        "p05": 0.157,
+        "p50": 0.775,
+        "p95": 0.927
+      }
+    },
+    "09_pandora_sky_arches": {
+      "file": "09_pandora_sky_arches.jpg",
+      "palette": [
+        {
+          "hex": "#1f221e",
+          "share": 0.226
+        },
+        {
+          "hex": "#3e3d32",
+          "share": 0.208
+        },
+        {
+          "hex": "#b2a692",
+          "share": 0.153
+        },
+        {
+          "hex": "#8a7f6d",
+          "share": 0.144
+        },
+        {
+          "hex": "#635d4d",
+          "share": 0.137
+        },
+        {
+          "hex": "#e1cfae",
+          "share": 0.131
+        }
+      ],
+      "luma": {
+        "p05": 0.089,
+        "p50": 0.362,
+        "p95": 0.839
+      }
+    },
+    "10_vertical_viking_village": {
+      "file": "10_vertical_viking_village.jpg",
+      "palette": [
+        {
+          "hex": "#26241c",
+          "share": 0.243
+        },
+        {
+          "hex": "#453e31",
+          "share": 0.23
+        },
+        {
+          "hex": "#6a5b45",
+          "share": 0.183
+        },
+        {
+          "hex": "#8c7d68",
+          "share": 0.134
+        },
+        {
+          "hex": "#e8d8bc",
+          "share": 0.109
+        },
+        {
+          "hex": "#b8ab99",
+          "share": 0.101
+        }
+      ],
+      "luma": {
+        "p05": 0.086,
+        "p50": 0.312,
+        "p95": 0.864
+      }
+    },
+    "11_egg_and_hatchling": {
+      "file": "11_egg_and_hatchling.jpg",
+      "palette": [
+        {
+          "hex": "#303120",
+          "share": 0.271
+        },
+        {
+          "hex": "#171a11",
+          "share": 0.26
+        },
+        {
+          "hex": "#4a4935",
+          "share": 0.2
+        },
+        {
+          "hex": "#6a6651",
+          "share": 0.147
+        },
+        {
+          "hex": "#918d79",
+          "share": 0.076
+        },
+        {
+          "hex": "#bebfb1",
+          "share": 0.046
+        }
+      ],
+      "luma": {
+        "p05": 0.056,
+        "p50": 0.218,
+        "p95": 0.67
+      }
+    },
+    "12_dragon_academy": {
+      "file": "12_dragon_academy.jpg",
+      "palette": [
+        {
+          "hex": "#4e493e",
+          "share": 0.254
+        },
+        {
+          "hex": "#2d2c26",
+          "share": 0.209
+        },
+        {
+          "hex": "#766752",
+          "share": 0.161
+        },
+        {
+          "hex": "#948979",
+          "share": 0.142
+        },
+        {
+          "hex": "#b8ad9c",
+          "share": 0.117
+        },
+        {
+          "hex": "#e5d8c1",
+          "share": 0.116
+        }
+      ],
+      "luma": {
+        "p05": 0.127,
+        "p50": 0.365,
+        "p95": 0.87
+      }
+    },
+    "13_aerial_combat": {
+      "file": "13_aerial_combat.jpg",
+      "palette": [
+        {
+          "hex": "#5d6062",
+          "share": 0.21
+        },
+        {
+          "hex": "#797f83",
+          "share": 0.205
+        },
+        {
+          "hex": "#4a403f",
+          "share": 0.193
+        },
+        {
+          "hex": "#272525",
+          "share": 0.191
+        },
+        {
+          "hex": "#9ea2a3",
+          "share": 0.142
+        },
+        {
+          "hex": "#cad8d8",
+          "share": 0.06
+        }
+      ],
+      "luma": {
+        "p05": 0.109,
+        "p50": 0.377,
+        "p95": 0.768
+      }
+    }
+  },
+  "swatches": {
+    "sky_day_zenith": {
+      "hex": "#b2b5b4",
+      "plate": "09_pandora_sky_arches",
+      "box": [
+        0.6,
+        0.03,
+        0.68,
+        0.08
+      ],
+      "mode": "median"
+    },
+    "cloud_sunlit": {
+      "hex": "#cabdab",
+      "plate": "01_cloud_bank",
+      "box": [
+        0.38,
+        0.07,
+        0.43,
+        0.13
+      ],
+      "mode": "median"
+    },
+    "sky_golden_horizon": {
+      "hex": "#e6d0aa",
+      "plate": "01_cloud_bank",
+      "box": [
+        0.79,
+        0.35,
+        0.83,
+        0.39
+      ],
+      "mode": "median"
+    },
+    "sea_golden": {
+      "hex": "#b7ab97",
+      "plate": "01_cloud_bank",
+      "box": [
+        0.52,
+        0.87,
+        0.58,
+        0.95
+      ],
+      "mode": "median"
+    },
+    "membrane_lit_golden": {
+      "hex": "#7f5130",
+      "plate": "01_cloud_bank",
+      "box": [
+        0.76,
+        0.17,
+        0.8,
+        0.23
+      ],
+      "mode": "median"
+    },
+    "sea_overcast": {
+      "hex": "#203031",
+      "plate": "03_canyon_downstroke",
+      "box": [
+        0.6,
+        0.89,
+        0.75,
+        0.98
+      ],
+      "mode": "median"
+    },
+    "basalt_wet": {
+      "hex": "#5d5f57",
+      "plate": "03_canyon_downstroke",
+      "box": [
+        0.57,
+        0.12,
+        0.66,
+        0.3
+      ],
+      "mode": "median"
+    },
+    "sky_overcast": {
+      "hex": "#d4d5cf",
+      "plate": "03_canyon_downstroke",
+      "box": [
+        0.46,
+        0.05,
+        0.5,
+        0.13
+      ],
+      "mode": "median"
+    },
+    "storm_sky_zenith": {
+      "hex": "#435273",
+      "plate": "04_storm_beacon",
+      "box": [
+        0.2,
+        0.03,
+        0.32,
+        0.1
+      ],
+      "mode": "median"
+    },
+    "storm_sky_horizon": {
+      "hex": "#c0a291",
+      "plate": "04_storm_beacon",
+      "box": [
+        0.52,
+        0.36,
+        0.6,
+        0.41
+      ],
+      "mode": "median"
+    },
+    "storm_cloud_lit": {
+      "hex": "#60637d",
+      "plate": "04_storm_beacon",
+      "box": [
+        0.8,
+        0.62,
+        0.9,
+        0.7
+      ],
+      "mode": "median"
+    },
+    "beacon_fire": {
+      "hex": "#efc895",
+      "plate": "04_storm_beacon",
+      "box": [
+        0.68,
+        0.02,
+        0.74,
+        0.16
+      ],
+      "mode": "glow"
+    },
+    "dragon_scale_neutral": {
+      "hex": "#3f4042",
+      "plate": "05_orthographic_dragon",
+      "box": [
+        0.47,
+        0.42,
+        0.53,
+        0.6
+      ],
+      "mode": "median"
+    },
+    "scale_facets": {
+      "hex": "#302d2d",
+      "plate": "06_macro_materials",
+      "box": [
+        0.02,
+        0.35,
+        0.18,
+        0.6
+      ],
+      "mode": "median"
+    },
+    "membrane_backlit": {
+      "hex": "#bb6435",
+      "plate": "06_macro_materials",
+      "box": [
+        0.64,
+        0.76,
+        0.8,
+        0.92
+      ],
+      "mode": "median"
+    },
+    "membrane_vein": {
+      "hex": "#7f220f",
+      "plate": "06_macro_materials",
+      "box": [
+        0.6,
+        0.5,
+        0.8,
+        0.7
+      ],
+      "mode": "glow_dark"
+    },
+    "saddle_leather": {
+      "hex": "#5a483f",
+      "plate": "07_modular_gear",
+      "box": [
+        0.08,
+        0.3,
+        0.16,
+        0.42
+      ],
+      "mode": "median"
+    },
+    "tail_fin_canvas": {
+      "hex": "#836d52",
+      "plate": "07_modular_gear",
+      "box": [
+        0.33,
+        0.25,
+        0.38,
+        0.38
+      ],
+      "mode": "median"
+    },
+    "aged_brass": {
+      "hex": "#7e7057",
+      "plate": "07_modular_gear",
+      "box": [
+        0.9,
+        0.48,
+        0.94,
+        0.52
+      ],
+      "mode": "median"
+    },
+    "storm_crystal": {
+      "hex": "#6abbe6",
+      "plate": "07_modular_gear",
+      "box": [
+        0.89,
+        0.55,
+        0.94,
+        0.7
+      ],
+      "mode": "glow"
+    },
+    "basalt_dry": {
+      "hex": "#423c2f",
+      "plate": "09_pandora_sky_arches",
+      "box": [
+        0.62,
+        0.27,
+        0.7,
+        0.32
+      ],
+      "mode": "median"
+    },
+    "cloud_golden": {
+      "hex": "#f9e9c4",
+      "plate": "09_pandora_sky_arches",
+      "box": [
+        0.7,
+        0.42,
+        0.74,
+        0.5
+      ],
+      "mode": "median"
+    },
+    "waterfall": {
+      "hex": "#9da19a",
+      "plate": "09_pandora_sky_arches",
+      "box": [
+        0.28,
+        0.3,
+        0.31,
+        0.6
+      ],
+      "mode": "median"
+    },
+    "biolum_turquoise": {
+      "hex": "#4d8b85",
+      "plate": "09_pandora_sky_arches",
+      "box": [
+        0.11,
+        0.33,
+        0.18,
+        0.48
+      ],
+      "mode": "glow"
+    },
+    "timber": {
+      "hex": "#705438",
+      "plate": "10_vertical_viking_village",
+      "box": [
+        0.1,
+        0.76,
+        0.15,
+        0.82
+      ],
+      "mode": "median"
+    },
+    "thatch": {
+      "hex": "#2f2a21",
+      "plate": "10_vertical_viking_village",
+      "box": [
+        0.02,
+        0.66,
+        0.08,
+        0.72
+      ],
+      "mode": "median"
+    },
+    "sea_skarhold": {
+      "hex": "#59625b",
+      "plate": "10_vertical_viking_village",
+      "box": [
+        0.64,
+        0.91,
+        0.73,
+        0.98
+      ],
+      "mode": "median"
+    },
+    "moss": {
+      "hex": "#4c4b29",
+      "plate": "11_egg_and_hatchling",
+      "box": [
+        0.8,
+        0.86,
+        0.92,
+        0.95
+      ],
+      "mode": "median"
+    },
+    "hatchling_eye": {
+      "hex": "#ae7a34",
+      "plate": "11_egg_and_hatchling",
+      "box": [
+        0.48,
+        0.41,
+        0.52,
+        0.46
+      ],
+      "mode": "glow"
+    },
+    "egg_vein": {
+      "hex": "#3d6372",
+      "plate": "11_egg_and_hatchling",
+      "box": [
+        0.86,
+        0.62,
+        0.92,
+        0.76
+      ],
+      "mode": "glow_blue"
+    },
+    "ring_limestone": {
+      "hex": "#4a463c",
+      "plate": "12_dragon_academy",
+      "box": [
+        0.58,
+        0.4,
+        0.605,
+        0.5
+      ],
+      "mode": "median"
+    },
+    "academy_cloud": {
+      "hex": "#9fa1a5",
+      "plate": "12_dragon_academy",
+      "box": [
+        0.265,
+        0.09,
+        0.31,
+        0.13
+      ],
+      "mode": "median"
+    },
+    "combat_sky": {
+      "hex": "#b9c5c6",
+      "plate": "13_aerial_combat",
+      "box": [
+        0.6,
+        0.02,
+        0.68,
+        0.09
+      ],
+      "mode": "median"
+    },
+    "wildfire": {
+      "hex": "#f59c58",
+      "plate": "13_aerial_combat",
+      "box": [
+        0.54,
+        0.36,
+        0.63,
+        0.48
+      ],
+      "mode": "glow"
+    },
+    "tempest_fire": {
+      "hex": "#86b5de",
+      "plate": "13_aerial_combat",
+      "box": [
+        0.66,
+        0.72,
+        0.84,
+        0.86
+      ],
+      "mode": "glow_blue"
+    },
+    "storm_vein": {
+      "hex": "#6494b9",
+      "plate": "13_aerial_combat",
+      "box": [
+        0.12,
+        0.1,
+        0.24,
+        0.2
+      ],
+      "mode": "glow_blue"
+    },
+    "drake_membrane": {
+      "hex": "#7e473d",
+      "plate": "13_aerial_combat",
+      "box": [
+        0.51,
+        0.07,
+        0.56,
+        0.14
+      ],
+      "mode": "median"
+    }
+  },
+  "looks": {
+    "golden_clouds": {
+      "plate": "01_cloud_bank",
+      "sun_elevation_deg": 14,
+      "sun_azimuth_deg": 35,
+      "sun_intensity": 4.2,
+      "ambient_intensity": 1.1,
+      "fog_density": 9e-05,
+      "cloud_cover": 0.55,
+      "exposure": 0.95
+    },
+    "overcast_canyon": {
+      "plate": "03_canyon_downstroke",
+      "sun_elevation_deg": 48,
+      "sun_azimuth_deg": 10,
+      "sun_intensity": 1.6,
+      "ambient_intensity": 1.5,
+      "fog_density": 0.0004,
+      "cloud_cover": 0.85,
+      "exposure": 0.9
+    },
+    "storm_crown": {
+      "plate": "04_storm_beacon",
+      "sun_elevation_deg": 6,
+      "sun_azimuth_deg": 20,
+      "sun_intensity": 2.4,
+      "ambient_intensity": 1.0,
+      "fog_density": 0.0001,
+      "cloud_cover": 0.75,
+      "exposure": 0.95
+    },
+    "arches_golden": {
+      "plate": "09_pandora_sky_arches",
+      "sun_elevation_deg": 12,
+      "sun_azimuth_deg": 12,
+      "sun_intensity": 4.0,
+      "ambient_intensity": 1.2,
+      "fog_density": 0.00012,
+      "cloud_cover": 0.5,
+      "exposure": 0.95
+    },
+    "skarhold_dusk": {
+      "plate": "10_vertical_viking_village",
+      "sun_elevation_deg": 11,
+      "sun_azimuth_deg": 50,
+      "sun_intensity": 3.8,
+      "ambient_intensity": 1.2,
+      "fog_density": 0.00012,
+      "cloud_cover": 0.55,
+      "exposure": 0.95
+    },
+    "academy_gold": {
+      "plate": "12_dragon_academy",
+      "sun_elevation_deg": 16,
+      "sun_azimuth_deg": 40,
+      "sun_intensity": 4.2,
+      "ambient_intensity": 1.2,
+      "fog_density": 0.0001,
+      "cloud_cover": 0.5,
+      "exposure": 0.95
+    }
+  },
+  "materials": {
+    "dragon_scale": {
+      "plate": "06_macro_materials",
+      "roughness": [
+        0.28,
+        0.75
+      ],
+      "metalness": 0,
+      "note": "glossy worn ridges, dusty crevices"
+    },
+    "wing_bone": {
+      "plate": "06_macro_materials",
+      "roughness": [
+        0.4,
+        0.65
+      ],
+      "metalness": 0,
+      "note": "opaque in backlight"
+    },
+    "wing_membrane": {
+      "plate": "06_macro_materials",
+      "roughness": [
+        0.45,
+        0.7
+      ],
+      "metalness": 0,
+      "note": "light passes through; veins darker and redder"
+    },
+    "saddle_leather": {
+      "plate": "07_modular_gear",
+      "roughness": [
+        0.45,
+        0.8
+      ],
+      "metalness": 0,
+      "note": "worn edges smoother"
+    },
+    "aged_brass": {
+      "plate": "07_modular_gear",
+      "roughness": [
+        0.3,
+        0.6
+      ],
+      "metalness": 1,
+      "note": "tarnish raises roughness"
+    },
+    "wet_basalt": {
+      "plate": "03_canyon_downstroke",
+      "roughness": [
+        0.25,
+        0.7
+      ],
+      "metalness": 0,
+      "note": "glossy where wet near the waterline"
+    },
+    "dry_basalt": {
+      "plate": "09_pandora_sky_arches",
+      "roughness": [
+        0.75,
+        0.95
+      ],
+      "metalness": 0,
+      "note": "horizontal strata"
+    },
+    "moss": {
+      "plate": "11_egg_and_hatchling",
+      "roughness": [
+        0.85,
+        1.0
+      ],
+      "metalness": 0,
+      "note": "upward faces only"
+    },
+    "weathered_timber": {
+      "plate": "10_vertical_viking_village",
+      "roughness": [
+        0.7,
+        0.95
+      ],
+      "metalness": 0,
+      "note": "dark, low saturation"
+    },
+    "ring_limestone": {
+      "plate": "12_dragon_academy",
+      "roughness": [
+        0.7,
+        0.9
+      ],
+      "metalness": 0,
+      "note": "large block courses"
+    }
+  }
+}

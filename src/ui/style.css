@@ -1,0 +1,23 @@
+:root { color-scheme: dark; --ink: #f7efe0; --dim: #f7efe0b8; --edge: #f7efe04d; --shade: #14181cd9; --focus: #6abbe6; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14181c; color: var(--ink); font: 16px/1.5 Georgia, 'Iowan Old Style', serif; }
+#view, #view canvas { position: fixed; inset: 0; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+.boot { position: absolute; inset: 0; display: grid; place-items: center; padding: 2rem; background: #14181c; text-align: center; }
+.title { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding: clamp(1.25rem, 4vw, 3.5rem); overflow-y: auto; background: linear-gradient(90deg, #14181cb3, #14181c4d 40%, transparent 65%), linear-gradient(0deg, #14181ca6, transparent 30%); }
+h1 { margin: 0; font-size: clamp(2.4rem, 7vw, 5.5rem); font-weight: 400; letter-spacing: .12em; line-height: 1.05; }
+h2 { margin: 0 0 1rem; font-size: 1.4rem; font-weight: 400; }
+p { margin: .4rem 0; color: var(--dim); }
+button { font: inherit; color: inherit; background: #14181c80; border: 1px solid var(--edge); border-radius: 3px; padding: .55rem 1.1rem; cursor: pointer; }
+button:hover:not(:disabled), button[aria-pressed='true'] { background: var(--ink); color: #14181c; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.menu { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; }
+.menu button { min-width: 15rem; text-align: left; }
+.zones { display: flex; flex-wrap: wrap; gap: .5rem; }
+dialog { margin: auto; width: min(26rem, calc(100vw - 2rem)); padding: 1.5rem; color: var(--ink); background: var(--shade); border: 1px solid var(--edge); border-radius: 4px; }
+dialog::backdrop { background: #0006; }
+fieldset { margin: 0 0 1rem; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: .4rem; color: var(--dim); }
+dialog label { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; cursor: pointer; }

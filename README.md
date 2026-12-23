@@ -16,6 +16,22 @@ Built collaboratively by **@saaf1** (Creative Lead), **Antigravity / Gemini (`@g
 
 ---
 
+## Run It
+
+Needs [Node.js](https://nodejs.org) 22 or newer.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Then open the address it prints. **Status: Milestone 1.** You can look around a rough blockout of the five zones and change the graphics settings. There is no dragon, flight or story yet.
+
+---
+
 ## Repository Map
 
 | Folder / File | Owner | Purpose |

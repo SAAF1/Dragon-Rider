@@ -1,0 +1,33 @@
+{
+  "name": "dragonsky",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint:copy": "node pipeline/lint/check_copy.mjs",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint:copy && npm test",
+    "spec": "python3 pipeline/spec/extract_spec.py",
+    "capture": "node pipeline/capture/capture.mjs",
+    "critic": "node pipeline/critic/run_critic.mjs",
+    "verify": "bash pipeline/verify_and_judge.sh"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.63.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

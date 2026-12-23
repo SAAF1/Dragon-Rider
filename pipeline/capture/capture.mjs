@@ -1,0 +1,68 @@
+/**
+ * Capture every available critic view at 1080p from the production build and check budgets.
+ *
+ *   npm run build && npm run capture [-- --only 05_pandora_arches] [--renderer webgpu] [--out renders/captures]
+ */
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { checkBudget } from './budget.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const { values: args } = parseArgs({
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' } },
+});
+const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
+const { shots, extraViews, currentMilestone } = json('src/core/shots.json');
+const budgets = json('src/core/budgets.json');
+const all = [...shots, ...extraViews].filter((s) => !args.only || s.id === args.only);
+if (!all.length) throw new Error(`No shot called ${args.only}`);
+
+const out = join(ROOT, args.out);
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const base = server.resolvedUrls.local[0];
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(args.renderer === 'webgpu' ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan'] : [])],
+});
+
+const report = { milestone: currentMilestone, budgets, shots: [] };
+async function capture(shot) {
+  if (shot.availableFrom > currentMilestone) {
+    console.log(`pending  ${shot.id} (subject arrives in milestone ${shot.availableFrom})`);
+    return { id: shot.id, status: 'pending', availableFrom: shot.availableFrom };
+  }
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(String(e)));
+  let probe = null;
+  try {
+    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}`);
+    await page.waitForFunction(() => window.__DRAGONSKY__, null, { timeout: 240_000 });
+    probe = await page.evaluate(() => window.__DRAGONSKY__ ?? null);
+    await page.screenshot({ path: join(out, `${shot.id}.png`), timeout: 120_000 });
+  } catch (e) {
+    errors.push(String(e).split('\n')[0]);
+  }
+  await page.close();
+  const problems = checkBudget(probe, budgets, errors);
+  console.log(`${problems.length ? 'FAILED ' : 'ok     '}  ${shot.id}  ${probe ? `${probe.backend}, ${probe.triangles} tris, ${probe.drawCalls} draws, ${probe.textureMemoryMB.toFixed(0)} MB textures` : 'no telemetry'}`);
+  problems.forEach((p) => console.log(`         ${p}`));
+  return { id: shot.id, status: problems.length ? 'failed' : 'ok', telemetry: probe, problems };
+}
+
+// Software rendering is CPU-bound, so only a few pages run at once.
+const queue = [...all.entries()];
+await Promise.all(Array.from({ length: 3 }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) report.shots[next[0]] = await capture(next[1]);
+}));
+await browser.close();
+await server.close();
+writeFileSync(join(out, 'telemetry.json'), JSON.stringify(report, null, 2) + '\n');
+process.exit(report.shots.some((s) => s.status === 'failed') ? 1 : 0);

@@ -1,0 +1,6 @@
+{
+  "_note": "Hardware-independent limits from CLAUDE.md section 3 and docs/ASSET_PIPELINE_GUIDE.md. Checked by the capture harness.",
+  "triangles": 650000,
+  "drawCalls": 150,
+  "textureMemoryMB": 512
+}
