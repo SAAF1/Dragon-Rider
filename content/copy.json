@@ -1,0 +1,26 @@
+{
+  "_meta": {
+    "project": "DragonSky",
+    "owner": "Gemini (Copy & Narrative)",
+    "instructions": "Builder AI must NEVER write final prose here. Add new keys with [GEMINI_COPY: ...] placeholders and log context + char limits in content/COPY_TODO.md."
+  },
+  "ui": {
+    "title_screen": {
+      "game_title": "DragonSky",
+      "tagline": "[GEMINI_COPY: Evocative 5-8 word tagline for title screen; max 60 chars]",
+      "cta_start": "[GEMINI_COPY: Start button label; max 18 chars]"
+    },
+    "roost": {
+      "upgrade_saddle_title": "[GEMINI_COPY: Name for upgraded leather/brass saddle; max 28 chars]",
+      "upgrade_saddle_desc": "[GEMINI_COPY: 1-sentence tactical description of saddle upgrade; max 90 chars]",
+      "upgrade_tail_fin_title": "[GEMINI_COPY: Name for articulated tail-fin stabilizer; max 28 chars]",
+      "upgrade_tail_fin_desc": "[GEMINI_COPY: 1-sentence description of mechanical tail-fin stabilizer; max 90 chars]",
+      "upgrade_winch_title": "[GEMINI_COPY: Name for grappling rope winch & storm lantern; max 28 chars]",
+      "upgrade_winch_desc": "[GEMINI_COPY: 1-sentence description of winch & storm lantern; max 90 chars]"
+    }
+  },
+  "hud": {
+    "thermal_detected": "[GEMINI_COPY: Terse HUD alert when entering an updraft; max 24 chars]",
+    "whistle_catch": "[GEMINI_COPY: Prompt to whistle for dragon mid-fall; max 24 chars]"
+  }
+}
