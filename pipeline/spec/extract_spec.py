@@ -60,6 +60,9 @@ SWATCHES = {
     "tempest_fire": ("13", (0.66, 0.72, 0.84, 0.86), "glow_blue"),
     "storm_vein": ("13", (0.12, 0.10, 0.24, 0.20), "glow_blue"),
     "drake_membrane": ("13", (0.51, 0.07, 0.56, 0.14), "median"),
+    "drake_membrane_neutral": ("16", (0.58, 0.18, 0.62, 0.21), "median"),
+    "kael_jacket": ("17", (0.42, 0.41, 0.45, 0.44), "median"),
+    "kael_cloak": ("17", (0.615, 0.55, 0.63, 0.60), "median"),
 }
 
 
@@ -135,13 +138,14 @@ def build(debug=None):
         "_meta": {
             "generated_by": "pipeline/spec/extract_spec.py (do not edit by hand)",
             "measured": ["plates", "swatches"],
-            "estimated": ["looks", "materials"],
+            "estimated": ["looks", "materials", "proportions"],
             "colour_space": "sRGB, after the plate's own grading and lighting, so these are target screen colours and not albedo",
         },
         "plates": plates,
         "swatches": swatches,
         "looks": est["looks"],
         "materials": est["materials"],
+        "proportions": est["proportions"],
     }
 
 

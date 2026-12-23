@@ -11,7 +11,7 @@
     { "id": "07_hatchling_bond", "plate": "11_egg_and_hatchling", "availableFrom": 2, "gatesFrom": 2 },
     { "id": "08_academy_vista", "plate": "12_dragon_academy", "zone": "academy", "look": "academy_gold", "availableFrom": 1, "gatesFrom": 4, "time": 50, "camera": { "position": [1500, 1640, -700], "target": [1500, 1700, -1900], "fov": 60 } },
     { "id": "09_aerial_combat", "plate": "13_aerial_combat", "availableFrom": 3, "gatesFrom": 3 },
-    { "id": "10_motion_strip", "plate": "08_flight_motion_study", "availableFrom": 3, "gatesFrom": 3 }
+    { "id": "10_motion_strip", "plate": "15_wingbeat_side_cycle", "availableFrom": 3, "gatesFrom": 3 }
   ],
   "extraViews": [
     { "id": "11_storm_crown", "plate": "04_storm_beacon", "zone": "crown", "look": "storm_crown", "availableFrom": 1, "gatesFrom": 4, "time": 60, "camera": { "position": [-1150, 2230, -900], "target": [-1000, 2290, -2300], "fov": 55 } }

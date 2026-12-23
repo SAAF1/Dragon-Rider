@@ -7,7 +7,8 @@
     ],
     "estimated": [
       "looks",
-      "materials"
+      "materials",
+      "proportions"
     ],
     "colour_space": "sRGB, after the plate's own grading and lighting, so these are target screen colours and not albedo"
   },
@@ -453,6 +454,142 @@
         "p50": 0.377,
         "p95": 0.768
       }
+    },
+    "14_vael_ortho_turnaround": {
+      "file": "14_vael_ortho_turnaround.jpg",
+      "palette": [
+        {
+          "hex": "#888888",
+          "share": 0.552
+        },
+        {
+          "hex": "#8a8a8a",
+          "share": 0.188
+        },
+        {
+          "hex": "#494242",
+          "share": 0.101
+        },
+        {
+          "hex": "#27201e",
+          "share": 0.085
+        },
+        {
+          "hex": "#6a6160",
+          "share": 0.073
+        },
+        {
+          "hex": "#908d89",
+          "share": 0.001
+        }
+      ],
+      "luma": {
+        "p05": 0.124,
+        "p50": 0.537,
+        "p95": 0.545
+      }
+    },
+    "15_wingbeat_side_cycle": {
+      "file": "15_wingbeat_side_cycle.jpg",
+      "palette": [
+        {
+          "hex": "#d5d5d5",
+          "share": 0.42
+        },
+        {
+          "hex": "#d4d4d4",
+          "share": 0.299
+        },
+        {
+          "hex": "#373533",
+          "share": 0.099
+        },
+        {
+          "hex": "#c0c0bf",
+          "share": 0.092
+        },
+        {
+          "hex": "#777576",
+          "share": 0.079
+        },
+        {
+          "hex": "#d6d6d6",
+          "share": 0.012
+        }
+      ],
+      "luma": {
+        "p05": 0.18,
+        "p50": 0.831,
+        "p95": 0.839
+      }
+    },
+    "16_crimson_drake_ortho": {
+      "file": "16_crimson_drake_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#888888",
+          "share": 0.574
+        },
+        {
+          "hex": "#8a8a8a",
+          "share": 0.144
+        },
+        {
+          "hex": "#4a3939",
+          "share": 0.108
+        },
+        {
+          "hex": "#241715",
+          "share": 0.089
+        },
+        {
+          "hex": "#6d5b5a",
+          "share": 0.076
+        },
+        {
+          "hex": "#959494",
+          "share": 0.009
+        }
+      ],
+      "luma": {
+        "p05": 0.089,
+        "p50": 0.533,
+        "p95": 0.545
+      }
+    },
+    "17_kael_tpose": {
+      "file": "17_kael_tpose.jpg",
+      "palette": [
+        {
+          "hex": "#959595",
+          "share": 0.446
+        },
+        {
+          "hex": "#949494",
+          "share": 0.382
+        },
+        {
+          "hex": "#47403b",
+          "share": 0.062
+        },
+        {
+          "hex": "#312923",
+          "share": 0.052
+        },
+        {
+          "hex": "#645c57",
+          "share": 0.031
+        },
+        {
+          "hex": "#827f7c",
+          "share": 0.027
+        }
+      ],
+      "luma": {
+        "p05": 0.192,
+        "p50": 0.58,
+        "p95": 0.588
+      }
     }
   },
   "swatches": {
@@ -862,6 +999,39 @@
         0.14
       ],
       "mode": "median"
+    },
+    "drake_membrane_neutral": {
+      "hex": "#2c120e",
+      "plate": "16_crimson_drake_ortho",
+      "box": [
+        0.58,
+        0.18,
+        0.62,
+        0.21
+      ],
+      "mode": "median"
+    },
+    "kael_jacket": {
+      "hex": "#3f2e26",
+      "plate": "17_kael_tpose",
+      "box": [
+        0.42,
+        0.41,
+        0.45,
+        0.44
+      ],
+      "mode": "median"
+    },
+    "kael_cloak": {
+      "hex": "#3c3c39",
+      "plate": "17_kael_tpose",
+      "box": [
+        0.615,
+        0.55,
+        0.63,
+        0.6
+      ],
+      "mode": "median"
     }
   },
   "looks": {
@@ -1017,5 +1187,14 @@
       "metalness": 0,
       "note": "large block courses"
     }
+  },
+  "proportions": {
+    "kael_height_m": 1.7,
+    "vael_tier1_withers_m": 2.1,
+    "vael_tier1_length_m": 7.0,
+    "vael_wingspan_to_length": 1.83,
+    "wing_fingers": 5,
+    "wing_thumb_claw": true,
+    "note": "Sizes scale from Kael's height in plate 17. The span ratio comes from the top view of plate 14; its side and front views imply about 1.0, see REQ-006."
   }
 }

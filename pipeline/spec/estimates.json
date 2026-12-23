@@ -19,5 +19,14 @@
     "moss":             { "plate": "11_egg_and_hatchling", "roughness": [0.85, 1.0], "metalness": 0, "note": "upward faces only" },
     "weathered_timber": { "plate": "10_vertical_viking_village", "roughness": [0.7, 0.95], "metalness": 0, "note": "dark, low saturation" },
     "ring_limestone":   { "plate": "12_dragon_academy", "roughness": [0.7, 0.9], "metalness": 0, "note": "large block courses" }
+  },
+  "proportions": {
+    "kael_height_m": 1.7,
+    "vael_tier1_withers_m": 2.1,
+    "vael_tier1_length_m": 7.0,
+    "vael_wingspan_to_length": 1.83,
+    "wing_fingers": 5,
+    "wing_thumb_claw": true,
+    "note": "Sizes scale from Kael's height in plate 17. The span ratio comes from the top view of plate 14; its side and front views imply about 1.0, see REQ-006."
   }
 }
