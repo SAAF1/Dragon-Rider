@@ -101,7 +101,6 @@ export function buildGreybox(): THREE.Group {
   const world = new THREE.Group();
   const rock = rockMaterial(0.82);
   const wetRock = rockMaterial(0.8);
-  const stone = rockMaterial(0.85);
   const random = rng(7);
 
   const instances = (geometry: THREE.BufferGeometry, material: THREE.Material, items: { at: Vec3; size: Vec3; turn?: number }[]) => {
@@ -179,25 +178,18 @@ export function buildGreybox(): THREE.Group {
   place(arch(780, 62, 51), rock, [cx, 1000, cz - 20], 0.06);
   place(arch(520, 40, 52), rock, [cx - 260, 1120, cz - 620], -0.5);
 
-  // Zone D: three interlocking rings (the bible's count; plate 12 shows two) with rim isles.
+  // Zone D: the isles under the Aether Ring, which is built in academy.ts.
   const [dx, dz] = ZONES.academy.centre;
-  const ring = (radius: number, seed: number) =>
-    finish(new THREE.TorusGeometry(radius, 30, 14, 128).scale(1, 1, 1.9), seed, 5, 0.03, swatch('ring_limestone'), null);
-  place(ring(330, 61), stone, [dx - 235, 1700, dz], 0.42);
-  place(ring(330, 62), stone, [dx + 235, 1700, dz], -0.42);
-  place(ring(270, 63), stone, [dx, 1700, dz], 0);
   isles[0]!.push({ at: [dx - 520, 1560, dz + 260], size: [260, 250, 260] }, { at: [dx, 1500, dz - 330], size: [420, 330, 420] });
   isles[1]!.push({ at: [dx + 520, 1560, dz + 260], size: [260, 250, 260] });
 
-  // Zone E: ice-choked peaks around one dormant Wind-Beacon.
+  // Zone E: ice-choked peaks. The Wind-Beacon on the middle one is built in crown.ts.
   const [ex, ez] = ZONES.crown.centre;
   isles[1]!.push(
     { at: [ex, 2130, ez], size: [190, 210, 190] },
     { at: [ex - 620, 2080, ez - 420], size: [210, 260, 210] },
     { at: [ex + 680, 2060, ez - 700], size: [240, 260, 240] },
   );
-  const beacon = lathe([[44, -10], [36, 40], [27, 130], [23, 210], [30, 222], [30, 240], [22, 246], [0, 247]], 40, 16);
-  place(finish(beacon, 71, 3, 0.05, swatch('ring_limestone'), null), stone, [ex, 2155, ez]);
 
   isles.forEach((items, i) => instances(floatingIsle(200 + i), rock, items));
   return world;

@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { buildAcademy } from './academy';
+import { buildCrown } from './crown';
 import { buildGreybox } from './greybox';
+import { buildSkarhold } from './skarhold';
 
 /** One part of the world. update runs every frame, before drawing. */
 export interface WorldPart {
@@ -10,6 +13,9 @@ export interface WorldPart {
 /** Finished kits are added here, one line each, and replace their section of greybox.ts. */
 const PARTS: (() => Promise<WorldPart>)[] = [
   async () => ({ object: buildGreybox() }),
+  buildSkarhold,
+  buildAcademy,
+  () => buildCrown(),
 ];
 
 export async function buildWorld(): Promise<WorldPart> {
