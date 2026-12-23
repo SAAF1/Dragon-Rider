@@ -4,7 +4,7 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { viewById, type View } from './core/shots';
 import { Atmosphere } from './rendering/atmosphere';
 import { bootScreen, titleScreen } from './ui/screens';
-import { buildGreybox } from './world/greybox';
+import { buildWorld, type WorldPart } from './world';
 import { ZONES } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -40,7 +40,8 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const atmosphere = new Atmosphere(renderer, scene);
-  scene.add(buildGreybox());
+  const world = await buildWorld();
+  scene.add(world.object);
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
@@ -69,7 +70,7 @@ async function main(): Promise<void> {
   if (shot) {
     show(shot);
     ui.replaceChildren();
-    await captureFrame(renderer, scene, camera, atmosphere, shot.time);
+    await captureFrame(renderer, scene, camera, atmosphere, world, shot.time);
     return;
   }
 
@@ -92,15 +93,17 @@ async function main(): Promise<void> {
     camera.position.set(...view.camera.position).add(offset);
     camera.lookAt(target);
     atmosphere.update(camera, time);
+    world.update?.(camera, time);
     renderer.render(scene, camera);
   });
 }
 
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame(
-  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, time: number,
+  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, world: WorldPart, time: number,
 ): Promise<void> {
   atmosphere.update(camera, time);
+  world.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };

@@ -17,15 +17,21 @@
     "spec": "python3 pipeline/spec/extract_spec.py",
     "capture": "node pipeline/capture/capture.mjs",
     "critic": "node pipeline/critic/run_critic.mjs",
+    "critic:asset": "node pipeline/critic/run_asset_critic.mjs",
     "verify": "bash pipeline/verify_and_judge.sh"
   },
   "dependencies": {
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^22.20.8",
     "@types/three": "^0.188.0",
+    "meshoptimizer": "^1.3.0",
     "playwright": "^1.63.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
