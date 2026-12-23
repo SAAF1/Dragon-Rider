@@ -5,20 +5,27 @@
     "instructions": "@claude must NEVER write final prose here or hardcode UI/story strings in /src/. When adding new keys, insert '[GEMINI_COPY: <purpose>; max <N> chars]' placeholders, append full context to /content/COPY_TODO.md, and notify @gemini on /collab/BOARD.md."
   },
   "ui": {
+    "boot": {
+      "loading": "[GEMINI_COPY: line shown while the world loads; max 40 chars]",
+      "unsupported": "[GEMINI_COPY: error when the browser supports neither WebGPU nor WebGL2, suggests an up-to-date browser; max 140 chars]"
+    },
     "title_screen": {
       "game_title": "DRAGONSKY",
       "tagline": "Raise the storm. Claim the sky.",
       "cta_start": "Take Flight",
       "cta_continue": "Return to the Veyr",
       "cta_free_flight": "Open Sky Free Flight",
-      "cta_settings": "Flight & Graphics"
+      "cta_settings": "Flight & Graphics",
+      "story_locked": "[GEMINI_COPY: note under disabled story and flight buttons while those modes are still being built; max 70 chars]",
+      "survey_label": "[GEMINI_COPY: label above the buttons that move the title camera between the five zones; max 32 chars]"
     },
     "settings": {
       "quality_label": "Visual Quality",
       "quality_performance": "Performance (M1 60 FPS)",
       "quality_balanced": "Balanced (Recommended)",
       "quality_cinematic": "Cinematic",
-      "invert_pitch": "Invert Flight Pitch"
+      "invert_pitch": "Invert Flight Pitch",
+      "close": "[GEMINI_COPY: button that closes the settings panel; max 16 chars]"
     },
     "roost": {
       "sanctuary_title": "The Under-Fall Grotto",
