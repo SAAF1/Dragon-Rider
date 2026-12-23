@@ -1,0 +1,455 @@
+"""Turn plate measurements into dragon geometry, using numpy only. build_dragon.py assembles, paints and rigs it.
+
+World axes follow Blender: x is the dragon's left, -y is forwards, z is up. Everything is built on the +x side and mirrored.
+"""
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from scipy.interpolate import CubicSpline
+from scipy.spatial import cKDTree
+from skimage import measure
+
+
+class Scale:
+    """Plate pixels to metres."""
+
+    def __init__(self, t):
+        self.t = t
+        self.k = t["length_m"] / (t["side_tail"] - t["side_nose"])
+
+    def side(self, x, y, off=0.0):
+        return np.array([off, x - self.t["side_feet_centre"], self.t["side_ground"] - y], float) * self.k
+
+    def top(self, x, y, height_y):
+        along = self.t["side_nose"] + (y - self.t["top_nose"]) - self.t["side_feet_centre"]
+        return np.array([x - self.t["top_centre"], along, self.t["side_ground"] - height_y], float) * self.k
+
+
+def smooth_min(a, b, k):
+    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
+    return b + (a - b) * h - k * h * (1 - h)
+
+
+def round_cones(p, points, radii):
+    """Distance to a chain of spheres joined by cones."""
+    best = np.full(len(p), np.inf)
+    for a, b, ra, rb in zip(points, points[1:], radii, radii[1:]):
+        ab = b - a
+        t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
+        best = np.minimum(best, np.linalg.norm(p - a - t[:, None] * ab, axis=1) - (ra + (rb - ra) * t))
+    return best
+
+
+def curve(points, n):
+    points = np.asarray(points, float)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points[:, :3], axis=0), axis=1))]
+    return CubicSpline(s, points)(np.linspace(0, s[-1], n))
+
+
+class Dragon:
+    def __init__(self, traces):
+        self.t = traces
+        self.s = Scale(traces)
+        k = self.s.k
+        rows = np.array([[*self.s.side(x, y), h * k, w * k] for x, y, h, w in traces["spine"]])
+        self.spine = curve(rows, 240)
+        self.spine[:, 3:] = np.maximum(self.spine[:, 3:], 0.01)
+        tangent = np.gradient(self.spine[:, 1:3], axis=0)
+        self.tangent = tangent / np.linalg.norm(tangent, axis=1, keepdims=True)
+        self.normal = np.c_[-self.tangent[:, 1], self.tangent[:, 0]]  # upwards, in the y-z plane
+        self.arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(self.spine[:, 1:3], axis=0), axis=1))]
+        self.tree = cKDTree(self.spine[:, 1:3])
+        self.mouth = np.array([self.s.side(x, y) for x, y in traces["mouth"]])
+        self.cones = self._build_cones()
+        self.eyeball = self.eye()
+
+    # Points and radii in metres -------------------------------------------------------------------------------------
+
+    def limb(self, rows):
+        pts = np.array([self.s.side(x, y, off) for x, y, off, _ in rows])
+        return pts, np.array([r for *_, r in rows]) * self.s.k
+
+    def wing_joints(self):
+        return [self.s.top(*self.t[j]) for j in ("wing_shoulder", "wing_elbow", "wing_wrist")]
+
+    def wing_height(self, xy):
+        """Height of the wing sheet above the ground: a gentle arch along the span, sagging towards the back edge."""
+        shoulder, elbow, wrist = self.wing_joints()
+        x = np.abs(xy[..., 0])
+        lift = np.interp(x, [shoulder[0], elbow[0], wrist[0], wrist[0] * 1.6, wrist[0] * 3], [shoulder[2], elbow[2], wrist[2], wrist[2] + 0.1, wrist[2] - 0.12])
+        lead = np.interp(x, [shoulder[0], elbow[0], wrist[0], wrist[0] * 3], [shoulder[1], elbow[1], wrist[1], wrist[1] + 0.2])
+        chord = np.clip(xy[..., 1] - lead, 0, None)
+        return lift + 0.10 * np.sin(np.clip(chord / 1.7, 0, 1) * np.pi) - 0.07 * chord
+
+    def on_wing(self, x, y):
+        p = self.s.top(x, y, 0)
+        p[2] = self.wing_height(p[:2])
+        return p
+
+    def fingers(self):
+        return [curve([self.on_wing(x, y) for x, y in f], 40) for f in self.t["fingers"]]
+
+    # Body -----------------------------------------------------------------------------------------------------------
+
+    def body_coords(self, p):
+        """Arc length along the spine, height above it, and nearest sample."""
+        _, i = self.tree.query(p[:, 1:3])
+        d = p[:, 1:3] - self.spine[i, 1:3]
+        return self.arc[i], (d * self.normal[i]).sum(1), i
+
+    def body_frame(self, p):
+        """Distance past either end of the spine, height above it, and the half height and width there.
+
+        Works between samples, so the skin has no steps in it.
+        """
+        _, i = self.tree.query(p[:, 1:3])
+        along = ((p[:, 1:3] - self.spine[i, 1:3]) * self.tangent[i]).sum(1)
+        at = np.clip(i + along / (self.arc[-1] / (len(self.arc) - 1)), 0, len(self.arc) - 1)
+        lo = np.minimum(at.astype(int), len(self.arc) - 2)
+        f = (at - lo)[:, None]
+        row = self.spine[lo] * (1 - f) + self.spine[lo + 1] * f
+        normal = self.normal[lo] * (1 - f) + self.normal[lo + 1] * f
+        tangent = self.tangent[lo] * (1 - f) + self.tangent[lo + 1] * f
+        d = p[:, 1:3] - row[:, 1:3]
+        return (d * tangent).sum(1), (d * normal).sum(1), row[:, 3], row[:, 4]
+
+    def arc_at(self, p):
+        """Distance along the spine from the head, without steps between samples."""
+        _, i = self.tree.query(p[:, 1:3])
+        return self.arc[i] + ((p[:, 1:3] - self.spine[i, 1:3]) * self.tangent[i]).sum(1)
+
+    def _build_cones(self):
+        """Every sphere-cone chain that is blended onto the body tube: region, joints, radii, blend width."""
+        t, k, out = self.t, self.s.k, []
+
+        def add(region, rows, blend):
+            out.append((region, *self.limb(rows), blend))
+
+        fore, hind = t["foreleg"], t["hindleg"]
+        add("foreleg", fore, 0.10)
+        add("hindleg", hind, 0.10)
+        # Muscle groups: shoulder blade, chest, upper arm, thigh, calf
+        add("foreleg", [(fore[0][0] + 6, fore[0][1] - 26, 20, 13), (fore[0][0] - 2, fore[0][1] + 6, 33, 19)], 0.09)
+        add("foreleg", [(fore[0][0] - 12, fore[0][1] + 8, 18, 16), (fore[1][0] - 10, fore[1][1] - 6, 38, 10)], 0.08)
+        add("foreleg", [(fore[1][0] + 1, fore[1][1] + 6, 45, 12), (fore[2][0] - 3, fore[2][1] + 14, 46, 8)], 0.05)
+        add("hindleg", [(hind[0][0] + 10, hind[0][1] - 4, 24, 20), (hind[2][0] + 8, hind[2][1] - 14, 42, 13)], 0.08)
+        add("hindleg", [(hind[2][0] + 8, hind[2][1] + 2, 42, 12), (hind[3][0] - 6, hind[3][1] - 1, 42, 8)], 0.05)
+        for region, foot in (("foreleg", "forefoot"), ("hindleg", "hindfoot")):
+            for toe in self.toes(foot):
+                out.append((region, toe, np.array([7.2, 5.0, 4.6, 2.6]) * k, 0.035))
+        shoulder, elbow, wrist = self.wing_joints()
+        root = shoulder + np.array([-12, -2, -6]) * k
+        out.append(("arm", np.array([root, shoulder, (shoulder + elbow) / 2, elbow]), np.array([15, 11, 9.5, 6.5]) * k, 0.09))
+        out.append(("arm", np.array([elbow, elbow * 0.6 + wrist * 0.4, wrist]), np.array([6.8, 7.4, 5.6]) * k, 0.05))
+        # Wing muscles: shoulder cap, biceps, the two forearm muscles, and the wrist knuckle
+        at = lambda a, b, f, lift=(0, 0, 0): a + (b - a) * f + np.array(lift) * k
+        out.append(("arm", np.array([at(root, shoulder, 0.2, (0, 0, 5)), at(shoulder, elbow, 0.35, (0, -1, 4))]), np.array([12, 7.5]) * k, 0.05))
+        out.append(("arm", np.array([at(shoulder, elbow, 0.15, (0, -5, 0)), at(shoulder, elbow, 0.75, (0, -3.5, 1))]), np.array([8, 5.5]) * k, 0.03))
+        out.append(("arm", np.array([at(elbow, wrist, 0.05, (-2, -2, 2)), at(elbow, wrist, 0.55, (-1.5, -2, 2))]), np.array([6.5, 4]) * k, 0.025))
+        out.append(("arm", np.array([at(elbow, wrist, 0.10, (3.5, 2, 0)), at(elbow, wrist, 0.70, (2, 1.5, 0))]), np.array([5.5, 3]) * k, 0.025))
+        out.append(("arm", np.array([wrist, at(wrist, elbow, 0.08)]), np.array([7.4, 6]) * k, 0.03))
+        # The head is authored a little too wide, then squeezed, which gives it flatter cheeks than plain cones have.
+        for region, chains in (("head", t["skull"]), ("jaw", t["jaw"])):
+            for blend, chain in chains:
+                add(region, chain, blend)
+        return out
+
+    def tube(self, p):
+        along, up, h, w = self.body_frame(p)
+        # Slightly squared cross-section, narrower towards the keel, as in the front view. The ends are rounded off.
+        width = w * (1 - 0.18 * np.clip(-up / h, 0, 1))
+        q = ((np.abs(p[:, 0]) / width) ** 2.3 + (np.abs(up) / h) ** 2.3 + (np.abs(along) / h) ** 2.3) ** (1 / 2.3)
+        # A raised muscle ridge on both sides of the backbone
+        return (q - 1) * np.minimum(h, w) - 0.012 * np.exp(-((p[:, 0] / w - 0.42) / 0.2) ** 2) * (up > 0)
+
+    def regions(self, p):
+        """Distance to each part of the body on its own. Used for skin weights and for choosing scale sizes."""
+        out = {"tube": self.tube(p)}
+        for region, points, radii, _ in self.cones:
+            out[region] = np.minimum(out.get(region, np.inf), self.cone(p, region, points, radii))
+        return out
+
+    def cone(self, p, region, points, radii):
+        if region in ("head", "jaw"):
+            squeeze = self.t["head_width"]
+            return round_cones(p * [1 / squeeze, 1, 1], points, radii) * (0.5 + 0.5 * squeeze)
+        return round_cones(p, points, radii)
+
+    def blended(self, p):
+        d = self.tube(p)
+        for region, points, radii, blend in self.cones:
+            d = smooth_min(d, self.cone(p, region, points, radii), blend)
+        return d
+
+    def distance(self, p):
+        """Signed distance to the body, for x >= 0."""
+        t, k = self.t, self.s.k
+        d = self.blended(p)
+
+        # Mouth slit, deeper inside so the jaw can open, then the nostrils and eye sockets
+        m = self.mouth
+        line = np.interp(p[:, 1], m[:, 1], m[:, 2])
+        inside = np.clip((m[-1, 1] - p[:, 1]) / 0.05, 0, 1)
+        slit = np.maximum(np.abs(p[:, 2] - line) - 0.004 * inside, p[:, 1] - m[-1, 1])
+        d = np.maximum(d, -np.where(d > -0.09, slit, 1))
+        x, y, off, r = t["nostril"]
+        d = -smooth_min(-d, np.linalg.norm(p - self.s.side(x, y, off), axis=1) - r * k, 0.012)
+        centre, r = self.eyeball
+        return -smooth_min(-d, np.linalg.norm(p - centre, axis=1) - r * 1.02, 0.012)
+
+    def eye(self):
+        """Centre and radius of the eyeball."""
+        x, y, r = self.t["eye"]
+        r *= self.s.k
+        line = np.array([self.s.side(x, y, off) for off in np.linspace(4, 20, 200)])
+        # Sunk in until about a third of the ball stands out from the skin
+        return line[np.argmin(np.abs(self.blended(line) + 0.30 * r))], r
+
+    def toes(self, foot):
+        """Four toes per foot: three fanned forwards and a dew claw."""
+        k = self.s.k
+        (hx, hy, hoff, _), (tx, ty, toff, _) = self.t[foot]
+        heel, tip = self.s.side(hx, hy, hoff), self.s.side(tx, ty, toff)
+        ahead = tip - heel
+        out = []
+        for spread, reach in ((-0.55, 0.9), (0.0, 1.12), (0.55, 0.95)):
+            c, s = np.cos(spread), np.sin(spread)
+            way = np.array([ahead[0] * c - ahead[1] * s, ahead[0] * s + ahead[1] * c, ahead[2]]) * reach
+            out.append(np.array([heel, heel + way * 0.45 + [0, 0, 2.5 * k], heel + way * 0.8 + [0, 0, 1.5 * k], heel + way * 1.1 + [0, 0, 0]]))
+        back = np.array([-0.35 * ahead[1], -0.25 * ahead[1], 0]) * -1
+        out.append(np.array([heel + [0, 0, 3 * k], heel + back * 0.5 + [0, 0, 3 * k], heel + back * 0.9 + [0, 0, 1 * k], heel + back * 1.1]))
+        return out
+
+    def body(self, voxel=0.012):
+        """Marching-cubes mesh of the whole body: vertices, triangles. Only cells near the surface are computed finely."""
+        wrist = self.wing_joints()[2]
+        lo = np.array([0, self.spine[:, 1].min() - 0.75, -0.06])
+        hi = np.array([wrist[0] + 0.15, self.spine[:, 1].max() + 0.05, max(self.spine[:, 2].max() + 0.45, wrist[2] + 0.2)])
+        step = 4
+        cells = np.ceil((hi - lo) / (voxel * step)).astype(int)
+
+        def sample(ijk, size):
+            points = lo + ijk * size
+            with ThreadPoolExecutor(4) as pool:
+                return np.concatenate(list(pool.map(self.distance, np.array_split(points, max(1, len(points) // 60000)))))
+
+        coarse_index = np.stack(np.meshgrid(*[np.arange(c) for c in cells], indexing="ij"), -1).reshape(-1, 3) * step
+        coarse = sample(coarse_index + (step - 1) / 2, voxel)
+        field = coarse.reshape(cells).astype(np.float32).repeat(step, 0).repeat(step, 1).repeat(step, 2)
+        near = coarse_index[np.abs(coarse) < voxel * step * 2.2]
+        offsets = np.stack(np.meshgrid(*[np.arange(step)] * 3, indexing="ij"), -1).reshape(-1, 3)
+        fine = (near[:, None] + offsets).reshape(-1, 3)
+        field[tuple(fine.T)] = sample(fine, voxel)
+        # Mirror the field, so the two halves join without a seam.
+        full = np.concatenate([field[:0:-1], field])
+        verts, faces, _, _ = measure.marching_cubes(full, 0)
+        return verts * voxel + [-(len(field) - 1) * voxel, lo[1], lo[2]], faces[:, ::-1]
+
+    # Hard parts -----------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def spike(path, radius, sides=8, rings=7, flatten=1.0, flat_axis=None):
+        """A tapering horn along a curved path."""
+        c = curve(path, rings) if len(path) > 2 else np.linspace(path[0], path[1], rings)
+        verts, faces = [], []
+        ref = np.array([1.0, 0, 0]) if flat_axis is None else np.asarray(flat_axis, float)
+        for i, p in enumerate(c[:-1]):
+            tangent = c[min(i + 1, rings - 1)] - c[max(i - 1, 0)]
+            tangent /= np.linalg.norm(tangent)
+            u = ref - tangent * (ref @ tangent)
+            u = u / np.linalg.norm(u) if np.linalg.norm(u) > 1e-4 else np.cross(tangent, [0, 0, 1.0])
+            v = np.cross(tangent, u)
+            r = radius * (1 - i / (rings - 1)) ** 0.75
+            for j in range(sides):
+                a = 2 * np.pi * j / sides
+                verts.append(p + r * (np.cos(a) * u * flatten + np.sin(a) * v))
+        verts.append(c[-1])
+        for i in range(rings - 2):
+            for j in range(sides):
+                a, b = i * sides + j, i * sides + (j + 1) % sides
+                faces += [(a, b, b + sides), (a, b + sides, a + sides)]
+        base = (rings - 2) * sides
+        faces += [(base + j, base + (j + 1) % sides, len(verts) - 1) for j in range(sides)]
+        return np.array(verts), np.array(faces)
+
+    def spikes(self):
+        """Horns, frill, back spines, claws and spurs for one side, as (vertices, faces, kind)."""
+        t, k = self.t, self.s.k
+        out = []
+        for *path, r in t["horns"]:
+            out.append((*self.spike([self.s.side(*p) for p in path], r * k, 10, 12), "horn"))
+        for a, b, r in t["frill"]:
+            a, b = self.s.side(*a), self.s.side(*b)
+            out.append((*self.spike([a, (a + b) / 2 + [0, 0, 1.2 * k], b], r * k, 7, 6), "horn"))
+        for a, b, r in t["elbow_spurs"]:
+            out.append((*self.spike([self.s.side(*a), self.s.side(*b)], r * k, 7, 6), "horn"))
+        for foot in ("forefoot", "hindfoot"):
+            for toe in self.toes(foot):
+                way = toe[3] - toe[2]
+                way /= np.linalg.norm(way)
+                a = toe[3] - way * 0.02
+                out.append((*self.spike([a, a + way * 4.5 * k + [0, 0, 0.8 * k], a + way * 9 * k + [0, 0, -2.5 * k]], 2.5 * k, 8, 7), "claw"))
+        thumb = [self.on_wing(*p) for p in t["thumb"]]
+        out.append((*self.spike([thumb[0], thumb[1] + [0, 0, 2 * k], thumb[2] + [0, 0, -1 * k]], 3.6 * k, 9, 9), "claw"))
+        return out
+
+    def back_spines(self):
+        """Centre-line spines, already symmetrical."""
+        first, last, step, (h0, h1, h2) = self.t["spines"]
+        k, out = self.s.k, []
+        xs = np.arange(first, last, step)
+        for n, x in enumerate(xs):
+            y = self.s.side(x, 0)[1]
+            i = int(np.argmin(np.abs(self.spine[:, 1] - y)))
+            height = np.interp(n / len(xs), [0, 0.42, 1], [h0, h1, h2]) * k
+            n2, t2 = self.normal[i], self.tangent[i]
+            root = self.spine[i, 1:3] + n2 * (self.spine[i, 3] - 0.35 * height)
+            tip = root + n2 * height * 1.25 + t2 * height * 0.95
+            mid = (root + tip) / 2 + n2 * height * 0.14
+            path = [np.array([0, *root]), np.array([0, *mid]), np.array([0, *tip])]
+            out.append((*self.spike(path, height * 0.52, 8, 7, flatten=0.34), "horn"))
+        return out
+
+    def teeth(self):
+        k, out = self.s.k, []
+        m = self.t["mouth"]
+        for n, x in enumerate(np.linspace(m[0][0] + 4, m[-1][0] - 7, 13)):
+            y = np.interp(x, [q[0] for q in m], [q[1] for q in m])
+            off = np.interp(x, [362, 368, 380, 402], [1.5, 5.2, 7.6, 11.5]) * self.t["head_width"] + 0.6
+            size = 3.0 if n in (1, 2) else 1.6
+            out.append((*self.spike([self.s.side(x, y - 1.2, off - 1.4), self.s.side(x + 0.4, y + size, off - 1.0)], 0.75 * k, 6, 4), "tooth"))
+            out.append((*self.spike([self.s.side(x + 2, y + 1.4, off - 2.4), self.s.side(x + 2.4, y - size * 0.8, off - 2.2)], 0.7 * k, 6, 4), "tooth"))
+        return out
+
+    def finger_tubes(self):
+        """The five long wing fingers, each with knuckles and a claw tip."""
+        k, out = self.s.k, []
+        for path in self.fingers():
+            n = len(path)
+            t = np.linspace(0, 1, n)
+            r = np.interp(t, [0, 0.4, 0.75, 1], [3.6, 2.6, 1.9, 0.9]) * k
+            for knuckle in (0.36, 0.68):
+                r += 0.9 * k * np.exp(-((t - knuckle) / 0.022) ** 2)
+            sides, verts, faces = 8, [], []
+            for i, p in enumerate(path):
+                tangent = path[min(i + 1, n - 1)] - path[max(i - 1, 0)]
+                tangent /= np.linalg.norm(tangent)
+                u = np.cross(tangent, [0, 0, 1.0])
+                u /= np.linalg.norm(u)
+                v = np.cross(u, tangent)
+                for j in range(sides):
+                    a = 2 * np.pi * j / sides
+                    verts.append(p + r[i] * (np.cos(a) * u + np.sin(a) * v))
+            for i in range(n - 1):
+                for j in range(sides):
+                    a, b = i * sides + j, i * sides + (j + 1) % sides
+                    faces += [(a, b, b + sides), (a, b + sides, a + sides)]
+            out.append((np.array(verts), np.array(faces), "finger"))
+        return out
+
+    # Thin skin ------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def sheet(a, b, across, scallop, camber=0.0):
+        """Ruled sheet between two edges (same number of points), its far side pulled in between the edges.
+
+        Returns vertices, faces, and how far across each vertex is (0 on edge a, 1 on edge b).
+        """
+        n = len(a)
+        v = np.linspace(0, 1, across + 1)
+        reach = 1 - scallop * np.sin(np.pi * v) ** 0.8
+        verts = np.empty((n, across + 1, 3))
+        rows = np.arange(n)
+        for j, (vj, r) in enumerate(zip(v, reach)):
+            at = np.linspace(0, (n - 1) * r, n)
+            ea = np.stack([np.interp(at, rows, a[:, c]) for c in range(3)], 1)
+            eb = np.stack([np.interp(at, rows, b[:, c]) for c in range(3)], 1)
+            verts[:, j] = ea * (1 - vj) + eb * vj
+            verts[:, j, 2] += camber * np.sin(np.pi * vj) * np.linalg.norm(ea - eb, axis=1)
+        faces = []
+        w = across + 1
+        for i in range(n - 1):
+            for j in range(across):
+                q = i * w + j
+                faces += [(q, q + 1, q + w + 1), (q, q + w + 1, q + w)]
+        return verts.reshape(-1, 3), np.array(faces), np.tile(v, n)
+
+    def membranes(self):
+        """Wing, tail fin and frill skin on the +x side: (vertices, faces, across, name, edge a, edge b)."""
+        k, out = self.s.k, []
+        fingers = self.fingers()
+        shoulder, elbow, wrist = self.wing_joints()
+        cut = [f[:37] for f in fingers]  # stop short of the claw tips
+        rows = 15
+
+        def even(path, n=rows):
+            s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+            return np.stack([np.interp(np.linspace(0, s[-1], n), s, path[:, c]) for c in range(3)], 1)
+
+        for i, scallop in enumerate((0.10, 0.17, 0.20, 0.17)):
+            out.append((*self.sheet(even(cut[i]), even(cut[i + 1]), 8, scallop, 0.035), "wing", f"finger{i + 1}", f"finger{i + 2}"))
+        y0, y1 = self.t["membrane_attach"]
+        side = lambda y: self.s.top(self.t["top_centre"] + 24, y, 612)
+        inner = np.array([wrist, wrist * 0.5 + elbow * 0.5, elbow, elbow * 0.5 + shoulder * 0.5, shoulder, side(y0 + 50), side(y1)])
+        out.append((*self.sheet(even(cut[4], 20), even(inner, 20), 14, 0.13, 0.03), "wing", "finger5", "inner"))
+        lead = curve([wrist, self.on_wing(772, 484), self.on_wing(715, 502), shoulder + np.array([-6, -9, 2]) * k], 12)
+        arm = even(np.array([wrist, elbow, shoulder]), 12)
+        out.append((*self.sheet(lead, arm, 3, 0.0), "wing", "lead", "arm"))
+
+        # Tail fin: skin between the ribs, from the tail's side to its tip
+        ribs = [np.array([self.tail_top(*a), self.tail_top(*b)]) for a, b in self.t["tail_ribs"]]
+        start, end = self.t["tail_fin"]
+        edges = [np.array([self.tail_top(658, start - 6), self.tail_top(664, start + 1)]), *ribs, np.array([self.tail_top(652, end - 26), self.tail_top(652, end)])]
+        for a, b in zip(edges, edges[1:]):
+            out.append((*self.sheet(even(a, 6), even(b, 6), 5, 0.26), "fin", "fin", "fin"))
+
+        # Frill: skin between neighbouring cheek spikes
+        order = [self.t["frill"][i] for i in (4, 0, 1, 2, 3)]
+        spikes = [np.array([self.s.side(*a), self.s.side(*b)]) for a, b, _ in order]
+        for a, b in zip(spikes, spikes[1:]):
+            out.append((*self.sheet(even(a, 5), even(a * 0 + b, 5), 4, 0.35), "frill", "frill", "frill"))
+        return out
+
+    def tail_top(self, x, y):
+        """A point on the tail's middle plane from top-view coordinates."""
+        p = self.s.top(x, y, 0)
+        p[2] = np.interp(p[1], self.spine[:, 1], self.spine[:, 2])
+        return p
+
+    def tail_ribs(self):
+        k, out = self.s.k, []
+        for a, b in self.t["tail_ribs"]:
+            a, b = self.tail_top(*a), self.tail_top(*b)
+            out.append((*self.spike([a, (a + b) / 2, b + (b - a) * 0.04], 1.7 * k, 6, 6), "finger"))
+        return out
+
+    # Eyes -----------------------------------------------------------------------------------------------------------
+
+    def eye_axes(self):
+        """Gaze direction, corner-to-corner axis and up, as rows."""
+        gaze = np.array([0.93, -0.34, 0.12])
+        gaze /= np.linalg.norm(gaze)
+        corner = np.cross([0, 0, 1.0], gaze)
+        corner /= np.linalg.norm(corner)
+        return np.array([gaze, corner, np.cross(gaze, corner)])
+
+    def shell(self, scale, angles, polar=(0.0, np.pi), rows=10, columns=12):
+        """Part of a sphere around the eye. angles turn about the corner-to-corner axis; 0 looks along the gaze."""
+        centre, r = self.eyeball
+        gaze, corner, up = self.eye_axes()
+        a, t = np.meshgrid(np.linspace(*angles, rows), np.linspace(*polar, columns), indexing="ij")
+        way = np.cos(t)[..., None] * corner + np.sin(t)[..., None] * (np.cos(a)[..., None] * gaze + np.sin(a)[..., None] * up)
+        faces = []
+        for i in range(rows - 1):
+            for j in range(columns - 1):
+                q = i * columns + j
+                faces += [(q, q + columns + 1, q + 1), (q, q + columns, q + columns + 1)]
+        return (centre + way * r * scale).reshape(-1, 3), np.array(faces), way.reshape(-1, 3)
+
+    def eyelids(self):
+        """Upper lid, then lower lid."""
+        out = []
+        for angles, name in (((0.42, 2.0), "lid_upper"), ((-2.0, -0.50), "lid_lower")):
+            verts, faces, _ = self.shell(1.10, angles, (0.12, np.pi - 0.12), 7, 12)
+            out.append((verts, faces, name))
+        return out
