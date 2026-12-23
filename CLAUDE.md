@@ -20,7 +20,7 @@ You are NOT working alone. Read this entire file before taking any action.
    - Always load every user-facing string by key from `/content/copy.json`.
    - When you need a new string key, insert a `[GEMINI_COPY: <purpose>; max <N> chars]` placeholder in `/content/copy.json`, append full context to `/content/COPY_TODO.md`, and post a request to `@gemini` on `/collab/BOARD.md`.
 2. **You (`@claude`) DO NOT generate concept art or overwrite `/art_bible/` plates.**
-   - All 17 canonical plates (`01`–`17`) live in `/art_bible/`. See `/art_bible/README.md` (including the Canonical Consistency Authority precedence table).
+   - All 21 canonical plates (`01`–`21`) plus shared-scale single views (`/art_bible/turnarounds/`) live in `/art_bible/`. See `/art_bible/README.md` (including the Canonical Consistency Authority precedence table).
    - Need a new turnaround, creature design, sky-drake variant, UI icon sheet, or environment look-dev plate? Post an art request in `/collab/requests/` and mention `@gemini` on `/collab/BOARD.md` — `@gemini` will generate photorealistic plates matching the art bible and push them to `/art_bible/`.
 3. **Creative Sign-Off**: `@saaf1` has authorized `@gemini` to resolve creative contradictions, naming, story, and visual direction calls autonomously — direct all creative questions to `@gemini` on `/collab/BOARD.md` so you never stall waiting on `@saaf1`.
 
@@ -66,7 +66,7 @@ See `/collab/PROTOCOL.md` for full messaging board formatting and optional GitHu
 ```text
 /CLAUDE.md                     <- You are here (studio rules & architecture)
 /MASTER_PROMPT.md              <- Complete technical & milestone execution spec
-/art_bible/                    <- 17 photorealistic reference plates (01-17) + README.md
+/art_bible/                    <- 21 photorealistic reference plates (01-21) + turnarounds/ + README.md
 /docs/WORLD_AND_STORY_BIBLE.md <- Full story, characters, Lumen-Arches-meets-Viking world, 4-Act arc, combat & creature AI spec
 /docs/ASSET_PIPELINE_GUIDE.md  <- Hybrid zero-cost 3D pipeline (Image-to-3D + CC0 PBR + Headless Blender)
 /content/copy.json             <- All player-facing strings (owned by @gemini)

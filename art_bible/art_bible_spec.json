@@ -658,6 +658,74 @@
         "p50": 0.541,
         "p95": 0.554
       }
+    },
+    "20_silverfin_ortho": {
+      "file": "20_silverfin_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#8a8a8a",
+          "share": 0.94
+        },
+        {
+          "hex": "#9aa0a3",
+          "share": 0.021
+        },
+        {
+          "hex": "#6f7477",
+          "share": 0.015
+        },
+        {
+          "hex": "#555b5e",
+          "share": 0.01
+        },
+        {
+          "hex": "#33393b",
+          "share": 0.008
+        },
+        {
+          "hex": "#b7c4c6",
+          "share": 0.005
+        }
+      ],
+      "luma": {
+        "p05": 0.541,
+        "p50": 0.541,
+        "p95": 0.541
+      }
+    },
+    "21_crag_ram_ortho": {
+      "file": "21_crag_ram_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#8a8a8a",
+          "share": 0.86
+        },
+        {
+          "hex": "#413c35",
+          "share": 0.04
+        },
+        {
+          "hex": "#5b544c",
+          "share": 0.035
+        },
+        {
+          "hex": "#746f69",
+          "share": 0.032
+        },
+        {
+          "hex": "#24231e",
+          "share": 0.031
+        },
+        {
+          "hex": "#97938d",
+          "share": 0.002
+        }
+      ],
+      "luma": {
+        "p05": 0.218,
+        "p50": 0.541,
+        "p95": 0.541
+      }
     }
   },
   "swatches": {
