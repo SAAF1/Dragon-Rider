@@ -151,6 +151,162 @@
       ],
       "status": "queued",
       "notes": "Basalt Crag-Ram, all four hooves apart. Kept under 10 MB so @claude can fetch it straight from Drive."
+    },
+    {
+      "id": "ignis_maw_hero",
+      "priority": 11,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/ignis_maw_three_quarter.jpg",
+      "output_glb": "assets/raw/ignis_maw_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 200000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Ignis-Maw, the Act IV boss. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "cinder_blood_hero",
+      "priority": 12,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/cinder_blood_three_quarter.jpg",
+      "output_glb": "assets/raw/cinder_blood_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 200000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Astrid's bronze Cinder-Blood. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "halvard_hero",
+      "priority": 13,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/halvard_three_quarter.jpg",
+      "output_glb": "assets/raw/halvard_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Elder Halvard. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "soren_hero",
+      "priority": 14,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/soren_three_quarter.jpg",
+      "output_glb": "assets/raw/soren_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Master Soren. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "astrid_hero",
+      "priority": 15,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/astrid_three_quarter.jpg",
+      "output_glb": "assets/raw/astrid_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Astrid. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "villager_a_hero",
+      "priority": 16,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/villager_a_three_quarter.jpg",
+      "output_glb": "assets/raw/villager_a_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42
+      ],
+      "status": "waiting_for_image",
+      "notes": "Skarhold villager A. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "villager_b_hero",
+      "priority": 17,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/villager_b_three_quarter.jpg",
+      "output_glb": "assets/raw/villager_b_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42
+      ],
+      "status": "waiting_for_image",
+      "notes": "Skarhold villager B. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "storm_egg_hero",
+      "priority": 18,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/storm_egg_three_quarter.jpg",
+      "output_glb": "assets/raw/storm_egg_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42
+      ],
+      "status": "waiting_for_image",
+      "notes": "The storm-veined egg. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "kael_glider_hero",
+      "priority": 19,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/kael_glider_three_quarter.jpg",
+      "output_glb": "assets/raw/kael_glider_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Kael's canvas glider. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "prow_hero",
+      "priority": 20,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/prow_three_quarter.jpg",
+      "output_glb": "assets/raw/prow_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42
+      ],
+      "status": "waiting_for_image",
+      "notes": "Carved dragon-prow gable of Skarhold. Waits for the picture from REQ-009; the notebook skips it until then."
     }
   ]
 }
