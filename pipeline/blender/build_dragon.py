@@ -1,6 +1,8 @@
 """Builds a dragon: sculpt, UVs, painted maps, levels of detail, skeleton, growth stages and gear sockets.
 
-    /opt/bvenv/bin/python pipeline/blender/build_dragon.py vael [--preview] [--render-only]
+    /opt/bvenv/bin/python pipeline/blender/build_dragon.py vael [--4k] [--no-render] [--no-export] [--code-built]
+
+When a finished sculpt is waiting in assets/raw, it is imported instead (see import_sculpt.py), unless --code-built is given.
 """
 import json
 import sys
@@ -395,6 +397,8 @@ def lower_detail(obj, data, name, ratio):
     pick = np.zeros(len(v), int)
     for s in range(3):
         rows, mine = np.flatnonzero(data["slot_v"] == s), slot_v == s
+        if not mine.any():
+            continue
         pick[mine] = rows[cKDTree(data["v"][rows]).query(v[mine])[1]]
     return small, {k: data[k][pick] for k in ("n", "w", *STAGES)} | {"v": v}
 
@@ -473,29 +477,41 @@ ROAR = {**both("wing_shoulder", (0, 1, 0), 26), **both("wing_elbow", (0, 1, 0), 
         "tail_02": [((0, 0, 1), 12)], "tail_04": [((0, 0, 1), 16)], **both("leg_front", (1, 0, 0), 18)}
 
 
-def main():
-    traces = {"vael": VAEL}[sys.argv[1]]
-    name = traces["name"]
-    size = 4096 if "--4k" in sys.argv else 2048
-    folder = common.ROOT / ".cache" / name
-    folder.mkdir(parents=True, exist_ok=True)
-    common.fresh()
+def model(traces, textured=True):
+    """The dragon's shape, skeleton and skin weights, not yet painted."""
     dragon = Dragon(traces)
     high = dragon.body()
     log("sculpted", len(high[1]), "triangles")
     scales = skin.Scales(dragon, *high)
     log(len(scales.r), "scales")
     half = solid_half(dragon, high, scales, 12200)
-    uv = unwrap(half)
+    uv = unwrap(half) if textured else np.zeros((len(half["f"]), 3, 2))
     log("unwrapped", len(half["f"]), "triangles for one side")
     sheets, groups = lay_out_sheets(dragon)
+    rig = Rig(dragon)
+    return dragon, scales, half, uv, sheets, groups, rig, assemble(dragon, rig, half, uv, sheets)
+
+
+def main():
+    sculpt = common.ROOT / "assets/raw" / {"vael": "dragon_base.glb"}[sys.argv[1]]
+    if sculpt.exists() and "--code-built" not in sys.argv:
+        import import_sculpt
+        return import_sculpt.main(sys.argv[1], sculpt)
+    traces = {"vael": VAEL}[sys.argv[1]]
+    name = traces["name"]
+    size = 4096 if "--4k" in sys.argv else 2048
+    folder = common.ROOT / ".cache" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    common.fresh()
+    dragon, scales, half, uv, sheets, groups, rig, data = model(traces)
     solid = paint_solid(dragon, scales, half, uv, size, folder)
     thin = paint_sheets(dragon, sheets, groups, 2048, folder)
     eye = save(folder, "eye", skin.paint_eye())
-    mats = [material(f"{name}_skin", solid), material(f"{name}_membrane", thin, True), material(f"{name}_eye", [eye])]
+    finish(name, rig, data, [material(f"{name}_skin", solid), material(f"{name}_membrane", thin, True), material(f"{name}_eye", [eye])])
 
-    rig = Rig(dragon)
-    data = assemble(dragon, rig, half, uv, sheets)
+
+def finish(name, rig, data, mats):
+    """Levels of detail, skeleton, sockets, review pictures and the exported file."""
     lods = [(mesh_object(f"{name}_LOD0", data, mats), data)]
     lods += [lower_detail(lods[0][0], data, f"{name}_LOD{i}", ratio) for i, ratio in ((1, 0.35), (2, 0.09))]
     arm = armature(rig, name)
@@ -531,4 +547,5 @@ def main():
         log("exported")
 
 
-main()
+if __name__ == "__main__":
+    main()
