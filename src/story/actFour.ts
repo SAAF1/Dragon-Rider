@@ -73,12 +73,13 @@ const circling = (w: Stage, i: number, wide = 125, up = 40): NonNullable<Shot['f
 };
 
 /** Kael in the saddle, close by. side: 1 looks from their right. */
-const onKael = (w: Stage, side: 1 | -1, seconds: number, fly: Shot['fly']): Shot => ({
-  seconds, fov: 30, ...(fly && { fly }),
+const onKael = (w: Stage, side: 1 | -1, seconds: number): Shot => ({
+  // Vael glides meanwhile: a wing that beats would come between
+  seconds, fov: 29, fly: (pilot) => { pilot.beat = 0; },
   pose(t, eye, at) {
-    // Vael's horns reach back to Kael's face, so it is seen almost from the side
+    // Over the tips of Vael's horns, which reach back to Kael's face
     const { face } = w.parts.rider!;
-    eye.copy(near(face, w.ride!.state.heading, side * (2.9 - t * 0.1), 0.18, 0.5));
+    eye.copy(near(face, w.ride!.state.heading, side * (1.75 - t * 0.05), 1, 2.3 - t * 0.05));
     at.copy(face).y -= 0.08;
   },
 });
@@ -478,7 +479,7 @@ const a4_beacon_3: Scene<Stage> = {
       },
       update(w, dt, t) {
         const s = act(w);
-        if (t > 6 && t - dt <= 6) return s.film(onKael(w, -1, 3.2, circling(w, SUMMIT, 170, 60)));
+        if (t > 6 && t - dt <= 6) return s.film(onKael(w, -1, 3.2));
         if (t > 9 && !s.filming) s.film({
           // All three pillars, and the eye opening above them
           seconds: 7.5, fov: 64, fly: circling(w, SUMMIT, 170, 60),
@@ -594,10 +595,10 @@ const a4_apex: Scene<Stage> = {
         s.skirmish.fight!.storm.charge = 1;
         // Along Vael, from the glowing throat back to Kael
         s.film({
-          seconds: 60, fov: 38, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: EYE.x, y: EYE.y + 30, z: EYE.z + 600 }, 0.4),
+          seconds: 60, fov: 36, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: EYE.x, y: EYE.y + 30, z: EYE.z + 600 }, 0),
           pose(t, eye, at) {
             const { position: p } = w.parts.vael.object, h = w.ride!.state.heading, on = smootherstep(t, 0.6, 4.4), { face } = w.parts.rider!;
-            eye.copy(near(p, h, 8, -0.6, 8.5)).lerp(near(face, h, 3.4, 0.2, 0.7), on);
+            eye.copy(near(p, h, 8, -0.6, 8.5)).lerp(near(face, h, 1.9, 1, 2.4), on);
             at.copy(near(p, h, 0, 0.9, 2.2)).lerp(face, on);
           },
         });

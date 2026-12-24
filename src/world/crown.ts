@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { FIRES } from '../light/fires';
+import { FIRES, fireOn } from '../light/fires';
 import {
-  cameraPosition, clamp, color, dot, exp, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
+  cameraPosition, clamp, color, dot, exp, float, floor, fract, hash, length, max, min, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SUN } from '../rendering/sun';
@@ -41,11 +41,16 @@ export function iceMaterial(left: ReturnType<typeof dial> = dial(1)): THREE.Mesh
   const veils = mx_noise_float(deep.mul(vec3(1.3, 0.28, 1.3))).mul(0.5).add(0.5).toVar(), grain = mx_noise_float(p.mul(11)).mul(0.5).add(0.5);
   const frost = clamp(normalWorldGeometry.y.mul(0.55).add(veils.mul(0.5)).add(grain.mul(0.25)).sub(0.25), 0, 1).toVar();
   const rimLight = float(1).sub(clamp(dot(normalWorldGeometry, view).abs(), 0, 1)).pow(2.2);
-  const body = mix(color(0x0f2836), color(0x55869a), veils.mul(veils).mul(0.8).add(rimLight.mul(0.45)));
-  material.colorNode = mix(mix(body, color(0xc4dbe3), crack.mul(0.34)), color(0xcfdde2), frost.mul(0.55));
-  material.roughnessNode = mix(float(0.1), float(0.6), frost);
+  // Strings of bubbles that froze on their way up, and rime that has settled on every edge that looks at the sky
+  const cell = into.mul(vec3(3.1, 1.15, 3.1)), inCell = fract(cell).sub(0.5), lot = hash(dot(floor(cell), vec3(157, 311, 71)).add(5000));
+  const bubble = smoothstep(0.2, 0.05, length(inCell.mul(vec3(1, 2.7, 1)).sub(vec3(lot.sub(0.5).mul(0.5), 0, lot.mul(7).fract().sub(0.5).mul(0.5))))).mul(step(0.72, lot)).mul(smoothstep(14, 5, length(cameraPosition.sub(p)))).toVar();
+  const body = mix(color(0x0a1a22), color(0x6d8c96), veils.mul(veils).mul(0.75).add(rimLight.mul(0.35)));
+  material.colorNode = mix(mix(body, color(0xd3dde0), max(crack.mul(0.5), bubble.mul(0.6))), color(0xdfe6e8), frost.mul(0.7));
+  material.roughnessNode = mix(mix(float(0.07), float(0.34), veils), float(0.75), frost);
   const rim = smoothstep(0.1, 0, over).mul(smoothstep(0.99, 0.9, left));
-  material.emissiveNode = color(0x1c4a66).mul(rimLight.mul(0.5).add(crack.mul(0.12)).add(veils.mul(0.07))).add(vec3(2.4, 1.1, 0.3).mul(rim));
+  material.emissiveNode = color(0x183848).mul(rimLight.mul(0.28).add(crack.mul(0.1)).add(veils.mul(0.03)))
+    // What burns behind it shines through, and most through the thin edges
+    .add(min(fireOn(p.add(view.mul(-1.2)) as unknown as THREE.Node<'vec3'>), vec3(0.8)).mul(vec3(0.34, 0.5, 0.56)).mul(rimLight.mul(0.4).add(veils.mul(0.22)))).add(vec3(2.4, 1.1, 0.3).mul(rim));
   material.opacityNode = step(0, over).mul(0.94);
   material.alphaTest = 0.4;
   return material;
@@ -75,9 +80,9 @@ const outshone = () => mix(float(1), exp(away().div(-1300)), smoothstep(0.04, 0.
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
   const material = new THREE.SpriteNodeMaterial();
   const d = length(uv().sub(vec2(0.5))).mul(2);
-  // Glare thins out with distance squared and has no edge
+  // Glare thins out with distance squared and has no edge. Seen from inside it would be nothing but a bright wall
   const glare = max(float(0.012).div(d.mul(d).add(0.012)).sub(0.0119), 0).mul(smoothstep(1, 0.5, d));
-  shines(material, color(0xffd3a0).mul(glare).mul(0.4).mul(strength).mul(outshone()) as unknown as THREE.Node<'vec3'>, false);
+  shines(material, color(0xffd3a0).mul(glare).mul(0.4).mul(strength).mul(outshone()).mul(mix(float(0.05), float(1), smoothstep(60, 420, away()))) as unknown as THREE.Node<'vec3'>, false);
   const sprite = new THREE.Sprite(material);
   sprite.scale.setScalar(620);
   return sprite;
@@ -239,7 +244,6 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     beacons.forEach((b, i) => object.add(b.build(kit, feet[i]!, PLACES[i]!.turn)));
     object.add(built);
     shine.copy(beacons[2]!.mouth);
-    FIRES.beacon.haze.value = 0.45; // it lights its own surroundings, and leaves the rest of the sky to the storm
     return built;
   }
 
@@ -267,6 +271,8 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       beaconFire.strength.value = below ? 0 : bright * 5 * size;
       if (below) FIRES.beacon.set(glowFrom.copy(shine), glowTo.copy(shine).setY(shine.y + 260), 150);
       else FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
+      // It lights its own surroundings, and leaves the rest of the sky to the storm. Whoever stands right before it looks at the fire, not into a bright fog
+      FIRES.beacon.haze.value = 0.45 * THREE.MathUtils.lerp(0.08, 1, THREE.MathUtils.smoothstep(camera.position.distanceTo(shine), 60, 420));
       // Fire is never still
       FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar((below ? 0.16 : 0.13) * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       towers.update(camera);
