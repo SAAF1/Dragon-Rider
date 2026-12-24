@@ -9,6 +9,7 @@ import { attend, HIGH_MOODS, kaelFace, NORTH, onCourt, vaelFace } from './aether
 import { closeUp, talk } from './film';
 import type { Scene } from './runner';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 /** Warm late light, long shadows. */
 const LATE: Mood = { ...HIGH_MOODS.court, height: 21, haze: 3.4, key: 0.05 };
@@ -60,7 +61,7 @@ export const a3_armory: Scene<Stage> = {
     audio.prepare('hook_catch', 'vael_grown_roar', 'vael_grown_joy');
   },
   steps: [
-    talk(['dialogue.a3_armory.01_soren', 'dialogue.a3_armory.02_soren'], {
+    talk(lines('a3_armory', 1, 2), {
       '01': () => ({ from: (t: number) => a(5.8 - t * 0.12, 1.75, -4.8 + t * 0.16), at: a(0.8, 1.25, 1.9), fov: 46, hand: 0.5 }),
       '02': (w) => closeUp(w.troupe.soren, -0.5, 1.7),
     }, { enter: (w) => { w.hero.still = 'idle'; }, update: mind }),
@@ -120,7 +121,7 @@ export const a3_armory: Scene<Stage> = {
           audio.vael('roar', chick.at);
           w.hud.tell('ui.roost.evolution_tier_2');
         }
-        if (past(4.8)) w.say(['dialogue.a3_armory.03_kael']);
+        if (past(4.8)) w.say(lines('a3_armory', 3, 3));
         if (past(5)) w.director.show(closeUp(kaelFace(w), 0.5, 1.7));
         if (since > 9.4 && !w.hud.speaking) {
           part = 'choose';
@@ -138,7 +139,7 @@ export const a3_armory: Scene<Stage> = {
       },
       until: (w, t) => t > 1 && part === 'choose' && !before(w) && w.winnings.gear.length > 0 && w.near(w.chick.at, 4) && w.feet.use,
     },
-    talk(['dialogue.a3_armory.04_soren'], { '04': (w) => {
+    talk(lines('a3_armory', 4), { '04': (w) => {
       const v = vaelFace(w).face;
       return { from: (t: number) => a(1.8 - t * 0.1, 1.5, 3), at: v.clone().lerp(w.troupe.soren.face, 0.3).setY(v.y - 0.35), fov: 44, hand: 0.6 };
     } }, {

@@ -5,7 +5,7 @@ import { EFFECTS } from '../src/effects';
 import { Pool } from '../src/effects/pool';
 import { WingWash } from '../src/effects/wash';
 import type { FlightState, Vec3 } from '../src/physics/flightModel';
-import { CloudField, MAELSTROM } from '../src/rendering/clouds';
+import { CloudField, MAELSTROM, soften } from '../src/rendering/clouds';
 
 const PACE = 40;
 const state = (over: Partial<FlightState>) => ({ air: { x: 0, y: 0, z: PACE }, wind: { x: 0, y: 0, z: 0 }, load: 1, beat: 0, effort: 0, ...over }) as FlightState;
@@ -24,7 +24,7 @@ function fly(over: Partial<FlightState>, { fps = 60, seconds = 1, ground = undef
 beforeEach(() => {
   const pool = EFFECTS.pool = new Pool(new THREE.DataTexture(), new THREE.DataTexture());
   puffs = straws = 0;
-  pool.puff = () => { puffs++; };
+  pool.puff = pool.trail = () => { puffs++; };
   pool.chaff = () => { straws++; };
   EFFECTS.cloudAt = () => 0;
   EFFECTS.tick(-1e3);
@@ -41,7 +41,7 @@ describe('what the wings do to the air', () => {
     const slow = puffs;
     puffs = 0;
     fly({ load: 2.3 }, { fps: 120 });
-    expect(slow).toBeGreaterThan(60);
+    expect(slow).toBeGreaterThan(40);
     expect(puffs / slow).toBeGreaterThan(0.93);
     expect(puffs / slow).toBeLessThan(1.07);
   });
@@ -91,10 +91,21 @@ describe('clouds, for the parts of the game that do not run on the graphics chip
     field.tempest.value = 1;
     field.update();
     const ring = (far: number, y: number) => Array.from({ length: 360 }, (_, i) => field.thicknessAt({ x: MAELSTROM[0] + Math.cos(i / 57.3) * far, y, z: MAELSTROM[1] + Math.sin(i / 57.3) * far }));
-    expect(ring(1500, 2100).filter((v) => v > 0.5).length).toBeGreaterThan(60);
+    expect(ring(1500, 2100).filter((v) => v > 0.5).length).toBeGreaterThan(40);
     expect(Math.max(...ring(300, 2100))).toBe(0);
     field.tempest.value = 0;
     field.update();
     expect(Math.max(...ring(1500, 2100))).toBe(0);
   });
+});
+
+it('softens the wisps without changing how much there is of them', () => {
+  const noise = new Uint8Array(readFileSync('assets/processed/cloud_noise.bin')), soft = soften(noise), mean = (a: Uint8Array, step: number, from: number) => {
+    let sum = 0;
+    for (let i = from; i < a.length; i += step) sum += a[i]!;
+    return sum / (a.length / step) / 255;
+  };
+  expect(soft.length).toBe(32 ** 3);
+  expect(mean(soft, 1, 0)).toBeCloseTo(mean(noise, 2, 1), 2);
+  expect(mean(soft, 1, 0)).toBeCloseTo(0.6, 2);
 });

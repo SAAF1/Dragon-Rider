@@ -33,7 +33,7 @@ const MOODS = ['calm', 'warm', 'amused', 'awed', 'proud', 'afraid', 'angry', 'gr
 if (kind === 'moods') {
   const list = wanted ? wanted.split(',') : MOODS;
   columns = Math.min(list.length, 9);
-  views = [8, 42].flatMap((turn) => list.map((mood) => ({ ...view(turn), wants: { mood, strength: 1 } })));
+  views = [8, 42].flatMap((turn) => list.map((mood) => ({ ...view(turn, 1.5, 3.5, wanted ? 7 : 9.5), wants: { mood, strength: 1 } })));
   if (!wanted) size = Math.min(size, 330);
 } else if (kind === 'speech') {
   const text = 'Look at those amber eyes. You survived the fall, little one!', whole = 4.2;

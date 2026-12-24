@@ -46,12 +46,12 @@ export class Develop {
   /**
    * Partly by what is seen, and partly by the light that falls on it, so that cloud stays white and basalt black. It does not settle all the way either: dusk stays
    * darker than noon. Between what is in view and what the light itself is worth, so storms stay dark and noon stays bright. Where everything in view lies in shade,
-   * more than a stop below that, the eye opens up further.
+   * more than a stop below that, the eye opens up further. Nor can anything be much brighter than white cloud unless it burns: before a great fire it closes further.
    */
   private stops(): THREE.Node<'float'> {
     const { light } = this;
     const apart = this.eyeNow.sample(vec2(0.5)).level(float(0)).x.sub(light.meter);
-    const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
+    const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42)).add(max(apart.sub(1.5), 0).mul(0.45));
     return float(MIDDLE).sub(eye.mul(0.86)).add(this.key) as unknown as THREE.Node<'float'>;
   }
 

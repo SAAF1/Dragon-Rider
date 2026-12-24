@@ -16,12 +16,12 @@ export interface Face { face: THREE.Vector3; heading: number }
 
 /**
  * Head and shoulders on a long lens. side: 1 puts the camera to the right of where they look, -1 to the left, and more of it
- * shows more of the profile. If who is an Actor, the camera goes along when they walk. The face sits a little off the middle, with room in front of the eyes.
+ * shows more of the profile. If who is an Actor, the camera goes along when they walk. The face sits a little off the middle, with room in front of the eyes, and drop higher than it.
  */
-export function closeUp(who: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.12 } = {}): Shot {
+export function closeUp(who: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.16, drop = 0.13 } = {}): Shot {
   const { face, heading } = who, from = beside(face, heading, distance * Math.sin(side), low, distance * Math.cos(side));
   const way = face.clone().sub(from).normalize(), across = way.clone().cross(UP).normalize();
-  const at = face.clone().addScaledVector(across, Math.sign(side) * -room * distance * 0.5).setY(face.y - 0.13 * distance * 0.5);
+  const at = face.clone().addScaledVector(across, Math.sign(side) * room * distance * 0.5).setY(face.y - drop * distance * 0.5);
   // A nod or a breath does not move the camera, a step does
   const gone = new THREE.Vector3(), now = new THREE.Vector3();
   let last = 0;
@@ -66,4 +66,16 @@ export function talk(lines: readonly CopyKey[], shots: Partial<Record<string, (w
     },
     until: (w, t) => t > 0.6 && !w.hud.speaking && (rest.until?.(w, t) ?? true),
   };
+}
+
+/** Several people in one picture, seen from the side. clear says how much of the way to the camera is open, 0 to 1. */
+export function two(who: readonly Face[], flank: THREE.Vector3, fov = 36, up = 0, clear?: (eye: THREE.Vector3, at: THREE.Vector3) => number): Shot {
+  const middle = who.reduce((sum, { face }) => sum.add(face), new THREE.Vector3()).divideScalar(who.length), across = flank.clone().cross(UP);
+  const half = Math.max(...who.map(({ face }) => Math.abs(face.clone().sub(middle).dot(across)))) + 0.55;
+  // The picture is 16 by 9
+  const far = Math.max(half / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.6), 1.9);
+  const at = middle.clone().setY(middle.y - 0.2 - up * 0.2), eye = middle.clone().addScaledVector(flank, far).addScaledVector(across, far * 0.16).setY(middle.y + up - 0.05);
+  const share = clear?.(eye, middle) ?? 1;
+  if (share < 1) eye.lerp(middle, 1 - Math.max(share, 0.45));
+  return { from: (t) => eye.clone().addScaledVector(across, -t * 0.02), at, fov, hand: 0.6 };
 }

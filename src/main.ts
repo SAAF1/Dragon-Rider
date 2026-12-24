@@ -4,15 +4,16 @@ import { audio } from './audio';
 import { fallCourses } from './world/terrainWater';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
-import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
+import { FINE_REACH, loadSettings, PACE, SMALL_THINGS, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { setGrass } from './world/terrainGrass';
 import { FINE } from './world/assets';
-import { THRIFT } from './world/thrift';
+import { FILM, THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { Flames } from './combat/flames';
 import { RisingAir, Shaft } from './effects/air';
 import { dustRing } from './effects/wash';
 import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
@@ -45,6 +46,7 @@ import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import type { CrownPart } from './world/crown';
 import { HEED } from './world/folk';
+import { CLOSE, CLOSE_REACH } from './world/closeRock';
 import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -57,7 +59,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __GAME__?: () => object; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] }; __EFFECTS__?: object }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __GAME__?: () => object; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[]; face?: string }; __EFFECTS__?: object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -111,7 +113,7 @@ async function main(): Promise<void> {
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
     setGrass(s.quality);
-    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
+    EFFECTS.scale(SMALL_THINGS[s.quality]);
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -220,7 +222,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses, Flames };
     return;
   }
 
@@ -489,7 +491,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   veil.open();
 
   if (params.has('probe') || params.has('film')) {
-    window.__EFFECTS__ = { EFFECTS, flight: () => flight }; // for the staged shots of pipeline/capture/film.mjs
+    window.__EFFECTS__ = { EFFECTS, flight: () => flight, fallCourses }; // for the staged shots of pipeline/capture/film.mjs
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
@@ -532,6 +534,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    if (stage?.stormy) stage.storm!.frame(camera); // a filmed moment is heard from where it is filmed
     camera.updateMatrixWorld();
     audio.listen(camera);
     return window.__STORY__?.();
@@ -542,7 +545,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture
-  const pace: { steps: number; turns: number; look?: number[] } = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
+  const pace: { steps: number; turns: number; look?: number[]; face?: string } = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
   let turn = 0;
   const counted = { triangles: 0, drawCalls: 0 };
   const draw = () => {
@@ -560,10 +563,23 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       weather.update(x, y, z, clock);
       atmosphere.follow(weather.now, weather.heading);
     }
+    // face: whose face a test wants to see large, from where the camera stands
+    const shot = { fov: camera.fov, turn: camera.quaternion.clone() }, head = pace.face && (pace.face === 'kael' ? stage?.hero.figure.object : scene.getObjectByName(pace.face))?.getObjectByName('head');
+    if (head) {
+      head.updateWorldMatrix(true, false);
+      camera.lookAt(head.getWorldPosition(target).setY(target.y + 0.07));
+      camera.fov = (Math.atan(0.17 / camera.position.distanceTo(target)) * 360) / Math.PI;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    }
     // What the villagers and gulls take notice of
     HEED.dragon = flight || (story && stage!.flying && !stage!.hero.flight) ? vael.object.position : undefined;
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
     HEED.raid = !!story && !!stage!.raid;
+    HEED.talk = story ? stage!.performance.heard : undefined;
+    FILM.talk = !!HEED.talk;
+    CLOSE.share = HEED.talk ? 0.35 : 1;
+    CLOSE.reach.value = HEED.talk ? 55 : CLOSE_REACH;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9 * vael.bulk, height: 0 };
@@ -571,6 +587,11 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     THRIFT.spent(renderer.info.render.triangles, camera, Math.max(clock - drawn, 0));
     Object.assign(counted, { triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls });
     drawn = clock;
+    if (head) {
+      camera.fov = shot.fov;
+      camera.quaternion.copy(shot.turn);
+      camera.updateProjectionMatrix();
+    }
   };
   let drawn = 0;
   // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for
