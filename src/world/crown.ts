@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { FIRES } from '../light/fires';
 import {
-  cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
+  cameraPosition, clamp, color, dot, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beaconFire, Buildings, fireMaterial, type Kit, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
@@ -66,10 +66,11 @@ export function crystals(count = 74, seed = 41): THREE.BufferGeometry {
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
   const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const d = length(uv().sub(vec2(0.5))).mul(2);
-  const soft = clamp(float(1).sub(d), 0, 1);
-  material.colorNode = color(0xffc070).mul(soft.pow(2.6).mul(0.75).add(soft.pow(9).mul(1.6))).mul(strength);
+  // Glare thins out with distance squared and has no edge
+  const glare = max(float(0.012).div(d.mul(d).add(0.012)).sub(0.0119), 0).mul(smoothstep(1, 0.5, d));
+  material.colorNode = color(0xffd3a0).mul(glare).mul(0.4).mul(strength);
   const sprite = new THREE.Sprite(material);
-  sprite.scale.setScalar(330);
+  sprite.scale.setScalar(620);
   return sprite;
 }
 
@@ -227,6 +228,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     beacons.forEach((b, i) => object.add(b.build(kit, feet[i]!, PLACES[i]!.turn)));
     object.add(built);
     shine.copy(beacons[2]!.mouth);
+    FIRES.beacon.haze.value = 0.45; // it lights its own surroundings, and leaves the rest of the sky to the storm
     return built;
   }
 
@@ -253,7 +255,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       beaconFire.strength.value = bright * 5 * size;
       FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
       // Fire is never still
-      FIRES.beacon.glow.value.setRGB(1, 0.5, 0.17).multiplyScalar(0.36 * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
+      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar(0.13 * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       towers.update(camera);
     },
   };

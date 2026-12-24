@@ -139,7 +139,7 @@ export class Dragon implements WorldPart {
   get veins(): number { return this.storm.value; }
   set veins(value: number) { this.storm.value = value; }
 
-  private constructor(name: string, model: THREE.Group, hero = true) {
+  private constructor(readonly name: string, model: THREE.Group, hero = true) {
     const nature = this.nature = NATURES[name] ?? VAEL;
     this.bulk = nature.size;
     this.gaze = new Gaze(nature.weight);

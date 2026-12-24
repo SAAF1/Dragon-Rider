@@ -20,8 +20,10 @@ export interface Pilot {
   flare: number;
   /** Pressed: snap the wings and roll all the way round. */
   gust: number;
+  /** How far a hand on the mouse has just turned the view, in radians to the left and up. Whoever holds the camera turns it into roll and pitch: see play/aim.ts. */
+  look?: { x: number; y: number } | undefined;
 }
-export const idlePilot = (): Pilot => ({ pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0, gust: 0 });
+export const idlePilot = (): Pilot => ({ pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0, gust: 0, look: undefined });
 
 export interface FlightState {
   position: Vec3;
@@ -76,6 +78,10 @@ export interface Tuning {
   climb: number; dive: number; bank: number; ceiling: number;
   /** Climb angle with hands off, in radians. */
   trim: number;
+  /** Push of the wind behind a canvas wing that is slower than its cruise, in m/s per second. None while it pulls up. */
+  tailwind?: number;
+  /** How much harder it turns than its bank alone would make it. */
+  carve?: number;
   /** 1 for wings that beat, 0 for a frame that can only glide. */
   beats: number;
   /** How quickly it rolls into a turn, where 1 is a bare dragon, and what share of a blow it shrugs off. */
@@ -102,10 +108,15 @@ export const TUNING: Tuning = {
   trim: 0,
   beats: 1,
 };
-/** Kael's canvas glider: about 8 m forwards for each metre down at 15 m/s, and nothing to climb with but rising air. */
+/** Vael with Kael on their back: quicker into a turn than any wild dragon, because a player feels every tenth of a second. */
+export const RIDDEN: Tuning = { ...TUNING, agile: 2, carve: 1.25 };
+/**
+ * Kael's canvas glider: about 10 m forwards for each metre down, and nothing to climb with but rising air. The wind fills the canvas from behind
+ * and has it at 27 m/s within a few seconds, so that nobody has to wait on the way.
+ */
 export const GLIDER: Tuning = {
-  lift: 0.13, maxLoad: 2.4, drag: 0.0035, induced: 1, thrust: 0, thrustEnds: 56, cruise: 0,
-  climb: 28 * DEG, dive: 40 * DEG, bank: 46 * DEG, ceiling: 3300, trim: -7 * DEG, beats: 0,
+  lift: 0.13, maxLoad: 3.2, drag: 0.0014, induced: 1, thrust: 0, thrustEnds: 56, cruise: 28, tailwind: 7, carve: 1.8,
+  climb: 28 * DEG, dive: 40 * DEG, bank: 60 * DEG, ceiling: 3300, trim: -6 * DEG, beats: 0, agile: 1.5,
 };
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
@@ -169,7 +180,9 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
 
   // Bank, never steeper than the wings can carry unless they are folded
   const carry = Math.acos(clamp(G / Math.max(most * 0.92, G), 0, 1));
-  const bankGoal = clamp(pilot.roll, -1, 1) * Math.min(T.bank, Math.max(carry, 14 * DEG));
+  const bankGoal = clamp(pilot.roll, -1, 1) * Math.min(T.bank, Math.max(carry, 14 * DEG))
+    // Canvas cannot turn hard and pull out of a dive at once: the pull-out comes first
+    * (1 - (1 - T.beats) * 0.7 * clamp((s.aim - path) * 2.5, 0, 1));
   s.bankAim += (bankGoal - s.bankAim) * ease(10, dt);
   const spring = 19 * hold * hold * (T.agile ?? 1);
   s.bankRate += ((s.bankAim - s.bank) * spring - s.bankRate * 2 * Math.sqrt(spring) * 0.95) * dt;
@@ -183,7 +196,7 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   goal -= (1 - T.beats) * clamp((14 - speed) / 4, 0, 1) * 9 * DEG;
   goal += Math.min(-48 * DEG - Math.min(goal, 0), 0) * s.tuck * (1 - Math.max(stick, 0));
   goal = Math.min(goal, T.climb * clamp((T.ceiling - s.position.y) / 250, -0.15, 1));
-  goal = Math.max(goal, -T.dive - 8 * DEG, steepestDive(clearance - 3 + Math.min(air.y, 0) * 0.6, speed));
+  goal = Math.max(goal, -T.dive - 8 * DEG, steepestDive(clearance - 3 - (1 - T.beats) * clamp((speed - 26) / 8, 0, 3) + Math.min(air.y, 0) * 0.6, speed)); // canvas answers late
   goal += (-32 * DEG - goal) * s.stall * clamp(clearance / 30, 0, 1);
   s.aim += clamp((goal - s.aim) * 5, -1.7, 1.7) * dt;
 
@@ -208,14 +221,15 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   const phase = s.beat - Math.floor(s.beat);
   // The downstroke, 55% of the beat, does the pushing. Averages 1 over a beat.
   const push = phase < 0.55 ? 0.35 + (0.65 / 0.275) * Math.sin((phase / 0.55) * Math.PI) ** 2 : 0.35;
-  const thrust = T.thrust * density * s.effort * push * clamp(1 - speed / T.thrustEnds, 0, 1) * (1 - 0.8 * s.flare);
+  const thrust = T.thrust * density * s.effort * push * clamp(1 - speed / T.thrustEnds, 0, 1) * (1 - 0.8 * s.flare)
+    + (T.tailwind ?? 0) * clamp((T.cruise - speed) / 8, 0, 1) * clamp(1 - stick * 2.5, 0, 1) * (1 - s.flare);
 
   const fast = speed / 72;
   const drag = T.drag * density * speed * speed * (1 - 0.45 * s.tuck) * (1 + fast ** 4)
     + (T.induced * lift * lift) / Math.max(speed * speed, 60)
     + s.flare * 0.0075 * density * speed * speed + s.stall * 0.9;
 
-  const lx = ux * cosBank + rx * Math.sin(s.bank), ly = uy * cosBank, lz = uz * cosBank + rz * Math.sin(s.bank);
+  const aside = Math.sin(s.bank) * (T.carve ?? 1), lx = ux * cosBank + rx * aside, ly = uy * cosBank, lz = uz * cosBank + rz * aside;
   air.x += (fx * (thrust - drag) + lx * lift) * dt;
   air.y += (fy * (thrust - drag) + ly * lift - G) * dt;
   air.z += (fz * (thrust - drag) + lz * lift) * dt;
