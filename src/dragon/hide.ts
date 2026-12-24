@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, normalLocal, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld,
+  Fn, abs, atan, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, normalLocal, normalMap, normalView, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld,
   pow, select, sign, sin, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fireOn } from '../light/fires';
@@ -70,7 +70,15 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const [alongX, alongY] = [dFdx(positionView), dFdy(positionView)];
   const [rx, ry] = [cross(alongY, smoothSkin), cross(smoothSkin, alongX)];
   const area = dot(alongX, rx).toVar();
-  material.normalNode = normalize(smoothSkin.mul(abs(area)).sub(rx.mul(dFdx(height)).add(ry.mul(dFdy(height))).mul(sign(area))));
+  const pleated = normalize(smoothSkin.mul(abs(area)).sub(rx.mul(dFdx(height)).add(ry.mul(dFdy(height))).mul(sign(area))));
+  // Both kinds of relief are worked out triangle by triangle. In the creases of a folded wing the triangles lie every way, and each would be lit like a scrap of
+  // its own: there the skin's smooth normal counts, and where a triangle strays far from it, it counts alone
+  const straying = abs(area).div(max(length(cross(alongX, alongY)), 1e-12)), even = smoothstep(0.55, 0.95, straying).mul(closed.mul(0.85).oneMinus());
+  material.normalNode = normalize(mix(normalView, pleated, even));
+  // The shadow is cast by a coarser wing, whose folds are not quite where these are. A folded wing does not feel its own, only that of the body and of the other wing
+  const lifted = SUN.direction.mul(closed.mul(0.16)) as unknown as Vec3;
+  material.receivedShadowPositionNode = positionWorld.add(lifted);
+  material.receivedShadowNode = Fn(([shadow]: [THREE.Node]) => (shadow as unknown as Vec3).mul(mix(float(1), smoothstep(0.02, 0.3, dot(normalWorldGeometry, SUN.direction)), closed))) as unknown as () => THREE.Node;
   const valley = clamp(pleat.mul(-0.5).add(0.5), 0, 1).mul(slack).mul(mix(float(0.12), float(0.6), closed)).toVar();
   material.aoNode = valley.mul(0.8).oneMinus();
 

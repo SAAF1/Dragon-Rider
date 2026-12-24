@@ -64,6 +64,9 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   const SETS = {
     look: [view(face, {}), view([[0, 0.36, 1.35], [0, 0.32, 0.36]], {}), view(face, { light: 'gold' }), view(whole, {}), view([[2.3, 0.4, 0.1], [0, 0.22, 0]], {}), view([[-1.3, 0.9, -1.8], [0, 0.2, 0]], {})],
     hide: ['hard', 'glade'].flatMap((light) => [view(face, { light }), view(whole, { light })]),
+    pleats: ['glade_30', 'glade_130'].map((light) => view([[-4.6, 1.7, 1.4], [-0.8, 1.2, -1.5]], { age: 1, wants: {}, watch: undefined, light }, 16)),
+    // The folded wing of the grown one with the low sun all round it, from where Kael is seen to touch its snout
+    round: ['glade_30', 'glade_70', 'glade_130', 'glade_160', 'glade_left', 'glade_far'].map((light) => view([[-4.6, 1.7, 1.4], [0, 1.3, -0.4]], { age: 1, wants: {}, watch: undefined, light }, 40)),
     ground: [[5.2, 2.2, 1.2], [3.4, 2.4, 4.6], [-3.2, 3.2, -4.6], [0.2, 7, -1.5]].flatMap((from, i) => (i < 2 ? [1, 2] : [1]).map((age) => view([from, [0, 1.3, -0.4]], { age, wants: {}, watch: undefined, light: 'glade' }, 46))),
     // Its wings at every stage between folded and open, near enough to touch, and folded from behind and in sleep
     fold: [[{ flutter: 0 }, 3], [{ flutter: 0.35 }, 2.03], [{ flutter: 0.7 }, 2.03], [{ flutter: 1 }, 2.03], [{ flutter: 0 }, 3, [-0.9, 0.75, -1.0]], [{ curl: 1 }, 4]].map(([wants, after, from = [1.25, 0.6, 0.15]]) => view([from, [0, 0.26, -0.05]], { wants, after, watch: undefined, light: 'glade', level: process.argv.includes('--far') ? 1 : 0 })),

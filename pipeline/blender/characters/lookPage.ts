@@ -43,6 +43,9 @@ const LIGHTS = {
   /** A bare sun from beside the camera, and the low one of the glade: metal and wax give themselves away in these. */
   hard: { ...MOODS.academy_gold, height: 32, haze: 0.8, veil: 0, cover: 0.2, mist: 0, aside: 155 },
   glade: { ...STORY_MOODS.hatched, aside: 100 },
+  /** The same sun from all round: a folded wing has a side to it that is only just lit, or only just not. */
+  glade_30: { ...STORY_MOODS.hatched, aside: 30 }, glade_70: { ...STORY_MOODS.hatched, aside: 70 }, glade_130: { ...STORY_MOODS.hatched, aside: 130 }, glade_160: { ...STORY_MOODS.hatched, aside: 160 },
+  glade_left: { ...STORY_MOODS.hatched, aside: -60 }, glade_far: { ...STORY_MOODS.hatched, aside: -110 },
   overcast: { ...MOODS.overcast_canyon, aside: 150 },
 } satisfies Record<string, Mood & { aside: number }>;
 

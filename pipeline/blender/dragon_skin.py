@@ -386,12 +386,31 @@ def vein_tree(flat, targets, roots, wrist, noise, rng):
         # Thinner than a pixel means fainter, not broken up into dots
         faint = np.clip(radius / 0.0042, 0, 1)
         vein = np.maximum(vein, (strength * faint * np.exp(-((d / np.maximum(radius, 0.0032)) ** 2))).max(1).astype(np.float32))
-    rel = flat - wrist
-    rho, theta = np.linalg.norm(rel, axis=1), np.arctan2(rel[:, 1], rel[:, 0])
-    ridge = lambda x: (1 - np.abs(2 * x - 1)) ** 4
-    along = noise(np.stack([rho * 1.5, theta * 60, 0 * rho], 1).astype(np.float32), 1.0, 3)
-    across = noise(np.stack([rho * 34, theta * 6, 0 * rho + 9], 1).astype(np.float32), 1.0, 3)
-    return vein, np.clip(0.6 * ridge(along) + 0.5 * ridge(across), 0, 1).astype(np.float32)
+    return vein, wing_fibres(flat, wrist, noise)
+
+
+def wing_fibres(flat, wrist, noise):
+    """Elastic threads in the skin, 0 to 1, as in a bat's wing. One family only, for two that cross read as cloth: it runs out from the wrist and bends towards the
+    trailing edge, uneven in distance and strength, in patches. Across it go a few slack wrinkles close to the free edge."""
+    x, y = np.abs(flat[:, 0]) - abs(wrist[0]), flat[:, 1] - wrist[1]
+    rho, theta = np.hypot(x, y), np.arctan2(y, x)
+    here = np.c_[flat, 0 * rho].astype(np.float32)
+    ridge = lambda q, sharp: (1 - np.abs(2 * q - 1)) ** sharp
+    way = theta - 0.16 * rho + 0.10 * (noise(here, 0.8, 1) - 0.5)  # the threads wander
+    # Two spacings that take turns, neither of them even
+    wide, close = (noise(np.stack([rho * 0.7 + k, way * f, 0 * rho + k], 1).astype(np.float32), 1.0, 2) for f, k in ((27, 3), (66, 11)))
+    patch = smoothstep(0.42, 0.66, noise(here + 7, 1.7, 3))
+    other = smoothstep(0.50, 0.70, noise(here + 31, 2.6, 2))
+    threads = ridge(wide, 7) * (0.25 + 0.75 * patch) + 0.55 * ridge(close, 5) * other
+    # How far out towards the free edge, from where the skin ends in each direction
+    turn = np.clip(((theta + np.pi) / (2 * np.pi) * 180).astype(int), 0, 179)
+    ends = np.zeros(180)
+    np.maximum.at(ends, turn, rho)
+    ends = np.convolve(np.r_[ends[-4:], ends, ends[:4]], np.ones(9) / 9, "valid")
+    out = rho / np.maximum(ends[turn], 1e-3)
+    slack = ridge(noise(np.stack([rho * 4.5, way * 2.5, 0 * rho + 23], 1).astype(np.float32), 1.0, 2), 8)
+    slack = slack * smoothstep(0.72, 0.93, out) * smoothstep(0.5, 0.65, noise(here + 53, 1.3, 2))
+    return np.clip(threads + 0.7 * slack, 0, 1).astype(np.float32)
 
 
 def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, seed=5):
