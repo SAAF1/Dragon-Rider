@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import {
   cameraPosition, clamp, color, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
   positionWorld, pow, smoothstep, transformNormalToView, uniform, vec2, vec3, vertexColor,
@@ -9,7 +10,11 @@ import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '..
 import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
-const SHADOW_RANGE = 1100;
+/** Simplified stand-ins that only cast shadows live on this layer. */
+export const SHADOW_ONLY_LAYER = 1;
+/** Shadows come in two bands: a sharp one for the dragon and what is around it, and a coarse one for the landscape. */
+const NEAR_SHADOWS = 60;
+const FAR_SHADOWS = 1800;
 
 /**
  * Sky, sun, sea, fog and a placeholder cloud deck, all coloured from art_bible_spec.json.
@@ -36,6 +41,7 @@ export class Atmosphere {
   private readonly renderer: THREE.WebGPURenderer;
   private readonly scene: THREE.Scene;
   private readonly pmrem: THREE.PMREMGenerator;
+  private readonly shadows: CSMShadowNode;
   private skyLight?: THREE.RenderTarget;
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene) {
@@ -46,11 +52,14 @@ export class Atmosphere {
     this.decks = this.makeDecks();
     this.sun.castShadow = true;
     const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -SHADOW_RANGE;
-    cam.right = cam.top = SHADOW_RANGE;
     cam.near = 10;
     cam.far = 6000;
-    this.sun.shadow.normalBias = 3;
+    cam.layers.enable(SHADOW_ONLY_LAYER);
+    this.shadows = new CSMShadowNode(this.sun, {
+      cascades: 2, maxFar: FAR_SHADOWS, mode: 'custom', lightMargin: 1500,
+      customSplitsCallback: (_count, _near, far, breaks) => { breaks.push(NEAR_SHADOWS / far, 1); },
+    });
+    (this.sun.shadow as unknown as { shadowNode: CSMShadowNode }).shadowNode = this.shadows;
     this.group.add(this.dome, this.makeSea(), ...this.decks, this.sun, this.sun.target, this.ambient);
     scene.add(this.group);
 
@@ -63,9 +72,11 @@ export class Atmosphere {
 
   setShadowSize(size: number): void {
     if (this.sun.shadow.mapSize.x === size) return;
-    this.sun.shadow.mapSize.set(size, size);
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
+    for (const { shadow } of [this.sun, ...this.shadows.lights]) {
+      shadow!.mapSize.set(size, size);
+      shadow!.map?.dispose();
+      shadow!.map = null;
+    }
   }
 
   /** azimuth 0 puts the sun straight ahead of the view, so each look keeps its plate's backlighting. */
@@ -115,10 +126,13 @@ export class Atmosphere {
     this.dome.position.copy(camera.position);
     // The placeholder decks are flat sheets, so they only hold up when seen from above.
     for (const deck of this.decks) deck.visible = camera.position.y > deck.position.y + 60;
-    // Keep the shadow map centred ahead of the camera, moving in steps so edges do not shimmer.
-    const focus = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
-    this.sun.target.position.copy(focus.divideScalar(20).round().multiplyScalar(20));
+    this.sun.target.position.copy(camera.position);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.u.sunDir.value, 3000);
+    this.shadows.updateFrustums(); // the view's angle and shape can change
+    // Push the lookup off the surface by about two shadow-map pixels, which differ in size between the bands
+    for (const { shadow } of this.shadows.lights) {
+      shadow!.normalBias = ((shadow!.camera.right - shadow!.camera.left) / shadow!.mapSize.width) * 2;
+    }
   }
 
   private makeDome(): THREE.Mesh {
