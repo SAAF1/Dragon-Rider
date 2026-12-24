@@ -116,22 +116,30 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   }
   slope = slope.div(max(float(1).sub(bunch.mul(SHARPNESS)), 0.4));
 
+  // Currents bend everything that lies on the water, so nothing repeats in straight rows
+  const bend = vec2(mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008))), mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008).add(40)))).mul(95).toVar();
+
   // Wind ripples: one texture at several sizes, turned and sliding at different speeds so no pattern shows.
   const layer = (metres: number, turn: number, speed: number) => {
     const c = Math.cos(turn), s = Math.sin(turn);
-    const place = vec2(p.x.mul(c).add(p.y.mul(s)).sub(time.mul(speed)), p.y.mul(c).sub(p.x.mul(s))).div(metres);
+    const q = p.add(bend.mul(Math.min(metres / 90, 1.6)));
+    const place = vec2(q.x.mul(c).add(q.y.mul(s)).sub(time.mul(speed)), q.y.mul(c).sub(q.x.mul(s))).div(metres);
     const read = texture(ripples, place).toVar();
     const lean = read.xy.sub(0.5).mul(SLOPE_RANGE * 2);
     return { slope: vec2(lean.x.mul(c).sub(lean.y.mul(s)), lean.x.mul(s).add(lean.y.mul(c))), fold: read.z.sub(0.3) };
   };
-  const gust = mx_noise_float(vec3(p.mul(0.0043), time.mul(0.02))).mul(0.55).add(0.95).toVar();
-  const wide = layer(263, 0.2, 5.5), middle = layer(71, -0.5, 3.1), fine = layer(17.3, 0.75, 1.5);
+  // The wind lies on the sea in patches: broad regions, cat's paws running through them, and slicks that stay smooth and drawn out along the wind
+  const region = mx_noise_float(vec3(p.mul(0.00085), time.mul(0.004))).toVar();
+  const paws = mx_noise_float(vec3(p.sub(time.mul(6)).mul(vec2(0.0062, 0.0039)), time.mul(0.03))).toVar();
+  const slick = smoothstep(0.1, 0.42, mx_noise_float(vec3(p.add(bend).mul(vec2(0.0011, 0.0068)), time.mul(0.006)))).toVar();
+  const gust = clamp(region.mul(0.75).add(paws.mul(0.6)).add(1), 0.3, 1.7).mul(slick.mul(0.62).oneMinus()).toVar();
+  const long = layer(1130, 0.45, 8), wide = layer(263, 0.2, 5.5), middle = layer(71, -0.5, 3.1), fine = layer(17.3, 0.75, 1.5);
   const chop = SWELL.mul(gust).toVar();
-  slope = slope.add(wide.slope.mul(chop).mul(0.62)).add(middle.slope.mul(chop).mul(0.6)).add(fine.slope.mul(chop).mul(0.5));
+  slope = slope.add(long.slope.mul(SWELL).mul(0.3)).add(wide.slope.mul(chop).mul(0.62)).add(middle.slope.mul(chop).mul(0.6)).add(fine.slope.mul(chop).mul(0.5));
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
 
   // How rough the water is inside one pixel, where separate waves can no longer be seen
-  const blur = SWELL.mul(float(1).sub(exp(distance.mul(-0.0022)))).mul(0.13).toVar();
+  const blur = SWELL.mul(float(1).sub(exp(distance.mul(-0.0022)))).mul(0.13).mul(gust.mul(0.75).add(0.3)).toVar();
 
   // Rocks
   const shore = (q: THREE.Node<'vec2'>) => texture(shoreMap, q.sub(shoreArea.xy).div(shoreArea.z)).level(float(0));
@@ -146,7 +154,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   for (let i = 0; i < 3; i++) run = run.add(max(shore(p.add(course.mul(run))).x.mul(0.95), 2)).toVar();
   const met = shore(p.add(course.mul(run))).toVar();
   const rise = run.mul(mirror.y).div(flat);
-  const blocked = float(1).sub(smoothstep(4, 22, met.x)).mul(float(1).sub(smoothstep(0.55, 1.0, rise.div(max(met.y, 1)))));
+  const blocked = float(1).sub(smoothstep(4, 22, met.x)).mul(float(1).sub(smoothstep(blur.mul(-3).add(0.6), blur.mul(3).add(1), rise.div(max(met.y, 1)))));
   const clear = light.skyAt(mirror, float(0.1));
   const cloudy = rgb(light.cloudShade).mul(1.15);
   const above = mix(clear, cloudy, cover.mul(0.6).mul(smoothstep(0.02, 0.2, mirror.y)));
@@ -163,7 +171,10 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Water: dark from above, and green where light comes through the thin top of a wave
   const height = lift.mul(SWELL).add(wide.fold.mul(1.4)).toVar();
   const through = smoothstep(0.1, 2.4, height).mul(pow(max(dot(view.negate(), SUN.direction), 0), 2).mul(0.7).add(0.3)).mul(smoothstep(0.75, 0.15, view.y)).mul(exp(distance.mul(-0.0035)));
-  const body = mix(vec3(0.006, 0.036, 0.041), vec3(0.016, 0.16, 0.15), through);
+  // Blue where it is deep, greener towards the rocks, milky where surf has beaten air into it
+  const shelf = exp(toRock.mul(-0.011)).toVar(), milk = exp(toRock.mul(-0.045)).mul(SWELL).mul(0.55);
+  const deep = mix(mix(vec3(0.004, 0.026, 0.043), vec3(0.006, 0.036, 0.039), region.mul(0.8).add(0.5).clamp(0, 1)), vec3(0.011, 0.062, 0.056), shelf);
+  const body = mix(mix(deep, vec3(0.05, 0.17, 0.16), milk), vec3(0.016, 0.16, 0.15), through);
 
   // Foam: caps on folding crests, thin drifting streaks, and surf that swells and drains against the rocks
   const net = texture(ripples, vec2(p.x.add(p.y.mul(0.35)), p.y.sub(p.x.mul(0.35))).div(23).sub(time.mul(0.011))).a;
@@ -171,13 +182,12 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const coarse = texture(ripples, vec2(p.x.sub(p.y.mul(0.4)), p.y.add(p.x.mul(0.4))).div(97).add(time.mul(0.004))).a;
   const lace = mix(net.mul(0.62).add(grain.mul(0.5)), coarse.mul(0.7).add(0.22), smoothstep(150, 900, distance)).toVar();
   const cap = smoothstep(0.16, 0.46, bunch.mul(0.7 / TOTAL_STEEPNESS * 0.6).add(wide.fold.mul(0.34)).add(middle.fold.mul(0.42)).mul(chop));
-  const streak = smoothstep(0.9, 1.45, gust).mul(0.26).add(0.09).mul(SWELL);
+  const streak = smoothstep(1.05, 1.6, gust).mul(0.3).add(0.09).mul(SWELL);
   const ragged = mx_noise_float(vec3(p.mul(0.07), time.mul(0.12))).toVar();
   const breath = sin(toRock.mul(0.24).add(time.mul(0.85)).add(ragged.mul(5))).mul(0.5).add(0.5);
   const reach = ragged.mul(16).add(27).add(breath.mul(9)).mul(SWELL.mul(0.6).add(0.4));
   const surf = pow(clamp(float(1).sub(toRock.sub(2.5).div(reach)), 0, 1), 1.15).mul(mix(float(1.2), breath.mul(0.45).add(0.6), smoothstep(3, 12, toRock)));
   // Long lines of old foam that the wind and currents have drawn out, bending round each other
-  const bend = vec2(mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008))), mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008).add(40)))).mul(95);
   const lines = mx_noise_float(vec3(p.add(bend).mul(vec2(0.0052, 0.0125)), time.mul(0.012))).abs();
   const patches = smoothstep(0.02, 0.34, mx_noise_float(vec3(p.mul(0.0024), 7)));
   // Broken where the wind has torn them, and spread wide in some places

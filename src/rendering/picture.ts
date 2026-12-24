@@ -123,7 +123,7 @@ export class Picture {
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
-      const white = SUN.colour.mul(cloud.x).add((light.cloudShade as unknown as THREE.Node<'vec3'>).mul(cloud.y).mul(1.25)).toVar();
+      const white = SUN.colour.mul(cloud.x).add((light.cloudShade as unknown as THREE.Node<'vec3'>).mul(cloud.y).mul(0.95)).toVar();
       // Far clouds fade into the haze like everything else
       const haze = exp(pow(cloud.z.mul(light.mist), 1.6).negate()).oneMinus();
       // Whatever burns near a cloud lights it up from there

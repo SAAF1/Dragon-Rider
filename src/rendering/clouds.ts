@@ -82,13 +82,15 @@ export class CloudField {
     const billow = texture3D(this.noise, drift.div(vec3(980, 760, 980)), int(0)).r;
     const base = billow.mul(profile).sub(cover.oneMinus()).div(max(cover, 0.05));
     if (!fine) return clamp(base.mul(1.6), 0, 1);
-    const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(210), int(0)).g;
+    // Billows grow on billows
+    const puff = texture3D(this.noise, drift.add(this.wind.mul(0.3)).div(vec3(415, 350, 415)), int(0)).g;
+    const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(170), int(0)).g.mul(0.55).add(puff.mul(0.45));
     let worn = mix(wisp, wisp.oneMinus(), clamp(level.mul(4), 0, 1));
     if (away) {
       const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(61, 53, 61)), int(0)).g;
-      worn = worn.add(curl.oneMinus().sub(0.42).mul(smoothstep(1500, 300, away)).mul(0.62));
+      worn = worn.add(curl.oneMinus().sub(0.42).mul(smoothstep(4200, 300, away)).mul(0.7));
     }
-    return clamp(base.sub(worn.mul(0.38).mul(base.oneMinus())).mul(3.2), 0, 1);
+    return clamp(base.sub(worn.mul(0.52).mul(base.oneMinus())).mul(3), 0, 1);
   }
 
   /** Share of sunlight that reaches a point through the clouds above it. */
