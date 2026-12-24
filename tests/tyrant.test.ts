@@ -144,6 +144,39 @@ describe('the blows of Ignis-Maw', () => {
     expect(actsOf(near.tyrant).some((a) => a.startsWith('lash'))).toBe(true);
   });
 
+  it('uses both its blows on the run and tires at every marked place, whatever it is doing there', () => {
+    const circle = Array.from({ length: 10 }, (_, i) => new THREE.Vector3(Math.sin((i / 10) * 6.283) * 600, 900, 600 - Math.cos((i / 10) * 6.283) * 600));
+    for (const [least, blow] of [[0.33, 'spit'], [0.012, 'gale']] as const) {
+      let at = 0, speed = 40;
+      const { told, tyrant } = battle(150, (t) => { t.who.least = least; t.who.vigour = least + 0.3; t.flee(circle, 0.05, [0.2, 0.5, 0.8]); }, (t, fight) => {
+        // Somebody who follows along the way at a steady pace
+        t.who.vigour = least + 0.3;
+        at = at || 0.03 * 3770;
+        at += speed / 30;
+        const a = (at / 3770) * 6.283, s = fight.vael.state;
+        Object.assign(s.position, { x: Math.sin(a) * 600, y: 900, z: 600 - Math.cos(a) * 600 });
+        Object.assign(s, { heading: Math.PI / 2 - a, airspeed: speed });
+      });
+      expect(told.filter((k) => k === 'lash').length).toBeGreaterThan(2);
+      expect(told.filter((k) => k === blow).length).toBeGreaterThan(2);
+      expect(told.filter((k) => k === 'ram').length).toBeGreaterThan(3); // about 6 km, and three places in each 3.8
+      expect(tyrant.part).toBe(blow === 'spit' ? 2 : 3);
+    }
+  });
+
+  it('cannot be broken off before there is a warning to see', () => {
+    let soonest = 9, since = 0, move = '';
+    battle(150, () => undefined, (t, fight) => {
+      if (t.move === 'reel' && move !== 'reel') soonest = Math.min(soonest, since);
+      since = t.since; move = t.move;
+      t.who.vigour = 1;
+      fight.bolts.length = 0;
+      fight.bolts.push({ at: { ...t.who.state.position }, going: { x: 0, y: 0, z: 1 }, by: fight.vael, age: 0 });
+    });
+    expect(soonest).toBeLessThan(3); // it has been broken off at all
+    expect(soonest).toBeGreaterThan(0.5);
+  });
+
   it('is hurt far more while it is spent than while it fights, and reels only when it is struck before a blow', () => {
     const lost = { spent: 0, other: 0 }, from = new Set<string>();
     let was = 1, move = 'prowl';

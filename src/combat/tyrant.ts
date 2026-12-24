@@ -26,6 +26,10 @@ const MOVES: Record<Exclude<Move, 'prowl' | 'run' | 'act'>, { warns: number; las
 };
 /** Blows hurt it this many times less while it fights, and while it is spent or reels. The way to wear it down is to live through its blows and strike when they are over. */
 const HIDE = { fights: 58, open: 21 };
+/** How far a blow must be wound up before it can be broken off: nobody earns that before there is a warning to see. */
+const SHOWN = 0.4;
+/** Metres ahead that it keeps on the run, and when it lets its pursuer come close to its tail. How long it waits for that, in seconds. */
+const LEAD = { far: 74, near: 36, waits: 9 };
 /** Fireballs it spits at its pursuer, and the seconds between them. */
 const BALLS = { many: 3, every: 0.5 };
 /** Below this strength it no longer holds back in the open: two strokes of the wings instead of one, and less rest. */
@@ -72,6 +76,10 @@ export class Tyrant {
   private turn = 0;
   private side = 1;
   private rest = 3;
+  /** On the run: above 0 while it lets its pursuer come near, to strike with its tail. */
+  private lure = 0;
+  /** It has passed a place where it tires, and will as soon as its move is over. */
+  private tires = false;
   private fight?: Fight | undefined;
   private guarded = 0;
   private readonly rush = new THREE.Vector3();
@@ -133,6 +141,8 @@ export class Tyrant {
   flee(points: readonly THREE.Vector3[], from: number, tires: readonly number[]): void {
     const path = new THREE.CatmullRomCurve3([...points], true, 'centripetal');
     path.arcLengthDivisions = 600;
+    this.tires = false;
+    this.lure = 0;
     this.course = { path, long: path.getLength(), at: from * path.getLength(), tires };
     this.begin('run');
   }
@@ -171,7 +181,7 @@ export class Tyrant {
     if (this.mind.staggered) {
       this.mind.staggered = false;
       // Only a blow that it is winding up for can be broken off by a hit
-      if (this.guarded <= 0 && this.threat > 0 && this.threat < 1) {
+      if (this.guarded <= 0 && this.threat > SHOWN && this.threat < 1) {
         this.guarded = 9;
         this.begin('reel');
         this.news.push({ kind: 'reel', at: p.at });
@@ -275,14 +285,16 @@ export class Tyrant {
     const here = ((course.at / long) % 1 + 1) % 1, tangent = path.getTangentAt(here, w);
     const front = (p.at.x - vael.position.x) * tangent.x + (p.at.y - vael.position.y) * tangent.y + (p.at.z - vael.position.z) * tangent.z;
     this.gap = front > 0 ? away : -away;
-    const pace = this.spent ? 25 : this.move === 'gale' ? clamp(vael.airspeed * 0.85, 24, 60) : clamp(vael.airspeed + (74 - this.gap) * 0.5, 27, 74);
+    const pace = this.spent ? 25 : this.move === 'gale' ? clamp(vael.airspeed * 0.85, 24, 60) : clamp(vael.airspeed + ((this.lure > 0 ? LEAD.near : LEAD.far) - this.gap) * 0.5, 27, 74);
     const was = here;
     course.at += pace * dt;
     const now = ((course.at / long) % 1 + 1) % 1;
     // To spit it rises a little, or Vael would hide it from the player
     const lift = this.move === 'spit' ? 13 * smoothstep(this.since, 0, 1.2) : 0;
     p.update({ at: path.getPointAt(now, v).setY(v.y + lift), going: tangent.clone().multiplyScalar(pace), fast: 110, grip: 95, ...(this.move === 'spit' && { face: Math.atan2(vael.position.x - p.at.x, vael.position.z - p.at.z), firm: true }) }, time, dt);
-    for (const t of course.tires) if (this.move === 'run' && (was <= t && now > t)) {
+    if (course.tires.some((t) => was <= t && now > t)) this.tires = true;
+    if (this.tires && this.move === 'run') {
+      this.tires = false;
       this.begin('spent');
       this.news.push({ kind: 'ram', at: p.at });
       this.dragon.hit(aim.set(Math.random() - 0.5, 0.3, -1).normalize(), 0.8);
@@ -303,7 +315,7 @@ export class Tyrant {
       // Over the sea it can also throw its wings open and stop dead in the player's way
       this.mind.tell('stalk', dt);
       this.beat(dt);
-      if (this.since > MOVES.gale.warns + MOVES.gale.lasts) { this.begin('run'); this.rest = 5; }
+      if (this.since > MOVES.gale.warns + MOVES.gale.lasts) { this.begin('run'); this.rest = 3; this.lure = LEAD.waits; }
       return;
     }
     if (this.move === 'spit') {
@@ -315,22 +327,25 @@ export class Tyrant {
         const starts = warns + k * BALLS.every;
         if (since > starts && since - dt <= starts) this.spit(vael);
       }
-      if (since > warns + lasts) { this.begin('run'); this.rest = 4; }
+      if (since > warns + lasts) { this.begin('run'); this.rest = 3; this.lure = LEAD.waits; }
       return;
     }
     this.mind.tell('evade', dt);
     this.rest -= dt;
-    if (this.gap <= 0 || this.rest >= 0) return;
-    // Only whoever is right behind its tail, and so sees it coming
-    if (this.gap < 52 && front > away * 0.75) {
+    this.lure -= dt;
+    // Only on whoever is behind it and has it before their eyes: nobody can answer a blow that comes from outside the picture
+    const { position: q, heading } = vael, seen = ((p.at.x - q.x) * Math.sin(heading) + (p.at.z - q.z) * Math.cos(heading)) / away > 0.6;
+    if (this.gap <= 0 || this.rest >= 0 || !seen || front < away * 0.4) return;
+    if (this.gap < 50) {
       this.begin('lash');
+      this.lure = 0;
       this.side = -this.side;
       this.dragon.act(this.side > 0 ? 'lash_left' : 'lash_right');
       this.news.push({ kind: 'roar', at: p.at });
-    } else if (this.part === 2 && this.gap < 110 && front > away * 0.6) {
+    } else if (this.lure <= 0 && this.part === 2 && this.gap < 110) {
       this.begin('spit');
       this.news.push({ kind: 'roar', at: p.at });
-    } else if (this.part === 3 && this.gap < 110 && front > away * 0.6) {
+    } else if (this.lure <= 0 && this.part === 3 && this.gap < 110) {
       this.begin('gale');
       this.strokes = 1;
       this.news.push({ kind: 'roar', at: p.at });

@@ -351,7 +351,7 @@ export class Skirmish implements WorldPart {
     // Fire gathers in the throat of whoever is about to breathe
     for (const f of fight.rivals) if (f.mind?.plan === 'warn') flames.gather(f, f.mouth, f.aim, carried(f), Math.min(1, f.mind.since), dt, f.plume ? 2.9 : 1.7);
     for (const place of this.burning) flames.smoulder(place, dt);
-    for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt);
+    for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt, b.by.plume ? 2.2 : 1);
     shown.cleared -= dt; shown.staggered -= dt; shown.primed -= dt;
     for (const n of fight.news) {
       const rival = this.rivalOf(n.who);
