@@ -171,7 +171,7 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
         w.chick.age = AGES[n - 1]!;
         w.fish.rotation.set(0.1, 0, 0);
         // Another day, and another corner of the glade
-        w.cutBack();
+        w.hero.still = w.hero.gaze = undefined;
         w.director.drop();
         w.hero.put(MEALS[n - 1]!.kael, facing(MEALS[n - 1]!.kael, MEALS[n - 1]!.vael));
         w.chick.put(MEALS[n - 1]!.vael, facing(MEALS[n - 1]!.vael, MEALS[n - 1]!.kael), AGES[n - 1]);
@@ -197,8 +197,8 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
         thrown = hero.position.clone().add(new THREE.Vector3(Math.sin(a) * long, 0, Math.cos(a) * long));
         const middle = g(0, 0, 0.6), out = thrown.distanceTo(middle);
         if (out > 4) thrown.lerp(middle, 1 - 4 / out);
-const side = hero.heading + 2.2, far = 3 + chick.size * 4, eye = chick.at.clone().lerp(thrown, 0.5).add(new THREE.Vector3(Math.sin(side) * far, 0.55 + chick.size * 0.9, Math.cos(side) * far));
-        w.director.show({ from: eye, at: () => chick.at.clone().setY(chick.at.y + 0.3 + chick.size * 1.3), fov: 46, hand: 1, lag: 5 });
+const side = hero.heading + 2.2, far = 1.7 + chick.size * 5, eye = chick.at.clone().lerp(thrown, 0.5).add(new THREE.Vector3(Math.sin(side) * far, 0.55 + chick.size * 0.9, Math.cos(side) * far));
+        w.director.show({ from: eye, at: () => chick.at.clone().setY(chick.at.y + 0.3 + chick.size * 1.3), fov: 42, hand: 1, lag: 5 });
         thrown.y = GROTTO.origin.y + 0.05;
         audio.play('step_grass', from);
       },
@@ -457,7 +457,7 @@ const a2_raid: Scene<Stage> = {
     w.set(STORY_MOODS.raid, 1.1, 'fight');
     audio.stage = 'scout';
     audio.prepare('fight', 'torch_whoosh', 'vael_grown_roar', 'vael_grown_anger', 'vael_grown_worry');
-    w.gather({ who: 'halvard', at: DECK.folk[1]!, facing: RAID_MIDDLE, clip: 'wave' }, { who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'cower' }, { who: 'villager_b', at: DECK.spawn, facing: DECK.folk[0]!, clip: 'cower' });
+    w.gather({ who: 'halvard', at: DECK.folk[1]!, facing: RAID_MIDDLE, clip: 'wave' }, { who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'cower' });
     w.callDrakes();
   },
   update: (w) => void w.startRaid(),

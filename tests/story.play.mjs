@@ -446,6 +446,7 @@ async function play(leg) {
   const picture = async (name) => {
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.__ADVANCE__(1)); // marks on screen are placed for the size of the last step
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
