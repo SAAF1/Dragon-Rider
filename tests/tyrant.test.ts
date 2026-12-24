@@ -129,10 +129,14 @@ describe('the blows of Ignis-Maw', () => {
 
   it('strikes with its tail in the arches, and over the sea also stops in the way with a gale', () => {
     const circle = Array.from({ length: 10 }, (_, i) => new THREE.Vector3(Math.sin((i / 10) * 6.283) * 600, 900, 600 - Math.cos((i / 10) * 6.283) * 600));
-    const run = (least: number) => battle(80, (t) => { t.who.least = least; t.who.vigour = least + 0.2; t.flee(circle, 0.05, []); }, (t, fight) => Object.assign(fight.vael.state.position, t.ahead(-70)));
-    const arches = run(0.33), sea = run(0.012);
+    let turned = 0;
+    const run = (least: number) => battle(80, (t) => { t.who.least = least; t.who.vigour = least + 0.2; t.flee(circle, 0.05, []); }, (t, fight) => { if (t.news.some((n) => n.kind === 'spit')) turned = Math.max(turned, off(t, fight.vael.state.position)); Object.assign(fight.vael.state.position, t.ahead(-70)); });
+    const arches = Object.assign(run(0.33), { wide: turned }), sea = run(0.012);
     expect(arches.tyrant.part).toBe(2);
     expect(arches.told).not.toContain('gale');
+    expect(arches.told.filter((k) => k === 'spit').length).toBeGreaterThan(5);
+    expect(arches.seen.some((n) => n.who === arches.vael && n.kind === 'hit')).toBe(true);
+    expect(arches.wide).toBeLessThan(0.7); // it has turned round before it spits
     expect(sea.tyrant.part).toBe(3);
     expect(sea.told).toContain('gale');
     const near = battle(60, (t) => { t.who.least = 0.33; t.flee(circle, 0.05, []); }, (t, fight) => Object.assign(fight.vael.state.position, t.ahead(-40)));

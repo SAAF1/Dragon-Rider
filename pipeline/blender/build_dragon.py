@@ -386,11 +386,25 @@ def lower_detail(obj, data, name, ratio):
     small.data = obj.data.copy()
     small.name = name
     bpy.context.collection.objects.link(small)
-    mod = small.modifiers.new("lod", "DECIMATE")
-    mod.ratio = ratio
     bpy.context.view_layer.objects.active = small
-    bpy.ops.object.modifier_apply(modifier="lod")
+    # Each material by itself: a wing as thin as paper gives way last, and the body would pay for it
+    limit = (ratio + 0.04) * len(small.data.polygons)
+    for part in sorted(np.unique(data["slot_v"]), reverse=True):  # the body last: it gets what the others leave
+        groups = small.vertex_groups.new(name="part")
+        slot_v = np.zeros(len(small.data.vertices), int)
+        for poly in small.data.polygons:
+            slot_v[list(poly.vertices)] = poly.material_index
+        groups.add(np.flatnonzero(slot_v == part).tolist(), 1, "REPLACE")
+        whole = len(small.data.polygons)
+        mine = sum(poly.material_index == part for poly in small.data.polygons)
+        mod = small.modifiers.new("lod", "DECIMATE")
+        mod.vertex_group, mod.vertex_group_factor = "part", 1000
+        goal = ratio * mine if part else np.clip(limit - (whole - mine), 0.6 * ratio * mine, ratio * mine)
+        mod.ratio = 1 - (mine - goal) / whole
+        bpy.ops.object.modifier_apply(modifier="lod")
+        small.vertex_groups.remove(small.vertex_groups["part"])
     v, f = arrays(small)
+    log(name, "triangles by material", np.bincount([poly.material_index for poly in small.data.polygons]))
     slot = np.empty(len(small.data.polygons), int)
     small.data.polygons.foreach_get("material_index", slot)
     slot_v = np.zeros(len(v), int)
