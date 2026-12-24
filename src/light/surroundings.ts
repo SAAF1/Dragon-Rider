@@ -330,8 +330,8 @@ export class Surroundings {
       const from = normalize(n.add(lean.mul(open.oneMinus()).mul(1.3))).toVar();
       const deck = this.cloudBelow(place).toVar();
       const free = sumGlow(from, (i) => v3(this.above.c[i]!.add(mix(this.sea.c[i]!, this.deck.c[i]!, deck))));
-      // Half of what comes from sky and sea has been through haze and cloud on its way and lost some of its blue
-      const paler = mix(v3(vec3(dot(free, vec3(0.2126, 0.7152, 0.0722)))), free, 0.62);
+      // What comes in low has been through haze and cloud on its way and lost some of its blue. From overhead it has not
+      const paler = mix(v3(vec3(dot(free, vec3(0.2126, 0.7152, 0.0722)))), free, smoothstep(-0.1, 0.8, n.y).mul(0.34).add(0.58));
       return paler.mul(open).add(this.stone(place, n, map.a).mul(open.oneMinus()));
     })() as unknown as Vec3;
   }
@@ -397,7 +397,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
-    if (!material.transparent && !material.alphaToCoverage) {
+    if (!material.transparent && !material.userData.cut) {
       const { directDiffuse, directSpecular } = context.reflectedLight;
       diffuseColor.a.assign(dot(directDiffuse.add(directSpecular), vec3(0.2126, 0.7152, 0.0722)).mul(surroundings.mistShare(cameraPosition, positionWorld).oneMinus()));
     }

@@ -27,23 +27,43 @@ export class Develop {
   private readonly eyeSeen = texture(this.lastEye.texture);
   private readonly eyeNow = texture(this.eye.texture);
   private readonly u = { pixel: uniform(new THREE.Vector2()), settle: uniform(1), grain: uniform(0) };
-  private readonly passes: { quad: THREE.QuadMesh; into: () => THREE.RenderTarget }[];
-  private readonly pipeline: THREE.RenderPipeline;
+  private passes: { quad: THREE.QuadMesh; into: () => THREE.RenderTarget }[] = [];
+  private pipeline!: THREE.RenderPipeline;
   private started = false;
 
-  constructor(private readonly renderer: THREE.WebGPURenderer, whole: THREE.Texture, private readonly light: Surroundings) {
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly light: Surroundings) {}
+
+  /** What the light of the scene is multiplied by to make a print of it, as the eye was one picture ago. */
+  get exposure(): THREE.Node<'float'> {
+    return exp2(this.stops()) as unknown as THREE.Node<'float'>;
+  }
+
+  /**
+   * Partly by what is seen, and partly by the light that falls on it, so that cloud stays white and basalt black. It does not settle all the way either: dusk stays
+   * darker than noon. Between what is in view and what the light itself is worth, so storms stay dark and noon stays bright. Where everything in view lies in shade,
+   * more than a stop below that, the eye opens up further.
+   */
+  private stops(): THREE.Node<'float'> {
+    const { light } = this;
+    const apart = this.eyeNow.sample(vec2(0.5)).x.sub(light.meter);
+    const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
+    return float(MIDDLE).sub(eye.mul(0.86)).add(this.key) as unknown as THREE.Node<'float'>;
+  }
+
+  /** The picture to develop, in the full range of real light. */
+  show(whole: THREE.TextureNode): void {
     const quad = (node: THREE.Node) => {
       const material = new THREE.NodeMaterial();
       material.fragmentNode = node;
       return new THREE.QuadMesh(material);
     };
     this.passes = [
-      { quad: quad(this.shrink(texture(whole))), into: () => this.logs },
+      { quad: quad(this.shrink(whole)), into: () => this.logs },
       { quad: quad(this.look(texture(this.logs.texture))), into: () => this.eye },
       { quad: quad(this.spread(texture(this.logs.texture), vec2(1, 0))), into: () => this.across },
       { quad: quad(this.spread(texture(this.across.texture), vec2(0, 1))), into: () => this.base },
     ];
-    this.pipeline = new THREE.RenderPipeline(renderer, this.print(texture(whole)));
+    this.pipeline = new THREE.RenderPipeline(this.renderer, this.print(whole));
   }
 
   setSize(width: number, height: number): void {
@@ -149,15 +169,9 @@ export class Develop {
       const here = uv();
       // A lens spreads a little of all light, far and wide, and takes it from where it was. Round the very brightest spots film itself glows red
       const spilt = glare.rgb.div(3).toVar();
-      const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.075)).toVar();
+      const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.028)).toVar();
       seen.addAssign(max(spilt.sub(seen), 0).mul(vec3(0.05, 0.016, 0.004)));
-      // Partly by what is seen, and partly by the light that falls on it, so that cloud stays white and basalt black.
-      // It does not settle all the way either: dusk stays darker than noon.
-      // Between what is in view and what the light itself is worth, so storms stay dark and noon stays bright. Where everything in view
-      // lies in shade, more than a stop below that, the eye opens up further
-      const apart = this.eyeNow.sample(vec2(0.5)).x.sub(light.meter).toVar();
-      const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
-      const exposure = float(MIDDLE).sub(eye.mul(0.86)).add(this.key).toVar();
+      const exposure = this.stops().toVar();
       const neutral = mix(vec3(1), light.tone, 0.62).toVar();
       // In blue shade the eye, and whoever sets a film camera, lean the other way. Gold and red are left as they are: that warmth is the point of them
       const cast = this.eyeNow.sample(vec2(0.5)).yz.sub(vec2(log2(neutral.x.div(neutral.y)), log2(neutral.z.div(neutral.y)))).toVar();
@@ -181,8 +195,8 @@ export class Develop {
 
       // Wide areas come closer together in brightness, and what is finer than they are is kept. Nothing is sharpened: that is the light's work
       const from = wide.add(exposure).sub(MIDDLE).toVar();
-      const to = from.lessThan(0).select(from.mul(0.9), from.mul(0.92));
-      const print = to.add(MIDDLE).add(level.sub(wide).mul(1.04));
+      const to = from.lessThan(0).select(from.mul(0.97), from.mul(0.9));
+      const print = to.add(MIDDLE).add(level.sub(wide).mul(1.1));
       const shown = seen.mul(exp2(print.sub(level))).toVar();
 
       const colour = this.film(shown).toVar();

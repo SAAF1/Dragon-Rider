@@ -9,11 +9,11 @@ import { CloudField } from '../../../src/rendering/clouds';
 import { Picture } from '../../../src/rendering/picture';
 
 /** One picture: which clip and moment, from where, looking at what (metres), and how wide the lens is (degrees). */
-export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number }
+export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number; /** Another figure on its back: its name, clip and moment. */ wear?: [string, string, number] }
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
 export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean }
 declare global {
-  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -51,6 +51,9 @@ window.drawViews = async (name, views, columns, width, height) => {
   if (!figure) throw new Error(`no ${name}`);
   figure.object.position.copy(PLACE);
   scene.add(figure.object);
+  const worn = views.find((v) => v.wear)?.wear?.[0];
+  const pack = worn ? await Figure.load(worn) : undefined;
+  if (pack) figure.socket('back')!.add(pack.object);
   const sheet = document.createElement('canvas');
   sheet.width = width * columns;
   sheet.height = height * Math.ceil(views.length / columns);
@@ -60,7 +63,7 @@ window.drawViews = async (name, views, columns, width, height) => {
   const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
   ahead.lookAt(0, 0, -1); // the subject faces +z, so "straight behind" is -z
   let lit = '';
-  for (const [i, { clip = 'idle', time = 0, from, at, lens = 30, light = 'noon', level }] of views.entries()) {
+  for (const [i, { clip = 'idle', time = 0, from, at, lens = 30, light = 'noon', level, wear }] of views.entries()) {
     if (light !== lit) {
       const { aside, ...mood } = LIGHTS[light];
       atmosphere.apply('arches_golden', ahead, aside, mood);
@@ -73,8 +76,16 @@ window.drawViews = async (name, views, columns, width, height) => {
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    figure.play(clip === 'idle' ? 'run' in figure.clips ? 'run' : 'walk' : 'idle', { fade: 0 }); // so that a looping clip starts from its beginning
-    figure.play(clip, { fade: 0 });
+    const names = Object.keys(figure.clips);
+    if (names.length) {
+      figure.play(names.find((n) => n !== clip)!, { fade: 0 }); // so that a looping clip starts from its beginning
+      figure.play(clip, { fade: 0 });
+    }
+    if (pack && wear) {
+      pack.play(Object.keys(pack.clips).find((n) => n !== wear[1])!, { fade: 0 });
+      pack.play(wear[1], { fade: 0 });
+      pack.update(wear[2], camera);
+    }
     floor.visible = !clip.startsWith('ride') && !['glide', 'fall'].includes(clip);
     figure.update(time, camera);
     atmosphere.update(camera, 40, target);
@@ -93,10 +104,9 @@ window.drawViews = async (name, views, columns, width, height) => {
   document.body.replaceChildren(sheet);
 };
 
-window.drawRides = async (rides, columns, width, height) => {
-  const vael = await Dragon.load('vael');
-  const rider = await Rider.load(vael);
-  if (!rider) throw new Error('no rider');
+window.drawRides = async (rides, columns, width, height, name = 'vael') => {
+  const vael = await Dragon.load(name);
+  const rider = name === 'vael' ? await Rider.load(vael) : undefined;
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');
@@ -119,7 +129,7 @@ window.drawRides = async (rides, columns, width, height) => {
       const where = { ...PLACE, x: PLACE.x, y: PLACE.y, z: PLACE.z, heading: 0, pitch: THREE.MathUtils.degToRad(pitch), bank: THREE.MathUtils.degToRad(m.bank) };
       vael.fly(where, m, step);
       vael.object.updateMatrixWorld(true);
-      rider.fly(where, m, step);
+      rider?.fly(where, m, step);
     };
     for (let n = 0; n < 90; n++) fly(all);
     const then = { ...all, ...motion };
@@ -134,7 +144,7 @@ window.drawRides = async (rides, columns, width, height) => {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     vael.update(camera, 0);
-    rider.update(camera);
+    rider?.update(camera);
     atmosphere.update(camera, 40, target);
     await new Promise<void>((done) => {
       let frame = 0;

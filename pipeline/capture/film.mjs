@@ -1,7 +1,7 @@
 /**
  * Films the real game flying, one picture per step of game time, so motion can be judged on a machine without a GPU.
  *
- *   npx vite build && node pipeline/capture/film.mjs [--shot skim|turn|climb] [--seconds 3] [--fps 24] [--out renders/film]
+ *   npx vite build && node pipeline/capture/film.mjs [--shot skim|turn|climb] [--seconds 3] [--fps 24] [--out renders/film] [--dist a copy of dist, to go on building meanwhile]
  *
  * Writes <out>/<shot>.mp4 and <shot>_strip.jpg, twelve pictures spread over the clip.
  */
@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
   options: {
     shot: { type: 'string', default: 'climb' }, seconds: { type: 'string', default: '3' }, fps: { type: 'string', default: '24' },
-    out: { type: 'string', default: 'renders/film' }, width: { type: 'string', default: '768' }, quality: { type: 'string', default: 'performance' },
+    out: { type: 'string', default: 'renders/film' }, width: { type: 'string', default: '768' }, quality: { type: 'string', default: 'performance' }, dist: { type: 'string', default: 'dist' },
   },
 });
 /** Keys held before filming, for a number of seconds or until the dragon is where the shot starts, then while filming. */
@@ -34,7 +34,7 @@ rmSync(frames, { recursive: true, force: true });
 mkdirSync(frames, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 
-const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const small = { width: 128, height: 72 };
 const page = await browser.newPage({ viewport: small });

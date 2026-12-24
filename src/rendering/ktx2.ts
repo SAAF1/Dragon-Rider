@@ -39,7 +39,7 @@ export async function loadTexture(name: string): Promise<THREE.Texture> {
   if (!url) throw new Error(`No processed texture called ${name}`);
   const map = await (await ktx2Loader()).loadAsync(url);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 4;
+  map.anisotropy = 8;
   map.needsUpdate = true;
   return map;
 }

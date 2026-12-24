@@ -137,7 +137,7 @@ export class Grass extends THREE.Group {
     const half = float(ring.wide).mul(smoothstep(1, 11, range).mul(0.4).add(0.6)).mul(own.mul(0.5).add(0.75)).mul(0.5).mul(t.mul(0.35).add(0.85)).mul(step(0.001, grow));
     const place = foot.add(spine(t as unknown as THREE.Node<'float'>)).add(facing.mul(side.mul(half)));
 
-    const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
+    const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0 });
     material.positionNode = place;
 
     // Red: tone of the blade. Green: across it. Blue: how far up it. Alpha: distance to its edge.

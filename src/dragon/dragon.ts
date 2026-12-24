@@ -58,24 +58,17 @@ export class Dragon implements WorldPart {
     return new Dragon(name, (await loadAsset(name)).scene);
   }
 
-  /** Several wild ones of another colour and build that share one model. They are never drawn at the finest level. */
-  static async wild(name: string, count: number, tint: THREE.Color, stage: Stage): Promise<Dragon[]> {
+  /** Several of a kind that share their shapes and pictures. They are not the hero, and cast plain shadows. */
+  static async flock(name: string, count: number): Promise<Dragon[]> {
     const { scene } = await loadAsset(name);
-    return Array.from({ length: count }, () => {
-      const dragon = new Dragon(name, clone(scene) as THREE.Group, tint);
-      dragon.build = stage;
-      dragon.finest = 1;
-      // Their shadows fall on the sea far below, if anywhere: only the landscape's map needs them
-      dragon.object.traverse((node) => { if (node.layers.isEnabled(HERO_LAYER)) { node.layers.disable(HERO_LAYER); node.castShadow = false; } });
-      return dragon;
-    });
+    const models = Array.from({ length: count - 1 }, () => clone(scene) as THREE.Group);
+    return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Its build in flight, and the finest level of detail it is worth. */
-  private build: Stage = 'tier_1_scout';
+  /** The finest level of detail to draw, for scenes with much else to draw. */
   finest = 0;
 
-  private constructor(name: string, model: THREE.Group, tint?: THREE.Color) {
+  private constructor(name: string, model: THREE.Group, hero = true) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -110,10 +103,10 @@ export class Dragon implements WorldPart {
       node.frustumCulled = false; // its bounds do not follow the wings
       // Nobody would miss the shadow of an eye
       node.receiveShadow = true;
-      node.castShadow = !(node.material as THREE.Material).name.endsWith('_eye');
-      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
+      if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
@@ -192,7 +185,7 @@ export class Dragon implements WorldPart {
     if (!this.body) {
       this.place(undefined, undefined, true);
       this.object.visible = true;
-      this.grow(this.build);
+      this.grow('tier_1_scout');
       this.body = new FlyingBody();
     }
     this.pose(this.body.update(motion, dt));
@@ -203,6 +196,11 @@ export class Dragon implements WorldPart {
     this.breathe(motion.beat, motion.effort * (1 - motion.tuck));
     this.air.time += dt;
     this.air.speed = Math.min(motion.speed / 30, 2);
+  }
+
+  /** Out of sight until the next fly() or stand(). */
+  hide(): void {
+    this.place(undefined, undefined, false);
   }
 
   /** Begin a move, such as an attack. Only while flying. */
@@ -249,7 +247,7 @@ export class Dragon implements WorldPart {
   }
 
   private chooseLevel(camera: THREE.Camera): void {
-    const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x / (this.finest ? 0.8 : 1), LOD_AT));
+    const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x, LOD_AT));
     this.levels.forEach((node, i) => { node.visible = i === level; });
   }
 }

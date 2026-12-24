@@ -32,10 +32,10 @@ async function loadSod(): Promise<Sod> {
 }
 
 /** Colours in linear light, before the textures vary them. */
-const LUSH = vec3(0.102, 0.116, 0.029);
-const DEEP = vec3(0.05, 0.062, 0.019);
+const LUSH = vec3(0.096, 0.1, 0.036);
+const DEEP = vec3(0.048, 0.054, 0.022);
 const STRAW = vec3(0.265, 0.205, 0.082);
-export const MOSS = vec3(0.088, 0.1, 0.02);
+export const MOSS = vec3(0.08, 0.082, 0.026);
 export const SOIL = vec3(0.06, 0.044, 0.03);
 
 /** Vertex shaders have no screen to measure, so they must name the mipmap they want. */
@@ -68,7 +68,7 @@ export function sodDamp(p: Vec3, drift: Float): Float {
  */
 export function sodHold(p: Vec3, up: Float, drift: Float, grain: Grain, sample: Sampler): Float {
   const near = sample(grain.fine, p.xz.div(7)).b, wide = sample(grain.fine, p.zx.div(29)).b;
-  return up.add(near.sub(0.5).mul(0.3)).add(wide.sub(0.5).mul(0.3)).add(drift.sub(0.5).mul(0.4)).sub(0.5).div(0.24)
+  return up.add(near.sub(0.5).mul(0.3)).add(wide.sub(0.5).mul(0.3)).add(drift.sub(0.5).mul(0.4)).sub(0.44).div(0.24)
     .sub(sodDamp(p, drift).mul(6)) as unknown as Float;
 }
 

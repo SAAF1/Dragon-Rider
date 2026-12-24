@@ -33,6 +33,10 @@ export class ChaseCamera {
   private reach: number;
   private shake = 0;
   private age = 0;
+  /** Something to keep in the picture besides the dragon, such as a rival. */
+  interest?: { x: number; y: number; z: number } | undefined;
+  private lean = 0;
+  private lift = 0;
   private readonly from = new THREE.Vector3();
   private readonly fromFacing = new THREE.Quaternion();
   private readonly fromFov: number;
@@ -59,8 +63,18 @@ export class ChaseCamera {
     const strain = THREE.MathUtils.smoothstep(s.load, 2.35, 3.4) * THREE.MathUtils.smoothstep(s.airspeed, 32, 60);
     this.shake = Math.min(1, Math.max(this.shake * Math.exp(-4.5 * dt), strain * 0.6, impact > 3 ? impact / 30 : 0));
 
-    const level = Math.cos(this.pitch);
-    back.set(-Math.sin(this.heading) * level, -Math.sin(this.pitch), -Math.cos(this.heading) * level);
+    // Swing round so that dragon and rival both stay in view, as far as that goes without losing the way ahead
+    let lean = 0, lift = 0;
+    if (this.interest) {
+      const x = this.interest.x - at.x, y = this.interest.y - at.y, z = this.interest.z - at.z, flat = Math.hypot(x, z);
+      lean = THREE.MathUtils.clamp(wrap(Math.atan2(x, z) - this.heading) * 0.6, -0.75, 0.75) * THREE.MathUtils.smoothstep(flat, 8, 30);
+      lift = THREE.MathUtils.clamp(Math.atan2(y, Math.max(flat, 20)) * 0.45, -0.35, 0.35);
+    }
+    this.lean += (lean - this.lean) * follow(2.6);
+    this.lift += (lift - this.lift) * follow(2.6);
+    const heading = this.heading + this.lean, pitch = this.pitch + this.lift;
+    const level = Math.cos(pitch);
+    back.set(-Math.sin(heading) * level, -Math.sin(pitch), -Math.cos(heading) * level);
     focus.set(at.x, at.y, at.z);
     goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31));
     goal.y += shape.height;

@@ -1,6 +1,6 @@
 /**
  * Flies the real game with real keys, in legs that run side by side: climb, turn and pause; dive and skim the
- * sea; hit a cliff and fly on; take off in the other zones. Fails on any console error, or if dragon or camera enter rock or water.
+ * sea; hit a cliff and fly on; take off in the other zones; fight the wild dragons of the crown. Fails on any console error, or if dragon or camera enter rock or water.
  *
  *   npx vite build && npm run fly [-- --leg cliff] [--out renders/flight]
  */
@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/flight' }, leg: { type: 'string' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/flight' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -81,6 +81,24 @@ const LEGS = {
     s = await watch(6);
     check(Math.hypot(s.position.x - crash.x, s.position.y - crash.y, s.position.z - crash.z) > 40 && s.airspeed > 10, `flies on after the crash: ${say(s)}`);
   },
+  async fight({ hold, watch, check, picture }) {
+    const chase = async (n) => {
+      const goal = n.fight?.target ?? n.fight?.rivals.find((r) => r.vigour > 0);
+      if (!goal) return hold();
+      const [x, y, z] = [goal.x - n.position.x, goal.y - n.position.y, goal.z - n.position.z], away = Math.hypot(x, y, z);
+      const off = Math.atan2(x, z) - n.heading, turn = Math.atan2(Math.sin(off), Math.cos(off)), climb = Math.atan2(y, Math.hypot(x, z)) - n.pitch;
+      await hold(...(n.airspeed < 36 ? ['Space'] : []), ...(turn > 0.1 ? ['KeyA'] : turn < -0.1 ? ['KeyD'] : []), ...(climb > 0.12 ? ['KeyW'] : climb < -0.12 ? ['KeyS'] : []),
+        ...(Math.abs(turn) < 0.5 && away < 200 && Math.floor(n.clock / 0.6) % 2 ? ['KeyR'] : []));
+    };
+    let s = await watch(60, (n) => n.fight?.rivals.some((r) => r.plan !== 'roam'), chase);
+    check(s.fight?.rivals.length === 3 && s.fight.rivals.some((r) => r.plan !== 'roam'), `wild dragons come: ${JSON.stringify(s.fight?.rivals.map((r) => r.plan))}`);
+    s = await watch(60, (n) => n.fight.rivals.some((r) => r.plan === 'warn' || r.plan === 'breathe'), chase);
+    check(s.fight.rivals.some((r) => r.plan === 'warn' || r.plan === 'breathe'), 'one roars and breathes fire');
+    await picture('fight');
+    s = await watch(150, (n) => n.fight.rivals.some((r) => r.vigour <= 0), chase);
+    check(s.fight.rivals.some((r) => r.vigour < 1), `Vael's fire strikes home: ${JSON.stringify(s.fight.rivals.map((r) => [r.plan, +r.vigour.toFixed(2)]))}, own strength ${s.fight.vigour.toFixed(2)}`);
+    await picture('fight_later');
+  },
   async zones({ page, press, hold, watch, check }) {
     for (const zone of ['altitude_academy', 'altitude_crown']) {
       await page.keyboard.press('KeyP');
@@ -96,9 +114,9 @@ const LEGS = {
     }
   },
 };
-const ZONE = { zones: 'altitude_arches', basics: 'altitude_cloudsea', sea: 'altitude_cloudsea', cliff: 'altitude_skarhold' };
+const ZONE = { fight: 'altitude_crown', zones: 'altitude_arches', basics: 'altitude_cloudsea', sea: 'altitude_cloudsea', cliff: 'altitude_skarhold' };
 
-const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 

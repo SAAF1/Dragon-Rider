@@ -100,6 +100,11 @@ export class Atmosphere {
     this.light.become(mood, atOnce);
   }
 
+  /** False while a scene that stands still is drawn again and again. */
+  set shadowsMove(yes: boolean) {
+    for (const { shadow } of [this.sun, this.hero]) shadow.autoUpdate = yes;
+  }
+
   /** hero is what the sharp shadow map follows. */
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.time.value = time;

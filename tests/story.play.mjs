@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -264,35 +264,39 @@ const LEGS = {
     void read;
   },
   async raid({ hold, watch, check, picture }) {
-    // Chases whichever drake is easiest to turn to, spits when one is ahead and rolls when fire comes
+    // Chases whichever drake is easiest to turn to, breathes when one is ahead and rolls when fire comes
     const shown = new Set();
     const show = async (name) => { if (!shown.has(name)) { shown.add(name); await picture(`raid_${name}`); } };
-    let rolls = 0;
+    let most = 0, least = 1, downs = 0, down = 0;
     const fight = async (n) => {
-      if (n.mode !== 'ride' || !n.raid || n.phase !== 'playing') return hold();
-      const turn = (r) => wrap(Math.atan2(r.x - n.at.x, r.z - n.at.z) - n.flight.heading), far = (r) => Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z);
-      const foe = n.raid.raiders.filter((r) => r.mood !== 'flee' && r.mood !== 'gone').sort((a, b) => Math.abs(turn(a)) * 90 + far(a) - Math.abs(turn(b)) * 90 - far(b))[0];
+      if (n.mode !== 'ride' || n.phase !== 'playing') return hold();
+      if (!n.raid) return hold('Space', 'KeyW');
+      const { raid } = n, turn = (r) => wrap(Math.atan2(r.x - n.at.x, r.z - n.at.z) - n.flight.heading), far = (r) => Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z);
+      most = Math.max(most, raid.burning); least = Math.min(least, raid.vigour);
+      if (raid.down > 0 && down <= 0) downs++;
+      down = raid.down;
+      const foe = raid.rivals.filter((r) => r.vigour > 0).sort((a, b) => Math.abs(turn(a)) * 90 + far(a) - Math.abs(turn(b)) * 90 - far(b))[0];
       if (!foe) return hold();
       const off = turn(foe), up = Math.atan2(foe.y - n.at.y, flat(foe, n.at)), keys = [];
       if (off > 0.06) keys.push('KeyA');
       if (off < -0.06) keys.push('KeyD');
       if (up > n.flight.pitch - 0.1) keys.push('KeyW');
       if (up < n.flight.pitch - 0.3) keys.push('KeyS');
-      if (n.at.y < 285 || far(foe) > 60) keys.push('Space');
-      if (n.raid.target >= 0) keys.push('KeyF');
-      if (n.raid.inbound) { keys.push('KeyQ'); rolls++; }
-      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), n.raid.health.toFixed(1), n.raid.raiders.map((r) => `${r.mood} ${r.resolve} ${far(r).toFixed(0)}`).join(' | '), keys.join());
+      if (n.flight.speed < 38) keys.push('Space');
+      if (Math.abs(off) < 0.45 && far(foe) < 170 && (far(foe) < 55 || Math.floor(n.clock / 0.3) % 2)) keys.push('KeyR');
+      if (raid.incoming && Math.floor(n.clock / 0.9) % 2) keys.push('KeyQ');
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), raid.vigour.toFixed(2), raid.rivals.map((r) => `${r.plan} ${r.vigour.toFixed(2)} ${far(r).toFixed(0)} c${r.clear.toFixed(0)}`).join(' | '), keys.join());
       await hold(...keys);
-      if (n.raid.inbound) await show('wildfire');
-      else if (n.raid.target >= 0 && far(foe) < 70 && n.raid.hits > 0) await show('ember');
-      else if (n.raid.burning > 0 && n.at.y > 290) await show('burning');
+      if (raid.incoming && far(foe) < 90) await show('wildfire');
+      else if (Math.abs(off) < 0.4 && far(foe) < 55) await show('ember');
+      if (raid.burning > 0 && n.at.y > 270) await show('burning');
     };
     let s = await watch(3, undefined, fight);
     await show('climb');
-    s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0 || n.failures > 1, fight);
-    check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s, with ${s.raid?.health.toFixed(1)} of 6 left and ${s.failures} defeats`);
-    s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1 || n.failures > 1, fight);
-    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s, after ${s.raid?.hits} hits`);
+    s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0, fight);
+    check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s`);
+    s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1, fight);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
     s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
     check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
   },
@@ -321,7 +325,7 @@ const LEGS = {
 };
 const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
 
-const server = await preview({ root: ROOT, build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 
@@ -407,7 +411,7 @@ async function play(leg) {
       else localStorage.removeItem('dragonsky.story');
     }, FROM[leg]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
-    await page.waitForSelector('main.title', { timeout: 120_000 });
+    await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];

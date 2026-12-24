@@ -14,16 +14,32 @@ import { createServer } from 'vite';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
 const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
-const riding = name === 'ride';
+const beast = ['crimson_drake', 'cinder_blood', 'vael'].includes(name);
+const riding = name === 'ride' || beast;
 const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
-const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`).extras.clips);
+const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`)?.extras.clips ?? '{}');
 const animal = name.startsWith('crag_');
 /** People taller than Kael are seen from as much higher up and further away. */
 const tall = { villager_a: 1.82, villager_b: 1.68, astrid: 1.72, halvard: 1.85, soren: 1.82 }[name] / 1.7 || 1;
 const FROM = { side: [3.6, 1.1, 0.7], front: [0.9, 1.2, 3.6], other: [-3.0, 1.2, 2.0], back: [-1.5, 1.4, -3.4] };
 
 let views, columns, width, height;
+if (kind === 'thing') { // something without a face: five sides and a low sun. wanted: its height and how far away to stand, in metres
+  const [high, far] = (wanted ?? '1,3').split(',').map(Number);
+  columns = 3;
+  [width, height] = [640, 640];
+  views = [[25, 'noon'], [90, 'noon'], [160, 'noon'], [250, 'noon'], [40, 'behind'], [60, 'storm']].map(([a, light]) => ({ from: [Math.sin((a * Math.PI) / 180) * far, high * 0.75, Math.cos((a * Math.PI) / 180) * far], at: [0, high / 2, 0], lens: 28, light }));
+} else if (kind === 'glider') {
+  columns = 3;
+  [width, height] = [640, 480];
+  const on = (clip, time, pack, from, at = [0, 0.95, 0], lens = 34) => ({ clip, time, wear: pack, from, at, lens });
+  views = [
+    on('glide', 0, ['kael_glider', 'soar', 0], [3.2, 1.6, 3.2]), on('glide', 0.9, ['kael_glider', 'soar', 0.6], [4.4, 1.1, 0.2]), on('glide', 0, ['kael_glider', 'soar', 0], [0.6, 1.0, 1.9], [0, 0.95, 0.4], 40),
+    on('glide', 1.8, ['kael_glider', 'soar', 1.2], [-2.2, 2.4, -3.6]), on('idle', 0, ['kael_glider', 'folded', 0], [2.2, 1.6, -3.4], [0, 1.0, 0]), on('walk', 0.3, ['kael_glider', 'folded', 0], [3.4, 1.4, 1.6], [0, 1.0, 0]),
+    ...[0.12, 0.25, 0.38].map((t) => on('jump', 0.3 + t, ['kael_glider', 'open', t], [2.2, 1.8, -4.0], [0, 1.1, 0], 40)),
+  ];
+} else
 if (riding) {
   columns = 3;
   [width, height] = [640, 480];
@@ -40,6 +56,11 @@ if (riding) {
       { from: [7, 1.2, 2], lens: 34, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } },
       { from: [7, 1.2, 2], lens: 34, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } },
       { from: [5, 1.6, 5], lens: 34, motion: { effort: 1, beat: 0.02, speed: 24 } },
+    ],
+    dragon: [
+      { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42 }, { from: [9, 0.6, 0], at: [0, 0, -0.5], lens: 48, motion: { effort: 1, beat: 0.25 } }, { from: [1.6, 0.9, 5.4], at: [0, 0.6, 2.2], lens: 30 },
+      { from: [-4, 4, -9], at: [0, 0, 0], lens: 48 }, { from: [2, -6, 6], at: [0, 0, 0], lens: 52, light: 'behind' }, { from: [0.5, 12, -0.5], at: [0, 0, -0.6], lens: 50 },
+      { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } }, { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } }, { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42, light: 'storm' },
     ],
     light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
   };
@@ -87,7 +108,7 @@ page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && co
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
-if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height]);
+if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;
