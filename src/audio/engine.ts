@@ -2,13 +2,15 @@ import { DEFAULTS, type Volumes } from '../core/settings';
 import { echoOf } from './echo';
 import { SOUNDS, TAKES, track, type Call, type LoopName, type Mood, type OnceName, type Stage } from './bank';
 import {
-  busGains, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
+  busGains, canvasFor, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
   type Bus, type Ear, type Fall, type Motion, type Place, type Playing, type Space,
 } from './mixer';
 
 /** Most one-off sounds at once, and most placed loops at once. */
 export const VOICES = 24;
 const PLACED_LOOPS = 8;
+/** Brings a scene up to about -18 LUFS; found with `npm run story -- --record` and pipeline/audio/check_mix.py. */
+const LOUDER = 1;
 /** A sound that has to be fetched first is still worth playing this many seconds late, by priority: the story's own rather late than never. */
 const LATE = { 1: 0.15, 2: 0.3, 3: 1.5 } as const;
 
@@ -22,6 +24,8 @@ export interface Lasting {
   move(position: Place): void;
   /** 0..1 on top of the distance. */
   level(level: number): void;
+  /** How fast it goes round, 1 as recorded: canvas flutters faster in a stronger wind. */
+  rate(rate: number): void;
   stop(fade?: number): void;
 }
 /** warm() takes 0, asleep, to 1, about to hatch. */
@@ -34,10 +38,22 @@ interface Strand {
   near: number;
   far: number;
   gain: number;
-  begin(out: AudioNode, ctx: AudioContext): (() => void) | undefined;
+  rate?: number;
+  begin(out: AudioNode, ctx: AudioContext): { end: () => void; rate?: AudioParam } | undefined;
   /** Set while it sounds. */
-  live?: { gain: GainNode; pan: StereoPannerNode; end: () => void };
+  live?: { gain: GainNode; pan: StereoPannerNode; end: () => void; rate?: AudioParam | undefined };
   update?: (dt: number) => void;
+}
+
+/** Straight up to 0.7, and then ever flatter towards 0.84, which is -1.5 dB. */
+function ceilingCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(4097), knee = 0.7, top = 0.84;
+  for (let i = 0; i < curve.length; i++) {
+    // The curve covers inputs up to twice full scale; engine.ts halves the signal first
+    const x = ((i / 2048) - 1) * 2, a = Math.abs(x);
+    curve[i] = Math.sign(x) * (a <= knee ? a : knee + (top - knee) * Math.tanh((a - knee) / (top - knee)));
+  }
+  return curve;
 }
 
 /** What the engine plays by itself, wherever the listener is. */
@@ -70,6 +86,8 @@ export class AudioEngine {
   /** Music stays in the background until then. */
   private hushed = 0;
   private stand?: GainNode;
+  /** The same for wind and water. */
+  private shade?: GainNode;
 
   private room: Space = 'open';
   private readonly rooms = new Map<Space, { send: GainNode; echo: ConvolverNode }>();
@@ -151,7 +169,7 @@ export class AudioEngine {
     const url = takes[take]!, asked = ctx.currentTime;
     const at = position && { x: position.x, y: position.y, z: position.z };
     const go = (buffer: AudioBuffer | undefined) => {
-      if (buffer && !this.paused && ctx.currentTime - asked < LATE[sound.priority] + delay) this.voice(buffer, sound.priority, level * decibels(sound.gain), (options.speed ?? 1) * (1 + (Math.random() * 2 - 1) * sound.vary), sound.bus, at, asked + delay);
+      if (buffer && !this.paused && ctx.currentTime - asked < LATE[sound.priority] + delay) this.voice(buffer, sound.priority, level * decibels(sound.gain), (options.speed ?? 1) * (1 + (Math.random() * 2 - 1) * sound.vary), sound.bus, at, asked + delay, name);
     };
     const buffer = this.ready.get(url);
     if (buffer) go(buffer);
@@ -223,7 +241,7 @@ export class AudioEngine {
       const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
       source.connect(out);
       source.start(0, Math.random() * buffer.duration);
-      return () => source.stop();
+      return { end: () => source.stop(), rate: source.playbackRate };
     } });
   }
 
@@ -244,10 +262,10 @@ export class AudioEngine {
           tone.start();
           return tone;
         }) };
-        return () => {
-          for (const tone of parts!.tones) tone.stop();
+        return { end: () => {
+          for (const tone of parts?.tones ?? []) tone.stop();
           parts = undefined;
-        };
+        } };
       },
       update: (dt) => {
         phase += dt * eggRate(warmth);
@@ -299,7 +317,9 @@ export class AudioEngine {
     if (!motion) return;
     if (craft === 'glider') {
       this.canvas?.move(motion.position);
-      this.canvas?.level(Math.min(1, motion.airspeed / 24) ** 1.5);
+      const { level, rate } = canvasFor(motion.airspeed, motion.load);
+      this.canvas?.level(level);
+      this.canvas?.rate(rate);
       return;
     }
     const size = this.stage === 'grown' ? 1 : 1.25;
@@ -334,7 +354,9 @@ export class AudioEngine {
     this.setWind(now);
     this.setBeds(now);
     this.setStrands(now, dt);
-    this.stand!.gain.setTargetAtTime(this.tune * (now < this.hushed ? 0.12 : 1), now, now < this.hushed ? 0.15 : 0.7);
+    const spoken = now < this.speaks, quiet = now < this.hushed ? 0.12 : spoken ? 0.55 : 1;
+    this.stand!.gain.setTargetAtTime(this.tune * quiet, now, quiet < 1 ? 0.12 : 0.7);
+    this.shade!.gain.setTargetAtTime(spoken ? 0.6 : 1, now, spoken ? 0.12 : 0.6);
   }
 
   private note(name: string): void {
@@ -345,9 +367,23 @@ export class AudioEngine {
   report(): object {
     const level = this.meter ? this.meter() : 0;
     return { state: this.ctx?.state ?? 'none', music: this.music?.mood ?? null, voices: this.voices.length, loops: [...this.strands].filter((s) => s.live).length,
-      beds: this.beds?.filter((b) => b.started).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), wanted: this.wanted, stand: this.stand && +this.stand.gain.value.toFixed(2), space: this.room, cloud: +this.cloud.toFixed(2), heard: Object.fromEntries(this.log), loaded: this.ready.size, falls: hearFalls(this.falls, this.ear), level };
+      beds: this.beds?.filter((b) => b.started).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), wanted: this.wanted, stand: this.stand && +this.stand.gain.value.toFixed(2), space: this.room, cloud: +this.cloud.toFixed(2), heard: Object.fromEntries(this.log), trace: this.trace, now: this.ctx?.currentTime, loaded: this.ready.size, falls: hearFalls(this.falls, this.ear), level };
   }
   private meter?: () => number;
+  private out?: AudioNode;
+  /** Vael's voice on its own, before it joins the effects. */
+  private speech?: GainNode;
+  /** Until when Vael speaks. Music and wind give way. */
+  private speaks = 0;
+  /** For tests: when each sound began, and where. Filled once it is there. */
+  private trace?: { name: string; time: number; pan: number; level: number }[];
+
+  /** For tests: the parts of the mix, to be recorded one by one. From now on every start is written down in report().trace. */
+  tap(): Record<string, AudioNode> | undefined {
+    if (!this.buses) return undefined;
+    this.trace ??= [];
+    return { out: this.out!, vael: this.speech!, music: this.buses.music, ambience: this.shade! };
+  }
 
   // ---------------------------------------------------------------- inside
 
@@ -362,9 +398,12 @@ export class AudioEngine {
     this.ctx = ctx;
     // Loud moments that pile up are pressed together instead of crackling
     const master = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 10, ratio: 10, attack: 0.003, release: 0.2 });
-    master.connect(ctx.destination);
+    // Whatever is still too loud is rounded off just below full scale
+    const ceiling = new WaveShaperNode(ctx, { curve: ceilingCurve(), oversample: '4x' });
+    master.connect(new GainNode(ctx, { gain: 0.5 * LOUDER })).connect(ceiling).connect(ctx.destination);
     const meter = new AnalyserNode(ctx, { fftSize: 4096 });
-    master.connect(meter);
+    ceiling.connect(meter);
+    this.out = ceiling;
     this.meter = () => {
       const data = new Float32Array(meter.fftSize);
       meter.getFloatTimeDomainData(data);
@@ -384,8 +423,12 @@ export class AudioEngine {
     this.veil.connect(master);
     for (const name of ['effects', 'ambience'] as const) {
       this.buses[name].disconnect();
-      this.buses[name].connect(this.veil);
     }
+    this.shade = new GainNode(ctx);
+    this.buses.ambience.connect(this.shade).connect(this.veil);
+    this.buses.effects.connect(this.veil);
+    this.speech = new GainNode(ctx);
+    this.speech.connect(this.buses.effects);
     this.setRoom(ctx);
     this.makeWind(ctx);
     this.beds = (['sea', 'skim', 'waterfall', 'village_day', 'village_night'] as const).map((name) => {
@@ -428,7 +471,7 @@ export class AudioEngine {
     this.ready.delete(url);
   }
 
-  private voice(buffer: AudioBuffer, priority: number, level: number, speed: number, bus: Bus, at: Place | undefined, starts: number): void {
+  private voice(buffer: AudioBuffer, priority: number, level: number, speed: number, bus: Bus, at: Place | undefined, starts: number, name: string): void {
     const ctx = this.ctx!, now = ctx.currentTime;
     const begins = Math.max(starts, now), next = { priority, level, ends: begins + buffer.duration / speed };
     const place = placeFor(this.voices, next, VOICES);
@@ -440,7 +483,10 @@ export class AudioEngine {
     }
     const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: speed });
     const gain = new GainNode(ctx, { gain: level });
-    source.connect(gain).connect(new StereoPannerNode(ctx, { pan: at ? panOf(this.ear, at) : 0 })).connect(this.buses![bus]);
+    const pan = at ? panOf(this.ear, at) : 0, spoken = name.startsWith('vael_');
+    source.connect(gain).connect(new StereoPannerNode(ctx, { pan })).connect(spoken ? this.speech! : this.buses![bus]);
+    if (spoken && level > 0.05) this.speaks = Math.max(this.speaks, next.ends);
+    this.trace?.push({ name, time: begins, pan, level });
     const voice: Voice = { ...next, source, gain, starts: begins };
     this.voices[place] = voice;
     source.onended = () => void (this.voices = this.voices.filter((v) => v !== voice));
@@ -455,6 +501,7 @@ export class AudioEngine {
         strand.position.x = p.x; strand.position.y = p.y; strand.position.z = p.z;
       },
       level: (level) => void (strand.level = level),
+      rate: (rate) => void (strand.rate = rate),
       stop: (fade = 0.5) => {
         this.strands.delete(strand);
         this.hush(strand, fade);
@@ -481,13 +528,14 @@ export class AudioEngine {
       if (level < 0.002 || i >= PLACED_LOOPS) return this.hush(strand, 0.5);
       if (!strand.live) {
         const gain = new GainNode(this.ctx!, { gain: 0 }), pan = new StereoPannerNode(this.ctx!);
-        const end = strand.begin(gain, this.ctx!);
-        if (!end) return;
+        const begun = strand.begin(gain, this.ctx!);
+        if (!begun) return;
         gain.connect(pan).connect(this.buses!.effects);
-        strand.live = { gain, pan, end };
+        strand.live = { gain, pan, ...begun };
         if (strand.name) this.note(strand.name);
       }
       strand.live.gain.gain.setTargetAtTime(level * strand.gain, now, 0.08);
+      if (strand.rate !== undefined) strand.live.rate?.setTargetAtTime(strand.rate, now, 0.15);
       strand.live.pan.pan.setTargetAtTime(strand.position ? panOf(this.ear, strand.position) : 0, now, 0.08);
     });
   }
@@ -549,7 +597,7 @@ export class AudioEngine {
     const m = this.motion;
     // On the ground there is a breeze, stronger higher up
     const air = m ? m.airspeed : 5 + Math.min(Math.max(this.ear.y, 0) / 220, 7);
-    const w = windFor(air, m?.tuck, m?.flare);
+    const w = windFor(air, m?.tuck, m?.flare, m && this.craft === 'glider' ? (m.load ?? 1) - 1 : 0);
     const gust = 1 + w.gusts * (0.5 * Math.sin(now * 1.9 + Math.sin(now * 0.73) * 2) + 0.35 * Math.sin(now * 5.3 + Math.sin(now * 1.7) * 3));
     const set = ([filter, gain]: [BiquadFilterNode, GainNode], level: number, at: number) => {
       gain.gain.setTargetAtTime(level, now, 0.12);
