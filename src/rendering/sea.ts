@@ -11,6 +11,7 @@ import { flicker } from './steady';
 import { heave, phaseOf, surge, SWELL, swellHeight, SWELLS, WIND } from './surge';
 import { SHORE_REACH, type Shore } from '../world/shore';
 import { SUN } from './sun';
+import { WAKE } from './wake';
 import type { Surroundings } from '../light/surroundings';
 
 export { SWELL, swellHeight };
@@ -158,8 +159,8 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
     const step = shoreArea.z.div(SHORE_SIZE).mul(2), here = shore(q).x, lean = vec2(shore(q.add(vec2(step, 0)) as Vec2).x.sub(here), shore(q.add(vec2(0, step)) as Vec2).x.sub(here));
     return { toRock: here, ...surge(q, lean.div(max(length(lean), 0.01)) as Vec2) };
   };
-  const pressed = strike(rest as Vec2);
-  moved = moved.add(vec3(0, heave(pressed.toRock as Float, pressed.since, pressed.force).mul(smoothstep(260, 120, away)), 0));
+  const nearRock = strike(rest as Vec2);
+  moved = moved.add(vec3(0, heave(nearRock.toRock as Float, nearRock.since, nearRock.force).mul(smoothstep(260, 120, away)), 0));
 
   const p = varying(rest);
   const toEye = cameraPosition.sub(positionWorld);
@@ -167,13 +168,21 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const view = toEye.div(distance).toVar() as Vec3;
   // Metres of sea that one pixel covers. Waves shorter than that can not be seen one by one: they make the mirror rough instead
   const px = dFdx(p).toVar(), py = dFdy(p).toVar(), one = max(length(px), 1e-4), other = max(length(py), 1e-4), grain = sqrt(one.mul(other)).toVar();
+  /** Slow noise, 0..1, whose patches are about so many metres wide. */
+  const patchy = (q: Vec2, metres: number, seed: number, drift = 0) => texture(wander, q.div(metres * 4).add(vec2(seed, seed * 1.7)).add(time.mul(drift))).toVar();
+  // Currents bend everything that lies on the water, so nothing repeats in straight rows
+  const current = (metres: number, seed: number, drift: number) => texture(wander, p.div(metres * 4).add(vec2(seed, seed * 1.7)).add(time.mul(drift))).level(float(5)).r;
+  const bend = vec2(current(420, 0.13, 0.0005), current(510, 0.57, -0.0004)).sub(0.5).mul(150).toVar();
+  // Crests of the long swell are short and wander. Close by they lie where swellHeight says; far off, where nobody can tell, they may bend and break off
+  const wandering = smoothstep(250, 1100, distance).toVar(), swept = p.add(bend.mul(wandering).mul(1.7)).toVar() as unknown as Vec2;
+  const broken = mix(float(1), smoothstep(0.32, 0.66, current(260, 0.83, 0.0006)).mul(1.5).add(0.15), wandering).toVar();
   let slope: Vec2 = vec2(0, 0);
   let bunch: Float = float(0), lift: Float = float(0), unseen: Float = float(0);
   for (const w of SWELLS) {
-    const steep = SWELL.mul(w.k * w.height), way = vec2(w.x, w.z);
+    const steep = SWELL.mul(w.k * w.height).mul(broken), way = vec2(w.x, w.z);
     const covers = abs(dot(way, px)).add(abs(dot(way, py))).mul(w.k * 0.5);
     const clear = exp(covers.mul(covers).negate()).toVar();
-    const wave = phase(w, p).toVar();
+    const wave = phase(w, swept).toVar();
     slope = slope.sub(way.mul(sin(wave).mul(steep).mul(clear)));
     bunch = bunch.add(cos(wave).mul(steep).mul(clear));
     lift = lift.add(cos(wave).mul(w.height).mul(clear));
@@ -181,12 +190,6 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   }
   bunch = bunch.toVar();
   slope = slope.div(max(float(1).sub(bunch.mul(SHARPNESS)), 0.4));
-
-  /** Slow noise, 0..1, whose patches are about so many metres wide. */
-  const patchy = (q: Vec2, metres: number, seed: number, drift = 0) => texture(wander, q.div(metres * 4).add(vec2(seed, seed * 1.7)).add(time.mul(drift))).toVar();
-  // Currents bend everything that lies on the water, so nothing repeats in straight rows
-  const current = (metres: number, seed: number, drift: number) => texture(wander, p.div(metres * 4).add(vec2(seed, seed * 1.7)).add(time.mul(drift))).level(float(5)).r;
-  const bend = vec2(current(420, 0.13, 0.0005), current(510, 0.57, -0.0004)).sub(0.5).mul(150).toVar();
 
   // Wind waves: one texture at several sizes, turned and sliding at different speeds so no pattern shows
   const layer = (metres: number, off: number, speed: number) => {
@@ -219,6 +222,9 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Rocks, falls, and the foam that drifts away from both
   const near = shore(p).toVar(), toRock = near.x, pool = near.z.mul(patchy(p, 9, 0.2, 0.05).r.mul(0.9).add(0.5)).toVar(), trailing = near.w;
 
+  // What a low flight does to the water
+  const track = WAKE.at(p).toVar();
+  slope = slope.add(track.xy).add(WAKE.pressed(p));
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar() as Vec3;
   /** How much the slopes inside one pixel differ. */
   const rough = sqrt(unseen.add(0.0004)).toVar();
@@ -290,7 +296,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const torn = patchy(p, 48, 0.9, 0.0015).r.toVar(), fields = smoothstep(0.42, 0.75, patchy(p, 420, 0.43).r).toVar();
   const streaks = smoothstep(0.42, 0.8, patchy(drawn.mul(vec2(0.07, 1)) as Vec2, 9, 0.21).r).mul(smoothstep(0.25, 0.75, torn)).mul(fields.mul(0.38).add(0.12).add(smoothstep(0.8, 1.5, gust).mul(0.4))).mul(SWELL.mul(0.8).add(0.1)).toVar();
   const drifting = pow(trailing, 0.8).mul(smoothstep(0.32, 0.72, torn.mul(0.6).add(patchy(drawn.mul(vec2(0.16, 1)) as Vec2, 23, 0.66).r.mul(0.5)))).mul(SWELL.mul(0.6).add(0.35));
-  const fresh = clamp(max(max(cap, surf.mul(1.15)), pool.mul(1.5)).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
+  const fresh = clamp(max(max(max(cap, surf.mul(1.15)), pool.mul(1.5)), track.z).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
   const old = clamp(max(max(shed, streaks.mul(0.72)), drifting.mul(0.68)).add(fresh.mul(0.3)), 0, 0.95).toVar();
   const showing = (amount: Float, web: Float) => smoothstep(float(0.98).sub(amount), float(1.72).sub(amount), web).mul(smoothstep(0.03, 0.2, amount));
   // Far off the net is finer than a pixel, and only its share of white is left
