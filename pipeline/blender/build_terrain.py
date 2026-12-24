@@ -6,8 +6,8 @@
     add --dress to redo only the plants and waterfalls of the last build
     add --review for turntable stills, or --stills to render them from the last build without sculpting again
 
-Writes assets/processed/: <name>.glb (three LODs), terrain_<name>.webp (normal and occlusion), terrain_<name>.json
-(plants and waterfalls), and the shared terrain_*.webp. Use --jobs to sculpt several formations at once.
+Writes assets/processed/: <name>.glb (four LODs, the last for haze and shadows), terrain_<name>.ktx2 (normal and occlusion), terrain_<name>.json
+(plants and waterfalls), and the shared terrain_*.ktx2. Use --jobs to sculpt several formations at once.
 """
 import argparse
 import json
@@ -22,22 +22,21 @@ from terrain.shapes import SHAPES
 def formation(name, review):
     import bpy
     import numpy as np
-    from PIL import Image
 
-    from terrain import scatter, sculpt
+    from terrain import scatter, sculpt, textures
     common.fresh()
     s = sculpt.Sculpt(name)
     lods = s.lods()
-    image = Image.fromarray(sculpt.bake(s, lods[0], s.shape.texture))
-    image.save(common.PROCESSED / f"terrain_{name}.webp", quality=84, alpha_quality=80, method=6, exact=True)
-    dress(s, lods[0])
+    textures.save(f"terrain_{name}", sculpt.bake(s, lods[0], s.shape.texture))
+    falls = dress(s, lods[0])
     for o in lods:
         mesh = o.data
         where = np.empty(len(mesh.vertices) * 3, np.float32)
         mesh.vertices.foreach_get("co", where)
-        glow = scatter.cave_mask(where.reshape(-1, 3), s.rows)
+        # Red: grotto light. Green: wet from a waterfall.
+        glow, wet = scatter.cave_mask(where.reshape(-1, 3), s.rows), scatter.wet_mask(where.reshape(-1, 3), falls)
         colour = mesh.color_attributes.new("glow", "FLOAT_COLOR", "POINT")
-        colour.data.foreach_set("color", np.stack([glow, glow, glow, np.ones_like(glow)], 1).ravel())
+        colour.data.foreach_set("color", np.stack([glow, wet, np.zeros_like(glow), np.ones_like(glow)], 1).ravel())
         o.data.materials.clear()
     common.export(lods, name)
     sculpt.log(f"{name}: LODs {[common.triangles(o) for o in lods]}")
@@ -57,11 +56,14 @@ def dress(s, rock):
     falls = []
     for start, degrees, width, drop in s.shape.falls:
         path = scatter.waterfall(s, start, np.radians(degrees), width, drop)
-        falls.append({"width": width, "path": [[x, z, -y] for x, y, z in path]})
+        falls.append({"width": width, "path": path})
+    plants = scatter.clear_water(plants, falls)
+    game = [{"width": f["width"], "path": [[x, z, -y] for x, y, z in f["path"]]} for f in falls]
     # Game axes: (x, y, z) here is (x, z, -y) there.
     rows = [[int(c), *(round(float(v), 1) for v in (x, z, -y, tall)), round(turn), round(float(b), 2)] for c, x, y, z, tall, turn, b in plants]
-    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": falls}, separators=(",", ":")) + "\n")
+    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": game}, separators=(",", ":")) + "\n")
     sculpt.log(f"{name}: {len(rows)} plants, {len(falls)} waterfalls")
+    return falls
 
 
 def redress(name):

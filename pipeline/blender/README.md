@@ -29,3 +29,21 @@ No Blender install is needed: `bpy` is Blender as a Python module.
 ```bash
 npm run critic:asset -- --name vael --plate 14_vael_ortho_turnaround
 ```
+
+## Terrain
+
+```bash
+.venv/bin/python pipeline/blender/build_terrain.py --jobs 2
+```
+
+About 15 minutes on 4 CPUs. `--only stack_mesa --review` builds one formation and renders its turntable, and `--dress` redoes only plants and waterfalls.
+
+* `terrain/shapes.py`: what each formation is made of. **Edit this to change or add a shape.**
+* `terrain/rock.py`: the rock as a distance field. Beds, joints, columns and cracks are cut into the masses here, so every shape shares one geology.
+* `terrain/sculpt.py`: field to mesh to LODs. The normal and occlusion bake reads the field directly, not a high-resolution mesh.
+* `terrain/scatter.py`: where plants grow and water falls. Waterfall paths are tested against the rock, so they never pass through it.
+* `terrain/plants.py`: photographs Poly Haven's scanned plants into one atlas. The card order must match `cardRect()` in `src/world/terrainPlants.ts`, and a test checks it.
+* `terrain/textures.py`: the tiling rock and turf.
+* `terrain/review.py`: turntables dressed as in the game.
+
+Terrain textures are separate `.ktx2` files, compressed for the GPU by `ktx2.mjs`, not inside the `.glb`: every formation shares the tiling set, and the baked normals are in model space, which glTF has no slot for. Placement is in `src/world/terrainLayout.ts`.

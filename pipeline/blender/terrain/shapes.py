@@ -7,6 +7,7 @@ import numpy as np
 from .rock import cave, prism, tube
 
 STACK = (1.24, 1.1, 1.03, 1.0, 0.98, 0.96, 0.92)
+HUNG = (0.22, 0.52, 0.8, 0.96, 1.02, 1.0, 0.95)
 SHEER = (1.12, 1.05, 1.0, 1.0, 1.02, 1.0, 0.96)
 
 
@@ -42,14 +43,16 @@ def _skerries(rng, count, reach, radius, top):
     for _ in range(count):
         a, r = rng.uniform(0, math.tau), reach * rng.uniform(0.85, 1.12)
         rows.append(prism(rng, (r * math.cos(a), r * math.sin(a)), (-14, top * rng.uniform(0.15, 1)), radius * rng.uniform(0.5, 1.2),
-                          (1.6, 1.4, 1.2, 1, 0.8, 0.6, 0.35), tilt=(math.cos(a) * -0.6, math.sin(a) * -0.6), lean=(-math.cos(a) * 6, -math.sin(a) * 6), blend=3))
+                          (1.5, 1.35, 1.2, 1.05, 0.95, 0.85, 0.7), tilt=rng.uniform(-0.35, 0.35, 2), lean=(-math.cos(a) * 6, -math.sin(a) * 6), blend=3))
     return rows
 
 
 def stack_mesa(rng):
     """Plate 01, right: a broad stack with a sloping grass cap."""
-    rows = [prism(rng, (0, 0), (-14, 262), 84, STACK, tilt=(0.1, -0.05), squash=0.8)]
-    rows += _cluster(rng, (0, 0), 9, 78, 34, 250, STACK, squash=0.8, drop=(0.03, 0.4))
+    wedge = (1.42, 1.24, 1.1, 1.0, 0.92, 0.84, 0.74)
+    rows = [prism(rng, (-6, 0), (-14, 262), 88, wedge, tilt=(0.3, -0.1), lean=(-14, 0), squash=0.8)]
+    rows += [prism(rng, (62, -8), (-14, 205), 56, wedge, tilt=(0.34, 0.0), lean=(-10, 0), blend=3.5)]
+    rows += _cluster(rng, (0, 0), 8, 84, 33, 232, wedge, squash=0.8, drop=(0.12, 0.68))
     rows += _skerries(rng, 8, 104, 17, 34)
     return Shape(np.array(rows), 101, 20000, floor=-8)
 
@@ -79,7 +82,7 @@ def stack_wall(rng):
                                   tilt=(rng.uniform(-0.15, 0.15), -side * 0.3), blend=2.5))
     rows.append(cave((52, -52, 6), (17, 30, 34)))
     rows.append(cave((-70, 58, 0), (15, 26, 24)))
-    return Shape(np.array(rows), 103, 24000, floor=-8, columnar=0.45, falls=(((-40, 0, 270), 84, 8, 285),))
+    return Shape(np.array(rows), 103, 24000, floor=-8, columnar=0.45, falls=(((-40, 0, 270), 84, 12, 285),))
 
 
 def stack_split(rng):
@@ -107,7 +110,7 @@ def spire(rng):
     rows += _cluster(rng, (0, 0), 10, 206, 44, 760, profile, squash=0.94, drop=(0.05, 0.62))
     rows += _cluster(rng, (0, 0), 9, 236, 34, 380, (1.3, 1.15, 1.05, 1, 1, 1, 0.9), squash=0.94, drop=(0.05, 0.85))
     rows.append(cave((0, -262, 10), (40, 62, 52)))
-    return Shape(np.array(rows), 105, 38000, slabs=8.0, floor=-8, texture=2048, step=1.7, columnar=0.35, falls=(((40, -90, 760), -80, 17, 810),))
+    return Shape(np.array(rows), 105, 38000, slabs=8.0, floor=-8, texture=2048, step=1.7, columnar=0.35, falls=(((40, -90, 760), -80, 30, 810),))
 
 
 def _hanging(rng, centre, radius, top, depth, count, squash=1.0, turn=0.0):
@@ -135,14 +138,14 @@ def isle_broad(rng):
     rows.append(prism(rng, (-34, 14), (-60, 74), 52, SHEER, tilt=(0.12, 0.05), blend=4))
     rows.append(prism(rng, (-62, -14), (-60, 40), 34, SHEER, tilt=(0.1, 0.15), blend=3.5))
     rows.append(cave((38, -96, -46), (30, 34, 21)))
-    return Shape(np.array(rows), 201, 22000, falls=(((30, 10, 0), 40, 13, 330), ((20, -40, 0), -80, 8, 300)))
+    return Shape(np.array(rows), 201, 22000, slabs=4.0, falls=(((30, 10, 0), 40, 22, 330), ((20, -40, 0), -80, 14, 300)))
 
 
 def isle_shard(rng):
     """A tall, narrow drop of rock."""
     rows = _hanging(rng, (0, 0), 62, 0, 230, 8, squash=0.85)
     rows.append(prism(rng, (14, 6), (-40, 34), 30, SHEER, tilt=(-0.2, 0.1), blend=3.5))
-    return Shape(np.array(rows), 202, 10000, columnar=0.5)
+    return Shape(np.array(rows), 202, 10000, columnar=0.5, slabs=4.0)
 
 
 def isle_ridge(rng):
@@ -150,7 +153,7 @@ def isle_ridge(rng):
     rows = _hanging(rng, (-66, 0), 70, 12, 150, 7, squash=0.75)
     rows += _hanging(rng, (62, 8), 62, -14, 178, 7, squash=0.85)
     rows.append(tube((-60, 0, -22), (60, 6, -36), (34, 30), (24, 20)))
-    return Shape(np.array(rows), 203, 15000, columnar=0.3, falls=(((-66, 0, 12), -100, 7, 300),))
+    return Shape(np.array(rows), 203, 15000, columnar=0.3, falls=(((-66, 0, 12), -100, 13, 300),))
 
 
 def _arch(points, width, height):
@@ -168,20 +171,48 @@ def _curve(keys, count):
 
 
 def arch_hero(rng):
-    """Plate 09: one body of rock. Two cliff islands, and an arch that flares out of both of them."""
-    rows = _hanging(rng, (-430, 0), 150, 40, 330, 11, squash=0.9)
-    rows += _hanging(rng, (430, 40), 142, 20, 310, 11, squash=0.95)
-    # Cliffs standing behind the arch's feet, taller than its springing point.
-    for x, y, r, z in ((-505, 30, 74, 190), (-446, 62, 58, 146), (-560, -30, 46, 118), (506, 66, 78, 214), (440, 92, 56, 160), (556, 0, 48, 128)):
-        rows.append(prism(rng, (x, y), (-90, z), r, SHEER, tilt=rng.uniform(-0.12, 0.12, 2), blend=5))
-    path = _curve([(-452, 30, 40), (-352, 18, 108), (-210, 4, 192), (-40, -4, 236), (130, 4, 232), (290, 22, 176), (396, 44, 100), (470, 60, 40)], 14)
-    rows += _arch(path, (78, 52, 38, 32, 30, 34, 50, 80), (74, 46, 30, 24, 23, 27, 44, 76))
-    rows.append(cave((-392, -132, -8), (58, 58, 34)))
-    rows.append(cave((420, -112, -30), (50, 56, 36)))
-    rows.append(cave((-512, -118, -86), (36, 44, 24)))
-    return Shape(np.array(rows), 301, 52000, texture=2048, step=1.35, columnar=0.45, falls=(
-        ((-400, -40, 40), -80, 17, 430), ((-470, -60, 40), -110, 8, 400), ((-340, -40, 30), -60, 8, 400),
-        ((400, -30, 20), -110, 15, 420), ((480, -40, 20), -75, 9, 400)))
+    """Plate 09: one body of rock. Two overhanging cliff islands, and a lopsided arch that grows out of both.
+
+    The left island is a broad shelf, a deep recess, and a heavy block thrust out over it. The arch leaves the right
+    cliff high and thick, thins past the crown and comes down in a long leg onto the left shelf.
+    """
+    # Left: shelf, back wall, roof.
+    rows = _hanging(rng, (-448, -10), 178, -46, 330, 12, squash=0.86)
+    rows += [
+        prism(rng, (-500, 66), (-190, 196), 104, HUNG, tilt=(0.06, 0.1), rough=0.3, blend=5),
+        prism(rng, (-574, 10), (-210, 236), 72, HUNG, tilt=(0.12, 0.0), blend=4),
+        prism(rng, (-520, -46), (72, 204), 88, (0.72, 0.9, 1, 1.04, 1.02, 1, 0.94), tilt=(-0.05, 0.12), squash=0.85, blend=4),
+        prism(rng, (-440, -28), (64, 158), 62, (0.7, 0.92, 1, 1.03, 1, 1, 0.92), tilt=(-0.16, 0.08), blend=3.5),
+        prism(rng, (-604, -84), (-130, 60), 46, SHEER, tilt=(0.1, 0.2), blend=3.5),
+        prism(rng, (-352, -92), (-150, -22), 52, (0.5, 0.75, 0.9, 1, 1, 1, 0.95), tilt=(-0.1, 0.12), blend=3.5),
+    ]
+    # Right: a lower shelf that reaches in towards the middle, and a tall cliff behind it.
+    rows += _hanging(rng, (424, -20), 150, -72, 300, 10, squash=0.9)
+    rows += [
+        prism(rng, (540, 60), (-290, 262), 118, HUNG, tilt=(-0.05, 0.08), rough=0.32, blend=5),
+        prism(rng, (470, 92), (-210, 226), 84, HUNG, tilt=(0.08, 0.05), blend=4),
+        prism(rng, (590, -40), (30, 214), 80, (0.75, 0.92, 1, 1.02, 1, 1, 0.94), tilt=(0.05, 0.14), blend=4),
+        prism(rng, (616, 40), (-240, 130), 62, HUNG, tilt=(-0.1, 0), blend=3.5),
+        prism(rng, (330, -46), (-170, -84), 46, (0.4, 0.7, 0.9, 1, 1, 1, 0.95), tilt=(0.12, 0.1), blend=3.5),
+    ]
+    # Buttresses break up the backs and outer flanks.
+    for (x, y), top, reach, arc in (((-508, 60), 190, 104, (40, 210)), ((536, 62), 250, 116, (-60, 150))):
+        for degrees in np.arange(arc[0], arc[1], 34):
+            a, size, z = math.radians(degrees + rng.uniform(-9, 9)), rng.uniform(26, 46), top * rng.uniform(0.25, 0.92)
+            rows.append(prism(rng, (x + reach * math.cos(a), y + reach * math.sin(a)), (z - rng.uniform(170, 330), z), size, HUNG,
+                              tilt=(0.2 * math.cos(a), 0.2 * math.sin(a)), rough=0.3, blend=3))
+    path = _curve([(-420, 44, -40), (-338, 32, 38), (-236, 18, 116), (-110, 4, 174), (30, -4, 204), (170, 2, 212), (300, 20, 200), (404, 48, 176), (486, 66, 150)], 18)
+    rows += _arch(path, (84, 64, 50, 40, 36, 37, 46, 66, 88), (78, 58, 42, 30, 26, 29, 42, 62, 80))
+    # Rubble masses that break the arch's even line, above and below.
+    for t, up, size in ((0.2, 0.7, 40), (0.36, -0.55, 26), (0.52, 0.6, 24), (0.7, -0.6, 30), (0.8, 0.75, 38), (0.9, -0.7, 44)):
+        x, y, z = np.array([np.interp(t, np.linspace(0, 1, len(path)), path[:, k]) for k in range(3)])
+        rows.append(prism(rng, (x, y + rng.uniform(-14, 14)), (z + up * 34 - size * 0.7, z + up * 34 + size * 0.6), size, (0.6, 0.85, 1, 1, 1, 0.95, 0.85),
+                          tilt=rng.uniform(-0.2, 0.2, 2), blend=4))
+    rows.append(cave((-486, -92, 14), (96, 118, 54)))
+    rows.append(cave((484, -62, -8), (80, 112, 58)))
+    return Shape(np.array(rows), 301, 56000, texture=2048, step=1.45, columnar=0.45, slabs=8.0, falls=(
+        ((-410, -20, 140), -72, 38, 560), ((-560, -100, -40), -100, 13, 420), ((-380, -110, -50), -70, 17, 400),
+        ((-330, -70, -30), -40, 11, 390), ((560, -40, 200), -100, 27, 620), ((410, -90, -80), -95, 26, 380)))
 
 
 def arch_small(rng):

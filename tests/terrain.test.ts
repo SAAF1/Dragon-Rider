@@ -25,7 +25,7 @@ describe('terrain layout', () => {
     for (const { scale } of layout.spire) expect(836 * (Array.isArray(scale) ? scale[1] : scale!)).toBeGreaterThan(600);
   });
   it.each(Object.keys(layout) as Formation[])('has every built file for %s', (name) => {
-    for (const f of [`${name}.glb`, `terrain_${name}.webp`, `terrain_${name}.json`]) expect(files).toContain(f);
+    for (const f of [`${name}.glb`, `terrain_${name}.ktx2`, `terrain_${name}.json`]) expect(files).toContain(f);
   });
 });
 

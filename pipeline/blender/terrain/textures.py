@@ -1,4 +1,6 @@
 """Tiling detail textures: CC0 scans recoloured to the art bible's basalt and moss."""
+import subprocess
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -22,26 +24,58 @@ def _srgb(hex_colour):
     return np.array([int(hex_colour[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
 
 
-def save(name, image):
-    common.PROCESSED.mkdir(parents=True, exist_ok=True)
-    path = common.PROCESSED / f"{name}.webp"
-    Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=90, method=6, exact=True)
-    return path
+def lossless(name):
+    """The uncompressed original of a texture, which the turntables use."""
+    return common.ROOT / ".cache" / "terrain" / f"{name}.png"
+
+
+def save(name, image, colour=False):
+    """Write assets/processed/<name>.ktx2 from an image of floats 0 to 1, or of bytes."""
+    if image.dtype != np.uint8:
+        image = (np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)
+    path = lossless(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(image).save(path)
+    out = common.PROCESSED / f"{name}.ktx2"
+    subprocess.run(["node", str(common.ROOT / "pipeline/blender/ktx2.mjs"), *(["--colour"] if colour else []), str(path), str(out)], check=True)
+
+
+def _cloud(size, cells, seed):
+    """Soft noise that tiles, 0 to 1."""
+    rng = np.random.default_rng(seed)
+    total = np.zeros((size, size), np.float32)
+    for octave in range(4):
+        grid = rng.random((cells << octave, cells << octave)).astype(np.float32)
+        total += ndimage.zoom(np.pad(grid, 2, mode="wrap"), size / len(grid), order=3)[
+            2 * size // len(grid):2 * size // len(grid) + size, 2 * size // len(grid):2 * size // len(grid) + size] * 0.5 ** octave
+    return (total - total.min()) / np.ptp(total)
+
+
+def _cliff(slug, repeat, size):
+    """Tone, warmth, normal and roughness of a cliff scan, repeated to fill the tile."""
+    maps = common.polyhaven(slug, resolution="2k")
+
+    def load(m):
+        small = Image.open(maps[m]).convert("RGB").resize((size // repeat, size // repeat), Image.LANCZOS)
+        return np.tile(np.asarray(small, np.float32) / 255, (repeat, repeat, 1))
+    colour, normal, rough = load("Diffuse"), load("nor_gl"), load("Rough")
+    grey = colour.mean(2)
+    return np.dstack([_level(grey, 90), _level((colour[..., 0] - colour[..., 2]) / (grey + 0.05), 90), normal[..., :2], rough.mean(2)])
 
 
 def build():
-    # Broad scale: a sheer, vertically cracked cliff.
-    maps = common.polyhaven("marble_cliff_01", resolution="2k")
-    colour, normal, rough = (_load(maps[m]) for m in ("Diffuse", "nor_gl", "Rough"))
-    grey = colour.mean(2)
-    tone = _level(grey, 90)[..., None]
-    warm = _level((colour[..., 0] - colour[..., 2]) / (grey + 0.05), 90)[..., None]
-    dark, light, rust = _srgb("#1c1c1c"), _srgb("#9b978f"), _srgb("#7c6d59")
+    # Broad scale: 64 m of cliff. Tall narrow cracks in places, big plain faces with few joints in others.
+    size = 2048
+    cracked, plain = _cliff("marble_cliff_01", 2, size), _cliff("marble_cliff_03", 1, size)
+    mix = np.clip((_cloud(size, 3, 5) - 0.5) * 7 + 0.62 + (plain[..., 0] - cracked[..., 0]) * 0.9, 0, 1)[..., None]
+    tone, warm, nx, ny, rough = np.moveaxis(cracked + (plain - cracked) * mix, 2, 0)
+    tone, warm = tone[..., None], warm[..., None]
+    dark, light, rust = _srgb("#1c1c1c"), _srgb("#9d9990"), _srgb("#7f6d56")
     rock = dark + (light - dark) * tone ** 1.05
     rock += (rust * (0.45 + tone) - rock) * np.clip((warm - 0.52) * 1.7, 0, 0.5)
-    save("terrain_rock_colour", rock)
+    save("terrain_rock_colour", rock, colour=True)
     # Red and green: normal. Blue: roughness.
-    save("terrain_rock_normal", np.dstack([normal[..., :2], rough.mean(2) * 0.4 + 0.52]))
+    save("terrain_rock_normal", np.dstack([nx, ny, rough * 0.4 + 0.52]))
 
     # Close scale: grain, chips and hairline cracks. Blue is brightness.
     maps = common.polyhaven("rock_face_04", resolution="2k")
@@ -52,7 +86,7 @@ def build():
     colour = _load(maps["Diffuse"])
     tone = _level(colour.mean(2), 80)[..., None]
     green = _level(colour[..., 1] - colour[..., 2], 120)[..., None]
-    straw, moss, deep = _srgb("#7d7a45"), _srgb("#5d6b2c"), _srgb("#2c3517")
+    straw, moss, deep = _srgb("#80784c"), _srgb("#565c30"), _srgb("#2b301a")
     turf = deep + (moss - deep) * np.clip(tone * 1.5, 0, 1)
     turf += (straw - turf) * np.clip(0.95 - green * 1.35, 0, 0.75)
-    save("terrain_turf", turf)
+    save("terrain_turf", turf, colour=True)
