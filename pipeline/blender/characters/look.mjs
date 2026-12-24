@@ -34,6 +34,10 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   columns = 3;
   [width, height] = [640, 640];
   views = [[25, 'noon'], [90, 'noon'], [160, 'noon'], [250, 'noon'], [40, 'behind'], [60, 'storm']].map(([a, light]) => ({ from: [Math.sin((a * Math.PI) / 180) * far, high * 0.75, Math.cos((a * Math.PI) / 180) * far], at: [0, high / 2, 0], lens: 28, light }));
+} else if (kind === 'reach') { // the side of the body under a lifted arm, near and at the second level
+  columns = 4; [width, height] = [480, 480];
+  const shots = [['kneel_throw', 0.62], ['throw', 0.93], ['hook_throw', 0.6], ['touch', 1]].filter(([c]) => facts[c]);
+  views = ['glade', 'noon'].flatMap((light) => shots.map(([clip, time], i) => ({ clip, time, from: [-2.6, 1.3, 0.5], at: [0, clip.startsWith('kneel') ? 0.85 : 1.25, 0], lens: 20, light, level: i % 2 ? 1 : undefined })));
 } else if (kind === 'boots') {
   columns = 3; [width, height] = [560, 560];
   views = [['noon', undefined], ['overcast', undefined], ['noon', 1]].map(([light, level]) => ({ from: [0.6, 0.5, -1.7], at: [0, 0.32, 0], lens: 26, light, level }));
