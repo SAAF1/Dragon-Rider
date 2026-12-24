@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  BRDF_Lambert, diffuseColor, frontFacing, max, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, positionWorld, saturate, select, smoothstep, texture, uv, vec2, vec3,
+  BRDF_Lambert, diffuseColor, dot, frontFacing, max, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, positionWorld, saturate, select, smoothstep, texture, uv, vec2, vec3,
 } from 'three/tsl';
+import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
+import { SUN } from '../rendering/sun';
 
 /**
  * The look of people: skin that light sinks into, and leather with a grain finer than the baked textures can hold.
@@ -120,6 +122,11 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
   material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus());
   // Creases between the pebbles hold dirt and do not shine
   const dry = saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)).add(pores.b.oneMinus().mul(0.3).mul(skin)));
+  // What is metal on cloth says how thin the skin is: the low sun shines red through ears and the wings of the nose
+  const third = texture(source.metalnessMap!).b as unknown as THREE.Node<'float'>;
+  material.metalnessNode = third.mul(skin.oneMinus());
+  const behind = saturate(dot(normalWorldGeometry, SUN.direction).negate().mul(0.8).add(0.15));
+  material.emissiveNode = SUN.colour.mul(LIGHT.sunShare(positionWorld)).mul(third.mul(skin).mul(behind)).mul(texture(source.map!).rgb).mul(vec3(0.42, 0.075, 0.035));
   material.roughnessNode = select(frontFacing, dry.mul(wet.mul(mix(0.5, 0.38, skin)).oneMinus()), 1);
   return material;
 }

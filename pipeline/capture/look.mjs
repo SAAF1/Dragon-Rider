@@ -18,7 +18,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
   options: {
     views: { type: 'string', default: '' }, eye: { type: 'string' }, light: { type: 'string', default: 'day' }, burst: { type: 'boolean', default: false }, renderer: { type: 'string', default: 'webgl' },
-    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' },
+    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, act: { type: 'string' }, after: { type: 'string', default: '0' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' },
   },
 });
 /** The story's own moods, as in src/light/moods.ts. aside: degrees from the middle of the view to the sun. */
@@ -58,7 +58,7 @@ async function work() {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const { id, eye, light } = next;
     for (let i = 0; i < (args.burst ? 4 : 1); i++) {
-      const probe = await page.evaluate((view) => window.__LOOK__(view), { eye, ...LIGHTS[light], ...(args.aside && { aside: Number(args.aside) }), time: Number(args.time) + i * 0.1, settle: Number(args.settle), dt: i && 0.1 });
+      const probe = await page.evaluate((view) => window.__LOOK__(view), { eye, ...LIGHTS[light], ...(args.aside && { aside: Number(args.aside) }), time: Number(args.time) + i * 0.1, settle: Number(args.settle), dt: i && 0.1, act: args.act, after: i ? 0 : Number(args.after) });
       await page.screenshot({ path: join(out, `${id}_${light}${args.burst ? `_${i}` : ''}.jpg`), type: 'jpeg', quality: 93 });
       if (args.cost) for (const c of (await page.evaluate(() => window.__COST__())).slice(0, 400)) console.log(`        ${String(c.triangles).padStart(8)}  layers ${c.layers}  ${c.name}`);
       const problems = checkBudget(probe, budgets, errors);

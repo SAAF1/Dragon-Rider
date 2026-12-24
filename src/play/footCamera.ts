@@ -126,7 +126,7 @@ export class FootCamera {
     this.stoop += ((low ? 1 : 0) - this.stoop) * follow(low ? 5 : 1.5);
     aim(this.tilt + Math.max(STOOP - this.tilt, 0) * this.stoop);
     let free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * distance);
-    if (this.wary) free = Math.max(Math.min(free, CLOSE), this.rough.sweep(pivot, goal, BERTH) * distance);
+    if (this.wary) free = Math.min(free, Math.max(CLOSE, this.rough.sweep(pivot, goal, BERTH) * distance));
     this.reach = Math.min(free, this.reach + (distance - this.reach) * follow(3));
     eye.copy(pivot).lerp(goal, this.reach / distance);
     look.copy(pivot).lerp(goal, -1);

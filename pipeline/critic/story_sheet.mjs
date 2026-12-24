@@ -3,7 +3,7 @@
  * 'balanced'. The keys come from the legs of tests/story.play.mjs, so a scene added there is played here too; SHOTS below says when
  * to photograph it and from where. For the eye of an art director: it judges nothing itself.
  *
- *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--sheets docs/audit]
+ *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--names sneeze,split] [--sheets docs/audit]
  *
  * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
  * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
@@ -20,12 +20,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { FROM, LEGS, towards } from '../../tests/story.play.mjs';
+import { FROM, HAS, LEGS, towards } from '../../tests/story.play.mjs';
 import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
+  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -71,6 +71,24 @@ const at = (step, seconds, name, look, frames = 1) => ({ step, seconds, name, lo
 
 /** When to photograph each leg: step of the scene, seconds into it, name, camera (none: the player's own), and pictures 0.1 s apart. */
 const SHOTS = {
+  ascent: [
+    at(0, 3, 'climb_game'), at(0, 9, 'higher_game'), at(1, 1, 'cloud_game'), at(1, 4, 'cloud_later_game'), at(2, 1.5, 'out_of_it_game'), at(2, 5, 'rings_game'), at(3, 1, 'riders_game'), at(3, 5, 'riders_later_game'), at(3, 5.2, 'rider_close', RIDE.rider), at(4, 1.5, 'landing_game'), at(4, 4, 'landed_game'),
+  ],
+  welcome: [
+    at(0, 1.5, 'court_game'), at(1, 1, 'walk_game'), at(1, 1.6, 'walk_close', KAEL.side, 4), at(2, 1.5, 'astrid_game'), at(2, 7, 'answer_game'), at(3, 1.5, 'soren_game'), at(3, 6, 'soren_later_game'), at(3, 6.3, 'kael_close', KAEL.face), at(4, 2, 'last_game'),
+  ],
+  trial_rings: [at(2, 2, 'brief_game'), at(2, 7.5, 'start_game'), at(2, 15, 'gates_game'), at(2, 15.4, 'gates_close', RIDE.front), at(2, 30, 'further_game'), at(2, 45, 'near_the_end_game'), at(2, 56, 'last_gates_game')],
+  trial_dive: [at(3, 2, 'brief_game'), at(3, 9, 'fold_game'), at(3, 12, 'fold_close', RIDE.side), at(3, 15, 'cliffs_game'), at(3, 19, 'pull_out_game'), at(3, 22, 'canyon_game'), at(3, 33, 'medal_game')],
+  trial_thermal: [at(4, 2, 'brief_game'), at(4, 10, 'warm_air_game'), at(4, 25, 'circling_game'), at(4, 25.4, 'circling_close', RIDE.above), at(4, 45, 'across_game'), at(4, 65, 'high_game')],
+  trial_catch: [at(5, 2, 'brief_game'), at(5, 8, 'vault_game', undefined, 4), at(5, 10, 'fall_game'), at(5, 13, 'glide_game'), at(5, 18, 'whistle_game'), at(5, 20, 'called_game'), at(5, 24, 'after_game')],
+  armory: [at(0, 2, 'stands_game'), at(0, 8, 'soren_game'), at(1, 1.2, 'card_game'), at(1, 4.2, 'saddle_game'), at(1, 8, 'soarer_game'), at(1, 9.5, 'wings_game'), at(1, 12, 'kael_game'), at(2, 1.5, 'last_words_game')],
+  spar: [
+    at(0, 2, 'astrid_game'), at(0, 7, 'kael_game'), at(1, 4, 'race_game'), at(1, 18, 'race_later_game'), at(2, 4, 'bout_game'), at(2, 12, 'bout_a_game'), at(2, 18, 'bout_b_game'), at(2, 18.3, 'bout_close', RIDE.side), at(3, 1.5, 'squall_game'), at(3, 7, 'break_off_game'),
+  ],
+  awakening: [
+    at(0, 0.5, 'dark_game'), at(0, 1, 'strike_game', undefined, 4), at(1, 1.5, 'dive_game'), at(1, 4, 'dive_later_game'), at(2, 1.5, 'between_game'), at(3, 0.4, 'bolt_game', undefined, 4), at(3, 2, 'drinks_game'), at(3, 4, 'blaze_game'), at(4, 1.5, 'ice_game'), at(4, 3.4, 'tempest_game', undefined, 2),
+    at(5, 0.5, 'burst_game'), at(5, 3.5, 'astrid_game'), at(5, 7, 'sun_game'), at(7, 2, 'court_game'), at(7, 5, 'soren_game'), at(7, 12, 'eye_game'),
+  ],
   hum: [
     at(0, 0.3, 'title_game'), at(0, 0.5, 'run_game'), at(0, 0.6, 'face_close', KAEL.face), at(0, 0.7, 'run_close', KAEL.side, 4), at(1, 0.4, 'villager_close', world([-1603.3, 285, 521.9], [-1605.4, 284.6, 520.6])), at(1, 0.6, 'deck_wide_close', world([-1594, 287, 531], [-1602, 284, 522])),
     at(2, 0.2, 'launch_game', undefined, 2), at(2, 3, 'glide_game'), at(2, 3.4, 'glider_close', () => [4, 0.6, 5, 0, 0.2, 0]), at(2, 9, 'updraft_game'), at(2, 15, 'approach_game'),
@@ -156,10 +174,10 @@ async function open(leg, scene) {
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   page.on('crash', () => problems.push(`${leg}: the page crashed, most likely for lack of memory`));
-  await page.addInitScript(([quality, saved]) => {
+  await page.addInitScript(([quality, saved, won]) => {
     localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
-    if (saved) localStorage.setItem('dragonsky.story', JSON.stringify({ scene: saved }));
-  }, [args.quality, scene]);
+    if (saved) localStorage.setItem('dragonsky.story', JSON.stringify({ ...won, scene: saved }));
+  }, [args.quality, scene, HAS[leg] ?? {}]);
   const pace = (turns, look) => page.evaluate(([t, l]) => { Object.assign(window.__PACE__, { steps: 0, turns: t }); window.__PACE__.look = l ?? undefined; }, [turns, look ?? null]);
   /** Draw some pictures and wait for each: the software renderer falls behind without a word. */
   const settle = (n) => page.evaluate(async (count) => {
@@ -218,7 +236,7 @@ async function story(leg) {
     if (!args.checks) { await pace(1); await settle(1); await pace(1e9); }
     loaded();
     const read = () => page.evaluate(() => window.__STORY__?.());
-    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).map((s) => ({ ...s }));
+    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).filter((s) => !args.names || args.names.split(',').some((n) => s.name.includes(n))).map((s) => ({ ...s }));
     const first = await read(), scene = first.scene, begun = first.clock;
     let step = -1, since = 0, looks = 0;
     /** Take every picture that is due. */
