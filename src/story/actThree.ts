@@ -313,14 +313,15 @@ const a3_welcome: Scene<Stage> = {
       enter(w) {
         const { chick } = w;
         w.mount();
-        const face = beside(chick.at, chick.heading, 0, 2.35, 0.4);
-        w.director.show({ from: (t) => beside(chick.at, chick.heading, -2.6 + t * 0.12, 1.25, 5.4 - t * 0.1), at: face, fov: 40, hand: 0.7 });
+        // Close beside the face and level with it, or Vael's horns stand before it. Where that is shows once Kael sits
+        const head = w.parts.rider?.object.getObjectByName('head'), face = beside(chick.at, chick.heading, 0, 2.7, 0.3);
+        const seen = (t: number) => (head && t < 0.2 ? head.getWorldPosition(face) : face);
+        w.director.show({ from: (t) => beside(seen(t), chick.heading, -2.3 + t * 0.04, 0.22, 0.75), at: (t) => beside(seen(t), chick.heading, 0, -0.1, 0.15), fov: 34, hand: 0.6 });
         w.say(lines('a3_welcome', 11, 11));
       },
       update(w, _, t) {
         attend(w);
         w.chick.watch = beside(w.chick.at, NORTH, 0, 5, 30);
-        w.chick.wants.flutter = t > 0.7 && t < 2.6 ? 0.9 : 0;
         if (t > 0.7 && t < 0.8) audio.vael('joy', w.chick.at);
       },
       until: (w, t) => t > 1.5 && !w.hud.speaking,
