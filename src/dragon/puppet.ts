@@ -8,7 +8,7 @@ const want = new THREE.Vector3(), push = new THREE.Vector3();
 const { clamp, smoothstep, RAD2DEG } = THREE.MathUtils;
 
 /** Where a puppet should be, and how fast it should be going there. */
-export interface Cue { at: THREE.Vector3; going?: THREE.Vector3; /** Heading to turn to when it hovers. */ face?: number; /** Most metres per second, and how sharply it may turn, in m/s². */ fast?: number; grip?: number }
+export interface Cue { at: THREE.Vector3; going?: THREE.Vector3; /** Heading to turn to when it hovers. */ face?: number; /** Hang on the air and keep facing that way however fast it is carried along. */ firm?: boolean; /** Most metres per second, and how sharply it may turn, in m/s². */ fast?: number; grip?: number }
 
 /**
  * A dragon that acts instead of being flown: it goes where a scene wants it, banks into its turns, beats when it climbs and spreads its wings to hover.
@@ -39,7 +39,7 @@ export class Puppet {
     this.rollSide = side;
   }
 
-  update({ at, going, face, fast = 48, grip = 24 }: Cue, time: number, dt: number): void {
+  update({ at, going, face, firm = false, fast = 48, grip = 24 }: Cue, time: number, dt: number): void {
     const { attitude: a, motion: m } = this, ease = (rate: number) => 1 - Math.exp(-rate * dt);
     want.subVectors(at, this.at).multiplyScalar(1.1);
     if (going) want.add(going);
@@ -47,7 +47,7 @@ export class Puppet {
     push.subVectors(want, this.going).multiplyScalar(2.6).clampLength(0, grip);
     this.going.addScaledVector(push, dt);
     this.at.addScaledVector(this.going, dt);
-    const speed = this.going.length(), level = Math.hypot(this.going.x, this.going.z), hover = 1 - smoothstep(speed, 5, 15);
+    const speed = this.going.length(), level = Math.hypot(this.going.x, this.going.z), hover = firm ? 1 : 1 - smoothstep(speed, 5, 15);
     const heading = level > 3 ? Math.atan2(this.going.x, this.going.z) : a.heading, aim = face === undefined ? heading : heading + wrap(face - heading) * hover;
     const turn = clamp(wrap(aim - a.heading) * 4, -1.9, 1.9);
     a.heading = wrap(a.heading + turn * dt);

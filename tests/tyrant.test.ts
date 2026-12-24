@@ -4,8 +4,9 @@ import { Fight, fighter, type Happening } from '../src/combat/fight';
 import type { Flames } from '../src/combat/flames';
 import { Tyrant, type TyrantNews } from '../src/combat/tyrant';
 import type { Dragon } from '../src/dragon/dragon';
+import { FLAME } from '../src/dragon/ignis';
 import { Puppet } from '../src/dragon/puppet';
-import { idlePilot, startFlight, stepFlight } from '../src/physics/flightModel';
+import { idlePilot, startFlight, stepFlight, wrap } from '../src/physics/flightModel';
 import { STORM_STEPS } from '../src/story/stormStage';
 
 const CALM = { x: 0, y: 0, z: 0 };
@@ -14,7 +15,8 @@ function ghost(): Dragon {
   const object = new THREE.Object3D(), mouth = new THREE.Object3D();
   mouth.position.set(0, 2, 6);
   object.add(mouth);
-  return { object, bulk: 1, charge: 0, hearth: { heat: 0, time: 0 }, mood: { tired: 0, calm: 0 }, gaze: { anger: 0, droop: 0 }, act() {}, hit() {}, socket: () => mouth, fly(at: { x: number; y: number; z: number; heading: number }) { object.position.set(at.x, at.y, at.z); object.rotation.y = at.heading; } } as unknown as Dragon;
+  const acts: string[] = [];
+  return { object, acts, bulk: 1, weight: 1.75, ahead: (_: string, out: THREE.Vector3) => out.set(Math.sin(object.rotation.y), 0, Math.cos(object.rotation.y)), charge: 0, hearth: { heat: 0, time: 0 }, mood: { tired: 0, calm: 0 }, gaze: { anger: 0, droop: 0 }, act(act: string) { acts.push(act); }, hit() {}, socket: () => mouth, fly(at: { x: number; y: number; z: number; heading: number }) { object.position.set(at.x, at.y, at.z); object.rotation.y = at.heading; } } as unknown as Dragon;
 }
 const flames = { wake() {} } as unknown as Flames;
 const make = () => new (Tyrant as unknown as new (d: Dragon) => Tyrant)(ghost());
@@ -79,6 +81,74 @@ describe('Ignis-Maw', () => {
     expect(most).toBeLessThan(25);
     expect(spent).toBeGreaterThan(60);
     expect(told).toContain('ram');
+  });
+});
+
+describe('the blows of Ignis-Maw', () => {
+  const actsOf = (t: Tyrant) => (t.dragon as unknown as { acts: string[] }).acts;
+  /** How far its nose is from pointing at the player, level, in radians. */
+  const off = (t: Tyrant, q: { x: number; z: number }) => Math.abs(wrap(Math.atan2(q.x - t.puppet.at.x, q.z - t.puppet.at.z) - t.puppet.attitude.heading));
+
+  it('faces the player when its fire comes, however fast they both fly', () => {
+    let most = 0, n = 0;
+    battle(120, () => undefined, (t, fight) => { if (t.who.blowing) { n++; most = Math.max(most, off(t, fight.vael.state.position)); } });
+    expect(n).toBeGreaterThan(30);
+    expect(most).toBeLessThan(0.6);
+  });
+
+  it('burns only while the neck swings', () => {
+    const [from, to] = [FLAME[0] * 1.75, FLAME[1] * 1.75];
+    let swung = -1, seen = 0, count = 0;
+    battle(120, () => undefined, (t, _, now) => {
+      const n = actsOf(t).filter((a) => a.startsWith('sweep')).length;
+      if (n !== count) { count = n; swung = now; }
+      if (!t.who.blowing) return;
+      seen++;
+      expect(now - swung).toBeGreaterThan(from - 0.1);
+      expect(now - swung).toBeLessThan(to + 0.1);
+    });
+    expect(seen).toBeGreaterThan(30);
+  });
+
+  it('sends one gust for each stroke of its wings, and two strokes once it is angry', () => {
+    for (const [vigour, strokes] of [[1, 1], [0.75, 2]] as const) {
+      let gales = 0, was = '';
+      const { tyrant, told } = battle(150, (t) => { t.who.least = 0.66; }, (t) => {
+        t.who.vigour = vigour;
+        if (t.move === 'gale' && was !== 'gale') gales++;
+        was = t.move;
+      });
+      const slams = actsOf(tyrant).filter((a) => a === 'slam').length, gusts = told.filter((k) => k === 'gale').length;
+      expect(gales).toBeGreaterThan(1);
+      // The last gale may still be going on, or have been broken off
+      expect(Math.abs(slams - gales * strokes)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gusts - slams)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('strikes with its tail in the arches, and over the sea also stops in the way with a gale', () => {
+    const circle = Array.from({ length: 10 }, (_, i) => new THREE.Vector3(Math.sin((i / 10) * 6.283) * 600, 900, 600 - Math.cos((i / 10) * 6.283) * 600));
+    const run = (least: number) => battle(80, (t) => { t.who.least = least; t.who.vigour = least + 0.2; t.flee(circle, 0.05, []); }, (t, fight) => Object.assign(fight.vael.state.position, t.ahead(-70)));
+    const arches = run(0.33), sea = run(0.012);
+    expect(arches.tyrant.part).toBe(2);
+    expect(arches.told).not.toContain('gale');
+    expect(sea.tyrant.part).toBe(3);
+    expect(sea.told).toContain('gale');
+    const near = battle(60, (t) => { t.who.least = 0.33; t.flee(circle, 0.05, []); }, (t, fight) => Object.assign(fight.vael.state.position, t.ahead(-40)));
+    expect(near.told).toContain('lash');
+    expect(actsOf(near.tyrant).some((a) => a.startsWith('lash'))).toBe(true);
+  });
+
+  it('tells of every blow a second or more before it falls', () => {
+    let rising = 0, least = 9;
+    battle(150, () => undefined, (t) => {
+      if (t.threat > 0 && t.threat < 1) rising += 1 / 30;
+      else { if (t.threat === 1 && rising) least = Math.min(least, rising); rising = 0; }
+      const at = new THREE.Vector3();
+      expect(t.regard(at)).toBeGreaterThanOrEqual(0);
+      expect(at.distanceTo(t.puppet.at)).toBeLessThan(40);
+    });
+    expect(least).toBeGreaterThan(1);
   });
 });
 

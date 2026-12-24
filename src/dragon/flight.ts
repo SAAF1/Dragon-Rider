@@ -347,7 +347,7 @@ export class FlyingBody {
     add(turns, 'jaw', hang + limbs.jaw * gape + onlyUp(this.cry.toward(0, dt) / 20) * 20, 0, 0);
     if (tired > 1e-3 || calm > 1e-3) this.carry(motion.time, tired, calm);
 
-    let [sway, dip, spin] = [limit(motion.turnRate, 70), limit(motion.climbRate, 60), limit(roll, 300)];
+    let [sway, dip, spin] = [limit(motion.turnRate, 70) + limbs.tail * 130, limit(motion.climbRate, 60), limit(roll, 300)];
     for (let i = 0; i < TAIL; i++) {
       sway = this.swayed[i]!.toward(sway, dt);
       dip = this.dipped[i]!.toward(dip, dt);

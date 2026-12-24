@@ -5,7 +5,7 @@ import { Spring } from './spring';
  * where parts of the body want to be. Springs carry the body from one to the next, so a move can start, be cut short
  * by a hit or run into another at any time, and the body always goes on from wherever it is and however fast it moves.
  */
-export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar' | 'drink' | 'gather' | 'bellow' | 'sweep_left' | 'sweep_right' | 'slam';
+export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar' | 'drink' | 'gather' | 'bellow' | 'sweep_left' | 'sweep_right' | 'slam' | 'lash_left' | 'lash_right';
 
 /** Every part that a move can use. 0 is the normal flight pose. */
 export interface Limbs {
@@ -22,6 +22,8 @@ export interface Limbs {
   tip: number;
   /** 1 turns the neck and head as far as they go to the left, -1 to the right. */
   sweep: number;
+  /** 1 swings the tail out to the left, -1 to the right. It runs down the tail like a whip. */
+  tail: number;
 }
 interface Moment { lasts: number; to: Partial<Limbs> }
 
@@ -32,6 +34,13 @@ const rake = (side: 1 | -1): Moment[] => [
   { lasts: 0.5, to: { coil: -0.6, jaw: 1, raise: -0.1, tip: -4, sweep: 0.1 * side } },
   { lasts: 0.55, to: { coil: -0.55, jaw: 1, raise: -0.1, tip: -4, sweep: -1.05 * side } },
   { lasts: 0.25, to: { coil: 0.1, jaw: 0.35, sweep: -0.6 * side } },
+];
+
+/** The tail goes out to one side, and then all of it comes across. */
+const whip = (side: 1 | -1): Moment[] => [
+  { lasts: 0.4, to: { tail: 1.1 * side, coil: 0.5, tip: -5, sweep: 0.3 * side } },
+  { lasts: 0.38, to: { tail: -1.7 * side, coil: 0.3, jaw: 0.5, tip: 6, raise: 0.3, sweep: 0.55 * side } },
+  { lasts: 0.3, to: { tail: -0.5 * side } },
 ];
 
 export const ACTS: Record<Act, Moment[]> = {
@@ -69,6 +78,8 @@ export const ACTS: Record<Act, Moment[]> = {
   ],
   sweep_left: rake(1),
   sweep_right: rake(-1),
+  lash_left: whip(1),
+  lash_right: whip(-1),
   // Both wings go up, hang there for a breath, and come down on whoever is in front
   slam: [
     { lasts: 0.5, to: { coil: 0.9, jaw: 0.2, reach: -0.3, raise: 1.9, tip: 20 } },
@@ -84,7 +95,7 @@ export const ACTS: Record<Act, Moment[]> = {
   ],
 };
 
-const REST: Limbs = { coil: 0, jaw: 0, reach: 0, raise: 0, fold: 0, tip: 0, sweep: 0 };
+const REST: Limbs = { coil: 0, jaw: 0, reach: 0, raise: 0, fold: 0, tip: 0, sweep: 0, tail: 0 };
 /** How long a move lasts for a body as quick as Vael's, in seconds. */
 export const lengthOf = (act: Act): number => ACTS[act].reduce((sum, { lasts }) => sum + lasts, 0);
 /** How quickly a muscle comes to full pull, per second. */
@@ -96,7 +107,7 @@ export class Acting {
   private readonly aims: Limbs = { ...REST };
   private readonly springs: Record<keyof Limbs, Spring> = {
     coil: new Spring(15, 0.8), jaw: new Spring(22, 0.9), reach: new Spring(14, 0.75),
-    raise: new Spring(13, 0.8), fold: new Spring(15, 0.95), tip: new Spring(11, 0.85), sweep: new Spring(9, 0.8),
+    raise: new Spring(13, 0.8), fold: new Spring(15, 0.95), tip: new Spring(11, 0.85), sweep: new Spring(9, 0.8), tail: new Spring(11, 0.7),
   };
   private act?: Moment[];
   private since = 0;
