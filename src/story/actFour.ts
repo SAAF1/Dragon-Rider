@@ -145,7 +145,7 @@ const a4_maelstrom: Scene<Stage> = {
       '03': (w) => onAstrid(w),
       '04': (w) => onAstrid(w, 24),
       // From above the horns: in this gale the wings beat hard, and would sweep through a camera beside Kael
-      '05': (w) => inSaddle(() => w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, -1, 32, 2, 0.75, 1.5),
+      '05': (w) => overHorns(w),
     }, (w) => (pilot) => {
       // Straight on, however long they talk
       const { state } = w.ride!, { x, z } = state.position;
@@ -218,10 +218,12 @@ function across(w: Stage, on = true): void {
   if (mine) mine.glance = on ? hers?.face : undefined;
   if (hers) hers.glance = on ? mine?.face : undefined;
 }
-const onKael = (w: Stage, side: 1 | -1 = -1, fov = 30) => inSaddle(() => w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, side, fov, 0.45); // Vael's horns reach back to Kael's face
+const onKael = (w: Stage, side: 1 | -1 = -1, fov = 30) => inSaddle(() => w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, side, fov, 0.45, 0.16, 2.5, () => w.parts.vael.object.quaternion); // Vael's horns reach back to Kael's face
+/** The same from above the horns, for when Vael climbs or beats their wings hard. */
+const overHorns = (w: Stage, fov = 32) => inSaddle(() => w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, -1, fov, 2, 0.7, 1.5, () => w.parts.vael.object.quaternion);
 const onAstrid = (w: Stage, fov = 32) => {
   const astrid = act(w).astrid!;
-  return inSaddle(() => astrid.at, () => astrid.attitude.heading, () => astrid.rider!.face, 1, fov);
+  return inSaddle(() => astrid.at, () => astrid.attitude.heading, () => astrid.rider!.face, 1, fov, 1.25, 0.16, 2.5, () => astrid.dragon.object.quaternion);
 };
 
 /** Soren at the edge of the court, for those who hear him from afar: what he sees, and himself. */
@@ -1007,7 +1009,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 850),
     },
     // The old man who has waited for this for thirty years, on the court below the rings
-    aloft(lines('a4_dawn', 7, 9), { '07': (w) => onSoren(w, RINGS), '08': (w) => onKael(w), '09': (w) => onSoren(w, RINGS, -0.5) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, RINGS, easy(w, 0.7)), 2.2, {
+    aloft(lines('a4_dawn', 7, 9), { '07': (w) => onSoren(w, RINGS), '08': (w) => overHorns(w), '09': (w) => onSoren(w, RINGS, -0.5) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, RINGS, easy(w, 0.7)), 2.2, {
       enter: (w) => audio.vael('roar', w.hero.position),
       update: (w, dt) => beside(w, dt),
       goal: () => RINGS,
@@ -1018,20 +1020,20 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 70) || w.hero.position.z < -1960,
     },
     // Through all three rings, side by side, and out into the morning. First only Kael, who says it to Vael's neck
-    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, -1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200, z: RINGS.z - 900 }, 0.1), 0, {
+    aloft(lines('a4_dawn', 10, 10), { '10': (w) => overHorns(w, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200, z: RINGS.z - 900 }, 0.1), 0, {
       update(w, dt) { beside(w, dt); toVael(w); },
     }),
     {
-      // And from there out, until they are two small shapes in all that light
+      // And from there on without us, until they are two small shapes in all that light
       say: lines('a4_dawn', 11),
       enter(w) {
-        const s = act(w);
-        s.film({
-          seconds: 60, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200 + t * 8, z: RINGS.z - 900 }, 0.8),
+        const { position: q, heading: h } = w.ride!.state, stands = new THREE.Vector3(q.x - Math.sin(h + 0.4) * 17, q.y + 3, q.z - Math.cos(h + 0.4) * 17);
+        act(w).film({
+          seconds: 60, fov: 50, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200 + t * 8, z: RINGS.z - 900 }, 0.8),
           pose(t, eye, at) {
-            const { position: q, heading: h } = w.ride!.state, back = smootherstep(t, 1, 12.5), r = lerp(17, 88, back);
-            eye.set(q.x - Math.sin(h + 0.4) * r, q.y + lerp(3, 17, back), q.z - Math.cos(h + 0.4) * r);
-            at.set(q.x + Math.sin(h) * 20, q.y + lerp(1, 9, back), q.z + Math.cos(h) * 20);
+            const p = w.ride!.state.position;
+            eye.copy(stands).y += t * 0.35;
+            at.set(p.x, p.y + 1 + t * 0.5, p.z);
           },
         });
       },
