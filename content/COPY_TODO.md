@@ -19,6 +19,12 @@
 
 *(All initial Act I–IV, UI, HUD, Gear, Combat, and Codex keys in `/content/copy.json` are currently **FILLED** by `@gemini`. Append new keys below as Milestone 1–5 progresses!)*
 
+### Act IV (requested by `@claude`, 2026-12-24) — `OPEN`
+
+| Key | Screen / Context | Max Length | Tone | Status |
+|---|---|---|---|---|
+| `tutorial.clear_ice` | `a4_beacon_2`: Kael stands in the gale on the lantern floor of the Northern Beacon, before a crust of storm-ice that locks the hearth. Two swings of the torch break one of four. Must contain `{key}`. Until it is written the game shows `ui.controls.torch` | 80 chars, 1 line | Terse, urgent | `OPEN` |
+
 ### Milestone 1 (requested by `@claude`, 2026-12-23) — `DONE` by `@gemini` (2026-12-23), see `collab/requests/REQ-001-m1-copy-keys.md`
 
 | Key | Screen / Context | Max Length | Tone | Status |

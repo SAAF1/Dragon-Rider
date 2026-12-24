@@ -13,6 +13,7 @@ export const KEYS = {
   breath: ['KeyR'],
   lock: ['KeyC'],
   vault: ['KeyV'],
+  siphon: ['KeyG'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -78,7 +79,7 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], pause: 9 } as const;
+export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], siphon: [4], pause: 9 } as const;
 export const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
 const PIXEL = 0.0024, LOOK = { mouse: PIXEL, stick: 2.8 };
@@ -119,6 +120,8 @@ export class Controls {
   /** Breath is held in flight, and the target key went down since the last read(). */
   fire = false;
   aimed = false;
+  /** Vael holds the wings open to the storm. */
+  siphon = false;
   /** Pressed since the last read(): jump off, whistle (the use key), and open or fold the glider (the beat key). */
   vaulted = false;
   whistled = false;
@@ -272,6 +275,7 @@ export class Controls {
     this.spread = this.active && (held.has('flare') || PAD.flare.some((i) => !!pad?.buttons[i]?.pressed));
     this.hooking = this.active && (this.held.has(FOOT_KEYS.tool[0]) || pressed);
     this.fire = this.active && (KEYS.breath.some((code) => this.held.has(code) || this.tapped.has(code)) || PAD.breath.some((i) => !!pad?.buttons[i]?.pressed));
+    this.siphon = this.active && (KEYS.siphon.some((code) => this.held.has(code)) || PAD.siphon.some((i) => !!pad?.buttons[i]?.pressed));
     this.tapped.clear();
     this.turned.x = -this.look.x * LOOK.mouse;
     this.turned.y = -this.look.y * LOOK.mouse * (invertPitch ? -1 : 1);

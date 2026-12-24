@@ -125,8 +125,8 @@ describe('time and space', () => {
     expect(hearSkim(3, 8)).toBe(0);
     expect(hearSkim(30, 40)).toBe(0);
   });
-  it('has a score for every scene of the first three acts', () => {
-    expect(Object.keys(SCORE).sort()).toEqual(Object.keys(SCENES).filter((s) => /^a[123]/.test(s)).sort());
+  it('has a score for every scene', () => {
+    expect(Object.keys(SCORE).sort()).toEqual(Object.keys(SCENES).sort());
   });
 });
 

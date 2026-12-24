@@ -116,6 +116,7 @@ export class Atmosphere {
     this.cover.value = this.field.cover.value = mood.cover;
     this.field.low.value = mood.low;
     this.field.storm.value = mood.storm;
+    this.field.tempest.value = mood.tempest ?? 0;
     SWELL.value = mood.swell;
     this.light.become(mood, atOnce);
   }
@@ -173,15 +174,17 @@ export class Atmosphere {
     return (SUN.colour as unknown as THREE.Node<'vec3'>).mul(pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5))) as THREE.Node<'vec3'>;
   }
 
+  /** The open sky as it is drawn. Towards the horizon it is seen through ever more mist, so it meets the far sea without a line. */
+  sky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+    return mix(this.light.smoothSky(way, 1), this.light.haze(way), exp(max(way.y, 0).mul(-26))).add(this.disc(way)) as THREE.Node<'vec3'>;
+  }
+
   private makeDome(): THREE.Mesh {
-    const { light } = this;
     const dir = normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>;
-    // Towards the horizon the sky is seen through ever more mist, so it meets the far sea without a line
-    const base = mix(light.smoothSky(dir, 1), light.haze(dir), exp(max(dir.y, 0).mul(-26))).toVar();
 
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     // No alpha on open sky: whatever then adds some glows in front of it
-    material.outputNode = vec4(base.add(this.disc(dir)), 0);
+    material.outputNode = vec4(this.sky(dir), 0);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_RADIUS, 32, 16), material);
     dome.renderOrder = -1;
     dome.frustumCulled = false;

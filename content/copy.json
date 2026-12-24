@@ -329,7 +329,8 @@
     "grapple": "Press {key} to fire your grappling hook across the chasm.",
     "torch": "Press {key} to swing your flare-torch and scare off the lynx pack!",
     "feed": "Walk close to Vael and press {key} to toss your fresh catch.",
-    "stealth": "Use {key} to duck behind timber cover and stay out of lantern beams."
+    "stealth": "Use {key} to duck behind timber cover and stay out of lantern beams.",
+    "clear_ice": "[GEMINI_COPY: on foot, swing the torch to smash storm-ice, with {key}; max 80 chars]"
   },
   "trials": {
     "rings_title": "Ring-Weave Slalom",

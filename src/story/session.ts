@@ -3,6 +3,7 @@ import { idleFeet, type Controls } from '../play/controls';
 import { StoryHud, type Mark } from '../ui/storyHud';
 import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
+import { ACT_FOUR } from './actFour';
 import { ACT_THREE } from './actThree';
 import { written, type CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
@@ -17,9 +18,9 @@ import * as THREE from 'three/webgpu';
 import { Foley } from './foley';
 
 /** Every scene that is built, by its name in docs/STORY_SCRIPT.md. */
-export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_THREE };
+export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_THREE, ...ACT_FOUR };
 /** Scenes that open an act, with its title. */
-const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title', a3_ascent: 'story.act_3_title' };
+const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title', a3_ascent: 'story.act_3_title', a4_maelstrom: 'story.act_4_title' };
 export const FIRST_SCENE = 'a1_hum';
 /** The acts that can be played, each with the scene it opens with. */
 export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.slice(0, 2), scene, title: title! }));
@@ -29,7 +30,6 @@ const CARD = 4.5;
 /** How many times as fast a scene runs for the impatient. */
 const HURRY = 4;
 const STILL = idleFeet();
-const NOBODY = { hunted: false, notice: { downed: false, incoming: false, staggered: false, cleared: false } };
 
 /** The story being played: joins the runner, the stage, the controls and the screen. */
 export class StorySession {
@@ -49,7 +49,7 @@ export class StorySession {
     stage.trial = new TrialHud(ui.querySelector<HTMLElement>('.story')!);
     stage.shop = new ShopCard(ui.querySelector<HTMLElement>('.story')!);
     const won = stage.winnings = new Winnings(scene);
-    this.act = scene.startsWith('a3') ? 'story.act_3_title' : scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
+    this.act = (ACTS.find((act) => scene.startsWith(act.id)) ?? ACTS[0]!).title;
     stage.setActive(true);
     this.foley = new Foley(stage);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
@@ -123,7 +123,8 @@ export class StorySession {
     // Behind the curtain nothing moves
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
     stage.breathing = !!stage.ride && controls.fire && runner.curtain < 0.6;
-    if (stage.raid && controls.aimed) stage.raid.fight!.lock();
+    stage.siphon = !!stage.ride && controls.siphon && runner.curtain < 0.6;
+    if (controls.aimed) (stage.raid ?? (stage.stormy ? stage.storm?.skirmish : undefined))?.fight?.lock();
     feet.tool = flying ? controls.hooked : feet.tool;
     const { ride } = stage;
     if (ride && runner.phase === 'playing' && !stage.director.showing) {
@@ -142,23 +143,26 @@ export class StorySession {
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
     this.marks.length = 0;
-    const filmed = stage.director.showing;
+    const filmed = stage.director.showing || !!stage.storm?.filming;
     if (!filmed) this.marks.push(...stage.dangers());
     const goal: Vec3 | undefined = runner.phase === 'closing' || filmed ? undefined : step?.goal?.(stage);
     if (goal) {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
-    const { fight } = stage, state = stage.ride?.kael ?? stage.flying;
+    const { fight } = stage, state = stage.ride?.kael ?? stage.flying, tyrant = stage.stormy && !filmed ? stage.storm!.tyrant : undefined;
+    const boss = tyrant && stage.storm!.skirmish.fight?.rivals.includes(tyrant.who) ? tyrant.who : undefined;
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
+      boss: boss && { name: 'combat.boss_ignis_maw', left: boss.vigour },
       bars: stage.score,
       watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
       flying: !filmed && state && { speed: state.airspeed, height: state.position.y }, rivals: this.fightHud.seen,
       does: flying || !stage.hero.walker.grounded || stage.hero.still ? undefined : { walk: Math.hypot(feet.x, feet.y) > 0.3, look: Math.hypot(feet.turn, feet.tilt) > 0.01 },
     }, this.camera, dt);
-    this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
+    const seen = runner.curtain > 0.3 || stage.hero.camera.shot ? undefined : stage.raid ?? (stage.stormy && !stage.storm!.filming ? stage.storm!.skirmish : undefined);
+    this.fightHud.show(seen, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
   }
 
@@ -180,6 +184,7 @@ export class StorySession {
       wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
       raid: stage.raid && { village: stage.village, vigour: stage.raid.fight!.vael.vigour, breath: stage.raid.fight!.vael.breath, down: stage.raid.fight!.down, routed: stage.routed, burning: stage.raid.burning.size, incoming: stage.raid.notice.incoming, target: stage.raid.fight!.target?.state.position, rivals: stage.raid.fight!.rivals.map((r) => ({ ...flat(r.state.position), plan: r.mind!.plan, vigour: r.vigour, clear: stage.clearance(r.state.position) })) },
+      storm: stage.stormy ? stage.storm!.report() : null,
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants }, floor: stage.ground(stage.chick.at).y, paws: stage.chick.paws } : null,
       // For pipeline/capture/shake.mjs: whatever a player would see tremble
       seen: Object.fromEntries(Object.entries({ KaelFace: stage.hero.away ? undefined : stage.hero.figure.object.getObjectByName('head'), Soren: stage.troupe?.soren.figure.object.visible && stage.troupe.soren.figure.object.getObjectByName('head'), Astrid: stage.troupe?.astrid.figure.object.visible && stage.troupe.astrid.figure.object.getObjectByName('head'), VaelHead: stage.parts.vael.object.getObjectByName('head'), Cinder: stage.troupe?.wings[0]?.dragon.object.getObjectByName('head') }).filter(([, node]) => node).map(([who, node]) => [who, flat((node as THREE.Object3D).getWorldPosition(new THREE.Vector3()))])),

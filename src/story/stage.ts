@@ -19,7 +19,10 @@ import { FIRES } from '../light/fires';
 import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
 import { AIR } from '../light/worldField';
-import type { Jet, Thermal } from '../physics/wind';
+import type { Air, Jet, Thermal } from '../physics/wind';
+import type { CloudField } from '../rendering/clouds';
+import type { CrownPart } from '../world/crown';
+import { StormStage } from './stormStage';
 import type { Bar, Mark, StoryHud } from '../ui/storyHud';
 import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
 import { Person } from './person';
@@ -66,6 +69,8 @@ export interface StageParts {
   picture: Picture;
   vael: Dragon;
   world: THREE.Object3D;
+  crown: CrownPart;
+  clouds: CloudField;
   effects: FlightEffects;
   rider: Rider | undefined;
   /** The weather of each part of the world, for scenes that do not ask for their own. */
@@ -109,6 +114,11 @@ export class Stage {
   hud!: StoryHud;
   fight?: LynxFight;
   private weather!: Weather;
+  /** Act IV's own cast and tricks, fetched when it begins. */
+  storm?: StormStage | undefined;
+  private calling = false;
+  /** The player holds Vael's wings open to the storm. */
+  siphon = false;
   /** Where the egg lies, and its hum. */
   private nest?: THREE.Vector3;
   private hum?: Hum;
@@ -168,7 +178,7 @@ export class Stage {
   /** Where a scene with parts of its own is, for tests. */
   stageOf = '';
   /** Keys that a scene in the air may read: fire and use. */
-  pressed?: { fire: boolean; whistled: boolean; opened: boolean; spread: boolean };
+  pressed?: { fire: boolean; vaulted: boolean; whistled: boolean; opened: boolean; spread: boolean };
   private fetching?: Promise<void> | undefined;
   /** Vael flies by itself along this instead of answering the player. */
   course?: Course | undefined;
@@ -176,13 +186,13 @@ export class Stage {
 
   /** Fetch what a scene needs before it begins. True once everything is there. */
   ready(scene: string): boolean {
-    if (!/^a[34]_/.test(scene) || this.troupe) return true;
+    if (!/^a3_/.test(scene) || this.troupe) return true;
     this.fetching ??= this.prepare(scene).catch((error: unknown) => { this.fetching = undefined; console.error(error); });
     return false;
   }
 
   async prepare(scene: string): Promise<void> {
-    if (!/^a[34]_/.test(scene) || this.troupe) return;
+    if (!/^a3_/.test(scene) || this.troupe) return;
     const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
     if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
     this.gates = await Gates.build();
@@ -229,6 +239,20 @@ export class Stage {
     parts.scene.add(this.root);
   }
 
+  /** Bring on what Act IV needs. False until it is there: meanwhile the curtain stays down. */
+  fetchStorm(): boolean {
+    if (!this.storm && !this.calling) {
+      this.calling = true;
+      void StormStage.load(this).then((storm) => { this.storm = storm; this.calling = false; }, console.error);
+    }
+    return !!this.storm;
+  }
+
+  /** The light and weather of this moment. */
+  get mood(): Mood {
+    return this.weather.now;
+  }
+
   /** Take over the picture from the title screen, or give it back. */
   setActive(active: boolean): void {
     this.root.visible = active;
@@ -237,6 +261,8 @@ export class Stage {
     camera.updateProjectionMatrix();
     if (active) return;
     world.visible = true;
+    this.storm?.leave();
+    this.parts.vael.become('tier_1_scout');
     this.torchlight.out();
     this.columns.hide();
     this.fight = undefined;
@@ -244,6 +270,7 @@ export class Stage {
     FIRES.near.glow.value.setRGB(0, 0, 0);
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
+    this.stormy = false;
     this.troupe?.clear();
     this.director.drop();
     this.dismount();
@@ -277,6 +304,11 @@ export class Stage {
     this.weather.take(mood, seconds);
   }
 
+  /** Give the light back to each place's own weather. */
+  free(seconds: number): void {
+    this.weather.release(seconds);
+  }
+
   /** Clear the stage for a scene: nothing on it but Kael. */
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
@@ -287,6 +319,7 @@ export class Stage {
     this.shone = undefined;
     this.beam.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
+    this.stormy = false;
     this.troupe?.clear();
     this.skirmish?.leave();
     this.lightning.clear();
@@ -330,7 +363,7 @@ export class Stage {
   }
 
   /** Mount Vael in mid-air. */
-  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = [], { vault = false, thermals = [] as readonly Thermal[] } = {}): void {
+  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = [], { vault = false, thermals = [] as readonly Thermal[], gale = undefined as ((at: Vec3, air: Air) => void) | undefined } = {}): void {
     const { camera, vael, effects, rider } = this.parts;
     const { gear } = this.winnings;
     if (rider) {
@@ -344,11 +377,19 @@ export class Stage {
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
-    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets, thermals, tuning: tuned(gear) });
+    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets, thermals, tuning: tuned(gear), gale });
     if (gear.includes('winch')) this.ride.grapple = this.grapple;
     if (vault) this.ride.leap = this.leap;
-    this.columns.show(thermals, jets);
+    this.columns.show(thermals, gale ? [] : jets);
     this.hero.position.copy(at);
+  }
+
+  /** Out of the saddle in mid-air: Vael stays aloft, and somebody else flies them from here on. */
+  letGo(): void {
+    this.ride = undefined;
+    this.hero.away = false;
+    this.parts.effects.clear();
+    audio.flight(null);
   }
 
   /** Kael sits on Vael, who stands. */
@@ -485,6 +526,12 @@ export class Stage {
     // Half a kilometre away and round the corner
     this.ledge.object.visible = false;
     this.parts.vael.finest = 1;
+  }
+
+  /** Whoever was brought on is there only while the camera can see them, from so many metres. */
+  crowdSeen(camera: THREE.Camera, reach: number): void {
+    camera.getWorldDirection(way);
+    for (const { object } of this.folk) object.visible = v.subVectors(object.position, camera.position).length() < reach && v.dot(way) > 0;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
@@ -717,6 +764,7 @@ export class Stage {
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
     this.time = time;
     this.feet = feet;
+    if (this.stormy) dt *= this.storm!.pace;
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
@@ -727,8 +775,8 @@ export class Stage {
         const { position: p } = this.ride.state, { to, pace } = this.course;
         steer(this.ride.state, { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z }, pace, this.alone);
       }
-      const wishes = this.course ? this.alone : pilot ?? idlePilot(), { skirmish } = this;
-      this.raid?.guide(wishes, dt);
+      const wishes = this.course ? this.alone : this.storm?.steer(pilot ?? idlePilot()) ?? pilot ?? idlePilot(), { skirmish } = this;
+      (this.raid ?? this.storm?.skirmish)?.guide(wishes, dt);
       if (skirmish?.fight) skirmish.guide(wishes, dt);
       this.ride.update(wishes, time, dt);
       this.raid?.play(this.breathing, time, dt);
@@ -778,6 +826,7 @@ export class Stage {
       vael.object.updateMatrixWorld(true);
       rider?.fly({ x, y, z, heading: this.chick.heading, pitch: 0, bank: 0 }, Object.assign(this.resting, { speed: 0, time }), dt);
     }
+    if (this.stormy) this.storm!.update(dt, time);
     for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
     if (this.embers !== this.scars.at) {
       for (const fire of this.scars.fires) fire.out();
@@ -803,6 +852,9 @@ export class Stage {
     const flyers = [this.ride?.flyer, ...(this.troupe?.wings.map((wing) => wing.flyer) ?? []), ...(this.skirmish?.flyers ?? [])];
     if (asDrawn(flyers, () => this.director.update(camera, dt, this.calm))) picture.restart();
   }
+
+  /** Act IV is on. */
+  stormy = false;
 
   /** The wild dragons of free flight, once they are here. */
   private drakes?: Skirmish;
@@ -926,8 +978,9 @@ export class Stage {
     this.rain.draw(camera, dt);
     this.ice?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
+    if (this.stormy) this.storm!.draw(camera, this.time, dt);
     // The fight's own fires hold the light
-    if (this.raid) {
+    if (this.raid || (this.stormy && (this.ride || this.storm!.spire || this.storm!.acting))) {
       near.haze.value = 1;
       return void (this.snap = true);
     }
@@ -985,7 +1038,7 @@ export class Stage {
 
   /** What the sharp shadows and the eye should stay with. */
   get focus(): THREE.Vector3 {
-    return this.ride && !this.leap?.away ? this.parts.vael.object.position : this.hero.position;
+    return (this.ride && !this.leap?.away) || this.storm?.acting ? this.parts.vael.object.position : this.hero.position;
   }
 
   get facing(): number {

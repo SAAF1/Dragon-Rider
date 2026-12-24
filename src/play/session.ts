@@ -6,7 +6,7 @@ import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
 import { RIDDEN, idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
-import { JETS, stillAir, THERMALS, windAt, type Jet, type Thermal } from '../physics/wind';
+import { JETS, stillAir, THERMALS, windAt, type Air, type Jet, type Thermal } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
@@ -110,7 +110,7 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, private readonly calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[]; thermals?: readonly Thermal[]; tuning?: Tuning },
+    private readonly effects: FlightEffects, private readonly calm: boolean, private readonly from?: { at: Vec3; heading: number; jets?: readonly Jet[]; thermals?: readonly Thermal[]; tuning?: Tuning; /** More wind than the world has, added to what is there. */ gale?: ((at: Vec3, air: Air) => void) | undefined },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
@@ -139,7 +139,7 @@ export class FlightSession {
     const line = apart ? undefined : this.grapple;
     line?.aim(s, flyer.guided === undefined, passed);
     if (line?.held) wish.roll = THREE.MathUtils.clamp(wish.roll + line.side * 1.2, -1, 1);
-    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => windAt(at, air, this.thermals, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => { windAt(at, air, this.thermals, this.jets); this.from?.gale?.(at, air); return air.wind; }, (x, z) => swellHeight(x, z, time))) {
       line?.pull(s);
       this.impact = Math.max(this.impact, bumper.impact);
       if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
@@ -243,9 +243,15 @@ export class FlightSession {
     return this.flyer.guided;
   }
 
-  /** Keep something else in view as well. */
-  watch(at: Vec3 | undefined): void {
+  /** Keep something else in view as well. back: 0..1, how far to step back for it, for something huge. */
+  watch(at: Vec3 | undefined, back = 0): void {
     this.chase.interest = at;
+    this.chase.back = back;
+  }
+
+  /** Look past the dragon from so many metres to its right. */
+  peer(aside: number): void {
+    this.chase.aside = aside;
   }
 
   /** Begin a move, such as an attack. */

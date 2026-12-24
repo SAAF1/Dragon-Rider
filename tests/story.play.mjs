@@ -467,10 +467,77 @@ const LEGS = {
     check(saved.scene === 'a4_maelstrom', `saves ${saved.scene}`);
   },
 };
+/** Flies a storm scene of Act IV as a fair player would: after whoever is nearest, or the goal; breathes when it lies ahead, drinks where there is cloud, rolls when fire comes. */
+function stormy({ page, hold }) {
+  let away = false;
+  return async (n) => {
+    const s = n.storm;
+    if (process.env.TRACE && Math.floor(n.clock) !== Math.floor(n.clock - 0.1)) console.log(n.clock.toFixed(0), n.scene, n.step, n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), s && `ice ${s.ice} charge ${s.charge?.toFixed(2)} vigour ${s.vigour?.toFixed(2)} downs ${s.downs} locks ${s.locks}`, s?.rivals?.map((r) => `${r.plan} ${r.vigour.toFixed(2)}`).join(' | '), s?.tyrant && `${s.tyrant.move} ${s.tyrant.vigour.toFixed(2)}`);
+    if (!s || n.phase !== 'playing') return hold();
+    if (n.mode === 'walk' && s.locks !== null && s.landed) {
+      if (!n.goal) return hold();
+      const d = flat(n.at, n.goal);
+      await hold(...(d > (s.locks ? 2.6 : 0.5) ? towards(n, n.goal) : []));
+      if (s.locks && d < 3.4 && Math.floor(n.clock * 2) % 2 === 0) await page.keyboard.press('KeyF');
+      if (!s.locks) await page.keyboard.press('KeyE');
+      return;
+    }
+    if (n.mode !== 'ride' || !n.flight) return hold();
+    if (s.incoming && Math.floor(n.clock * 4) % 3 === 0) return hold('KeyQ');
+    const gap = (p) => Math.hypot(p.x - n.at.x, p.y - n.at.y, p.z - n.at.z), foe = s.rivals?.filter((r) => r.vigour > 0).sort((a, b) => gap(a) - gap(b))[0];
+    let to = s.target ?? foe ?? n.goal;
+    if (!to) return hold('Space', ...(s.here > 0.1 ? ['KeyG'] : []));
+    // Close to the northern spire, once its pack has fled, only Kael can go on
+    if (n.scene === 'a4_beacon_2' && n.step === 3 && gap(to) < 105) return hold(...(Math.floor(n.clock * 5) % 2 ? ['KeyV'] : []));
+    const h = n.flight.heading, bearing = (p) => wrap(Math.atan2(p.x - n.at.x, p.z - n.at.z) - h);
+    // At a tower: past it, out, round, and at it again
+    if (!foe && s.lit < 3) {
+      if (gap(to) < 42) away = true;
+      if (gap(to) > 170) away = false;
+      if (away) to = Math.abs(bearing(to)) < 1 ? { x: n.at.x + Math.cos(h) * 80 + Math.sin(h) * 30, y: to.y + 25, z: n.at.z - Math.sin(h) * 80 + Math.cos(h) * 30 } : { x: n.at.x + Math.sin(h) * 100, y: to.y + 25, z: n.at.z + Math.cos(h) * 100 };
+    }
+    const off = bearing(to), up = Math.atan2(to.y - n.at.y, flat(to, n.at)), keys = n.flight.speed < 42 ? ['Space'] : [];
+    if (off > 0.08) keys.push('KeyA');
+    if (off < -0.08) keys.push('KeyD');
+    if (up > n.flight.pitch + 0.06) keys.push('KeyW');
+    if (up < n.flight.pitch - 0.16) keys.push('KeyS');
+    const fights = (foe && foe.plan !== 'lead') || (!foe && n.goal && !away && s.lit < 3 && n.scene !== 'a4_maelstrom');
+    if (fights && gap(to) < 165 && Math.abs(off) < 0.5 && (s.tempest || s.charge > 0.3 || Math.floor(n.clock / 0.4) % 2 === 0)) keys.push('KeyR');
+    else if (s.here > 0.1 || s.lit === 1 || (s.tyrant && s.charge < 0.9) || n.scene === 'a4_apex') keys.push('KeyG');
+    await hold(...keys);
+  };
+}
+/** One leg for each scene of Act IV: it must be won without a defeat too many, and hand over to the next. */
+const storm = (scene, next, seconds, shots = {}) => async (kit) => {
+  const { watch, check, picture, hold } = kit, fly = stormy(kit), taken = new Set();
+  const s = await watch(seconds, (n) => n.scene !== scene || n.failures > 2, async (n) => {
+    await fly(n);
+    for (const [name, when] of Object.entries(shots)) if (!taken.has(name) && when(n)) { taken.add(name); await picture(`${scene}_${name}`); }
+  });
+  await hold();
+  check(s.scene === next && s.failures <= 2, `reaches ${s.scene} at ${s.clock.toFixed(0)} s after ${s.failures} defeats, in step ${s.step}`);
+};
+Object.assign(LEGS, {
+  maelstrom: storm('a4_maelstrom', 'a4_beacon_1', 140, { start: (n) => n.step === 1 && n.clock > 6 }),
+  beacon1: storm('a4_beacon_1', 'a4_beacon_2', 420, { chase: (n) => n.step === 1 && n.clock > 10, fight: (n) => n.step === 2 && n.storm.incoming, lit: (n) => n.storm.lit === 1 }),
+  beacon2: storm('a4_beacon_2', 'a4_beacon_3', 480, { road: (n) => n.step === 1 && n.clock > 6, spire: (n) => n.storm?.locks === 3 }),
+  beacon3: storm('a4_beacon_3', 'a4_apex', 600, { siege: (n) => n.storm?.rivals?.some((r) => r.plan === 'breathe') }),
+  apex: storm('a4_apex', 'a4_ignis', 150),
+  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest }),
+  dawn: storm('a4_dawn', 'a4_open_sky', 260),
+  async open_sky({ watch, check, hold }) {
+    await watch(4, (n) => n.step === 1);
+    await hold('Space');
+    const s = await watch(20);
+    check(s.scene === 'a4_open_sky' && s.mode === 'ride' && s.phase === 'playing', `flies on and on, at ${s.flight?.speed.toFixed(0)} m/s`);
+    await hold();
+  },
+});
+const STORM = { maelstrom: 1, beacon1: 1, beacon2: 1, beacon3: 1, apex: 1, ignis: 1, dawn: 1, open_sky: 1 };
 /** What has been won before a leg begins. */
 const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
 const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
+const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -595,7 +662,7 @@ async function play(leg) {
     await pace(0, 1e9);
     if (args.record) tape = await record(page, join(ROOT, args.record), leg);
     const s = await watch(1.5);
-    check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride'), `starts in ${s.scene}`);
+    check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride' || leg in STORM), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
     await tape?.stop();
     const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));

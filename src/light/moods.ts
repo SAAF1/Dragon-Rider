@@ -21,6 +21,8 @@ export interface Mood {
   swell: number;
   /** Stops brighter or darker than the eye would choose for itself. */
   key: number;
+  /** How far thunderheads have risen round the Storm Crown, 0..1. */
+  tempest?: number;
 }
 
 const from = (name: LookName, rest: Omit<Mood, 'height' | 'cover' | 'mist'> & Partial<Mood>): Mood => {
@@ -31,8 +33,8 @@ const from = (name: LookName, rest: Omit<Mood, 'height' | 'cover' | 'mist'> & Pa
 export const MOODS: Record<LookName, Mood> = {
   golden_clouds: from('golden_clouds', { haze: 3, cover: 0.66, low: 0.74, veil: 0.16, storm: 0.1, swell: 0.75, key: 0 }),
   overcast_canyon: from('overcast_canyon', { haze: 4, low: 0.7, veil: 0.72, storm: 0.25, swell: 1, key: -0.1 }),
-  // The sun is gone: charcoal and indigo, and all warmth comes from the beacon
-  storm_crown: from('storm_crown', { height: -7, haze: 0.7, cover: 0.9, low: 1.2, veil: 0.08, storm: 0.9, mist: 0.00004, swell: 1.35, key: -1 }),
+  // The sun is gone: charcoal and indigo, and all warmth comes from the beacon. Thunderheads stand all round it
+  storm_crown: from('storm_crown', { height: -7, haze: 0.7, cover: 0.9, low: 1.2, veil: 0.08, storm: 0.9, mist: 0.00004, swell: 1.35, key: -1, tempest: 1 }),
   arches_golden: from('arches_golden', { haze: 5, cover: 0.46, low: 0.78, veil: 0.12, storm: 0, swell: 0.6, key: 0.1 }),
   skarhold_dusk: from('skarhold_dusk', { haze: 2.5, cover: 0.66, low: 0.74, veil: 0.2, storm: 0.1, swell: 0.7, key: -0.2 }),
   academy_gold: from('academy_gold', { haze: 4, cover: 0.36, low: 1, veil: 0.1, storm: 0, swell: 0.6, key: 0.1 }),
@@ -69,6 +71,7 @@ export const STORY_MOODS = {
 
 export function blend(a: Mood, b: Mood, share: number): Mood {
   const out = { ...a };
-  for (const key of Object.keys(a) as (keyof Mood)[]) out[key] = a[key] + (b[key] - a[key]) * share;
+  for (const key of Object.keys(a) as Exclude<keyof Mood, 'tempest'>[]) out[key] = a[key] + (b[key] - a[key]) * share;
+  out.tempest = (a.tempest ?? 0) + ((b.tempest ?? 0) - (a.tempest ?? 0)) * share;
   return out;
 }
