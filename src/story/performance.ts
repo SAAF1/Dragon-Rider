@@ -495,7 +495,8 @@ export class Performance {
           const shot = over(near, { face, heading: s.heading }, across.dot(this.flank) > 0 ? 1 : -1, THREE.MathUtils.clamp(88 / (face.distanceTo(near.face) + 1.15), 22, 32));
           if (this.free(face, shot.from as THREE.Vector3, this.parties.filter((o) => o !== s && o !== p)) > 0.99) return shot;
         } break;
-        case 'face': return this.portrait(s, toward, 0.42, 1.45, 24, 0, 0.18); // eyes on the upper third
+        // Eyes on the upper third. Whoever looks down at somebody small is seen from further down, or the brow hides the eyes
+        case 'face': return this.portrait(s, toward, 0.42, 1.45, 24, p && s.size <= 1 ? THREE.MathUtils.clamp((p.face.y - face.y) * 0.75, -0.5, 0) : 0, 0.18);
         case 'vael': return this.portrait(s, toward, 0.7, 2, 32, -0.12);
         default:
       }

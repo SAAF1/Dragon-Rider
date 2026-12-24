@@ -39,7 +39,7 @@ export const SHAPES_USED = [
 const WHILE_SPEAKING: Look = { press: 0.1, frown: 0.55, stretch: 0.5, jaw: 0.35, smile_L: 0.95, smile_R: 0.95, funnel: 0.3, lower_down: 0.4 };
 
 /** Mouths that hang down at rest under a beard have further to go. */
-const SMILES: Readonly<Record<string, number>> = { soren: 1.2, villager_a: 1.8 };
+const SMILES: Readonly<Record<string, number>> = { soren: 1.6, villager_a: 1.8 };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
