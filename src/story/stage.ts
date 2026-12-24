@@ -88,7 +88,7 @@ export interface StageParts {
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
 export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number; /** How much the mist round it glows, 1 by itself. */ haze?: number }
-export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
+export const TEAL = new THREE.Color(0.17, 0.82, 0.74), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
 
 const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
@@ -378,7 +378,7 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(6.4, 2.2, 2.2), colour: TEAL, strength: 14, size: 4.5 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 11, size: 3.5 } : { at: GROTTO.at(6.4, 2.2, 2.2), colour: TEAL, strength: 11, size: 4.5 };
     this.snap = true;
   }
 
@@ -1061,7 +1061,9 @@ export class Stage {
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
     this.snap = false;
     lit.size += ((glow?.size ?? 1) - lit.size) * share;
-    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength) : shade.setRGB(0, 0, 0), share);
+    // Living light is a faint thing: it tints the air of a dark grotto, and on a bright day it is hardly there
+    const faint = glow?.colour === TEAL ? 2 ** Math.min(0, (-0.9 - this.weather.now.key) * 2.4) : 1;
+    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength * faint) : shade.setRGB(0, 0, 0), share);
     if (glow && !this.tempest.burning && !this.skirmish?.aflame) {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
