@@ -2,8 +2,9 @@ import * as THREE from 'three/webgpu';
 import { stillAir, windAt } from '../physics/wind';
 import { Buildings } from './architecture';
 import type { WorldPart } from './index';
+import { CloseRock } from './closeRock';
 import { Grass } from './terrainGrass';
-import { grainTextures } from './terrainMaterials';
+import { cliffHeights, grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint } from './terrainMeadow';
 import { PlantCards } from './terrainPlants';
 import { Undergrowth } from './terrainUndergrowth';
@@ -44,13 +45,14 @@ function footprints(world: THREE.Object3D): { print: Footprint; centre: THREE.Ve
 
 /** Grass and everything else that grows on level ground near the camera. Needs the terrain and the buildings in place. */
 export async function buildMeadows(): Promise<WorldPart> {
-  const [grain, sod, sprigs] = await Promise.all([grainTextures(), sodTextures(), loadTexture('terrain_sprigs')]);
+  const [grain, sod, sprigs, heights] = await Promise.all([grainTextures(), sodTextures(), loadTexture('terrain_sprigs'), cliffHeights()]);
   const grass = new Grass(grain, sod.blades), undergrowth = new Undergrowth(sprigs, grain, sod);
   const object = new THREE.Group();
   object.add(grass, undergrowth);
 
   let hosts: Host[] | undefined;
   let cards: PlantCards | undefined;
+  let close: CloseRock | undefined;
   let prints: ReturnType<typeof footprints> = [];
   const near = new Map<Cell, readonly Footprint[]>();
   const blocked = (cell: Cell) => {
@@ -69,12 +71,16 @@ export async function buildMeadows(): Promise<WorldPart> {
       if (!hosts) {
         const world = object.parent ?? object;
         hosts = [];
+        const lods: RockLods[] = [];
         world.traverse((o) => {
           if (o instanceof PlantCards) cards = o;
+          if (o instanceof RockLods) lods.push(o);
           if (o instanceof RockLods) for (const rock of o.instances) hosts!.push({ rock, geometry: (o.children[0] as THREE.InstancedMesh).geometry });
         });
         prints = footprints(world);
+        object.add(close = new CloseRock(lods, heights, prints));
       }
+      close!.update(camera);
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const seen: { cell: Cell; distance: number }[] = [];
       for (const host of hosts) {

@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, exp2, float, floor, fract, length, log2, max, min, mix, normalize,
-  normalWorldGeometry, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
+import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
+import { CLOSE_REACH, CLOSE_TILE } from './closeRock';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
 import { SUN } from '../rendering/sun';
@@ -19,6 +21,12 @@ export interface Grain {
 }
 
 let shared: Promise<Grain> | undefined;
+let heights: Promise<Uint8Array> | undefined;
+
+/** How far each part of the scanned cliff stands out. */
+export function cliffHeights(): Promise<Uint8Array> {
+  return heights ??= fetch(heightUrl).then(async (r) => new Uint8Array(await r.arrayBuffer()));
+}
 
 /** The tiling textures of the rock, loaded once for everything that uses them. */
 export function grainTextures(): Promise<Grain> {
@@ -54,11 +62,11 @@ export function triplanar(map: THREE.Texture, metres: number | THREE.Node<'float
 /**
  * Basalt with turf on level ground. The bake gives each formation its shape down to about a metre, and tiling
  * scans take over below that, so a 500 m cliff stays sharp up close. baked: RGB normal in model space, A occlusion.
+ * close: for the finer mesh of closeRock.ts, whose corners stand out by their rise.
  */
-export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THREE.MeshStandardNodeMaterial {
+export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close = false): THREE.MeshStandardNodeMaterial {
   const bake = texture(baked, uv());
   const sun = SUN.direction;
-  const occlusion = bake.a;
   const n = bake.xyz.mul(2).sub(1);
   const turn = varying(attribute<'vec3'>('turn', 'vec3'));
   const shape = normalize(vec3(
@@ -72,10 +80,17 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
 
   const broad = triplanar(grain.colour, 64, weight);
   const broadNormal = triplanar(grain.normal, 64, weight);
+  // Within a stone's throw the same scan comes back at its true size, block by block as closeRock.ts shapes it
+  const reach = length(positionWorld.sub(cameraPosition));
+  const beside = smoothstep(260, 90, reach).toVar();
+  const scan = triplanar(grain.colour, CLOSE_TILE, weight).value.rgb.div(vec3(0.122, 0.1143, 0.1001));
+  const chunks = triplanar(grain.normal, CLOSE_TILE, weight), stands = chunks.value.a;
   // Grain that is always a few pixels wide, however far the rock: two sizes at a time, each twice the other, sliding into the next
   const away = max(log2(length(positionWorld.sub(cameraPosition)).div(38)), 0).toVar(), size = exp2(floor(away)).mul(7).toVar(), slide = fract(away);
   const nearer = triplanar(grain.fine, size, weight), wider = triplanar(grain.fine, size.mul(2), weight);
   const fine = { value: mix(nearer.value, wider.value, slide), push: mix(nearer.push, wider.push, slide) };
+  // Little light finds its way down a crack
+  const occlusion = bake.a.mul(mix(float(1), smoothstep(-0.12, 0.42, stands).mul(0.62).add(0.38), beside)).toVar();
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
   const drift = sodDrift(positionWorld, grain, inFragment);
   const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.y.mul(0.7)), positionWorld.z.add(positionWorld.y.mul(0.9))).div(170)).g;
@@ -86,9 +101,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const stain = texture(grain.fine, vec2(along.div(37), positionWorld.y.div(520))).level(float(3.5)).b;
   const beds = mix(vec3(0.74, 0.77, 0.82), vec3(1.42, 1.31, 1.16), smoothstep(0.38, 0.62, band));
 
-  const speckle = mix(float(0.55), float(1.45), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b)));
+  // Up close the scan brings its own detail, and the grain only has to roughen it
+  const speckle = mix(mix(float(0.55), float(1.45), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(1), beside.mul(0.55));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.55), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
+  let stone = broad.value.rgb.mul(mix(vec3(1), scan, beside.mul(0.9))).mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.55), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 
@@ -130,7 +146,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   material.aoNode = occlusion;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
-  const push = broadNormal.push.mul(0.85).add(fine.push.mul(0.66)).mul(mix(float(1), float(0.3), cover))
+  const push = broadNormal.push.mul(mix(float(0.85), float(0.45), beside)).add(chunks.push.mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.4), beside))).mul(mix(float(1), float(0.3), cover))
     .add(lying(texture(sod.normal, positionWorld.zx.div(14)).yx).mul(vec3(-1, 0, -1)).mul(turfShare).mul(canopy.mul(1.2).add(0.3)))
     .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.7));
   const bumpy = normalize(shape.add(push));
@@ -143,6 +159,11 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   pour(material, wetted({
     colour: dry, rough, normal: bumpy, smooth: normalize(shape.add(broadNormal.push.mul(0.7)).add(fine.push.mul(0.2))), porous: mix(float(1), float(0.45), cover),
   }, wet.mul(mix(float(1), float(0.55), cover)) as THREE.Node<'float'>), { sun, facing: facing as THREE.Node<'float'> });
+  if (close) {
+    // It grows out of the coarse rock as the camera comes near, and lies just under its skin before that
+    const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
+    material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
+  }
   material.emissiveNode = color(swatch('biolum_turquoise')).mul(pow(grotto, 2)).mul(smoothstep(0.5, 0.8, fine.value.b).mul(0.7).add(0.2));
   return material;
 }
