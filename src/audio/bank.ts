@@ -125,7 +125,7 @@ const LOUDER: Partial<Record<Call, number>> = { roar: 3, worry: -3, sulk: -5, si
 const vael = (stage: Stage, gain: number, near: number, far: number) =>
   CALLS.map((call): [string, Sound] => [`vael_${stage}_${call}`, effect(gain + (LOUDER[call] ?? 0), 3, near, far, 0.04)]);
 const VAEL = Object.fromEntries([
-  ...vael('hatchling', -5, 5, 160), ...vael('scout', -3, 12, 500), ...vael('grown', -1, 18, 900), ['vael_hatchling_sneeze', effect(-5, 3, 5, 120)],
+  ...vael('hatchling', -2.5, 5, 160), ...vael('scout', -3, 12, 500), ...vael('grown', -1, 18, 900), ['vael_hatchling_sneeze', effect(-5, 3, 5, 120)],
 ]) as Record<Voice, Sound>;
 
 export type OnceName = keyof typeof THINGS | Voice;

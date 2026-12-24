@@ -35,6 +35,8 @@ export interface Puff {
   /** 0 soot, 1 steam. */
   white?: number;
   cover?: number;
+  /** Torn and shapeless from the start, like vapour, and not a rolling ball first. */
+  soft?: boolean;
   drag?: number;
   /** Share of the wind that takes it along. */
   carried?: number;
@@ -154,9 +156,9 @@ export class Pool {
     ]);
   }
 
-  puff(at: Vec3, going: Vec3, { size, life, grow = 4, rise = 0.6, white = 0.15, cover = 0.5, drag = 1, carried = 1, under, again }: Puff, slot?: number): void {
+  puff(at: Vec3, going: Vec3, { size, life, grow = 4, rise = 0.6, white = 0.15, cover = 0.5, drag = 1, carried = 1, under, again, soft = false }: Puff, slot?: number): void {
     this.write(slot ?? this.pass(life), [
-      at.x, at.y, at.z, again === undefined ? this.now : -again, going.x, going.y, going.z, size, SMOKE, again === undefined ? life : -life, drag, Math.random() * 9, grow, rise, white, cover, under?.r ?? 0, under?.g ?? 0, under?.b ?? 0, carried,
+      at.x, at.y, at.z, again === undefined ? this.now : -again, going.x, going.y, going.z, size, SMOKE, again === undefined ? life : -life, drag, Math.random() * 9, grow, rise, white, soft ? cover + 2 : cover, under?.r ?? 0, under?.g ?? 0, under?.b ?? 0, carried,
     ]);
   }
 
@@ -164,6 +166,11 @@ export class Pool {
     this.write(this.pass(life), [
       at.x, at.y, at.z, this.now - before, going.x, going.y, going.z, size, EMBER, life, drag, Math.random() * 9, colour.r, colour.g, colour.b, ground, fall, carried, dance, 0,
     ]);
+  }
+
+  /** A leaf or a blade of straw that a gust throws up from the ground, and that sinks again. */
+  chaff(at: Vec3, going: Vec3, { size, life, colour, high }: { size: number; life: number; colour: THREE.Color; high: number }): void {
+    this.write(this.pass(life), [at.x, at.y, at.z, this.now, going.x, high, going.z, size, LEAF, life, 2.2, Math.random() * 9, colour.r, colour.g, colour.b, 0, Math.random() * 6 - 3, 1, 1, 0]);
   }
 
   /** A leaf that rides up in warm air, round and round. at: the foot of its way. */
@@ -240,7 +247,8 @@ export class Pool {
         const turn = seed.mul(5.3).add(share.mul(sin(seed.mul(9)))).toVar(), c = cos(turn).toVar(), s = sin(turn).toVar();
         const a = across, b = up.sub(0.5);
         out.assign(spot.add(right.mul(a.mul(c).sub(b.mul(s))).add(over.mul(a.mul(s).add(b.mul(c)))).mul(size)));
-        at.assign(vec4(a.mul(2), up, share.mul(0.96).mul(63), log2(eye(spot).mul(0.19).div(size).max(1))));
+        const soft = own.w.greaterThan(1.5).toVar();
+        at.assign(vec4(a.mul(2), up, select(soft, share.mul(0.4).add(0.56), share.mul(0.96)).mul(63), log2(eye(spot).mul(0.19).div(size).max(1))));
         // One reading of the light is enough for a whole puff
         const sight = normalize(spot.sub(cameraPosition)).toVar() as unknown as V3;
         const hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus().toVar();
@@ -250,7 +258,7 @@ export class Pool {
         const ahead = max(sight.dot(LIGHT.sun), 0);
         sunny.assign(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(pow(ahead, 5).mul(1.6).add(0.75)).mul(white));
         way.assign(vec4(right.dot(LIGHT.sun).mul(c).add(over.dot(LIGHT.sun).mul(s)), over.dot(LIGHT.sun).mul(c).sub(right.dot(LIGHT.sun).mul(s)), sight.dot(LIGHT.sun), hides));
-        what.w.assign(own.w.mul(smoothstep(0, 0.03, share)).mul(pow(share.oneMinus(), 1.25)).mul(smoothstep(size.mul(0.2), size.mul(0.75), eye(spot))));
+        what.w.assign(select(soft, own.w.sub(2), own.w).mul(smoothstep(0, 0.03, share)).mul(pow(share.oneMinus(), 1.25)).mul(smoothstep(size.mul(0.2), size.mul(0.75), eye(spot))));
         // Which way is up on the picture itself
         at.x.assign(a.mul(2));
       }).ElseIf(kind.lessThan(EMBER + 0.5), () => {
@@ -268,7 +276,7 @@ export class Pool {
         };
         spot.assign(flies(age as unknown as Float));
         const was = flies(age.sub(0.014).max(0) as Float).toVar(), away = eye(spot).toVar();
-        const size = max(speed.w, away.mul(0.0008)).toVar(), run = spot.sub(was).toVar(), long = length(run).toVar();
+        const size = max(speed.w, away.mul(0.0015)).toVar(), run = spot.sub(was).toVar(), long = length(run).toVar();
         const toEye = normalize(cameraPosition.sub(spot)), along = select(long.greaterThan(1e-4), run.div(long.max(1e-4)), over), side = normalize(cross(along, toEye).add(right.mul(1e-3)));
         // As long as the way it flies while a film camera's shutter is open
         out.assign(mix(was, spot, up).add(along.mul(up.sub(0.5)).mul(2).mul(size)).add(side.mul(across.mul(2)).mul(size)));
@@ -278,7 +286,9 @@ export class Pool {
       }).Else(() => {
         const turn = more.x.mul(age).add(seed.mul(6.28)), round = own.w.mul(sin(share.mul(3).add(seed)).mul(0.3).add(0.8));
         const drift = AIR.wind.mul(age).mul(more.y).mul(0.12);
-        spot.addAssign(vec3(cos(turn).mul(round).add(drift.x), speed.y.mul(share).add(sin(age.mul(0.9).add(seed.mul(4))).mul(2)), sin(turn).mul(round).add(drift.y)));
+        const thrown = more.z, climbs = mix(share, share.mul(share.oneMinus()).mul(4), thrown);
+        spot.addAssign(vec3(speed.x, 0, speed.z).mul(slowed).mul(thrown));
+        spot.addAssign(vec3(cos(turn).mul(round).add(drift.x), speed.y.mul(climbs).add(sin(age.mul(0.9).add(seed.mul(4))).mul(mix(float(2), float(0.12), thrown))), sin(turn).mul(round).add(drift.y)));
         const spin = age.mul(seed.mul(0.3).add(1.4)).add(seed), size = max(speed.w, eye(spot).mul(0.0024));
         out.assign(spot.add(right.mul(across.mul(cos(spin)).mul(0.62)).add(over.mul(up.sub(0.5)).mul(sin(spin.mul(0.7)).mul(0.35).add(0.75))).add(right.mul(up.sub(0.5)).mul(sin(spin.mul(0.6)))).mul(size)));
         const ends = smoothstep(0, 0.08, share).mul(smoothstep(1, 0.85, share)), hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus();

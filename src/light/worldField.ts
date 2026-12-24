@@ -14,6 +14,8 @@ const SIZE = 64;
 const FRONT = 310, FLURRY = 74;
 /** Seconds for everything to get wet in a downpour, and to dry again. */
 const SOAK = 18, DRY = 170;
+/** Seconds for a wet hide to dry in the wind of flight. */
+const AIRS = 20;
 
 /** Soft noise that repeats, 0..1, spread out so that lulls and gusts both happen. */
 function pattern(): Uint8Array {
@@ -45,6 +47,8 @@ export class WorldField {
   readonly wet = shared(0);
   /** The dragon, and how hard its wings push the air away, in metres per second. */
   private readonly wings = shared(new THREE.Vector4(0, -1e4, 0, 0));
+  /** Where whoever is played stands or flies, and how wet spray and falls have made them: 0..1. */
+  readonly dripping = shared(new THREE.Vector4(0, -1e4, 0, 0));
   /** Extra wind where the player is, such as the stream down a canyon. */
   readonly local = new THREE.Vector2();
   private readonly data = pattern();
@@ -97,6 +101,17 @@ export class WorldField {
     };
     const { x: tx, y: tz } = this.travel.value;
     return read((x - tx) / FRONT, (z - tz) / FRONT) * 0.62 + read((x - tx) / FLURRY, (z - tz) / FLURRY) * 0.38;
+  }
+
+  /** Water strikes whoever is played, 0 not at all to 1 in the thick of a fall. Call every frame, so that they dry again. */
+  drip(at: { x: number; y: number; z: number }, water: number, dt: number): void {
+    const { value } = this.dripping, soaked = value.w + Math.max(water - value.w, 0) * (1 - Math.exp(-dt / 0.35));
+    value.set(at.x, at.y, at.z, Math.max(water > 0.05 ? Math.min(soaked, 1) : value.w - dt / AIRS, 0));
+  }
+
+  /** How wet that has left a thing at p, 0..1. Only for hides, skin and clothes. */
+  drenched(p: Vec3): Float {
+    return this.dripping.w.mul(smoothstep(10, 7, length(p.sub(this.dripping.xyz)))) as Float;
   }
 
   /** What the wings add to the wind at a place: outwards along the ground from under them, strongest in a ring. */

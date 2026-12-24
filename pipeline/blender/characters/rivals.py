@@ -309,6 +309,7 @@ RAGGED = ("ignis_maw",)     # with torn wings
 # Where the right horn is broken off, and which way it went on from there, in the rest pose
 BROKEN = {"ignis_maw": ((-0.66, -1.22, 2.73), (-0.55, 0.75, 0.35))}
 EMBERS = ("ignis_maw",)     # fire shows through their hide
+BLUNT = ("ignis_maw",)      # wing fingers that the sculpt ends without claws
 CLUB = ("ignis_maw",)       # a tail that ends in spikes, not in skin like Vael's
 # Whose trunk and legs get weights of their own. Not tried on Ignis-Maw, who stands askew
 FOLDING = ("crimson_drake", "cinder_blood")
@@ -483,6 +484,32 @@ TARGETS, model, fitted = (importer.TARGET, importer.HEAD_TARGET), build.model, i
 find_eye, plain_eye, material, unwrap, bake, reduced, finish = importer.find_eye, importer.eye_parts, build.material, importer.unwrap, importer.bake, importer.reduced, build.finish
 
 
+def pointed(out, rig, long=0.6):
+    """Let the fingers of the wings run out into claws, where the sculpt ends them blunt. long: metres that taper off."""
+    for bone in [b for b in rig.names if b.startswith("wing_finger")]:
+        mine = np.flatnonzero((out["w"][:, rig.names.index(bone)] > 0.5) & (out["slot_v"] == 1))
+        a, z = (np.asarray(x, float) for x in rig.bones[bone][:2])
+        way = (z - a) / np.linalg.norm(z - a)
+        p = out["v"][mine]
+        far = p[np.argmax(p @ way)]
+        near = p[np.linalg.norm(p - far, axis=1) < 1.1 * long]
+        back = near[(far - near) @ way > 0.6 * long]
+        end = near[(far - near) @ way < 0.12].mean(0)
+        if len(back) < 3:
+            continue
+        axis = end - back.mean(0)
+        axis /= np.linalg.norm(axis)
+        q = p - end
+        along = q @ axis
+        off = q - along[:, None] * axis
+        share = np.clip(1 + along / long, 0, 1)  # 0 where it begins to taper, 1 at the end
+        # Only the finger itself: skin that hangs further from its line stays
+        held = smooth(0.42, 0.24, np.linalg.norm(off, axis=1)) * (share > 0)
+        thin = 1 - held * (1 - np.sqrt(np.clip(1 - share, 0.0015, 1)))
+        out["v"][mine] = np.where((held > 0)[:, None], end + (along + held * share ** 2 * 0.22)[:, None] * axis + off * thin[:, None], p)
+        print(f"{bone}: {(held > 0.5).sum()} points drawn out to a claw")
+
+
 def broken_horn(out, start, along, rough=0.05):
     """Snap the right horn off where `along` starts, a point and a direction, and close the stump. out: what import_sculpt.main() hands to build.finish()."""
     along = np.array(along, float) / np.linalg.norm(along)
@@ -653,6 +680,8 @@ def make(name):
 
     def finished(label, rig, out, mats):
         dress_lids(out, common.ROOT / ".cache" / f"{name}_sculpt" / "skin_colour.png", importer.LID_GRAIN)
+        if name in BLUNT:
+            pointed(out, rig)
         if name in BROKEN:
             global HEAD_BONE
             HEAD_BONE = rig.names.index("head")

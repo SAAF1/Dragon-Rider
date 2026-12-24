@@ -57,7 +57,7 @@ export class Wake {
         });
       });
       const far = max(length(aside), 0.05).toVar(), left = smoothstep(LASTS, LASTS * 0.25, age).toVar();
-      const front = age.mul(2.1).add(1).toVar(), wide = age.mul(0.42).add(1.1);
+      const front = age.mul(2.1).add(1).toVar(), wide = age.mul(0.8).add(1.9);
       // Waves run out behind a front, the longest ones first
       const wave = sin(far.sub(front).mul(mix(float(3.6), float(1.5), smoothstep(0, 5, age)))).mul(smoothstep(front.add(1.6), front.sub(0.4), far)).mul(smoothstep(front.mul(0.15), front.mul(0.75), far));
       out.xy.assign(aside.div(far).mul(wave).mul(struck.min(1.2)).mul(left).mul(0.34).div(age.mul(0.35).add(1)));

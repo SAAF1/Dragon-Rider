@@ -9,6 +9,8 @@ import type { FootWish } from '../play/controls';
 import { FootCamera } from '../play/footCamera';
 import type { Figure } from '../characters/figure';
 import { swellHeight } from '../rendering/sea';
+import { AIR } from '../light/worldField';
+import { underFall } from '../world/terrainWater';
 import type { Act, Person } from './person';
 
 /** Size of the pilot under the glider, as a ball, and how far the feet hang below its middle. */
@@ -19,6 +21,7 @@ const LAUNCH = 14;
 const ROOM = 3.5;
 const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
+const BOARDS = 0.008;
 /** How a held flare brings the glider down onto a landing place: from how far, how high above it, and how firmly. */
 const PERCH = { reach: 80, above: 38, grip: 2.4 };
 
@@ -144,6 +147,7 @@ export class Hero {
     else if (this.mode === 'hook') this.swingAcross(dt, feet);
     if (this.mode === 'glide') this.glide(dt, time, pilot);
     this.draw(dt);
+    AIR.drip(this.position, underFall(this.position), dt);
   }
 
   private walk(dt: number, time: number, feet: FootWish): void {
@@ -176,8 +180,15 @@ export class Hero {
     }
     this.fell = walker.grounded ? 0 : this.fell + dt;
     this.heading = walker.heading;
-    this.position.set(walker.position.x, walker.position.y, walker.position.z);
+    this.position.set(walker.position.x, walker.grounded ? this.overBoards(walker.position.y, dt) : walker.position.y, walker.position.z);
     camera.update(this.position, this.heading, Math.min(pace / WALK.run, 1), feet.turn, feet.tilt, dt);
+  }
+
+  /** The body does not follow the feet into every gap between two planks: what is smaller than BOARDS is smoothed over. */
+  private overBoards(y: number, dt: number): number {
+    const last = this.position.y;
+    if (Math.abs(last - y) > 0.25) return y;
+    return THREE.MathUtils.clamp(last + (y - last) * (1 - Math.exp(-5 * dt)), y - BOARDS, y + BOARDS);
   }
 
   /** Enough air under the feet for the wings to catch. A hop on the deck is not. */

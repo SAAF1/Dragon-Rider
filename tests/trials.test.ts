@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GLIDER, idlePilot, RIDDEN, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt } from '../src/physics/wind';
 import { curve, motionOn } from '../src/play/rail';
-import { Flyer } from '../src/play/flyer';
+import { asDrawn, Flyer } from '../src/play/flyer';
 import type { Collider } from '../src/physics/collider';
 import { fallStep } from '../src/play/leap';
 import { COURSES, MISSED, Run, TRIALS, type Gate, type TrialId } from '../src/play/trials';
@@ -159,6 +159,24 @@ describe('what has been won', () => {
     expect(w.buy('saddle')).toBe(false);
     expect(w.marks).toBe(3 - PRICES.saddle);
     expect(marksOf({ medals: { rings: 3, dive: 3, thermal: 3, catch: 3 }, gear: ['saddle', 'fin', 'winch'] })).toBe(3);
+  });
+});
+
+describe('cameras in flight', () => {
+  it('see a flyer move evenly, however short the frames are', () => {
+    const f = new Flyer({ sweep: () => 1, nearest: () => false } as unknown as Collider, { x: 0, y: 1700, z: 0 }, 0, 30), wish = idlePilot(), still = { x: 0, y: 0, z: 0 };
+    const seen: number[] = [], raw: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      f.begin(1 / 170);
+      while (f.step(wish, () => still, () => 0)) { /* the whole frame */ }
+      f.settle(wish, i / 170, 1 / 170);
+      raw.push(f.state.position.z);
+      seen.push(asDrawn([f, undefined], () => f.state.position.z));
+      expect(f.state.position.z).toBe(raw.at(-1));
+    }
+    const least = (z: number[]) => Math.min(...z.slice(20).map((v, i) => v - z[i + 19]!));
+    expect(least(raw)).toBe(0);
+    expect(least(seen)).toBeGreaterThan(0.1);
   });
 });
 

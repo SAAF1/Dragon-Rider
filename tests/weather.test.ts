@@ -8,7 +8,7 @@ const REGIONS: Region[] = [
   { mood: MOODS.golden_clouds, centre: [0, 1600], altitude: [0, 400] },
 ];
 const fresh = () => new Weather(REGIONS, MOODS.arches_golden, 1);
-const KEYS = Object.keys(MOODS.arches_golden) as (keyof Mood)[];
+const KEYS = Object.keys(MOODS.arches_golden) as Exclude<keyof Mood, 'tempest'>[];
 
 describe('weather', () => {
   it('starts exactly as the light it takes over from', () => {
