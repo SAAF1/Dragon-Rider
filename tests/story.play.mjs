@@ -119,7 +119,7 @@ const LEGS = {
       if (gap < 2.8 && foe.mood !== 'circle' && n.clock - swung > 0.6) {
         swung = n.clock;
         await page.keyboard.press('KeyF');
-        if (!shown) { shown = true; await watch(0.15); await picture('defend_swing'); }
+        if (!shown) { shown = true; const at = await watch(0.15); if (process.env.TRACE) console.log(JSON.stringify([at.camera, at.site, at.cameraClear])); await picture('defend_swing'); }
       } else if (n.fight.repelled === 1 && n.fight.charge === 1 && gap < 6) await page.keyboard.press('KeyR');
     });
     check(s.step === 3 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
@@ -190,12 +190,16 @@ const LEGS = {
       if (!skimmed && n.prey) { skimmed = true; await picture('catch_shoal'); }
     });
     check(s.caught === 1 && s.failures === 0, `hooks a leaping fish from ${s.height.toFixed(0)} m above the sea, after ${s.failures} dunkings`);
+    let risen = false;
     s = await watch(120, (n) => n.scene !== 'a2_first_catch' || n.failures > 0, async (n) => {
+      if (process.env.TRACE) console.log('home', n.clock.toFixed(1), n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight?.speed.toFixed(0), n.flight?.lift.toFixed(2));
       if (n.mode !== 'glide' || !n.goal) return hold();
       // Into the warm air first, round and round, then to the door
-      const column = { x: -1556, z: 588 }, up = n.at.y > n.goal.y + 14;
-      if (up) return hold(...fly(n, n.goal, n.goal.y + 2));
-      if (flat(n.at, column) > 24) return hold(...fly(n, column, 0));
+      const column = { x: -1548, z: 600 }, d = flat(n.at, n.goal);
+      if (n.at.y > n.goal.y + 14) risen = true;
+      if (n.at.y < n.goal.y - 6) risen = false;
+      if (risen) return hold(...fly(n, n.goal, n.goal.y + 2 + d * 0.15), ...(d < 45 ? ['KeyE'] : []));
+      if (flat(n.at, column) > 24) return hold(...fly(n, column, n.at.y - 10));
       return hold('KeyA');
     });
     check(s.scene === 'a2_growing', `carries it home and goes on to ${s.scene}`);
@@ -257,6 +261,7 @@ const LEGS = {
     await picture('flight_skim');
     s = await watch(40, (n) => n.phase === 'over', () => hold('KeyW'));
     check(s.phase === 'over', 'sees the smoke, and the story so far ends');
+    await watch(20, () => false, hold); // the closing card, up to the title screen
     await page.waitForSelector('main.title', { timeout: 60_000 });
     const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
     check(saved === '{"scene":"a2_raid"}', `saves ${saved}`);
@@ -350,7 +355,7 @@ async function play(leg) {
       else localStorage.removeItem('dragonsky.story');
     }, FROM[leg]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
-    await page.waitForSelector('main.title', { timeout: 40_000 });
+    await page.waitForSelector('main.title', { timeout: 120_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];

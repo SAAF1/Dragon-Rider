@@ -38,7 +38,7 @@ export const TOO_LOW = 135;
 export const PORCH = new Site(new THREE.Vector3(-1591.8, 100, 519.3), 0.4);
 /** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
 export const FISHING = new THREE.Vector3(-1490, 0, 690);
-export const WAY_HOME: readonly Thermal[] = [{ x: -1556, z: 588, radius: 46, low: 0, high: 230, lift: 11 }];
+export const WAY_HOME: readonly Thermal[] = [{ x: -1548, z: 600, radius: 72, low: -40, high: 250, lift: 15 }];
 /** Three arches for the first flight, each with the heading that leads through it. */
 export const ARCHES = [
   { at: new THREE.Vector3(-1153, 150, 621), heading: 0.5 + Math.PI, radius: 44 },

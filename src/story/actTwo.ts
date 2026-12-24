@@ -28,7 +28,7 @@ const a2_tithe: Scene<Stage> = {
     w.hero.put(DECK.spawn, DECK.heading);
     w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
     // The lantern on the crane, and hearths behind it
-    w.glow = { at: DECK.rail.clone().add(new THREE.Vector3(-3, 1.4, -5)), colour: FLAME, strength: 4, size: 0.5 };
+    w.glow = { at: new THREE.Vector3(-1602.7, 286.3, 529.2), colour: FLAME, strength: 4, size: 0.5 };
   },
   // Off the edge without wings: back to the deck
   failed: (w) => w.hero.position.y < DECK.spawn.y - 25,
@@ -50,6 +50,7 @@ const a2_first_catch: Scene<Stage> = {
     w.shoal.begin(FISHING);
     w.hero.put(DECK.spawn, DECK.heading);
     w.hero.mayGlide = true;
+    w.hero.perch = PORCH.at(0, 1, 2);
     w.glow = undefined;
     w.set(STORY_MOODS.hum, 2.2, 'calm_flight');
     audio.prepare('hook_throw', 'hook_catch', 'grotto');

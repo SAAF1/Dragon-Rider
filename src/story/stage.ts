@@ -328,7 +328,7 @@ export class Stage {
     this.beam.position.copy(top);
     this.beam.lookAt(on);
     this.beam.scale.set(1, 1, top.distanceTo(on));
-    this.glow = { at: on.clone().setY(on.y - 0.6), to: top, colour: GOLD, strength: 0.36, size: 0.9 };
+    this.glow = { at: on.clone().setY(on.y - 0.6), to: top, colour: GOLD, strength: 0.85, size: 1.7 };
   }
 
   /** Kael's open hand. */
@@ -531,7 +531,7 @@ export class Stage {
     if (torch.visible) {
       torch.updateWorldMatrix(true, false);
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
-      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 14, size: 0.45 };
+      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
