@@ -324,6 +324,30 @@ export class CloseRock extends THREE.Group {
     }
   }
 
+  /** Corners at the same place agree on how the surface looks there, or moss and stone would change along every line where two faces meet. */
+  private *weld(first: number, count: number): Generator<undefined, void> {
+    const out = this.buffer.array as Float32Array, heads = new Map<number, number>(), next = new Int32Array(count).fill(-1);
+    for (let i = 0; i < count; i++) {
+      if (i % 600 === 599) yield;
+      const k = (first + i) * STRIDE, key = Math.round(out[k]! * 50) * 73856093 + Math.round(out[k + 1]! * 50) * 19349663 + Math.round(out[k + 2]! * 50) * 83492791;
+      next[i] = heads.get(key) ?? -1;
+      heads.set(key, i);
+    }
+    let since = 0;
+    for (const head of heads.values()) {
+      if (next[head] === -1) continue;
+      if (++since % 300 === 299) yield;
+      const h = (first + head) * STRIDE + 15, ax = out[h]!, ay = out[h + 1]!, az = out[h + 2]!;
+      let [x, y, z] = [0, 0, 0];
+      // Not across a real edge
+      const alike = (k: number) => out[k]! * ax + out[k + 1]! * ay + out[k + 2]! * az > 0.35;
+      for (let i = head; i !== -1; i = next[i]!) { const k = (first + i) * STRIDE + 15; if (alike(k)) { x += out[k]!; y += out[k + 1]!; z += out[k + 2]!; } }
+      const l = 1 / (Math.hypot(x, y, z) || 1);
+      for (let i = next[head]!; i !== -1; i = next[i]!) { const k = (first + i) * STRIDE + 15; if (alike(k)) { out[k] = x * l; out[k + 1] = y * l; out[k + 2] = z * l; } }
+      out[h] = x * l; out[h + 1] = y * l; out[h + 2] = z * l;
+    }
+  }
+
   private drop(cell: Cell): void {
     this.space.give(cell.start, cell.vertices);
     this.shown.delete(cell);
@@ -386,6 +410,11 @@ export class CloseRock extends THREE.Group {
       take(cell.rock.shell!, cell.pieces[piece]!, bit);
       const { t, share: own } = bit, a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
       const ab = steps(sides[piece * 3]!), bc = steps(sides[piece * 3 + 1]!), ca = steps(sides[piece * 3 + 2]!), n = Math.max(ab, bc, ca);
+      // Where the smooth normal of a corner points along the face or even into it, as at a knife-sharp fold, the fine surface would sink behind the coarse
+      // one, which then shows as a pale smooth shard. There it goes the way of the face instead
+      side.fromArray(points, c * 3).sub(v.fromArray(points, a * 3));
+      flat.fromArray(points, b * 3).sub(v).cross(side).normalize();
+      const [fx, fy, fz] = [flat.x, flat.y, flat.z];
       const row = (i: number) => used + i * (n + 1) - (i * (i - 1)) / 2;
       const start = first;
       for (let i = 0; i <= n; i++) {
@@ -404,6 +433,13 @@ export class CloseRock extends THREE.Group {
           let nx = mix(normals, 3, 0), ny = mix(normals, 3, 1), nz = mix(normals, 3, 2);
           const l = 1 / Math.hypot(nx, ny, nz);
           nx *= l; ny *= l; nz *= l;
+          const agree = nx * fx + ny * fy + nz * fz;
+          if (agree < 0.4) {
+            const more = 0.4 - agree;
+            nx += fx * more; ny += fy * more; nz += fz * more;
+            const m = 1 / Math.hypot(nx, ny, nz);
+            nx *= m; ny *= m; nz *= m;
+          }
           out[k] = x; out[k + 1] = y; out[k + 2] = z;
           out[k + 3] = nx; out[k + 4] = ny; out[k + 5] = nz;
           out[k + 6] = mix(uv, 2, 0); out[k + 7] = mix(uv, 2, 1);
@@ -437,6 +473,8 @@ export class CloseRock extends THREE.Group {
       }
       used += ((n + 1) * (n + 2)) / 2;
     }
+    yield;
+    yield* this.weld(first, used);
     this.buffer.addUpdateRange(first * STRIDE, used * STRIDE);
     this.buffer.needsUpdate = true;
     return { level, start: first, vertices: used, faces };
