@@ -71,7 +71,7 @@ export class RisingAir {
       // Where it cools, its damp turns to cloud: flat below, heaped up above
       for (let i = 0; i < CAP; i++) {
         const heap = i < CAP * 0.6 ? 0 : 1;
-        pool.puff(about(x, high - 4 + heap * (13 + random() * 9), z, radius * (heap ? 0.2 : 0.38)), b.set(0, 0, 0), { size: 26 + random() * 12, grow: 1.5, rise: 0.25, white: 1, cover: 0.78, carried: 0.05, ...puff(34, i * 7 % CAP, CAP) }, slot());
+        pool.puff(about(x, high - 4 + heap * (13 + random() * 9), z, radius * (heap ? 0.2 : 0.38)), b.set(0, 0, 0), { size: 26 + random() * 12, grow: 1.5, rise: 0.25, white: 0.85, cover: 0.72, carried: 0.05, ...puff(34, i * 7 % CAP, CAP) }, slot());
       }
     }
     for (const { from, to, radius, speed } of jets) {

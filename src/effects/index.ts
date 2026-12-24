@@ -7,7 +7,7 @@ import { LAMPS } from '../world/lamps';
 import { Pool, type Hold } from './pool';
 import { Shimmer } from './shimmer';
 import { LITTER } from './litter';
-import { FallSpray } from './spray';
+import { FallSpray, SPRAY } from './spray';
 import type { Course } from '../world/fallCourse';
 
 /** Colours of light from small fires and from static electricity. */
@@ -69,8 +69,7 @@ class Effects {
     this.pool.share = share;
     LITTER.share = Math.max(share, 1); // so cheap that nobody has to go without
     this.reach = reach;
-    this.spray.most = falls;
-    this.spray.reach = reach;
+    Object.assign(SPRAY, { most: falls, reach });
   }
   reach = 1;
 
@@ -141,7 +140,7 @@ class Effects {
     const ahead = new THREE.Vector3(way.x, way.y, way.z).normalize();
     for (let k = 0; k < 9; k++) this.after(k * 0.022, () => {
       const at = nose(), far = 1 - k / 14;
-      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { size: size * 0.09, grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.34, drag: 7, carried: 0.05, under: LIT_MIST });
+      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { soft: true, size: size * (0.07 + Math.random() * 0.07), grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.4, drag: 7, carried: 0.05, under: LIT_MIST });
       for (let m = 0; m < 2; m++) this.pool.ember(at, w.copy(ahead).multiplyScalar(size * (2.5 + Math.random() * 5)).add(anyway(b).multiplyScalar(size * 1.5)), { size: 0.0013 + Math.random() * 0.0012, life: 0.3 + Math.random() * 0.28, colour: MOTE, fall: 0.35, drag: 8, dance: 0.02 });
     });
     for (let k = 0; k < 5; k++) this.after(0.02 + k * 0.05, () => {

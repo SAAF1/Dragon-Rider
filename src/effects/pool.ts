@@ -9,6 +9,7 @@ import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { overSolid, softly } from '../rendering/behind';
+import { vapour } from '../rendering/froth';
 import { leafMaterial } from './litter';
 
 type Float = THREE.Node<'float'>;
@@ -18,7 +19,7 @@ type V4 = THREE.Node<'vec4'>;
 
 /** Things in the air at once: those that stay (chimneys, updrafts, everything that burns on), and those that come and go. */
 const STAY = 700, PASS = 2400, ROOM = STAY + PASS;
-const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3, DROPS = 4;
+const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3, DROPS = 4, TRAIL = 5;
 /** Groups of four numbers for each. */
 const GROUPS = 5;
 /** Brightness of a thick, hot flame, on the scale of the sun's light. More, and film shows it white. */
@@ -194,6 +195,16 @@ export class Pool {
     this.write(this.pass(life - before), [at.x, at.y, at.z, this.now - before, going.x, going.y, going.z, size, DROPS, life, 9.8 / fast, Math.random() * 9, grow, 0, 0, cover, wet.x, wet.y, wet.z, 0.35]);
   }
 
+  /**
+   * One piece of a trail that something fast leaves in the air: a ribbon of mist along its way, not a ball. Neighbours overlap by half and share one
+   * ragged pattern, so that the whole trail is one torn band. at: its middle. way: the way flown, one metre long. long: metres between two pieces.
+   * run: metres flown so far. of: a number of its own for each trail.
+   */
+  trail(at: Vec3, way: Vec3, going: Vec3, { long, run, of, wide, life, grow = 4, cover = 0.5, white = 1, carried = 0.5 }: { long: number; run: number; of: number; wide: number; life: number; grow?: number; cover?: number; white?: number; carried?: number }, before = 0): void {
+    if (before >= life) return;
+    this.write(this.pass(life - before), [at.x, at.y, at.z, this.now - before, way.x * long, way.y * long, way.z * long, wide, TRAIL, life, run, of, grow, white, cover, 0, going.x, going.y, going.z, carried]);
+  }
+
   /** A leaf or a blade of straw that a gust throws up from the ground, and that sinks again. */
   chaff(at: Vec3, going: Vec3, { size, life, colour, high }: { size: number; life: number; colour: THREE.Color; high: number }): void {
     this.write(this.pass(life), [at.x, at.y, at.z, this.now, going.x, high, going.z, size, LEAF, life, 2.2, Math.random() * 9, colour.r, colour.g, colour.b, 0, 2 + Math.random() * 5, 0, 0, 0]);
@@ -341,6 +352,20 @@ export class Pool {
         const cool = pow(share.oneMinus(), 1.4).mul(sin(age.mul(31).add(seed.mul(20))).mul(0.18).add(0.82));
         above.assign(own.xyz.mul(cool).mul(speed.w.div(size)).mul(size.mul(2.4).div(long.add(size.mul(1.6)))));
         way.x.assign(long.div(size));
+      }).ElseIf(kind.greaterThan(DROPS + 0.5), () => {
+        const calm = age.negate().mul(2).exp().oneMinus().div(2), blown = AIR.wind.mul(more.w).mul(age.sub(calm));
+        const wide = speed.w.mul(mix(float(1), own.x, pow(share, 0.6))).toVar(), long = length(speed.xyz).toVar(), along = speed.xyz.div(long.max(1e-3)).toVar();
+        spot.addAssign(more.xyz.mul(calm).add(vec3(blown.x, 0, blown.y)));
+        const toEye = normalize(cameraPosition.sub(spot)).toVar(), side = normalize(cross(along, toEye).add(right.mul(1e-3)));
+        // Seen from behind, its length shrinks to nothing, but not the hole that it has torn
+        out.assign(spot.add(along.mul(up.sub(0.5)).mul(2).mul(long)).add(side.mul(across.mul(2)).mul(wide)).add(over.mul(up.sub(0.5)).mul(2).mul(wide).mul(smoothstep(0.7, 0.98, along.dot(toEye).abs()))));
+        const sight = toEye.negate(), hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus().toVar(), white = own.y.mul(hides).div(Math.PI).toVar();
+        above.assign(v3(LIGHT.fill(v3(spot), vec3(0, 1, 0) as V3)).mul(1.2).add(v3(fireOn(v3(spot))).mul(0.3)).mul(white));
+        sunny.assign(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(pow(max(sight.dot(LIGHT.sun), 0), 5).mul(1.6).add(0.55)).mul(white));
+        // Metres along the whole trail, so that the next piece goes on where this one ends
+        at.assign(vec4(across.mul(2), up.mul(2).sub(1), look.z.add(up.sub(0.5).mul(2).mul(long)), log2(eye(spot).mul(0.0012 * 0.055 * 256).max(1))));
+        way.w.assign(hides);
+        what.w.assign(own.z.mul(smoothstep(0, 0.05, share)).mul(pow(share.oneMinus(), 1.3)).mul(smoothstep(wide.mul(0.4), wide.mul(1.6), eye(spot))));
       }).ElseIf(kind.greaterThan(LEAF + 0.5), () => {
         // Air slows every drop until it falls no faster
         const sinks = float(9.8).div(drag), blown = AIR.wind.mul(more.w).mul(age.sub(slowed)), brakes = age.mul(drag).negate().exp();
@@ -396,6 +421,13 @@ export class Pool {
         const long = way.x.mul(0.5).add(1), end = max(at.y.sub(0.5).abs().mul(2).mul(long).sub(long.sub(1)), 0), off = at.x.mul(at.x).add(end.mul(end));
         const spot = exp(off.mul(-5)).sub(0.0067).max(0);
         light.assign(vec4(above.mul(spot), 0));
+      }).ElseIf(kind.greaterThan(DROPS + 0.5), () => {
+        // Two pieces lie over each other everywhere, one coming and one going, and together they always cover the same
+        const torn = texture(vapour(), vec2(at.z.mul(0.055).add(seed.mul(0.37)), at.x.mul(0.16).add(seed.mul(0.71)).add(share.mul(0.1)))).level(at.w as never).toVar(), fine = texture(vapour(), vec2(at.z.mul(0.21).add(seed), at.x.mul(0.3).add(seed.mul(1.7)))).level(at.w.add(1.9) as never).toVar();
+        const off = at.x.add(torn.z.sub(0.5).mul(share.mul(1.6).add(0.35))), body = off.mul(off).oneMinus().max(0);
+        const thick = clamp(body.mul(1.15).add(torn.x.mul(0.9).add(fine.x.mul(0.5)).sub(0.75).mul(share.mul(1.6).add(1.05))).sub(share.mul(0.4)), 0, 1).mul(smoothstep(1, 0.7, at.x.abs()));
+        const cover = thick.mul(at.y.abs().oneMinus()).mul(what.w).mul(softly(0.8)).toVar();
+        light.assign(vec4(above.add(sunny.mul(torn.w.mul(0.7).add(0.6))).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
       }).Else(() => {
         // Each lane has streaks of its own, at its own height
         const lane = floor(at.x), lot = fract(sin(lane.mul(12.99).add(seed.mul(78.2))).mul(437.5)).toVar(), high = at.y.add(lot.mul(7)).add(share.mul(lot.sub(0.5)).mul(5)), n = floor(high);

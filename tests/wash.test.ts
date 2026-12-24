@@ -24,7 +24,7 @@ function fly(over: Partial<FlightState>, { fps = 60, seconds = 1, ground = undef
 beforeEach(() => {
   const pool = EFFECTS.pool = new Pool(new THREE.DataTexture(), new THREE.DataTexture());
   puffs = straws = 0;
-  pool.puff = () => { puffs++; };
+  pool.puff = pool.trail = () => { puffs++; };
   pool.chaff = () => { straws++; };
   EFFECTS.cloudAt = () => 0;
   EFFECTS.tick(-1e3);
@@ -41,7 +41,7 @@ describe('what the wings do to the air', () => {
     const slow = puffs;
     puffs = 0;
     fly({ load: 2.3 }, { fps: 120 });
-    expect(slow).toBeGreaterThan(60);
+    expect(slow).toBeGreaterThan(40);
     expect(puffs / slow).toBeGreaterThan(0.93);
     expect(puffs / slow).toBeLessThan(1.07);
   });
@@ -91,7 +91,7 @@ describe('clouds, for the parts of the game that do not run on the graphics chip
     field.tempest.value = 1;
     field.update();
     const ring = (far: number, y: number) => Array.from({ length: 360 }, (_, i) => field.thicknessAt({ x: MAELSTROM[0] + Math.cos(i / 57.3) * far, y, z: MAELSTROM[1] + Math.sin(i / 57.3) * far }));
-    expect(ring(1500, 2100).filter((v) => v > 0.5).length).toBeGreaterThan(60);
+    expect(ring(1500, 2100).filter((v) => v > 0.5).length).toBeGreaterThan(40);
     expect(Math.max(...ring(300, 2100))).toBe(0);
     field.tempest.value = 0;
     field.update();

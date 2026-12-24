@@ -32,7 +32,10 @@ One pool, two draws, for everything small that burns, sparks, smokes or drifts. 
 simulation: `pipeline/effects/bake_fire.py`.
 
 `wash.ts` is what wings do to the air: vapour off the tips when they pull hard, a ring torn out of a cloud, dust and straw under them near the
-ground, and `dustRing()` for a landing. It follows load, speed and the way flown, never the length of a step. `spray.ts` throws up what leaves
+ground, and `dustRing()` for a landing. It follows load, speed and the way flown, never the length of a step. Trails are
+laid by the metre with `pool.trail()`: pieces that overlap by half and share one torn pattern, never single round puffs. `litter.ts` draws the
+leaves and down that whirl up warm air (`RisingAir` in `air.ts`); they are solid, since the clouds are laid over whatever leaves no depth. How much
+of all this each quality gets stands in `SMALL_THINGS` in `core/settings.ts`. `spray.ts` throws up what leaves
 a great waterfall within 190 m of the player; the falls themselves, and their far view, are in `world/terrainWater.ts`.
 
 ## Sound (`/src/audio/`)
