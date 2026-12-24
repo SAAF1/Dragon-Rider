@@ -4,7 +4,7 @@ import { StoryHud, type Mark } from '../ui/storyHud';
 import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
 import { ACT_THREE } from './actThree';
-import type { CopyKey } from '../core/copy';
+import { written, type CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
 import { FightHud } from '../ui/fightHud';
 import { LEDGE } from './places';
@@ -26,6 +26,8 @@ export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.
 
 /** How long the closing card stays, in seconds. */
 const CARD = 4.5;
+/** How many times as fast a scene runs for the impatient. */
+const HURRY = 4;
 const STILL = idleFeet();
 const NOBODY = { hunted: false, notice: { downed: false, incoming: false, staggered: false, cleared: false } };
 
@@ -76,7 +78,45 @@ export class StorySession {
     return this.runner.phase === 'over';
   }
 
-  update(controls: Controls, invertPitch: boolean, time: number, dt: number): void {
+  /** The player can do nothing but watch: a film shot, a curtain, or Kael held still with nothing asked of them. */
+  get watching(): boolean {
+    const { stage, runner } = this;
+    if (this.done) return true;
+    if (runner.curtain > 0.6 || stage.dim > 0.6 || stage.director.showing) return !this.asks;
+    return stage.hero.mode === 'walk' && !stage.ride && !!stage.hero.still && !this.asks;
+  }
+
+  private get asks(): boolean {
+    return !this.done && this.runner.phase !== 'closing' && !!this.runner.scene.steps[this.runner.step]?.hint?.(this.stage);
+  }
+
+  private pressed = 0;
+  private quiet = 0;
+  private told = false;
+
+  /**
+   * One frame. Whoever holds the use key while there is nothing to do sees the scene run by several times as fast. Returns the seconds that this
+   * took from the world's clock on top of dt.
+   */
+  update(controls: Controls, invertPitch: boolean, time: number, dt: number): number {
+    this.step(controls, invertPitch, time, dt);
+    this.pressed = controls.pressing ? this.pressed + dt : 0;
+    // Tell it once, to those who have waited a while
+    this.quiet = this.watching ? this.quiet + dt : 0;
+    if (this.quiet > 4 && !this.told && written('hud.hurry')) {
+      this.told = true;
+      this.hud.tell('hud.hurry');
+    }
+    let more = 0;
+    while (more < dt * (HURRY - 1) - 1e-6 && this.pressed > 0.3 && this.watching && !this.done) {
+      more += dt;
+      this.hud.next();
+      this.step(controls, invertPitch, time + more, dt);
+    }
+    return more;
+  }
+
+  private step(controls: Controls, invertPitch: boolean, time: number, dt: number): void {
     const { stage, runner, hud } = this;
     const flying = !!stage.flying;
     const pilot = flying ? controls.read(dt, invertPitch) : undefined;
@@ -130,7 +170,7 @@ export class StorySession {
     const site = LEDGE.local(hero.position), flown = stage.ride?.kael ?? stage.flying;
     const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
     return {
-      caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
+      watching: this.watching, caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
       bout: stage.skirmish?.fight && { parries: stage.skirmish.fight.parries, mine: stage.skirmish.fight.vael.touched ?? 0, target: stage.skirmish.fight.target && flat(stage.skirmish.fight.target.state.position), incoming: stage.skirmish.notice.incoming, rivals: stage.skirmish.fight.rivals.map((r) => ({ plan: r.mind!.plan, touched: r.touched ?? 0, bank: r.state.bank, pitch: r.state.pitch, speed: r.state.airspeed, ...flat(r.state.position) })) }, veins: stage.parts.vael.veins,

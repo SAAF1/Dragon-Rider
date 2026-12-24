@@ -458,7 +458,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       step: (dt) => {
         const passed = Math.min(dt, 0.1);
         clock += passed;
-        session.update(controls, settings.invertPitch, clock, passed);
+        clock += session.update(controls, settings.invertPitch, clock, passed);
       },
       end: () => session.dispose(),
     };

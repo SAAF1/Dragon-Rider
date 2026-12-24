@@ -219,6 +219,11 @@ export class Controls {
     return pad;
   }
 
+  /** The use key is down, for as long as it is. */
+  get pressing(): boolean {
+    return this.active && (FOOT_KEYS.use.some((code) => this.held.has(code)) || FOOT_PAD.use.some((i) => !!this.pad()?.buttons[i]?.pressed));
+  }
+
   /** What the walker wants now. */
   readFeet(dt: number): FootWish {
     const { feet, held, tapped, look, padHeld } = this;

@@ -495,6 +495,7 @@ async function play(leg) {
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
   let looks = 0, tape;
+  const waits = [], wait = { at: '', for: 0 };
   /**
    * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
    * steps of 1/20 s at a time, so every run goes the same way however slow the machine is.
@@ -508,6 +509,13 @@ async function play(leg) {
       const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
       s = next;
+      // Every stretch in which the player can only watch
+      if (s.watching) wait.for += 0.1;
+      if (!s.watching || wait.at !== `${s.scene} ${s.step}`) {
+        if (wait.for > 6) waits.push(`${wait.at}: ${wait.for.toFixed(1)} s`);
+        if (!s.watching) wait.for = 0;
+        wait.at = `${s.scene} ${s.step}`;
+      }
       if (s.phase === 'playing') {
         worst.looks++;
         if (s.cameraClear < 0.15) worst.inside++;
@@ -594,6 +602,7 @@ async function play(leg) {
     check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
+    for (const w of waits) console.log(`wait    ${leg}: ${w}`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
     for (const { name, layers, triangles } of worst.cost ?? []) console.log(`        ${Math.round(triangles).toString().padStart(7)} layers ${layers} ${name}`);
   } catch (e) {
