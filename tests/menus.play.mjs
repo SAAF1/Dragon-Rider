@@ -120,7 +120,7 @@ for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
   await page.context().close();
 }
 // Nothing lies over anything else, nothing leaves the picture, and there is one line to read
-const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
+const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
 const looks = GAME.flatMap((state) => [[1280, 720], [1440, 900], [2560, 1440]].flatMap((size) => [1, 1.4].map((text) => [state, size, text]))), bad = [];
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let look; (look = looks.shift());) {

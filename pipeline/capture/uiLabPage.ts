@@ -125,6 +125,7 @@ const STATES: Record<string, () => void> = {
   bout: () => story({ bars: [{ name: 'names.astrid', left: 0.7, foe: true }, { name: 'names.vael', left: 0.3, foe: false }], flying: { speed: 31, height: 1650 } }, undefined, 7.5),
   trial_brief: () => trial((hud) => hud.brief('rings')),
   trial_run: () => trial((hud) => { hud.begin(58.4); hud.run({ next: 3, time: 41.27, missed: 0, course: { gates: Array(8), times: [50, 65, 90] } } as unknown as Run); }),
+  trial_first: () => trial((hud) => { hud.begin(undefined); hud.run({ next: 1, time: 8.1, missed: 3, course: { gates: Array(8), times: [50, 65, 90] } } as unknown as Run); }),
   trial_won: () => trial((hud) => hud.result({ medal: 3, time: 47.31, marks: 2, record: true })),
   trial_bronze: () => trial((hud) => hud.result({ medal: 1, time: 87.3, marks: 1, record: false })),
   trial_lost: () => trial((hud) => hud.result(undefined)),

@@ -356,9 +356,12 @@ dialog.covered::backdrop { display: none; }
 .trials .board, .trials .brief, .trials .outcome, .shop .purse, .shop .tag { position: absolute; transition: opacity .45s; }
 .trials .board { right: var(--spine); top: var(--edge); display: grid; grid-template-columns: repeat(3, auto); gap: .1rem 1.5rem; }
 .board p { display: grid; justify-items: end; }
+/* The first time there is no best time yet */
+.trials .board.first { grid-template-columns: repeat(2, auto); }
+.board.first p:nth-of-type(3) { display: none; }
 .board b { display: flex; align-items: flex-start; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; }
 .board .of { align-self: flex-end; font-size: 1.2rem; line-height: 1.45; }
-.board .candle { grid-column: 1 / 4; height: .3rem; margin-top: .35rem; background: #0f1418b0; box-shadow: 0 0 0 1px #0b0f1280; }
+.board .candle { grid-column: 1 / -1; height: .3rem; margin-top: .35rem; background: #0f1418b0; box-shadow: 0 0 0 1px #0b0f1280; }
 .candle i { display: block; height: 100%; background: var(--metal); transform-origin: 100% 50%; }
 .board.late .candle { box-shadow: 0 0 0 1px var(--ember), 0 0 .6rem var(--ember); }
 .medal-1 { --metal: #cb8a55; } .medal-2 { --metal: #d3dbe1; } .medal-3 { --metal: #ffcf60; }

@@ -75,7 +75,7 @@ export class TrialHud {
   begin(best: number | undefined): void {
     this.clear();
     this.boardFade.set(true);
-    this.bestRow.style.opacity = best === undefined ? '0' : '1';
+    this.board.classList.toggle('first', best === undefined);
     if (best !== undefined) this.best.set(best);
   }
 
