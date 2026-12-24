@@ -1,0 +1,172 @@
+import * as THREE from 'three/webgpu';
+import {
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
+} from 'three/tsl';
+import { SHADOW_LAYER, type RockInstance } from './terrainRocks';
+
+/** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
+export type PlantRow = [number, number, number, number, number, number, number];
+
+const GLOW = 100;
+const VINES = 12;
+const LIMIT = 7500;
+const SHADOW_LIMIT = 1800;
+/** Everything grows within this distance. Beyond it plants thin out, and the rest get a little larger. */
+const FULL = 520;
+
+/** Atlas rectangle of a card, matching CARDS in pipeline/blender/terrain/plants.py. */
+export function cardRect(card: number): [number, number, number, number] {
+  if (card >= VINES) return [0.5 + (card - VINES) * 0.125, 0.5, 0.125, 0.5];
+  if (card >= 10) return [(card - 10) * 0.25, 0.75, 0.25, 0.25];
+  return [(card % 4) * 0.25, Math.floor(card / 4) * 0.25, 0.25, 0.25];
+}
+
+/** The share of plants to draw at a distance, in coarse steps so buffers are rarely rewritten. */
+export function plantShare(distance: number): number {
+  if (distance <= FULL) return 1;
+  const share = (FULL / distance) ** 1.25;
+  return Math.max(0.04, 2 ** (Math.round(Math.log2(share) * 3) / 3));
+}
+
+/** Three upright cards crossing at the middle, 1 tall and 1 wide, standing on y = 0. */
+function crossedCards(): THREE.BufferGeometry {
+  const position: number[] = [], normal: number[] = [], map: number[] = [], index: number[] = [];
+  const n = new THREE.Vector3();
+  for (let k = 0; k < 3; k++) {
+    const x = Math.cos((k * Math.PI) / 3), z = Math.sin((k * Math.PI) / 3);
+    for (const [s, t] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]] as const) {
+      position.push(x * s, t, z * s);
+      map.push(s + 0.5, 1 - t);
+      // Lit like a rounded crown and not like a flat sheet of card.
+      n.set(x * s * 1.6, t * 1.1 + 0.25, z * s * 1.6).normalize();
+      normal.push(n.x, n.y, n.z);
+    }
+    index.push(...[0, 1, 2, 0, 2, 3].map((i) => i + k * 4));
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(map, 2));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+interface Host {
+  rock: RockInstance;
+  rows: PlantRow[];
+}
+
+/** Every tree, bush, fern and creeper in the terrain, in one draw call plus one for shadows. */
+export class PlantCards extends THREE.Group {
+  private readonly hosts: Host[] = [];
+  private readonly drawn: THREE.InstancedMesh;
+  private readonly casters: THREE.InstancedMesh;
+  private readonly time = uniform(0);
+  private readonly sunDirection = uniform(new THREE.Vector3(0, 1, 0));
+  private readonly sunColour = uniform(new THREE.Color());
+  private assigned = '';
+
+  constructor(sheet: THREE.Texture) {
+    super();
+    const rect = varying(attribute<'vec4'>('rect', 'vec4'));
+    const look = varying(attribute<'vec2'>('look', 'vec2'));
+    const image = texture(sheet, rect.xy.add(uv().mul(rect.zw)));
+    // Mipmaps thin leaves out with distance, so the cut-off loosens to keep crowns full.
+    const range = length(positionWorld.sub(cameraPosition));
+    const alpha = image.a.mul(range.div(700).add(1).min(2.6));
+
+    // Crowns sway from the root up, creepers from the top down.
+    const hanging = attribute<'vec4'>('rect', 'vec4').z.lessThan(0.2);
+    const free = hanging.select(float(1).sub(positionGeometry.y), positionGeometry.y);
+    const phase = positionLocal.x.mul(0.05).add(positionLocal.z.mul(0.07));
+    const sway = vec3(sin(this.time.mul(1.3).add(phase)), 0, sin(this.time.mul(1.7).add(phase.mul(1.3))).mul(0.6)).mul(free.mul(free).mul(0.45));
+
+    const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.42 });
+    material.positionNode = positionLocal.add(sway);
+    // Darker at the root, where the crown shades itself.
+    const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
+    const leaf = image.rgb.mul(look.x).mul(shade);
+    material.colorNode = leaf.mul(1.15);
+    material.opacityNode = alpha;
+    const view = normalize(positionWorld.sub(cameraPosition));
+    const through = pow(max(dot(view, this.sunDirection), 0), 5).mul(0.22);
+    const glow = vec3(0.12, 1.0, 0.86).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(2.6);
+    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(this.sunColour).mul(through).add(glow);
+
+    const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
+    caster.opacityNode = alpha;
+
+    const build = (count: number, m: THREE.Material) => {
+      const geometry = crossedCards();
+      geometry.setAttribute('rect', new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
+      geometry.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2));
+      const mesh = new THREE.InstancedMesh(geometry, m, count);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      this.add(mesh);
+      return mesh;
+    };
+    this.drawn = build(LIMIT, material);
+    this.drawn.receiveShadow = true;
+    this.casters = build(SHADOW_LIMIT, caster);
+    this.casters.castShadow = true;
+    this.casters.layers.set(SHADOW_LAYER);
+  }
+
+  addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
+    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows })));
+  }
+
+  light(direction: THREE.Vector3, colour: THREE.Color, intensity: number): void {
+    this.sunDirection.value.copy(direction);
+    this.sunColour.value.copy(colour).multiplyScalar(intensity);
+  }
+
+  /** Call after the rocks have been updated: it uses their distance and visibility. */
+  update(_camera: THREE.Camera, time: number): void {
+    this.time.value = time;
+    const shares = this.hosts.map(({ rock }) => (rock.visible ? plantShare(Math.max(rock.distance - rock.radius * 0.6, 0)) : 0));
+    const key = shares.join();
+    if (key === this.assigned) return;
+    this.assigned = key;
+
+    const wanted = this.hosts.reduce((sum, { rows }, i) => sum + Math.ceil(rows.length * shares[i]!), 0);
+    const squeeze = Math.min(1, (LIMIT - this.hosts.length) / wanted);
+    let shown = 0, cast = 0;
+    const order = this.hosts.map((_, i) => i).sort((a, b) => this.hosts[a]!.rock.distance - this.hosts[b]!.rock.distance);
+    for (const i of order) {
+      const { rock, rows } = this.hosts[i]!;
+      const share = shares[i]! * squeeze;
+      const count = Math.ceil(rows.length * share);
+      const grow = Math.min(1.7, share ** -0.22);
+      for (let k = 0; k < count && share > 0; k++) {
+        place(this.drawn, shown++, rock, rows[k]!, grow);
+        if (cast < SHADOW_LIMIT && rock.distance < 1500 && rows[k]![0] < VINES) place(this.casters, cast++, rock, rows[k]!, grow);
+      }
+    }
+    finish(this.drawn, shown);
+    finish(this.casters, cast);
+  }
+}
+
+const helper = new THREE.Object3D();
+const local = new THREE.Vector3();
+
+function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, [card, x, y, z, tall, turn, bright]: PlantRow, grow: number): void {
+  const kind = card % GLOW;
+  const rect = cardRect(kind);
+  const size = tall * grow;
+  helper.position.copy(local.set(x, kind >= VINES ? y + tall - size : y, z).applyMatrix4(rock.matrix));
+  helper.rotation.y = THREE.MathUtils.degToRad(turn) + Math.atan2(rock.turn[1], rock.turn[0]);
+  helper.scale.set((size * rect[2]) / rect[3], size, (size * rect[2]) / rect[3]);
+  helper.updateMatrix();
+  mesh.setMatrixAt(i, helper.matrix);
+  (mesh.geometry.attributes.rect as THREE.InstancedBufferAttribute).setXYZW(i, ...rect);
+  (mesh.geometry.attributes.look as THREE.InstancedBufferAttribute).setXY(i, bright, card >= GLOW ? 1 : 0);
+}
+
+function finish(mesh: THREE.InstancedMesh, count: number): void {
+  mesh.count = count;
+  mesh.visible = count > 0;
+  mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.rect!.needsUpdate = mesh.geometry.attributes.look!.needsUpdate = true;
+}
