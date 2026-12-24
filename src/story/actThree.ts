@@ -8,6 +8,8 @@ import { beside, closeUp, over, talk } from './film';
 import type { Hint, Scene } from './runner';
 import { attend, c, HIGH_MOODS, kaelFace, NORTH, onCourt, patrol, SPOT, STANDS, together, TOUCH, vaelFace } from './aether';
 import { a3_armory } from './armoryScene';
+import { a3_awakening } from './awakeningScene';
+import { a3_spar } from './sparScene';
 import { trial } from './trialScene';
 import type { Stage } from './stage';
 
@@ -246,4 +248,4 @@ const a3_trials: Scene<Stage> = {
   end: (w) => { w.trial.clear(); w.director.drop(); },
 };
 
-export const ACT_THREE: Readonly<Record<string, Scene<Stage>>> = { a3_ascent, a3_welcome, a3_trials, a3_armory };
+export const ACT_THREE: Readonly<Record<string, Scene<Stage>>> = { a3_ascent, a3_welcome, a3_trials, a3_armory, a3_spar, a3_awakening };

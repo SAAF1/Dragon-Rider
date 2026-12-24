@@ -78,6 +78,8 @@ export class Controls {
   opened = false;
   /** The grapple's key is held. */
   hooking = false;
+  /** Wings are held spread. */
+  spread = false;
   /** Vael should spit embers, for as long as the key is down. */
   spitting = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
@@ -214,6 +216,7 @@ export class Controls {
     this.vaulted = hit('vault', KEYS.vault, PAD.vault);
     this.whistled = hit('whistle', FOOT_KEYS.use, [1]);
     this.opened = hit('open', KEYS.beat, [0]);
+    this.spread = this.active && (held.has('flare') || PAD.flare.some((i) => !!pad?.buttons[i]?.pressed));
     this.hooking = this.active && (this.held.has(FOOT_KEYS.tool[0]) || pressed);
     this.fire = this.active && (KEYS.breath.some((code) => this.held.has(code) || this.tapped.has(code)) || PAD.breath.some((i) => !!pad?.buttons[i]?.pressed));
     this.tapped.clear();

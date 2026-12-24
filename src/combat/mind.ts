@@ -1,3 +1,4 @@
+import type { Rail } from '../play/rail';
 import { idlePilot, TUNING, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 
 /** What a rival dragon is up to. It always shows what comes next: a breath follows a roar, and after an attack it turns away. */
@@ -38,8 +39,11 @@ export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot): vo
   pilot.gust = 0;
 }
 
+/** Whoever flies a rival: tells the fight what it is up to, and steers. */
+export interface Brain { plan: Plan; since: number; readonly pilot: Pilot; become(plan: Plan): void; rail?: Rail | undefined; think(s: FlightState, senses: Senses, dt: number): Pilot }
+
 /** Flies one rival. Decides now and then, steers all the time. */
-export class Mind {
+export class Mind implements Brain {
   plan: Plan = 'roam';
   /** Seconds since the plan was made. */
   since = 0;

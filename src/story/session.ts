@@ -87,7 +87,7 @@ export class StorySession {
     const asked = this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage);
     // Those who have read a line may go on
     if (feet.use && !asked) hud.next();
-    stage.update(dt, time, feet, pilot);
+    stage.update(dt * stage.tempo, time, feet, pilot);
     runner.update(dt);
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
@@ -103,7 +103,7 @@ export class StorySession {
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
-      bars: raid && [...raid.raiders.map((r) => ({ name: 'combat.enemy_crimson_drake' as const, left: r.resolve / RAID.resolve, foe: true })), { name: 'names.vael', left: raid.health / RAID.health, foe: false }],
+      bars: stage.score ?? (raid && [...raid.raiders.map((r) => ({ name: 'combat.enemy_crimson_drake' as const, left: r.resolve / RAID.resolve, foe: true })), { name: 'names.vael', left: raid.health / RAID.health, foe: false }]),
       flying: !filmed && state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
@@ -120,6 +120,7 @@ export class StorySession {
       caught: stage.caught, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
+      bout: stage.skirmish?.fight && { parries: stage.skirmish.fight.parries, mine: stage.skirmish.fight.vael.touched ?? 0, target: stage.skirmish.fight.target && flat(stage.skirmish.fight.target.state.position), incoming: stage.skirmish.notice.incoming, rivals: stage.skirmish.fight.rivals.map((r) => ({ plan: r.mind!.plan, touched: r.touched ?? 0, bank: r.state.bank, pitch: r.state.pitch, speed: r.state.airspeed, ...flat(r.state.position) })) }, veins: stage.parts.vael.veins,
       leap: stage.leap?.mode, fall: stage.leap?.away ? stage.leap.sinking : 0, run: stage.run && { next: stage.run.next, time: stage.run.time, missed: stage.run.missed, clean: stage.run.clean, done: stage.run.done }, part: stage.stageOf || undefined, gate: stage.run?.gate && { ...stage.run.gate }, course: stage.run?.course.id, drift: stage.leap?.away ? stage.leap.drift : undefined,
       flight: flown && { speed: flown.airspeed, pitch: flown.pitch, heading: flown.heading, bank: flown.bank, lift: hero.lift },
       goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,

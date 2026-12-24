@@ -28,7 +28,7 @@ export const CLEAN = { within: 0.5, gust: 7 };
 
 const NORTH = Math.PI, DEG = Math.PI / 180;
 /** Gates along a way: each faces from the one before to the one after. */
-function along(points: readonly (readonly [number, number, number, number?])[], start: Vec3, radius: number): Gate[] {
+export function along(points: readonly (readonly [number, number, number, number?])[], start: Vec3, radius: number): Gate[] {
   return points.map(([x, y, z, r], i) => {
     const a = i ? { x: points[i - 1]![0], y: points[i - 1]![1], z: points[i - 1]![2] } : start, next = points[i + 1] ?? points[i]!;
     const dx = next[0] - a.x, dy = next[1] - a.y, dz = next[2] - a.z;

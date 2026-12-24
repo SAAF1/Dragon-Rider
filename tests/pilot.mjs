@@ -46,6 +46,15 @@ function soar(n) {
   return [...(more < -0.12 ? ['KeyA'] : more > 0.12 ? ['KeyD'] : []), ...(n.flight.speed > 17 ? ['KeyW'] : [])];
 }
 
+/** Keep on the rival's tail, fire when the nose is near, and roll when fire comes. */
+function spar(n) {
+  const foe = n.bout.rivals[0];
+  if (!foe) return [];
+  if (n.bout.incoming) return Math.floor(n.clock * 4) % 2 ? ['KeyQ'] : [];
+  const keys = fly(n, foe, n.flight.speed < 40), off = Math.abs(wrap(Math.atan2(foe.x - n.at.x, foe.z - n.at.z) - n.flight.heading));
+  return off < 0.45 && Math.floor(n.clock * 2) % 2 ? [...keys, 'KeyR'] : keys;
+}
+
 /** Off Vael's back: steer the fall, open the glider for the second gate, whistle when nothing is left to do. */
 function leaping(n) {
   const tap = Math.floor(n.clock * 5) % 2;
@@ -61,9 +70,15 @@ function leaping(n) {
 
 /** Go to the goal, and press what the hint asks for once there. */
 export function follow(n) {
-  if (n.filmed || n.phase !== 'playing') return [];
+  if (n.phase !== 'playing') return [];
+  if (n.flight && n.filmed && n.hint?.includes('KeyE')) return ['KeyE'];
+  if (n.filmed) return [];
   if (n.leap && n.leap !== 'no') return leaping(n);
   if (n.part === 'won') return [];
+  if (n.bout) return spar(n);
+  // Hold what the hint asks for: wings spread to drink lightning, or fire
+  if (n.flight && n.hint?.includes('KeyE') && !n.goal) return ['KeyE'];
+  if (n.flight && n.hint?.includes('KeyR') && n.goal) return [...fly(n, n.goal, false), 'KeyR'];
   if (n.hint?.includes('KeyV') && flat(n.at, n.goal) < 125) return Math.floor(n.clock * 5) % 2 ? ['KeyV'] : [];
   if (n.course === 'dive') return dive(n);
   if (n.course === 'thermal') return soar(n);

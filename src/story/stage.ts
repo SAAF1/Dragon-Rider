@@ -16,7 +16,7 @@ import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
 import { AIR } from '../light/worldField';
 import type { Jet, Thermal } from '../physics/wind';
-import type { Mark, StoryHud } from '../ui/storyHud';
+import type { Bar, Mark, StoryHud } from '../ui/storyHud';
 import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
 import { Person } from './person';
 import { Figure } from '../characters/figure';
@@ -24,6 +24,11 @@ import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
 import { Troupe } from './troupe';
 import { Gates } from './gates';
+import { StormIce } from './stormIce';
+import { Flames } from '../combat/flames';
+import { Lightning } from '../combat/lightning';
+import { Skirmish } from '../combat/skirmish';
+import { Rain } from '../play/rain';
 import { Rack } from './armoryScene';
 import type { ShopCard } from '../ui/shopCard';
 import type { TrialHud } from '../ui/trialHud';
@@ -131,6 +136,15 @@ export class Stage {
   leap?: Leap | undefined;
   grapple?: Grapple;
   rack!: Rack;
+  /** A bout or a battle in the air, once a scene calls for one. */
+  skirmish!: Skirmish;
+  readonly lightning = new Lightning();
+  readonly rain = new Rain();
+  /** Vael's own fire, once the storm is in it. */
+  readonly tempest = new Flames(true);
+  ice!: StormIce;
+  /** How fast the world runs: below 1 for a moment that must be seen. */
+  tempo = 1;
   shop!: ShopCard;
   gates!: Gates;
   /** What the player has won. */
@@ -138,10 +152,12 @@ export class Stage {
   trial!: TrialHud;
   /** The run on a course that is under way. */
   run?: Run | undefined;
+  /** Who is ahead in a friendly bout, for the screen. */
+  score?: readonly Bar[] | undefined;
   /** Where a scene with parts of its own is, for tests. */
   stageOf = '';
   /** Keys that a scene in the air may read: fire and use. */
-  pressed?: { fire: boolean; whistled: boolean; opened: boolean };
+  pressed?: { fire: boolean; whistled: boolean; opened: boolean; spread: boolean };
   private fetching?: Promise<void> | undefined;
   /** Vael flies by itself along this instead of answering the player. */
   course?: Course | undefined;
@@ -159,7 +175,9 @@ export class Stage {
     const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
     if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
     [this.gates, this.rack] = await Promise.all([Gates.build(), Rack.load()]);
-    this.root.add(this.rack.object);
+    this.skirmish = await Skirmish.load(this.parts.vael, 0);
+    this.ice = new StormIce();
+    this.root.add(this.rack.object, this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
     this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
     this.root.add(troupe.object, this.gates.object);
     await renderer.compileAsync(troupe.object, camera, whole);
@@ -256,11 +274,18 @@ export class Stage {
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = this.raid = undefined;
     this.troupe?.clear();
+    this.skirmish?.leave();
+    this.lightning.clear();
+    this.tempest.clear();
+    this.ice?.hide();
+    this.rain.strength = 0;
+    this.tempo = 1;
+    this.parts.vael.veins = 0;
     this.gates?.show([]);
     this.trial?.clear();
     this.shop?.clear();
     this.rack?.show(undefined);
-    this.run = undefined;
+    this.run = this.score = undefined;
     this.stageOf = '';
     this.director.drop();
     this.course = undefined;
@@ -542,7 +567,10 @@ export class Stage {
         const { position: p } = this.ride.state, { to, pace } = this.course;
         steer(this.ride.state, { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z }, pace, this.alone);
       }
-      this.ride.update(this.course ? this.alone : pilot ?? idlePilot(), time, dt);
+      const wishes = this.course ? this.alone : pilot ?? idlePilot(), { skirmish } = this;
+      if (skirmish?.fight) skirmish.guide(wishes, dt);
+      this.ride.update(wishes, time, dt);
+      if (skirmish?.fight) skirmish.play(!!this.pressed?.fire && !this.director.showing, time, dt);
       const { x, y, z } = this.ride.kael.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
@@ -728,6 +756,10 @@ export class Stage {
     hero.figure.choose(camera);
     this.troupe?.draw(camera, this.time);
     this.gates?.draw(dt);
+    if (this.skirmish?.fight) this.skirmish.update(camera, this.time);
+    this.lightning.draw(camera, dt);
+    this.rain.draw(camera, dt);
+    this.ice?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     let glow = this.glow;
     if (torch.visible) {
@@ -740,10 +772,11 @@ export class Stage {
     this.snap = false;
     lit.size += ((glow?.size ?? 1) - lit.size) * share;
     lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength / (glow.size * glow.size)) : shade.setRGB(0, 0, 0), share);
-    if (glow) {
+    if (glow && !this.tempest.burning && !this.skirmish?.burning) {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
-    near.glow.value.copy(lit.colour);
+    // Dragon fire keeps the light to itself while it burns
+    if (!this.tempest.burning && !this.skirmish?.burning) near.glow.value.copy(lit.colour);
     if (!hero.armed) this.trail.visible = false;
   }
 

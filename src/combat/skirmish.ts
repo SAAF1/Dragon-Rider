@@ -12,7 +12,8 @@ import type { WorldPart } from '../world';
 import { rng } from '../world/noise';
 import { Fight, fighter, type Fighter } from './fight';
 import { Flames } from './flames';
-import { Mind } from './mind';
+import { Mind, type Brain } from './mind';
+import type { Rider } from '../characters/rider';
 
 /** Wild ones fly a little slower than Vael, and turn wider. */
 const WILD: Tuning = { ...TUNING, thrust: 9, cruise: 25, bank: (60 * Math.PI) / 180 };
@@ -20,7 +21,7 @@ const WILD: Tuning = { ...TUNING, thrust: 9, cruise: 25, bank: (60 * Math.PI) / 
 const SEEN = 1600;
 const push = new THREE.Vector3(), facing = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3();
 
-interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string }
+interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string; rider?: Rider | undefined }
 /** Lines for the player, most urgent first. */
 export interface FightNotice { downed: boolean; incoming: boolean; staggered: boolean; cleared: boolean }
 
@@ -49,7 +50,7 @@ export class Skirmish implements WorldPart {
   private now = 0;
 
   static async load(vael: Dragon, count: number): Promise<Skirmish> {
-    return new Skirmish(vael, await Dragon.flock(hasAsset('crimson_drake') ? 'crimson_drake' : 'vael', count));
+    return new Skirmish(vael, count ? await Dragon.flock(hasAsset('crimson_drake') ? 'crimson_drake' : 'vael', count) : []);
   }
 
   private constructor(private readonly vael: Dragon, private readonly dragons: Dragon[]) {
@@ -77,6 +78,11 @@ export class Skirmish implements WorldPart {
     Object.assign(this.notice, { downed: false, incoming: false, staggered: false, cleared: false });
   }
 
+  /** Fire of this fight lights things up right now. */
+  get burning(): boolean {
+    return !!this.fight && this.flames.burning;
+  }
+
   /** Rivals that have not been driven off yet. */
   get left(): number {
     return this.fight?.rivals.filter((r) => r.vigour > 0).length ?? 0;
@@ -100,6 +106,16 @@ export class Skirmish implements WorldPart {
     });
   }
 
+  /** Someone in particular joins, on a dragon that belongs to somebody else. */
+  enlist(dragon: Dragon, rider: Rider | undefined, at: Vec3, heading: number, speed: number, brain: Brain, tuning: Tuning = WILD): Fighter | undefined {
+    const { fight, rocks } = this;
+    if (!fight || !rocks) return undefined;
+    const flyer = new Flyer(rocks, at, heading, speed, tuning), who = fighter(flyer.state, brain);
+    this.rivals.push({ dragon, flyer, who, home: { ...at }, aim: 'roam', rider });
+    fight.add(who);
+    return who;
+  }
+
   /** While Vael is beaten the player has little say: first a tumble, then the wind comes up under the wings. */
   guide(wishes: Pilot, dt: number): void {
     const { fight, session } = this;
@@ -111,7 +127,7 @@ export class Skirmish implements WorldPart {
 
   /** Levels of detail, for the picture. */
   update(camera: THREE.Camera, time: number): void {
-    for (const { dragon } of this.rivals) dragon.update(camera, time);
+    for (const { dragon, rider } of this.rivals) { dragon.update(camera, time); rider?.update(camera); }
   }
 
   play(fire: boolean, time: number, dt: number): void {
@@ -131,13 +147,15 @@ export class Skirmish implements WorldPart {
         continue;
       }
       const pilot = mind.think(flyer.state, { quarry, turn: fight.mayAttack(who), open: (a, b) => this.rocks!.sweep(a, b, 5), home }, passed);
+      if (mind.rail) { flyer.follow(mind.rail); mind.rail = undefined; }
       flyer.begin(passed);
-      while (flyer.step(pilot, (at) => windAt(at, air).wind, (x, z) => swellHeight(x, z, time))) { /* the whole frame */ }
+      if (!flyer.glide(passed)) while (flyer.step(pilot, (at) => windAt(at, air).wind, (x, z) => swellHeight(x, z, time))) { /* the whole frame */ }
       flyer.settle(pilot, time, passed);
       if (mind.plan === 'warn' && r.aim !== 'warn') dragon.act('roar');
       if (mind.plan === 'breathe') dragon.act('blow');
       r.aim = mind.plan;
       dragon.fly(flyer.drawn, flyer.motion, passed, flyer.spin);
+      r.rider?.fly(flyer.drawn, flyer.motion, passed, flyer.spin);
       dragon.object.visible = Math.hypot(flyer.drawn.x - s.position.x, flyer.drawn.y - s.position.y, flyer.drawn.z - s.position.z) < SEEN;
       dragon.object.updateMatrixWorld(true);
       dragon.socket('socket_breath_origin')?.getWorldPosition(mouth);

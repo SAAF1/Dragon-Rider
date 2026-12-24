@@ -190,6 +190,14 @@ export class Rider implements WorldPart {
     this.object.visible = on;
   }
 
+  /** Someone or something to look at instead of the way ahead, in the world. */
+  glance?: THREE.Vector3 | undefined;
+
+  /** The middle of the face, for close-ups. */
+  get face(): THREE.Vector3 {
+    return this.bones.get('head')!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.08, 0));
+  }
+
   /** Ride without the saddle, before there is one. */
   bare = false;
 
@@ -238,8 +246,14 @@ export class Rider implements WorldPart {
 
     // Eyes level and on the way ahead. A full roll takes the head along
     const upright = Math.cos(spin), leaning = lean * 26;
-    const look = this.look.toward(clamp(-motion.turnRate * 0.45 - wishRoll * 22, -48, 48), dt);
-    const nod = this.nod.toward(clamp(THREE.MathUtils.radToDeg(at.pitch) * 0.35 - wishPitch * 14 - motion.climbRate * 0.2, -28, 30), dt);
+    let aside = clamp(-motion.turnRate * 0.45 - wishRoll * 22, -48, 48), bow = clamp(THREE.MathUtils.radToDeg(at.pitch) * 0.35 - wishPitch * 14 - motion.climbRate * 0.2, -28, 30);
+    if (this.glance) {
+      // Seen from the seat, whichever way that is up
+      this.object.worldToLocal(a.copy(this.glance)).sub(b.set(0, 0.75, 0));
+      aside = clamp(THREE.MathUtils.radToDeg(Math.atan2(a.x, a.z)), -78, 78);
+      bow = clamp(-THREE.MathUtils.radToDeg(Math.atan2(a.y, Math.hypot(a.x, a.z))), -35, 35);
+    }
+    const look = this.look.toward(aside, dt), nod = this.nod.toward(bow, dt);
     const level = clamp(-bank * 0.42 + leaning * 0.6, -32, 32) * upright;
     this.bend('neck', nod * 0.35 - tip * 0.4, look * 0.4, level * 0.4);
     this.bend('head', nod * 0.65 - tip * 0.4, look * 0.6, level * 0.6);
