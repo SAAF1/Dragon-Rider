@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { swatch } from '../rendering/looks';
-import { fbm, rng } from './noise';
+import { fbm } from './noise';
 import { ZONES } from './zones';
 
 /**
- * Milestone 1 blockout of the five zones: right place, right scale, rough shape.
- * Milestone 2's Blender kits replace these meshes. No village, plants or waterfalls yet.
+ * What is left of the Milestone 1 blockout: the academy's rings and the Wind-Beacon, until their kits arrive.
+ * Natural terrain is in terrain.ts.
  */
 
 type Vec3 = [number, number, number];
@@ -69,12 +69,6 @@ function lathe(profile: [number, number][], rows: number, columns: number): THRE
   return new THREE.LatheGeometry(points, columns);
 }
 
-const seaStack = (seed: number) =>
-  finish(lathe([[0.62, -0.1], [0.58, 0.1], [0.47, 0.4], [0.44, 0.75], [0.38, 0.95], [0.2, 1.0], [0, 1.01]], 24, 28), seed, 0.17, 2.6, swatch('basalt_wet'), swatch('moss'));
-
-const floatingIsle = (seed: number) =>
-  finish(lathe([[0, -1.1], [0.14, -0.98], [0.26, -0.66], [0.5, -0.5], [0.58, -0.24], [0.78, -0.14], [0.8, -0.02], [0.78, 0.07], [0.45, 0.13], [0, 0.15]], 24, 32), seed, 0.17, 2.2, swatch('basalt_dry'), swatch('moss'));
-
 function rockMaterial(roughness: number): THREE.MeshStandardNodeMaterial {
   return new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness });
 }
@@ -99,24 +93,8 @@ export function makeCloudDeck(radius: number, seed: number): THREE.BufferGeometr
 
 export function buildGreybox(): THREE.Group {
   const world = new THREE.Group();
-  const rock = rockMaterial(0.82);
-  const wetRock = rockMaterial(0.8);
   const stone = rockMaterial(0.85);
-  const random = rng(7);
 
-  const instances = (geometry: THREE.BufferGeometry, material: THREE.Material, items: { at: Vec3; size: Vec3; turn?: number }[]) => {
-    const mesh = new THREE.InstancedMesh(geometry, material, items.length);
-    const dummy = new THREE.Object3D();
-    items.forEach(({ at, size, turn }, i) => {
-      dummy.position.set(...at);
-      dummy.scale.set(...size);
-      dummy.rotation.y = turn ?? random() * Math.PI * 2;
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.castShadow = mesh.receiveShadow = true;
-    world.add(mesh);
-  };
   const place = (geometry: THREE.BufferGeometry, material: THREE.Material, at: Vec3, turn = 0) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(...at);
@@ -124,81 +102,18 @@ export function buildGreybox(): THREE.Group {
     mesh.castShadow = mesh.receiveShadow = true;
     world.add(mesh);
   };
-  const arch = (span: number, thickness: number, seed: number, rise = 0.72) =>
-    finish(new THREE.TorusGeometry(span / 2, thickness, 22, 72, Math.PI).scale(1, rise, 1.5), seed, thickness * 0.75, 1.1 / thickness, swatch('basalt_dry'), swatch('moss'));
-
-  // Zone A: a canyon of sea stacks with a clear flight lane down the middle.
-  const [ax, az] = ZONES.cloudsea.centre;
-  const stacks: { at: Vec3; size: Vec3 }[][] = [[], []];
-  for (let i = 0; i < 11; i++) {
-    for (const side of [-1, 1]) {
-      const height = 170 + random() * 210;
-      const width = 150 + random() * 130;
-      const gap = 105 + width * 0.62 + random() * 45;
-      stacks[i % 2]!.push({ at: [ax + side * gap, 0, az + 620 - i * 150 + random() * 50], size: [width, height, width] });
-    }
-  }
-  for (let i = 0; i < 22; i++) {
-    const angle = random() * Math.PI * 2;
-    const radius = 750 + random() * 1300;
-    const width = 60 + random() * 150;
-    stacks[i % 2]!.push({ at: [ax + Math.cos(angle) * radius, 0, az + Math.sin(angle) * radius * 0.7], size: [width, 90 + random() * 260, width] });
-  }
-
-  // Zone B: Skarhold's spires, tall enough to carry the village from 250 m to 850 m.
-  const [bx, bz] = ZONES.skarhold.centre;
-  stacks[0]!.push(
-    { at: [bx - 180, 0, bz - 40], size: [560, 840, 520] },
-    { at: [bx + 190, 0, bz - 330], size: [380, 700, 380] },
-    { at: [bx + 420, 0, bz + 60], size: [210, 470, 210] },
-  );
-  stacks[1]!.push(
-    { at: [bx - 330, 0, bz + 430], size: [420, 620, 420] },
-    { at: [bx + 620, 0, bz - 420], size: [230, 560, 230] },
-    { at: [bx + 900, 0, bz - 120], size: [130, 300, 130] },
-  );
-  place(arch(330, 42, 41, 2.3), rock, [bx + 330, -20, bz + 330], 0.5);
-  stacks.forEach((items, i) => instances(seaStack(100 + i), wetRock, items));
-
-  // Zone C: floating isles joined by sky arches.
-  const [cx, cz] = ZONES.arches.centre;
-  const isles: { at: Vec3; size: Vec3 }[][] = [
-    [
-      { at: [cx - 430, 1040, cz - 40], size: [330, 420, 330] },
-      { at: [cx + 40, 1210, cz - 900], size: [260, 330, 260] },
-    ],
-    [{ at: [cx + 430, 1000, cz + 20], size: [310, 400, 310] }],
-  ];
-  for (let i = 0; i < 16; i++) {
-    const size = 45 + random() * 120;
-    // Skip the southern quarter so nothing hangs in front of the hero arch.
-    const angle = Math.PI * (0.75 + random() * 1.5);
-    const radius = 520 + random() * 850;
-    isles[i % 2]!.push({ at: [cx + Math.cos(angle) * radius, 720 + random() * 720, cz - 350 + Math.sin(angle) * radius * 0.7], size: [size, size * 1.5, size] });
-  }
-  place(arch(780, 62, 51), rock, [cx, 1000, cz - 20], 0.06);
-  place(arch(520, 40, 52), rock, [cx - 260, 1120, cz - 620], -0.5);
-
-  // Zone D: three interlocking rings (the bible's count; plate 12 shows two) with rim isles.
+  // Zone D: three interlocking rings (the bible's count; plate 12 shows two).
   const [dx, dz] = ZONES.academy.centre;
   const ring = (radius: number, seed: number) =>
     finish(new THREE.TorusGeometry(radius, 30, 14, 128).scale(1, 1, 1.9), seed, 5, 0.03, swatch('ring_limestone'), null);
   place(ring(330, 61), stone, [dx - 235, 1700, dz], 0.42);
   place(ring(330, 62), stone, [dx + 235, 1700, dz], -0.42);
   place(ring(270, 63), stone, [dx, 1700, dz], 0);
-  isles[0]!.push({ at: [dx - 520, 1560, dz + 260], size: [260, 250, 260] }, { at: [dx, 1500, dz - 330], size: [420, 330, 420] });
-  isles[1]!.push({ at: [dx + 520, 1560, dz + 260], size: [260, 250, 260] });
 
-  // Zone E: ice-choked peaks around one dormant Wind-Beacon.
+  // Zone E: one dormant Wind-Beacon.
   const [ex, ez] = ZONES.crown.centre;
-  isles[1]!.push(
-    { at: [ex, 2130, ez], size: [190, 210, 190] },
-    { at: [ex - 620, 2080, ez - 420], size: [210, 260, 210] },
-    { at: [ex + 680, 2060, ez - 700], size: [240, 260, 240] },
-  );
   const beacon = lathe([[44, -10], [36, 40], [27, 130], [23, 210], [30, 222], [30, 240], [22, 246], [0, 247]], 40, 16);
   place(finish(beacon, 71, 3, 0.05, swatch('ring_limestone'), null), stone, [ex, 2155, ez]);
 
-  isles.forEach((items, i) => instances(floatingIsle(200 + i), rock, items));
   return world;
 }

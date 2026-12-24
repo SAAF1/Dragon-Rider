@@ -1,0 +1,205 @@
+"""The rock formations: what each one is made of. Sizes are metres; z = 0 is sea level or, for isles, the turf."""
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from .rock import cave, prism, tube
+
+STACK = (1.24, 1.1, 1.03, 1.0, 0.98, 0.96, 0.92)
+SHEER = (1.12, 1.05, 1.0, 1.0, 1.02, 1.0, 0.96)
+
+
+@dataclass
+class Shape:
+    masses: np.ndarray
+    seed: int
+    triangles: int
+    floor: float | None = None  # Cut the mesh off below this height: it is under water.
+    columnar: float = 0.4
+    texture: int = 1024
+    step: float = 1.0
+    falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
+
+
+def _cluster(rng, core, count, reach, radius, top, profile, low=-14.0, drop=(0.1, 0.45), squash=1.0, turn=0.0):
+    """Buttresses leaning against a core, each with its own lower top."""
+    rows = []
+    for i in range(count):
+        a = (i + rng.uniform(-0.3, 0.3)) * math.tau / count
+        r = reach * rng.uniform(0.75, 1.1) * math.sqrt(math.cos(a - turn) ** 2 + (squash * math.sin(a - turn)) ** 2)
+        size = radius * rng.uniform(0.7, 1.25)
+        z = top * (1 - rng.uniform(*drop))
+        rows.append(prism(rng, (core[0] + r * math.cos(a), core[1] + r * math.sin(a)), (low, z), size, profile,
+                          tilt=rng.uniform(-0.16, 0.16, 2), blend=3.5))
+    return rows
+
+
+def _skerries(rng, count, reach, radius, top):
+    """Broken pinnacles and boulders awash at the foot."""
+    rows = []
+    for _ in range(count):
+        a, r = rng.uniform(0, math.tau), reach * rng.uniform(0.85, 1.12)
+        rows.append(prism(rng, (r * math.cos(a), r * math.sin(a)), (-14, top * rng.uniform(0.15, 1)), radius * rng.uniform(0.5, 1.2),
+                          (1.6, 1.4, 1.2, 1, 0.8, 0.6, 0.35), tilt=(math.cos(a) * -0.6, math.sin(a) * -0.6), lean=(-math.cos(a) * 6, -math.sin(a) * 6), blend=3))
+    return rows
+
+
+def stack_mesa(rng):
+    """Plate 01, right: a broad stack with a sloping grass cap."""
+    rows = [prism(rng, (0, 0), (-14, 262), 84, STACK, tilt=(0.1, -0.05), squash=0.8)]
+    rows += _cluster(rng, (0, 0), 9, 78, 34, 250, STACK, squash=0.8, drop=(0.03, 0.4))
+    rows += _skerries(rng, 8, 104, 17, 34)
+    return Shape(np.array(rows), 101, 20000, floor=-8)
+
+
+def stack_needle(rng):
+    """Plate 01, middle: a leaning tooth of rock with rubble at its foot."""
+    rows = [
+        prism(rng, (0, 0), (-14, 250), 46, (1.6, 1.3, 1.1, 0.95, 0.85, 0.7, 0.45), tilt=(0.5, 0.2), lean=(14, 6)),
+        prism(rng, (-34, 12), (-14, 190), 36, (1.5, 1.2, 1.1, 1, 0.9, 0.75, 0.5), tilt=(0.35, -0.3), lean=(12, 0), blend=3.5),
+        prism(rng, (30, -22), (-14, 146), 33, (1.5, 1.3, 1.1, 1, 0.9, 0.8, 0.6), tilt=(-0.5, 0.1), blend=3.5),
+        prism(rng, (8, 40), (-14, 104), 30, (1.4, 1.2, 1.1, 1, 0.9, 0.8, 0.6), tilt=(0.1, -0.5), blend=3.5),
+    ]
+    rows += _skerries(rng, 8, 66, 16, 30)
+    return Shape(np.array(rows), 102, 14000, floor=-8, columnar=0.25)
+
+
+def stack_wall(rng):
+    """Plate 03, right: a long canyon wall of upright buttresses with shadowed clefts between them."""
+    rows = []
+    for i in range(7):
+        x = (i - 3) * 38 + rng.uniform(-7, 7)
+        rows.append(prism(rng, (x, rng.uniform(-14, 14)), (-14, 300 - abs(i - 2.6) * 22 + rng.uniform(-16, 16)), 44, SHEER,
+                          tilt=rng.uniform(-0.1, 0.1, 2), blend=3.0))
+        for side in (-1, 1):
+            if rng.random() < 0.8:
+                rows.append(prism(rng, (x + rng.uniform(-15, 15), side * rng.uniform(40, 56)), (-14, rng.uniform(60, 235)), rng.uniform(17, 29), SHEER,
+                                  tilt=(rng.uniform(-0.15, 0.15), -side * 0.3), blend=2.5))
+    rows.append(cave((52, -52, 6), (17, 30, 34)))
+    rows.append(cave((-70, 58, 0), (15, 26, 24)))
+    return Shape(np.array(rows), 103, 24000, floor=-8, columnar=0.45, falls=(((-40, 0, 270), 84, 7, 262),))
+
+
+def stack_split(rng):
+    """Two towers joined low down, with a sea cave through the base."""
+    rows = [
+        prism(rng, (-46, 0), (-14, 285), 52, STACK, tilt=(-0.12, 0.08), lean=(-6, 0)),
+        prism(rng, (52, 14), (-14, 206), 45, STACK, tilt=(0.18, 0.0), lean=(8, 4), blend=3.5),
+        prism(rng, (4, 4), (-14, 118), 44, STACK, tilt=(0.1, 0.2), blend=3.5),
+    ]
+    rows += _cluster(rng, (-46, 0), 6, 50, 24, 262, STACK, drop=(0.12, 0.6))
+    rows += _cluster(rng, (52, 14), 5, 42, 20, 190, STACK, drop=(0.1, 0.6))
+    rows.append(cave((4, 0, 4), (19, 90, 40), blend=8))
+    return Shape(np.array(rows), 104, 20000, floor=-8, columnar=0.5)
+
+
+def spire(rng):
+    """Skarhold's carrier, 560 m wide by 840 m tall at scale 1, so its faces sit where the greybox had them."""
+    rows = [prism(rng, (0, 0), (-14, 836), 232, (1.2, 1.1, 1.05, 1.0, 0.99, 0.97, 0.88), tilt=(0.05, -0.03), squash=0.94, rough=0.14)]
+    rows += _cluster(rng, (0, 0), 11, 196, 66, 800, (1.25, 1.12, 1.05, 1, 1, 0.98, 0.9), squash=0.94, drop=(0.0, 0.5))
+    rows += _cluster(rng, (0, 0), 9, 236, 42, 420, (1.3, 1.15, 1.05, 1, 1, 1, 0.9), squash=0.94, drop=(0.05, 0.85))
+    rows.append(cave((0, -262, 10), (40, 62, 52)))
+    return Shape(np.array(rows), 105, 34000, floor=-8, texture=2048, step=1.7, columnar=0.35, falls=(((60, -120, 700), -80, 14, 700),))
+
+
+def _hanging(rng, centre, radius, top, depth, count, squash=1.0, turn=0.0):
+    """A floating mass that narrows to a broken point, with shorter slabs and roots shearing off its flanks."""
+    x, y = centre
+    core = (0.1, 0.3, 0.5, 0.7, 0.88, 1.0, 0.97)
+    rows = [prism(rng, (x - radius * 0.1, y), (top - depth, top), radius * 0.9, core, tilt=rng.uniform(-0.06, 0.06, 2),
+                  lean=(radius * 0.1, 0), squash=squash, turn=turn, blend=5)]
+    for i in range(count):
+        a = (i + rng.uniform(-0.35, 0.35)) * math.tau / count
+        r = radius * rng.uniform(0.62, 0.86) * math.sqrt(math.cos(a - turn) ** 2 + (squash * math.sin(a - turn)) ** 2)
+        z = top + radius * rng.uniform(-0.6, 0.1)
+        length = depth * rng.uniform(0.3, 0.62)
+        size = radius * rng.uniform(0.26, 0.42)
+        inward = 0.42 * r * length / depth  # Roots follow the core as it narrows.
+        rows.append(prism(rng, (x + (r - inward) * math.cos(a), y + (r - inward) * math.sin(a)), (z - length, z), size,
+                          (0.25, 0.5, 0.7, 0.85, 0.95, 1, 1) if i % 3 else (0.6, 0.8, 0.9, 1, 1, 1, 0.95),
+                          tilt=rng.uniform(-0.14, 0.14, 2), lean=(math.cos(a) * inward, math.sin(a) * inward), blend=3.5))
+    return rows
+
+
+def isle_broad(rng):
+    """Plate 09, back: a tower on a terraced island."""
+    rows = _hanging(rng, (0, 0), 118, 0, 235, 10, squash=0.8)
+    rows.append(prism(rng, (-34, 14), (-60, 74), 52, SHEER, tilt=(0.12, 0.05), blend=4))
+    rows.append(prism(rng, (-62, -14), (-60, 40), 34, SHEER, tilt=(0.1, 0.15), blend=3.5))
+    rows.append(cave((38, -96, -46), (30, 34, 21)))
+    return Shape(np.array(rows), 201, 22000, falls=(((30, 10, 0), 40, 13, 330), ((20, -40, 0), -80, 8, 300)))
+
+
+def isle_shard(rng):
+    """A tall, narrow drop of rock."""
+    rows = _hanging(rng, (0, 0), 62, 0, 230, 8, squash=0.85)
+    rows.append(prism(rng, (14, 6), (-40, 34), 30, SHEER, tilt=(-0.2, 0.1), blend=3.5))
+    return Shape(np.array(rows), 202, 10000, columnar=0.5)
+
+
+def isle_ridge(rng):
+    """A long ragged ridge with a notch in the middle."""
+    rows = _hanging(rng, (-66, 0), 70, 12, 150, 7, squash=0.75)
+    rows += _hanging(rng, (62, 8), 62, -14, 178, 7, squash=0.85)
+    rows.append(tube((-60, 0, -22), (60, 6, -36), (34, 30), (24, 20)))
+    return Shape(np.array(rows), 203, 15000, columnar=0.3, falls=(((-66, 0, 12), -100, 7, 300),))
+
+
+def _arch(points, width, height):
+    points, n = np.array(points, float), len(points) - 1
+    width, height = np.interp(np.linspace(0, 1, n + 1), np.linspace(0, 1, len(width)), width), np.interp(np.linspace(0, 1, n + 1), np.linspace(0, 1, len(height)), height)
+    return [tube(points[i], points[i + 1], (width[i], width[i + 1]), (height[i], height[i + 1]), blend=14) for i in range(n)]
+
+
+def _curve(keys, count):
+    """Smooth path through key points."""
+    keys = np.array(keys, float)
+    t = np.linspace(0, 1, len(keys))
+    from scipy.interpolate import PchipInterpolator
+    return PchipInterpolator(t, keys, axis=0)(np.linspace(0, 1, count + 1))
+
+
+def arch_hero(rng):
+    """Plate 09: one body of rock. Two cliff islands, and an arch that flares out of both of them."""
+    rows = _hanging(rng, (-430, 0), 150, 40, 330, 11, squash=0.9)
+    rows += _hanging(rng, (430, 40), 142, 20, 310, 11, squash=0.95)
+    # Cliffs standing behind the arch's feet, taller than its springing point.
+    for x, y, r, z in ((-505, 30, 74, 190), (-446, 62, 58, 146), (-560, -30, 46, 118), (506, 66, 78, 214), (440, 92, 56, 160), (556, 0, 48, 128)):
+        rows.append(prism(rng, (x, y), (-90, z), r, SHEER, tilt=rng.uniform(-0.12, 0.12, 2), blend=5))
+    path = _curve([(-452, 30, 40), (-352, 18, 108), (-210, 4, 192), (-40, -4, 236), (130, 4, 232), (290, 22, 176), (396, 44, 100), (470, 60, 40)], 14)
+    rows += _arch(path, (78, 52, 38, 32, 30, 34, 50, 80), (74, 46, 30, 24, 23, 27, 44, 76))
+    rows.append(cave((-392, -132, -8), (58, 58, 34)))
+    rows.append(cave((420, -112, -30), (50, 56, 36)))
+    rows.append(cave((-512, -118, -86), (36, 44, 24)))
+    return Shape(np.array(rows), 301, 52000, texture=2048, step=1.35, columnar=0.45, falls=(
+        ((-400, -40, 40), -80, 17, 430), ((-470, -60, 40), -110, 8, 400), ((-340, -40, 30), -60, 8, 400),
+        ((400, -30, 20), -110, 15, 420), ((480, -40, 20), -75, 9, 400)))
+
+
+def arch_small(rng):
+    """Plate 09, back left: a lopsided arch between two hanging roots."""
+    rows = _hanging(rng, (-190, 0), 76, 10, 190, 8, squash=0.9)
+    rows += _hanging(rng, (196, 12), 88, 34, 220, 8, squash=0.9)
+    rows.append(prism(rng, (214, 26), (-60, 128), 46, SHEER, tilt=(0.15, 0), blend=5))
+    path = _curve([(-206, 4, 0), (-140, 2, 62), (-40, 0, 106), (70, 4, 112), (150, 10, 84), (204, 16, 34)], 10)
+    rows += _arch(path, (48, 30, 21, 20, 28, 48), (44, 26, 16, 15, 24, 44))
+    return Shape(np.array(rows), 302, 24000)
+
+
+def arch_sea(rng):
+    """Plate 10: a sea arch between two unequal legs, for Skarhold."""
+    rows = [
+        prism(rng, (-150, 0), (-14, 372), 72, STACK, tilt=(0.1, 0.05), blend=6),
+        prism(rng, (152, 8), (-14, 330), 54, (1.35, 1.12, 0.98, 0.94, 0.96, 1, 1), tilt=(-0.12, 0), blend=6),
+    ]
+    rows += _cluster(rng, (-150, 0), 6, 66, 28, 340, STACK, drop=(0.05, 0.75))
+    rows += _cluster(rng, (152, 8), 5, 50, 21, 300, STACK, drop=(0.1, 0.8))
+    path = _curve([(-172, 0, 262), (-90, 0, 318), (0, 2, 338), (90, 6, 326), (170, 8, 268)], 8)
+    rows += _arch(path, (66, 46, 38, 42, 58), (70, 42, 31, 38, 66))
+    return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3)
+
+
+SHAPES = {f.__name__: f for f in (
+    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea,
+)}
