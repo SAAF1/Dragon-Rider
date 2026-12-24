@@ -87,6 +87,7 @@ async function main(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
+  EFFECTS.falls = fallCourses;
   EFFECTS.cloudAt = (p) => clouds.thicknessAt(p);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object, small);
