@@ -122,6 +122,9 @@ export class StormStage {
   private master?: Promise<Actor | undefined>;
   private readonly shine = { at: new THREE.Vector3(), colour: GOLDEN, strength: 0 };
 
+  /** Astrid is on her own, a long way from Vael. */
+  afar = false;
+
   callSoren(): Promise<Actor | undefined> {
     return this.master ??= (async () => {
       const figure = await Figure.load('soren'), { stage } = this;
@@ -220,6 +223,7 @@ export class StormStage {
     this.tyrant?.dragon.hide();
     this.welcome(false);
     this.soren?.hide();
+    this.afar = false;
     this.skirmish.bench();
     this.marks.length = 0;
   }
@@ -489,7 +493,12 @@ export class StormStage {
     this.frame(camera);
     if (!this.stage.ride && this.lone.dragon.object.visible) this.lone.draw(camera, time);
     this.night.update(camera.position, time);
-    if (this.astrid?.dragon.object.visible) this.astrid.draw(camera, time);
+    if (this.astrid?.dragon.object.visible) {
+      const { astrid } = this, h = astrid.attitude.heading, face = astrid.rider?.face;
+      astrid.draw(camera, time);
+      // Far from any fight, what she sees shines back from her face as well
+      if (this.afar && face) LAMPS.shine(face.add(v.set(Math.sin(h + 0.7) * 1.9, 0.4, Math.cos(h + 0.7) * 1.9)), GOLDEN, 1.3);
+    }
     if (this.soren?.figure.object.visible) {
       this.soren.figure.choose(camera);
       LAMPS.shine(this.shine.at, this.shine.colour, this.shine.strength);

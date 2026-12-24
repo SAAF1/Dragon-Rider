@@ -315,7 +315,7 @@ function fightHint(w: Stage): Hint | undefined {
 }
 
 /** Where Astrid keeps watch: above the great arch. */
-const ROUNDS = new THREE.Vector3(850, 1125, -190);
+const ROUNDS = new THREE.Vector3(800, 1270, -240);
 
 const a4_beacon_2: Scene<Stage> = {
   place: 'hud.altitude_crown', objective: 'story.objectives.a4_beacon_2', next: 'a4_beacon_3', begin, failed: beaten, update: lift,
@@ -406,6 +406,7 @@ const a4_beacon_2: Scene<Stage> = {
         // And who sees it from below: Astrid, on her rounds above the arches
         if (astrid && t > 5.6 && t - dt <= 5.6) {
           astrid.put(ROUNDS, heading(ROUNDS, mouth), 24);
+          s.afar = true;
           if (astrid.rider) astrid.rider.glance = mouth.clone().setY(mouth.y + 120);
           s.film(filmed(onAstrid(w, 30), 60));
         }
@@ -429,7 +430,7 @@ const a4_beacon_2: Scene<Stage> = {
       // Over the edge, and into the saddle
       goal: (w) => act(w).spire!.landing.setY(act(w).beacons[NORTH]!.floor.y + 1.5),
       hint: () => CALL,
-      enter(w) { w.hero.still = undefined; act(w).astrid?.dragon.hide(); act(w).cut(); },
+      enter(w) { w.hero.still = undefined; act(w).astrid?.dragon.hide(); act(w).afar = false; act(w).cut(); },
       update(w, dt) { onSpire(w, dt); },
       until: (w) => w.feet.use || !w.hero.walker.grounded && w.hero.walker.airborne > 0.5,
     },
