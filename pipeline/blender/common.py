@@ -98,7 +98,9 @@ def export(objects, name, animations=False):
     raw.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(raw), export_format="GLB", use_selection=True, export_yup=True, export_apply=False,
-        export_animations=animations, export_morph=True, export_skins=True, export_extras=True,
+        export_animations=animations, export_morph=True,
+        export_morph_normal=False,  # Blender derives these without our custom normals, which leaves patches of wrong shading
+        export_skins=True, export_extras=True,
         export_vertex_color="ACTIVE", export_all_vertex_colors=True,
     )
     out = PROCESSED / f"{name}.glb"

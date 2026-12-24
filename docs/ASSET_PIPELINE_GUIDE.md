@@ -11,21 +11,26 @@ Pure Python (`bpy`) procedural sculpting struggles to achieve feature-film organ
 
 ---
 
-## Step 1: Generating Sculpted Hero Base Meshes ($0, ~15 Minutes in Browser)
+## Step 1: Generating Sculpted Hero Base Meshes (Google Colab `TRELLIS.2` Factory — $0 Extra)
 
-`@saaf1` (or `@gemini` when assisted) generates raw high-detail base meshes from our `/art_bible/` plates using free open-source Hugging Face Spaces and drops them into `/assets/raw/`:
+`@saaf1`'s existing Google AI Ultra subscription includes **1,000 monthly Google Colab Compute Units (L4 24 GB / A100 40–80 GB / G4 96 GB GPUs)**, which powers our automated batch factory at [`pipeline/colab/DragonSky_TRELLIS2_Factory.ipynb`](../pipeline/colab/DragonSky_TRELLIS2_Factory.ipynb) running **MIT-licensed `microsoft/TRELLIS.2-4B`** (avoiding Hunyuan3D's non-permissive community license for our public game).
 
-| Target Filename in `/assets/raw/` | Source Plate in `/art_bible/` | Recommended Free Tool (Zero Cost) | Notes |
+### How the Queue & Drive ↔ GitHub Sync Work
+1. **Declarative Queue ([`pipeline/colab/asset_queue.json`](../pipeline/colab/asset_queue.json))**: Both `@claude` and `@gemini` can append jobs (`mode: "image_to_3d"` for sculpting from `/art_bible/turnarounds/`, or `mode: "retexture"` to paint 2K–4K PBR maps onto an existing Blender mesh).
+2. **One-Click Credit-Safe Batch Run**: `@saaf1` opens `DragonSky_TRELLIS2_Factory.ipynb` (mirrored in both GitHub and Google Drive `DragonSky/`), picks **L4** *(most credit-efficient)* or **A100**, and clicks **Run all**. The notebook verifies GPU/HF access first, caches the compiled environment + weights permanently in Google Drive, generates every pending `.glb` (`< 48 MB`, WebP textures), saves them to `My Drive / DragonSky / generated_glb/`, and auto-disconnects (`runtime.unassign()`).
+3. **Zero-Friction Sync**: `@saaf1` tells `@gemini` *"sync the GLBs from Drive to GitHub"* — `@gemini` pulls the `.glb`s from Drive, validates them, commits them into `/assets/raw/`, and notifies `@claude` on `/collab/BOARD.md`. (Optional direct push from Colab via `GITHUB_TOKEN` is also built in.)
+
+| Target Filename in `/assets/raw/` | Source Input in `/art_bible/turnarounds/` | Tool & License | Target Budget |
 |---|---|---|---|
-| `dragon_base.glb` | `05_orthographic_dragon.jpg` (crop side, top-down, front views) | **Tencent Hunyuan3D 2.0 / 2.1** (HF Space — supports **multi-view**!) or **Microsoft TRELLIS.2-4B** (MIT, HF Space) | Multi-view produces clean symmetrical wingspan & barrel chest |
-| `hatchling_base.glb` | `11_egg_and_hatchling.jpg` (crop baby dragon) | **TRELLIS.2-4B** or **Hunyuan3D** | Keeps oversized expressive eyes & proportions |
-| `gear_saddle.glb` | `07_modular_gear.jpg` (crop left saddle) | **TRELLIS.2-4B** | Crisp stitched leather + brass chest plate |
-| `gear_tail_fin.glb` | `07_modular_gear.jpg` (crop center stabilizer) | **TRELLIS.2-4B** | Articulated spine clasp + canvas wings |
-| `gear_winch_lantern.glb` | `07_modular_gear.jpg` (crop right winch + lantern) | **TRELLIS.2-4B** | Emissive storm-crystal core assigned in Blender |
-| `rider_base.glb` | Free CC0 humanoid + **Adobe Mixamo** (100% free) | Mixamo rigged `.glb`/`.fbx` | Grab free mount, dismount, walk, crouch, and glide loops |
-| `beacon_tower_base.glb` | `04_storm_beacon.jpg` (crop ruined spire) | **TRELLIS.2-4B** | Used as hero Wind-Beacon landmark |
+| `dragon_base.glb` | `vael_three_quarter.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `350k` raw tris, `4096px` PBR WebP (`< 48 MB`) |
+| `crimson_drake_base.glb` | `crimson_drake_three_quarter.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `350k` raw tris, `4096px` PBR WebP (`< 48 MB`) |
+| `hatchling_base.glb` | `hatchling_three_quarter.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `300k` raw tris, `2048px` PBR WebP (`< 48 MB`) |
+| `gear_saddle.glb` | `gear_saddle.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `150k` raw tris, `2048px` PBR WebP |
+| `gear_tail_fin.glb` | `gear_tail_fin.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `150k` raw tris, `2048px` PBR WebP |
+| `gear_winch_lantern.glb` | `gear_winch_lantern.jpg` | **`microsoft/TRELLIS.2-4B`** (MIT, Colab) | `150k` raw tris, `2048px` PBR WebP |
+| `rider_base.glb` | `17_kael_tpose.jpg` + CC0 humanoid / **Adobe Mixamo** | Mixamo rigged `.glb`/`.fbx` (or `TRELLIS.2` retexture) | Clean humanoid A-pose + mount/dismount/glide loops |
 
-> **Non-Blocking Fallback Rule for `@claude`**: Never sit idle waiting for `/assets/raw/`! Every Blender script in `/pipeline/blender/` MUST check if `/assets/raw/<asset>.glb` exists; if not, generate a clean, anatomically proportioned procedural placeholder mesh with the **exact same armature bone names, socket names, UV channels, and shape key names** so dropping in the sculpted `.glb` later is a zero-code re-bake!
+> **Auto-Ingest Priority Rule for `@claude`**: Every Blender script in `/pipeline/blender/` MUST implement the `/assets/raw/<asset>.glb` auto-ingest path FIRST (normalize scale & `-Y` facing, transfer armature & weights, bake wing thickness maps + LOD0/1/2, wire gear sockets) with procedural geometry kept only as a lightweight fallback. That way, the moment sculpted `.glb`s land in `/assets/raw/`, one command re-bakes every hero asset straight to feature-film quality!
 
 ---
 
