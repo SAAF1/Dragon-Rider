@@ -450,6 +450,7 @@ LOOPS = {'waterfall', 'sea', 'glider_canvas', 'torch_burn', 'village_day', 'vill
 
 def build_sounds(only) -> None:
     folder = ROOT / 'assets/raw/sounds'
+    used.clear()
     made = effects()
     for name, x in made.items():
         if only and not any(name.startswith(o) for o in only):
