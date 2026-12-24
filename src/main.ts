@@ -64,13 +64,12 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
+  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load('vael').then(async (dragon) => [dragon, await Rider.load(dragon)] as const), CloudField.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
-  const rider = await Rider.load(vael);
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {

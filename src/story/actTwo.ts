@@ -18,8 +18,8 @@ const door = PORCH.at(0, 3, 5);
 const TO_WATER = GROTTO.turn + Math.PI;
 const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 
-/** Where Halvard stands to speak to the village, by the hut. */
-const HALL = new THREE.Vector3(-1598.6, 283.4, 524.4);
+/** Where Halvard stands to speak to the village. */
+const HALL = new THREE.Vector3(-1600.6, 283.4, 523.5);
 
 const a2_tithe: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_tithe', next: 'a2_first_catch',
@@ -28,6 +28,7 @@ const a2_tithe: Scene<Stage> = {
     w.egg.visible = false;
     w.dressDeck();
     w.blowUp([]);
+    w.crowded();
     w.gather({ who: 'villager_a', at: DECK.folk[0]!, facing: HALL, clip: 'listen' }, { who: 'halvard', at: HALL, facing: DECK.spawn, clip: 'talk' }, { who: 'villager_b', at: DECK.folk[1]!, facing: DECK.folk[0]!, clip: 'talk' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
@@ -215,6 +216,7 @@ const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
   w.egg.visible = false;
   w.glow = undefined;
   w.takeWing(at, heading, [UPSTREAM]);
+  w.crowded();
   w.set(STORY_MOODS.first_flight, 1.1, 'calm_flight');
   audio.stage = 'scout';
 };
@@ -324,6 +326,7 @@ const a2_raid: Scene<Stage> = {
     },
     {
       say: ['dialogue.a2_raid.04_kael'],
+      enter: (w) => w.leaveChasm(),
       hint: (w) => (w.raid!.notice.incoming ? PARRY : w.worn < 0.2 ? SPIT : ARC),
       until: (w) => w.routed > 0,
     },

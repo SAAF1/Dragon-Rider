@@ -9,7 +9,7 @@ const DISTANCE = 4.3;
 const HEIGHT = 1.55;
 const FOV = 60;
 /** Metres kept from rough rock, unless that would bring the camera closer than this to the walker. */
-const BERTH = 1.35, CLOSE = 1.9;
+const BERTH = 1.9, CLOSE = 2.3;
 /** Metres of open air wanted above the line of sight, and the tilt from which the camera looks where there is less. */
 const ROOF = 1, STOOP = 0.06;
 /** Seconds without a hand on the camera until it drifts back behind the walker. */
@@ -106,7 +106,7 @@ export class FootCamera {
     this.stoop += ((low ? 1 : 0) - this.stoop) * follow(low ? 5 : 1.5);
     aim(this.tilt + Math.max(STOOP - this.tilt, 0) * this.stoop);
     let free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * distance);
-    if (this.wary) free = Math.max(Math.min(free, CLOSE), this.solids.sweep(pivot, goal, BERTH) * distance);
+    if (this.wary) free = Math.max(Math.min(free, CLOSE), this.solids.sweep(body.copy(pivot).setY(pivot.y + ROOF), look.copy(goal).setY(goal.y + ROOF), BERTH) * distance);
     this.reach = Math.min(free, this.reach + (distance - this.reach) * follow(3));
     eye.copy(pivot).lerp(goal, this.reach / distance);
     look.copy(pivot).lerp(goal, -1);

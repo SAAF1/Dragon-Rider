@@ -51,6 +51,8 @@ export class Figure {
   private readonly levels: THREE.Object3D[];
   /** The fur that goes with each of the finer levels, for animals. */
   private readonly hair: THREE.SkinnedMesh[] = [];
+  /** The finest level of detail to draw. */
+  finest = 0;
   private current?: THREE.AnimationAction;
   private name = '';
   private readonly here = new THREE.Vector3();
@@ -167,7 +169,7 @@ export class Figure {
 
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
-    this.show(pickLod(distance / this.detail, LOD_AT));
+    this.show(Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)));
   }
 
   private show(level: number): void {

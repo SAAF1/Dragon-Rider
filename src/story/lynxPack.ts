@@ -22,6 +22,7 @@ export class LynxPack {
       const body = await Figure.load('crag_lynx');
       if (!body) throw new Error('No model of the lynx');
       body.object.scale.setScalar(size);
+      body.finest = 1; // the coat hides the rest
       return body;
     }));
     return new LynxPack(bodies);

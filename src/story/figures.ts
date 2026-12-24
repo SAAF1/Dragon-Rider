@@ -19,7 +19,10 @@ function heroShadows(object: THREE.Object3D): void {
 async function finished(name: string): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[] } | undefined> {
   if (!hasAsset(name)) return undefined;
   const { scene, animations } = await loadAsset(name);
-  scene.traverse((node) => { if (/_LOD[1-9]$/.test(node.name)) node.visible = false; });
+  // The camera is seldom close enough for the finest level, and the shadows never are
+  const lod = new THREE.LOD(), levels = [0, 1, 2].map((i) => scene.getObjectByName(`${name}_LOD${i}`)).filter((node) => node !== undefined);
+  levels.forEach((node, i) => lod.addLevel(node, [0, 4.5, 25][i]));
+  scene.add(lod);
   heroShadows(scene);
   return { object: scene, clips: animations };
 }
