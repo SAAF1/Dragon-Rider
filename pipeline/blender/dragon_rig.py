@@ -156,7 +156,7 @@ class Rig:
 
     def sheet(self, s):
         """Wing skin is stretched between the bones on its two edges."""
-        v, name, across = s["v"], s["name"].replace("_under", ""), s["across"]
+        v, name, across = s.get("bind", s["v"]), s["name"].replace("_under", ""), s["across"]
         if name in ("fin", "sail"):
             return self.tube(v)
         if name == "frill":

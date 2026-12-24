@@ -38,7 +38,7 @@ function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: nu
   const behind = max(dot(normalWorld, SUN.direction).negate(), 0);
   const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(data.b.oneMinus().pow(1.6));
-  const skin = texture(source.map!).rgb.mul(vec3(1.7, 1.15, 0.72));
+  const skin = texture(source.map!).rgb.mul(vec3(1.35, 1.08, 0.82));
   const veins = vec3(0.13, 0.42, 0.9).mul(data.r).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);
   material.emissiveNode = skin.mul(SUN.colour).mul(through).add(veins);
   return material;

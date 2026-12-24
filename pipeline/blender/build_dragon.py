@@ -84,9 +84,9 @@ def solid_half(dragon, high, scales, target):
     V, F, N, K, A, Name, Root = [v], [f], [normals], [np.zeros(len(f), int)], [np.zeros(count)], [np.full(count, "skin", object)], [np.full((count, 3), np.nan)]
     start = count
     centre = [(a, b[(a[b][:, :, 0] >= -1e-6).all(1)], c) for a, b, c in dragon.back_spines()]
-    for pv, pf, part in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids() + dragon.blades(scales):
-        root = pv.mean(0) if part == "blade" else pv[:6].mean(0)
-        far = np.linalg.norm(pv - (pv[0] if part == "blade" else root), axis=1)
+    for pv, pf, part in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids() + dragon.blades():
+        root = pv[:5].mean(0)
+        far = np.linalg.norm(pv - root, axis=1)
         V.append(pv)
         F.append(pf + start)
         N.append(vertex_normals(pv, pf))
@@ -196,7 +196,7 @@ def surface_fields(dragon, half):
         "head": w["head"] + w["jaw"], "arm": np.maximum(w["arm"] * leathery, bone), "arc": dragon.arc_at(v),
         "arc_way": np.c_[np.zeros(len(v)), dragon.tangent[i]],
         "scute": skin.smoothstep(-0.52, -0.70, up / h) * skin.smoothstep(0.45, 0.75, w["tube"] + 0.6 * w["jaw"]) * (1 - bone),
-        "mouth": skin.smoothstep(-0.008, -0.022, dragon.blended(v)) * (half["kind_v"] == SKIN) * (v[:, 1] < m[-1, 1] + 0.02),
+        "mouth": skin.smoothstep(-0.008, -0.022, dragon.blended(v)) * (half["kind_v"] == SKIN) * (v[:, 1] < m[-1, 1] + 0.02) * skin.smoothstep(0.075, 0.045, np.abs(v[:, 2] - line)),
         "lip": np.exp(-(((np.abs(v[:, 2] - line) - 0.012) / 0.016) ** 2)) * skin.smoothstep(m[-1, 1] + 0.04, m[-1, 1] - 0.02, v[:, 1]) * (w["head"] + w["jaw"]),
         "ao": occlusion(dragon, v, half["n"]),
     }
@@ -231,7 +231,8 @@ def lay_out_sheets(dragon):
             f, n = f[:, ::-1], -n
         sheets.append({"v": v, "f": f, "n": n, "across": across, "name": name, "a": a, "b": b, "root": np.tile(v[:len(np.unique(across))], (len(v) // len(np.unique(across)), 1)), "rim": v[-len(np.unique(across)):]})
         if name != "sail":  # the sail's other side comes from mirroring
-            sheets.append({**sheets[-1], "v": v - n * 0.004, "f": f[:, ::-1], "n": -n, "name": "wing_under" if name == "wing" else name})
+            # Bound to the skeleton exactly like the top layer, or the two would cross when the wing bends
+            sheets.append({**sheets[-1], "bind": v, "v": v - n * 0.006, "f": f[:, ::-1], "n": -n, "name": "wing_under" if name == "wing" else name})
     # Axes that become u and v, lower-left corner on the map, and width on the map
     spots = {"wing": (0, 1, 0.0, 0.0, 0.90), "wing_under": (0, 1, 0.0, 0.5, 0.90), "fin": (0, 1, 0.905, 0.0, 0.093), "frill": (1, 2, 0.905, 0.42, 0.093), "sail": (1, 2, 0.905, 0.62, 0.093)}
     groups = {}
@@ -311,11 +312,11 @@ def material(name, maps, translucent=False):
         warm = tree.nodes.new("ShaderNodeMix")
         warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
         warm.inputs["Factor"].default_value = 1
-        warm.inputs[7].default_value = (3.4, 1.9, 1.0, 1)
+        warm.inputs[7].default_value = (2.1, 1.5, 1.05, 1)
         tree.links.new(base.outputs[0], warm.inputs[6])
         tree.links.new(warm.outputs[2], glow.inputs[0])
         tree.links.new(split.outputs[2], thin.inputs[0])
-        thin.inputs["To Min"].default_value, thin.inputs["To Max"].default_value = 0.75, 0.0
+        thin.inputs["To Min"].default_value, thin.inputs["To Max"].default_value = 0.55, 0.0
         tree.links.new(thin.outputs[0], blend.inputs[0])
         tree.links.new(shader.outputs[0], blend.inputs[1])
         tree.links.new(glow.outputs[0], blend.inputs[2])
@@ -483,8 +484,8 @@ def main():
     high = dragon.body()
     log("sculpted", len(high[1]), "triangles")
     scales = skin.Scales(dragon, *high)
-    log(len(scales.r), "scales,", int((scales.raised > 0).sum()), "raised")
-    half = solid_half(dragon, high, scales, 13100)
+    log(len(scales.r), "scales")
+    half = solid_half(dragon, high, scales, 12200)
     uv = unwrap(half)
     log("unwrapped", len(half["f"]), "triangles for one side")
     sheets, groups = lay_out_sheets(dragon)

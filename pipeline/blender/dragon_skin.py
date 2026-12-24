@@ -104,7 +104,6 @@ class Scales:
         self.tint = rng.random(len(centres)).astype(np.float32)
         self.tint = np.r_[self.tint, self.tint[side]]
         self.back = self.direction(dragon, self.centres * [1, 1, 1]).astype(np.float32)
-        self.raised = self.lifted(dragon, self.centres)
         self.tree = cKDTree(self.centres)
 
     @staticmethod
@@ -128,22 +127,6 @@ class Scales:
         crown = smoothstep(562, 552, dragon.t["side_ground"] - p[:, 2] / k) * smoothstep(376, 392, x)
         head = head * (1 - crown) + crown * np.interp(x, [376, 392, 410], [0.024, 0.036, 0.044])
         return w["tube"] * tube + (w["foreleg"] + w["hindleg"]) * leg + w["arm"] * 0.026 + (w["head"] + w["jaw"]) * head
-
-    def lifted(self, dragon, p):
-        """How far each scale's point stands off the skin, 0 for scales that are only painted."""
-        w, _ = self.weights(dragon, p)
-        q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
-        x = p[:, 1] / dragon.s.k + dragon.t["side_feet_centre"]
-        y = dragon.t["side_ground"] - p[:, 2] / dragon.s.k
-        _, up, h, _ = dragon.body_frame(q)
-        back = w["tube"] * smoothstep(0.45, 0.80, up / h) * smoothstep(860, 780, x)
-        nape = w["tube"] * smoothstep(0.15, 0.55, up / h) * smoothstep(500, 470, x)
-        crown = (w["head"] + 0.5 * w["tube"]) * smoothstep(563, 554, y) * smoothstep(378, 390, x) * smoothstep(425, 415, x)
-        lift = np.clip(np.max([back * 0.8, nape, crown], 0), 0, 1)
-        lift[self.r < 0.034] = 0
-        eye, r = dragon.eyeball
-        lift[np.linalg.norm(q - eye, axis=1) < r * 1.7] = 0
-        return np.where(lift > 0.45, lift, 0)
 
     def direction(self, dragon, p):
         """Which way each scale points: towards the tail, or down the limb."""
@@ -229,7 +212,7 @@ class SkinPainter:
         tint = scales.tint[which]
         scale = mix(c["scale"], c["dark"], np.clip(tint * 0.9 + (broad - 0.5) * 1.3, 0, 1))
         scale = mix(scale, c["blue"], 0.35 * smoothstep(0.5, 0.75, broad))
-        scale = mix(scale, c["worn"], np.clip(keel * 0.5 + 0.45 * (1 - smoothstep(0.1, 0.5, np.abs(edge - 0.6))), 0, 1) * smoothstep(0.35, 0.7, mottled))
+        scale = mix(scale, c["worn"], np.clip(keel * 0.4 + 0.28 * (1 - smoothstep(0.1, 0.5, np.abs(edge - 0.6))), 0, 1) * smoothstep(0.35, 0.7, mottled))
         scale = mix(c["crevice"], scale, 0.25 + 0.75 * edge)
         leather = mix(c["leather"], c["dark"], smoothstep(0.35, 0.65, mottled))
         belly = mix(c["belly_dark"], c["belly"], smoothstep(0.0, 0.25, f) * (0.55 + 0.45 * mottled))
@@ -253,8 +236,14 @@ class SkinPainter:
         claw = mix(c["claw_base"], c["claw_tip"], smoothstep(0.0, 0.7, along + 0.4 * (streak - 0.5)))
         bone = mix(mix(c["scale"], c["dark"], 0.35 + 0.65 * spot), c["worn"], smoothstep(0.45, 1.0, along) * smoothstep(0.3, 0.6, streak) * 0.8)  # raised scales
         colour = np.where((kind == 1)[:, None], horn, np.where((kind == 2)[:, None], claw, np.where((kind == 3)[:, None], c["tooth"] * (0.8 + 0.4 * streak[:, None]), bone)))
-        rough = np.select([kind == 1, kind == 2, kind == 3], [0.62 - 0.22 * along, 0.42 - 0.12 * along, 0.28], 0.55) + 0.16 * (spot - 0.5)
+        rough = np.select([kind == 1, kind == 2, kind == 3], [0.66 - 0.18 * along, 0.42 - 0.12 * along, 0.28], 0.70 - 0.10 * along) + 0.22 * (spot - 0.5) + 0.14 * (streak - 0.5)
         return colour, rough
+
+    def grain(self, p, kind):
+        """Surface relief of hard parts in metres: long grooves in horn and raised scales, plus fine pitting."""
+        groove = self.noise(p * np.array([1, 0.22, 0.22], np.float32), 55, 3)
+        pits = self.noise(p, 130, 2)
+        return np.select([kind == 1, kind == 2, kind == 3], [0.0085, 0.0025, 0.0], 0.0075) * groove + np.where(kind == 3, 0, 0.0014) * pits
 
     def paint(self, corners, size, chunk=700000):
         """corners holds per-triangle-corner arrays (T, 3, ...): uv, p, n, kind, and the vertex attributes in `extra`."""
@@ -290,6 +279,9 @@ class SkinPainter:
             col, rough = self.hard(p, kind, at("along"))
             ao = at("ao")
             nm = np.tile(np.array([0, 0, 1], np.float32), (len(tri), 1))
+            base, e = self.grain(p, kind), 0.002
+            nm[:, 0] = np.clip((base - self.grain(p + t * e, kind)) / e, -0.8, 0.8)
+            nm[:, 1] = np.clip((base - self.grain(p + bt * e, kind)) / e, -0.8, 0.8)
             soft = np.flatnonzero((kind == 0) | (kind == 4) | (kind == 5))
             if len(soft):
                 extra = {k: at(k)[soft] for k in ("head", "arm", "scute", "arc", "arc_way", "mouth", "lip")}
@@ -359,13 +351,22 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     to_bone = tree.query(flat, workers=-1)[0].astype(np.float32)
     # Roots every so often along the bones, targets scattered over the skin
     scale = min(1.0, float(np.ptp(sheets_xy, axis=0).max()) / 3)
-    targets = sheets_xy[rng.choice(len(sheets_xy), 2600)] + rng.normal(size=(2600, 2)) * 0.05 * scale
-    line, load = grow_veins(targets, bones[::14], scale)
+    targets = sheets_xy[rng.choice(len(sheets_xy), 420)] + rng.normal(size=(420, 2)) * 0.05 * scale
+    line, load = grow_veins(targets, bones[::45], scale)
     radius = 0.0025 * load ** 0.40 * scale ** 0.8
     to_rim = cKDTree(rim).query(flat, workers=-1)[0].astype(np.float32)
     veins = cKDTree(line)
     d, i = veins.query(flat, k=3, workers=-1)
     vein = np.exp(-((d / radius[np.minimum(i, len(line) - 1)]) ** 2)).max(1).astype(np.float32)
+    # Between the branches, a net of fine vessels: the wandering borders between scattered cells
+    wander = np.c_[flat, 0 * flat[:, 0]].astype(np.float32)
+    wander = flat + 0.09 * scale * (np.stack([noise(wander, 5 / scale, 3), noise(wander + 40, 5 / scale, 3)], 1) - 0.5)
+    lo, hi = flat.min(0), flat.max(0)
+    for spacing, strength in ((0.30, 0.50), (0.12, 0.25)):
+        spacing *= scale
+        cells = np.stack(np.meshgrid(*[np.arange(a, b + spacing, spacing) for a, b in zip(lo, hi)]), -1).reshape(-1, 2)
+        near2 = cKDTree(cells + rng.uniform(-0.5, 0.5, cells.shape) * spacing).query(wander, k=2, workers=-1)[0]
+        vein = np.maximum(vein, strength * np.exp(-(((near2[:, 1] - near2[:, 0]) / (0.028 * spacing + 0.0022)) ** 2)).astype(np.float32))
     glow = np.exp(-(d[:, 0] / 0.02) ** 2).astype(np.float32)
     rel = flat - wrist
     rho, theta = np.linalg.norm(rel, axis=1), np.arctan2(rel[:, 1], rel[:, 0])
@@ -373,22 +374,26 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     streak = noise(polar, 1.0, 3)
     p3 = np.c_[flat, 0 * rho].astype(np.float32)
     blotch, fine = noise(p3, 2.2, 3), noise(p3, 30, 3)
-    near = np.exp(-to_bone / 0.055)
-    border = np.exp(-to_rim / 0.10)
+    near = np.exp(-to_bone / (0.075 * scale ** 0.5))
+    border = np.exp(-to_rim / (0.10 * scale ** 0.5)) * (scale == 1)
     # Tension folds that fan out from the bones
     fold = noise(np.stack([rho * 3.2, theta * 34, 0 * rho], 1).astype(np.float32), 1.0, 2)
     thick = np.clip(0.16 + 0.75 * near + 0.45 * vein + 0.10 * (streak - 0.5) + 0.12 * (blotch - 0.5), 0.03, 1)
-    height = 0.010 * vein + 0.003 * streak * (1 - near) + 0.006 * fold * (1 - near) + 0.0012 * fine
+    height = 0.0045 * vein + 0.003 * streak * (1 - near) + 0.010 * fold * (1 - near) + 0.0012 * fine
     amber, brown, grey, red = lin("#8f4f2c"), lin("#6b3420"), lin("#2c2624"), lin("#34100b")
-    if upper:
+    if scale < 1:  # tail fin and frill: dark at the root and along the ribs, dusty pink towards the edge
+        colour = mix(lin("#5b4340"), lin("#6f514b"), blotch)
+        colour = mix(colour, lin("#2a2628"), np.clip(near * 1.6, 0, 1))
+        colour = mix(colour, red, 0.18 * vein)
+    elif upper:
         rust = smoothstep(0.52, 0.72, blotch + 0.35 * (streak - 0.5) + 0.12 * border)
-        colour = mix(mix(lin("#3b3839"), lin("#4a4645"), fine), lin("#6b412e"), 0.75 * rust)
+        colour = mix(mix(lin("#3b3839"), lin("#4a4645"), fine), lin("#5a3d31"), 0.55 * rust)
         colour = mix(colour, lin("#1f1c1d"), np.clip(near + 0.7 * border + 0.45 * smoothstep(0.55, 0.8, streak), 0, 1))
-        colour = mix(colour, lin("#120d0e"), 0.85 * vein + 0.15 * glow)
+        colour = mix(colour, lin("#120d0e"), 0.55 * vein + 0.15 * glow)
     else:
         colour = mix(brown, amber, smoothstep(0.35, 0.65, blotch + 0.25 * (streak - 0.5)))
         colour = mix(colour, grey, np.clip(near * 1.15 + 0.75 * border + 0.30 * smoothstep(0.5, 0.75, streak), 0, 1))
-        colour = mix(colour, red, 0.85 * vein + 0.18 * glow)
+        colour = mix(colour, red, 0.62 * vein + 0.12 * glow)
     rough = np.clip(0.58 - 0.10 * vein + 0.16 * (fine - 0.5), 0.4, 0.75)
     shape = xy.shape[:2]
     step = np.linalg.norm(xy[0, 1] - xy[0, 0])
