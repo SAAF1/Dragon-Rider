@@ -1,4 +1,4 @@
-"""Everybody but Kael: one sculpt each, the picture it was made from, and Kael's skeleton.
+"""Everybody but Kael: a sculpt, the picture it was made from, a portrait for those who are seen up close, and Kael's skeleton.
 
     .venv/bin/python pipeline/blender/characters/people.py villager_a villager_b [--model] [--clean] [--clips walk,talk 90,0]
 
@@ -15,6 +15,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 import build_dragon as build
 import common
 import finish
+import hair
 import kael
 import people_clips
 import sculpt
@@ -26,6 +27,7 @@ from weights import Volume
 
 TEXTURE = 2048
 # body and face: where the picture was taken from, found by photo.fitted(). The face has its own, because the sculpt's head is turned a little differently.
+# portrait: the same for the close-up, seen from the body sculpt. bust: a sculpt of the head to join on, and how it lies on the body.
 # crotch: heights between which the legs stop belonging together. skirt: hem and waist of a tunic. pouch: height from which things on the belt follow the hips only.
 PEOPLE = {
     "villager_a": dict(height=1.82, budget=20000, lods=(7000, 1100), clips=people_clips.VILLAGER, wide=0.045, crotch=(0.67, 0.80), pouch=0.79, shift={"shoulder": (0.012, -0.012, 0.0)},
@@ -34,6 +36,17 @@ PEOPLE = {
     "villager_b": dict(height=1.68, budget=20000, lods=(7000, 1100), clips=people_clips.VILLAGER, wide=0.05, crotch=(0.60, 0.70), skirt=(0.70, 1.0), shift={},
                        body=Camera(17.0377, 3.8125, 0.2102, 2.5755, 2.2524, 0.0018, 0.0119),
                        face=Camera(21.1811, 7.9847, -1.1349, 2.5755, 2.2645, -0.0115, 0.0195, crop=(514, 145, 5)), chin=1.44),
+    "astrid": dict(height=1.72, budget=24000, lods=(11000, 1190), clips=people_clips.RIDER, wide=0.0, crotch=(0.76, 0.84), shift={},
+                   body=Camera(21.8544, 1.9202, -0.0458, 2.5755, 2.2531, 0.0015, 0.0075), chin=1.46, look=hair.ASTRID, extra=dict(dull=lambda p: (p[:, 1] > 0.05) & (p[:, 2] > 1.25) & (p[:, 2] < 1.42)),
+                   bust=dict(scale=0.493103, pitch=-0.120193, at=(0, 0.004871, 1.492119), budget=24000, camera=Camera(17.3537, 0.9753, -0.7249, 1.8685, 1.7298, 0.0096, 0.0494),
+                             leave=(0, 341, 150, 660))),
+    "soren": dict(height=1.82, budget=32000, lods=(10000, 1190), clips=people_clips.RIDER, wide=0.0, crotch=(0.73, 0.81), shift={},
+                  body=Camera(19.495, 2.9882, 0.0116, 2.5755, 2.2651, 0.0012, 0.0138), chin=1.47, look=hair.SOREN,
+                  portrait=Camera(18.8321, 8.7412, 0.1509, 0.534, 1.6854, 0.0028, 0.3792)),
+    "halvard": dict(height=1.85, budget=34000, lods=(11000, 1190), clips=people_clips.ELDER, wide=0.045, crotch=(0.60, 0.68), skirt=(0.675, 0.93), pouch=0.80, beard=(1.27, 1.47),
+                    shift={"knee": (0.012, -0.02, 0), "ankle": (0.014, -0.01, 0), "ball": (0.03, 0, 0), "toe_end": (0.035, 0, 0), "shoulder": (0.008, -0.012, 0)},
+                    body=Camera(20.4269, 0.5407, 0.3004, 2.5755, 2.2312, -0.0035, 0.0118), chin=1.44, look=hair.HALVARD, hold=0.22,
+                    portrait=Camera(21.6408, 0.4042, -0.7758, 0.534, 1.5868, -0.0077, 0.3768)),
 }
 
 
@@ -84,7 +97,7 @@ def hand_zone(p):
     return smooth(0.475, 0.50, abs(p[:, 0])) * (p[:, 2] < 1.02)
 
 
-def textured(name, sculpted, v, f, share, sights, skin_zone, double=False):
+def textured(name, sculpted, v, f, share, sights, skin_zone, double=False, look=None, **extra):
     """Unwrap, carry over the sculpt's surface, and lay the pictures on it.
 
     sights: [(projection, how to get to its space, zone(p) 0..1)], the best first."""
@@ -95,28 +108,76 @@ def textured(name, sculpted, v, f, share, sights, skin_zone, double=False):
     base = np.clip(to_srgb(rows(baked["DIFFUSE"])), 0, 1)
     photo, trust = np.zeros_like(base), np.zeros(len(p))
     face = smooth(0.0, -0.03, p[:, 1]) * skin_zone(p) * (p[:, 2] > 1.3)
+    pale = lambda c: smooth(0.30, 0.42, c[:, 0]) * smooth(0.05, 0.10, c[:, 0] - c[:, 1]) * smooth(0.56, 0.66, c[:, 2] / np.maximum(c[:, 0], 0.05))
+    tone = pale(base) * skin_zone(p)
+    seen_at = None
     for projection, back, zone in sights:
-        for colour, t, _ in projection.look(back(p), canvas.n, 0.006 + 0.02 * face):
+        views = projection.look(back(p), canvas.n, 0.006 + 0.02 * face)
+        seen_at = views[0][2] if seen_at is None else seen_at
+        if len(views) == 2:  # near its own outline a view gives way to the other one, if that looks straight at the place
+            (c1, t1, at1), (c2, t2, at2) = views
+            t1, t2 = (t1 * (1 - smooth(0.25, 0.55, t2) * (1 - smooth(0.15, 0.5, t1))), t2)
+            views = [(c1, t1, at1), (c2, t2, at2)]
+        for colour, t, _ in views:
             t = (t * (1 - face) + smooth(0.0, 0.18, t) * face) * zone(p)
+            t = t * (1 - pale(colour) * (1 - pale(base)) * (1 - np.maximum(skin_zone(p), hand_zone(p))))  # nor is cloth skin
+            t = t * (1 - tone * (colour[:, 2] > colour[:, 0] - 0.03))  # the backdrop is bluish, skin never is
             t = np.minimum(canvas_blur(canvas, t, 5), smooth(0, 0.3, t)) * (1 - trust)
             photo = (photo * trust[:, None] + colour * t[:, None]) / np.maximum(trust + t, 1e-6)[:, None]
             trust = trust + t
-    pale = lambda c: smooth(0.30, 0.42, c[:, 0]) * smooth(0.05, 0.10, c[:, 0] - c[:, 1]) * smooth(0.56, 0.66, c[:, 2] / np.maximum(c[:, 0], 0.05))
-    calm = matched(base, photo, trust, p, pale(base) * skin_zone(p), near=1500)
+    # What no camera saw well is still better seen badly than made up
+    for projection, back, zone in sights[:1]:
+        for colour, t, _ in projection.look(back(p), canvas.n, 0.026, loose=True):
+            t = t * zone(p) * skin_zone(p) * (colour[:, 2] < colour[:, 0] + 0.02)
+            t = np.minimum(canvas_blur(canvas, t, 4), t) * (1 - trust)
+            photo = (photo * trust[:, None] + colour * t[:, None]) / np.maximum(trust + t, 1e-6)[:, None]
+            trust = trust + t
+    if "dull" in extra:  # a pale patch that the generator left on the cloth
+        odd = extra["dull"](p) & (base.mean(1) > 0.30)
+        base[odd] = base[extra["dull"](p) & ~odd].mean(0)
+    calm = matched(base, photo, trust, p, tone, near=1500, tint=0.05)
+    if (p[:, 2] > 1.42).any() and trust[p[:, 2] > 1.42].max() > 0.6:  # hair and beard: go by what is close
+        top = p[:, 2] > 1.42
+        calm[top] = matched(base[top], photo[top], trust[top], p[top], tone[top], near=120, tint=0.05)
+    # Skin follows the skin that the camera saw, not the gloves and sleeves beside it
+    for part in (p[:, 2] > 1.3, p[:, 2] <= 1.3):
+        seen = part & (tone > 0.5) & (trust > 0.6)
+        if seen.sum() > 500:
+            by = np.log(np.median(photo[seen], 0) + 0.05) - np.log(np.median(base[seen], 0) + 0.05)
+            own = np.clip(np.exp(np.log(base + 0.05) + by) - 0.05, 0.02, 1)
+            calm = np.where(part[:, None], calm * (1 - tone[:, None]) + own * tone[:, None], calm)
     worn = 1 + 0.12 * noise(p, 0.022, 3) + 0.08 * noise(p, 0.004, 2)
     calm = calm * worn[:, None]
     colour = calm * (1 - trust[:, None]) + photo * trust[:, None]
+    # Deep shade is redder in the picture than it should be once it is lit
+    cool = np.stack([colour[:, 0], np.maximum(colour[:, 1], 0.64 * colour[:, 0]), np.maximum(colour[:, 2], 0.52 * colour[:, 0])], 1)
+    lit = (face * smooth(1.52, 1.54, p[:, 2]) * smooth(0.62, 0.45, colour[:, 0]))[:, None]
+    colour = colour * (1 - lit) + cool * lit
+    wet = gloss = bulge = brow = np.zeros(len(p))
+    if look:
+        on_face = face > 0.5
+        around = np.stack([canvas_blur(canvas, colour[:, k], 45) for k in range(3)], 1)
+        painted, brow = hair.thinned(seen_at, colour, np.maximum(around, colour), look)
+        painted, wet, gloss, bulge = hair.eyes(seen_at, painted, noise, look)
+        colour = np.where(on_face[:, None], painted, colour)
+        wet, gloss, bulge, brow = (x * on_face for x in (wet, gloss, bulge, brow))
     skin = np.clip(canvas_blur(canvas, pale(colour) * skin_zone(p), 3), 0, 1)
     skin = skin * smooth(0.25, 0.6, rows(baked["AO"])[:, 0])  # light that scatters would make the hollow sockets glow red
+    skin = skin * (1 - wet)
 
     r, g, b = np.maximum(colour, 0.01).T
     metal = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0, 1)
     grey = colour @ (0.3, 0.59, 0.11)
     fine = grey - canvas_blur(canvas, grey, 5)
     rough = np.clip(metal, 0.5, 0.92) + 0.08 * noise(p, 0.012, 3) - 0.6 * np.clip(fine, -0.1, 0.1)
-    rough = rough * (1 - skin) + (0.60 + 0.06 * noise(p, 0.0012, 2)) * skin
+    # Oily along the forehead, nose and chin, drier on the cheeks, moist lips
+    middle = np.exp(-(p[:, 0] / 0.017) ** 2) * face
+    lips = smooth(0.045, 0.085, (r - g) - canvas_blur(canvas, r - g, 40)) * face * (p[:, 2] < 1.53) * (abs(p[:, 0]) < 0.035)
+    rough = rough * (1 - skin) + (0.61 - 0.09 * middle - 0.15 * lips + 0.06 * noise(p, 0.0012, 2) + 0.05 * noise(p, 0.012, 2)) * skin
+    rough = rough * (1 - wet) + (0.38 - 0.32 * gloss) * wet
     depth = 0.0012 * np.clip(fine, -0.12, 0.12) * trust * (1 - 0.6 * skin)
-    bumps = sculpt.relief(rows(baked["NORMAL"]), canvas.normal_map(canvas.n - canvas.slope(depth))[canvas.mask])
+    bumps = sculpt.relief(rows(baked["NORMAL"]), canvas.normal_map(canvas.n - canvas.slope(depth) * (1 - wet)[:, None] - canvas.slope(bulge) * wet[:, None])[canvas.mask])
+    bumps = bumps + (np.array([0.5, 0.5, 1.0]) - bumps) * (0.75 * brow)[:, None]  # sculpted brows are raised slabs
     hollow = np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1)
     hollow = hollow + (1 - hollow) * 0.6 * np.maximum(skin, face)  # the picture already holds the shade of eye sockets and nostrils
     orm = np.c_[hollow, np.clip(rough, 0.05, 1), np.zeros(len(p))]
@@ -165,8 +226,73 @@ def weigher(volume, who):
         if "pouch" in who:
             out = smooth(0.17, 0.20, abs(v[:, 0])) * smooth(who["pouch"] - 0.01, who["pouch"] + 0.03, v[:, 2]) * smooth(1.10, 1.03, v[:, 2]) * (w[:, arm].sum(1) < 0.3)
             w = w * (1 - out[:, None]) + np.eye(len(names))[column["hips"]] * out[:, None]
+        if "beard" in who:  # its tip rests on the chest
+            low, high = who["beard"]
+            hair_ = smooth(-0.105, -0.12, v[:, 1]) * smooth(0.10, 0.08, abs(v[:, 0])) * smooth(low - 0.02, low, v[:, 2])
+            share = np.clip((v[:, 2] - low) / (high - low), 0, 1)
+            hangs = np.eye(len(names))[column["head"]] * (0.3 + 0.7 * share)[:, None] + np.eye(len(names))[column["spine_03"]] * (0.7 - 0.7 * share)[:, None]
+            w = w * (1 - hair_[:, None]) + hangs * hair_[:, None]
+        if "bust" in who:  # the join lies inside the scarf, so everything above it can be stiff
+            stiff = smooth(-0.01, 0.015, scarf(v))[:, None]
+            w = w * (1 - stiff) + np.eye(len(names))[column["head"]] * stiff
         return rigging.trim(w)
     return weigh
+
+
+def scarf(p):
+    """Height above the sloping line where Astrid's neck comes out of her scarf."""
+    return p[:, 2] - 1.462 - 0.25 * p[:, 1]
+
+
+def drop_strays(obj, thick=0.006):
+    """Loose hairs come out of the generator as ragged little tubes. hair.py makes better ones."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    v, f = build.arrays(obj)
+    tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
+    a, b, c = v[f].transpose(1, 0, 2)
+    n = np.cross(b - a, c - a)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    c = (a + b + c) / 3
+    where = ((abs(c[:, 0]) > 0.060) & (c[:, 2] > 1.42) & (c[:, 2] < np.where(c[:, 1] < -0.012, 1.58, 1.515)) & (c[:, 1] < 0.03)) | (c[:, 2] > 1.68)
+    below_ears = where & (c[:, 2] < 1.515)
+    thin = where & np.array([tree.ray_cast(Vector(p - q * 0.0003), Vector(-q), 0.013 if below else thick)[0] is not None for p, q, below in zip(c, n, below_ears)])
+    sculpt.delete_faces(obj, thin)
+    sculpt.sculpts.drop_crumbs(obj, 0.0008)
+
+
+def headgear(name, who, body):
+    """Take the head off the body and put the bust's in its place. Where one ends and the other begins is told by colour: skin and hair are much lighter than scarf and leather."""
+    bust = who["bust"]
+    head = sculpt.load(f"{name}_head_base")
+    v, _ = build.arrays(head)
+    c, s = np.cos(bust["pitch"]), np.sin(bust["pitch"])
+    sculpt.move(head, v @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) * bust["scale"] + bust["at"])
+
+    def light(obj):
+        v, f = build.arrays(obj)
+        bright = sculpt.sculpts.vertex_colours(obj)[:, :3].mean(1)[f].mean(1) > 0.33
+        centre = v[f].mean(1)
+        bright |= (centre[:, 2] > 1.495) | ((scarf(centre) > 0.004) & (abs(centre[:, 0]) < 0.055) & (centre[:, 1] < 0.07))  # bun, and the neck in the shade
+        f = sculpt.sculpts.welded(v, f)[1][f]
+        return sculpt.sculpts.tidy((bright & (centre[:, 2] > 1.42) & (abs(centre[:, 0]) < 0.13)) | (centre[:, 2] > 1.50), f, 400), centre
+    is_head, centre = light(body)
+    sculpt.delete_faces(body, is_head | (centre[:, 2] > 1.50))
+    sculpt.sculpts.drop_crumbs(body, 0.0002)
+    drop_strays(head)
+    is_head, centre = light(head)
+    # A little of the bust's own scarf goes along, pulled in, so that no gap shows inside the body's
+    from scipy.spatial import cKDTree
+    near = cKDTree(centre[is_head]).query(centre)[0]
+    keep = is_head | ((near < 0.03) & (scarf(centre) < 0.01) & (np.hypot(centre[:, 0], centre[:, 1] - 0.03) < 0.085))
+    kept_head = centre[is_head]
+    sculpt.delete_faces(head, ~keep | (centre[:, 2] < 1.41))
+    v, _ = build.arrays(head)
+    far = cKDTree(kept_head).query(v)[0]
+    v[:, :2] -= (v[:, :2] - [0, 0.03]) * (0.18 * smooth(0.002, 0.02, far) * (scarf(v) < 0.02))[:, None]
+    sculpt.move(head, v)
+    sculpt.sculpts.drop_crumbs(head, 0.0008)
+    return head
 
 
 def model(name):
@@ -177,26 +303,60 @@ def model(name):
         one_layer(body, who["skirt"][0] + 0.012, who["skirt"][1])
     face = lambda v: smooth(0.02, -0.03, v[:, 1]) * smooth(chin - 0.05, chin, v[:, 2])
     hands = lambda v: 0.6 * smooth(0.48, 0.52, abs(v[:, 0]))
-    v, f = sculpt.lighter(body, who["budget"], lambda v: np.maximum(face(v), hands(v)))
+    zone = lambda p: np.maximum(head(p), hand_zone(p))
     raw = sculpt.load(f"{name}_base")
     low = build.arrays(raw)[0][:, 2]
     back = lambda p: p / (kael.HEIGHT / np.ptp(low)) + [0, 0, low.min()]
-    picture = f"{name}_three_quarter.jpg"
     head = lambda p: head_zone(p, chin)
-    sights = [(Projection(f"{name}_face", raw, who["face"], picture, mirror=True), back, head),
-              (Projection(f"{name}_body", raw, who["body"], picture, mirror=True), back, lambda p: 1 - head(p))]
+    picture, portrait = f"{name}_three_quarter.jpg", f"{name}_head_three_quarter.jpg"
+    whole = Projection(f"{name}_body", raw, who["body"], picture, mirror=True)
+    parts, hairs = [], None  # (object, triangles, which of them to keep, sights, share of the texture)
+    if "bust" in who:
+        bust = who["bust"]
+        top = headgear(name, who, body)
+        c, s = np.cos(bust["pitch"]), np.sin(bust["pitch"])
+        turn = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
+        own = sculpt.load(f"{name}_head_base")
+        near = Projection(f"{name}_head", own, bust["camera"], portrait, mirror=True, margin=10, leave=bust["leave"])
+        bpy.data.objects.remove(own)
+        parts.append((f"{name}_head", top, bust["budget"], face, [(near, lambda p: (p - bust["at"]) / bust["scale"] @ turn.T, lambda p: np.ones(len(p)))], lambda c: 1 + 2.2 * face(c)))
+        points, faces, facing = hair.strands(near, bust["scale"], who["look"])
+        hairs = points @ turn * bust["scale"] + bust["at"], faces, facing @ turn
+        sights = [(whole, back, lambda p: np.ones(len(p)))]
+    else:
+        close = (Projection(f"{name}_portrait", raw, who["portrait"], portrait, mirror=True, margin=13, hold=who.get("hold", 0.14)) if "portrait" in who else
+                 Projection(f"{name}_face", raw, who["face"], picture, mirror=True))
+        sights = [(close, back, head), (whole, back, lambda p: 1 - head(p))]
     bpy.data.objects.remove(raw)
-    look = textured(name, body, v, f, lambda c: 1 + 2.0 * face(c) + 0.5 * head(c) * (1 - face(c)) + 0.4 * (abs(c[:, 0]) > 0.5), sights,
-                    lambda p: np.maximum(head(p), hand_zone(p)), double="skirt" in who)
+    grow = 3.0 if "portrait" in who else 2.0
+    parts.append((f"{name}_body" if parts else name, body, who["budget"], lambda v: np.maximum(face(v), hands(v)), sights,
+                  lambda c: 1 + grow * face(c) + 0.5 * head(c) * (1 - face(c)) + 0.4 * (abs(c[:, 0]) > 0.5)))
+    done = []  # (vertices, triangles, uvs, normals, material, points, colours)
+    for i, (label, obj, budget, detail, seen, share) in enumerate(parts):
+        v, f = sculpt.lighter(obj, budget, detail)
+        done.append((v, f, *textured(label, obj, v, f, share, seen, hand_zone if i else (lambda p: zone(p) * smooth(-0.008, 0.008, scarf(p))) if "bust" in who else zone, double="skirt" in who, look=who.get("look") if i == 0 else None, **who.get("extra", {}))))
+        bpy.data.objects.remove(obj)
+    start = np.cumsum([0, *(len(d[0]) for d in done)])
+    v, f = np.concatenate([d[0] for d in done]), np.concatenate([d[1] + k_ for d, k_ in zip(done, start)])
+    uv, n, slot = np.concatenate([d[2] for d in done]), np.concatenate([d[3] for d in done]), np.repeat(np.arange(len(done)), [len(d[1]) for d in done])
+    materials, texels, colours = [d[4] for d in done], np.concatenate([d[5] for d in done]), np.concatenate([d[6] for d in done])
     bones = skeleton(who)
     lines = kael.weight_lines(bones)
     solid = sculpt.load(f"{name}_base", kael.HEIGHT, clean=False)  # still has its inner walls, so it is watertight
     volume = Volume(*build.arrays(solid), lines, {b: kael.BLUR[b.removesuffix("_L").removesuffix("_R")] for b in lines}, gaps=1)
     bpy.data.objects.remove(solid)
     weigh = weigher(volume, who)
-    bpy.data.objects.remove(body)
-    full = rigging.make_mesh(f"{name}_LOD0", v, f, look[0], look[1], materials=[look[2]])
-    levels = [full, sculpt.coarser(full, who["lods"][0], f"{name}_LOD1"), sculpt.far_model(f"{name}_LOD2", volume, who["lods"][1], look[3][::11], look[4][::11])]
+    full = rigging.make_mesh(f"{name}_LOD0", v, f, uv, n, material_ids=slot, materials=materials)
+    levels = [full, sculpt.coarser(full, who["lods"][0], f"{name}_LOD1"), sculpt.far_model(f"{name}_LOD2", volume, who["lods"][1], texels[::11], colours[::11])]
+    if hairs:
+        dark = bpy.data.materials.new("hair")
+        dark.use_nodes, dark.use_backface_culling = True, False
+        dark.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = common.srgb("#4a3529")
+        dark.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.75
+        points, faces, facing = hairs
+        bpy.data.objects.remove(full)
+        levels[0] = rigging.make_mesh(f"{name}_LOD0", np.concatenate([v, points]), np.concatenate([f, faces + len(v)]), np.concatenate([uv, np.zeros((len(faces), 3, 2))]),
+                                      np.concatenate([n, facing]), material_ids=np.r_[slot, np.full(len(faces), len(done))], materials=[*materials, dark])
     rig = rigging.armature(f"{name}_rig", {b: (np.multiply(h, k), np.multiply(t, k), up) for b, (h, t, up) in bones.items()})
     for o in levels:
         p, t, _ = rigging.read_mesh(o)
@@ -204,7 +364,8 @@ def model(name):
         sculpt.move(o, build.arrays(o)[0] * k)
         rigging.bind(o, rig, volume.names, w)
         print(o.name, len(t))
-    look[2]["metres"] *= k
+    for made in materials:
+        made["metres"] *= k
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(sculpt.CACHE / f"{name}_model.blend"))
 

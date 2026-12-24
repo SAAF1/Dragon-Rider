@@ -34,6 +34,11 @@ const VILLAGER = {
 };
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
 CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
+/** Seen up close in the story, so their first level is richer. Astrid's counts her separate head, brows and lashes. */
+const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger'] };
+CAST.astrid = { ...RIDER, triangles: [51_000, 11_100, 1200], megabytes: 6, tall: ['head', 1.47, 1.58] };
+CAST.soren = { ...RIDER, triangles: [32_000, 10_100, 1200], tall: ['head', 1.55, 1.68] };
+CAST.halvard = { ...VILLAGER, triangles: [34_000, 11_100, 1200], clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {
@@ -216,5 +221,26 @@ describe("Vael's gear", () => {
     expect(triangles[0]).toBeLessThanOrEqual(limit);
     expect(triangles[1]).toBeLessThan(triangles[0]! * 0.4);
     expect(sockets.filter((s) => !nodes.some((n) => n.getName() === s))).toEqual([]);
+  });
+});
+
+describe('Things', () => {
+  const read = async (name: string) => {
+    await MeshoptDecoder.ready;
+    return (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`)).getRoot();
+  };
+  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
+    const nodes = (await read(name)).listNodes();
+    limits.forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
+  });
+  it('the storm egg glows', async () => {
+    expect((await read('storm_egg')).listMaterials().some((m) => m.getEmissiveTexture())).toBe(true);
+  });
+  it('the glider can fold, open and soar', async () => {
+    const root = await read('kael_glider');
+    const facts = JSON.parse(root.listNodes().find((n) => n.getName() === 'kael_glider_rig')!.getExtras().clips as string) as Record<string, ClipFacts>;
+    expect(Object.keys(facts).sort()).toEqual(['folded', 'open', 'soar']);
+    expect(root.listAnimations().map((a) => a.getName()).sort()).toEqual(['folded', 'open', 'soar']);
+    expect([facts.open!.loop, facts.soar!.loop]).toEqual([false, true]);
   });
 });
