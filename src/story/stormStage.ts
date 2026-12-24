@@ -189,7 +189,7 @@ export class StormStage {
     stage.takeWing(at, heading, jets, { gale: (p, air) => this.blow(p, air) });
     stage.parts.rider!.object.visible = true;
     stage.parts.rider!.wear({ saddle: true, fin: true, winch: true });
-    const fight = this.skirmish.enter(stage.ride!, stage.solids, (p) => ({ cloud: stage.parts.clouds.thicknessAt(p.x, p.y, p.z), fierce: smoothstep(stage.mood.storm, 0.4, 0.85) }));
+    const fight = this.skirmish.enter(stage.ride!, stage.solids, (p) => ({ cloud: stage.parts.clouds.thicknessAt(p), fierce: smoothstep(stage.mood.storm, 0.4, 0.85) }));
     fight.storm.awake = true;
     fight.storm.charge = charge;
   }

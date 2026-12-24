@@ -316,7 +316,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   })();
 
   /** The storm at a place, as far as Vael can drink it. */
-  const sky = ({ x, y, z }: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(x, y, z), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
+  const sky = (p: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(p), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
   const roost = new Roost({ dragon: vael, rider, camera, atmosphere, picture, });
   if (params.has('probe')) window.__ROOST__ = roost;
   const look = (id: ZoneId | undefined) => {
