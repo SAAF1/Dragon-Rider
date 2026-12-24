@@ -92,6 +92,7 @@ export class StoryHud {
   private readonly seen: Seen[] = [];
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
+
   private cardLeft = 0;
   private tallied = '';
   private readonly stopSpark: () => void;
@@ -159,6 +160,7 @@ export class StoryHud {
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;
+    this.speaker = '';
     this.speechFade.set(false);
   }
 
@@ -166,6 +168,14 @@ export class StoryHud {
   get speaking(): boolean {
     return this.lineLeft > 0 || this.queue.length > 0;
   }
+
+  /** Lines still to be heard, with the one being spoken. Shots change with it. */
+  get left(): number {
+    return this.queue.length + (this.lineLeft > 0 ? 1 : 0);
+  }
+
+  /** Who is speaking, as in names.*, or nobody. */
+  speaker = '';
 
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     const { curtain, quiet } = state, covered = curtain > 0.5;
@@ -176,12 +186,15 @@ export class StoryHud {
 
     if (this.lineLeft > 0 && floor.has('speech')) this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
-      const next = this.queue.shift();
+      // Nobody begins to speak before the title of the act has gone: shots and gestures follow the speaker
+      const next = this.cardLeft > 0 ? undefined : this.queue.shift();
+      this.speaker = '';
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
         this.speech.replaceChildren(el('b', '', who), el('span', '', next));
         this.lineLeft = lineSeconds(t(next));
+        this.speaker = who.slice(who.indexOf('.') + 1);
       }
     }
     this.speechFade.set(floor.ask('speech', this.lineLeft > 0));
