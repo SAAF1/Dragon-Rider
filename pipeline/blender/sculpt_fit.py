@@ -69,6 +69,7 @@ class Fit:
         self.grow = np.ones(k)  # last touch on the leg lengths, so that all four feet reach the ground
         self.marks = {}  # joints placed by eye, {bone: position}, for a sculpt the automatic fit gets wrong
         self.feet = {}   # where the sculpt's feet are, {bone: position of the middle of the foot}
+        self.tips = {}   # where the sculpt's wing fingers end, {bone: position}
 
     # Pose -----------------------------------------------------------------------------------------------------------
 
@@ -133,6 +134,7 @@ class Fit:
             # A mark says where a joint belongs; a found foot says where the middle of the template's foot belongs
             held = [(b, self.pivot[self.names.index(b)], at, 0.2) for b, at in self.marks.items()]
             held += [(b, v[self.foot(b)].mean(0), at, 0.05) for b, at in self.feet.items() if b not in self.marks]
+            held += [(b, self.end(b), at, 0.05) for b, at in self.tips.items()]
             if held:
                 bones, own, want, weight = zip(*held)
                 spot = np.r_[spot, own]
@@ -182,6 +184,11 @@ class Fit:
         self.bend(turns, stretch, x[-3:])
         return float(np.median(np.r_[near, back_near]))
 
+    def end(self, bone):
+        """Where the far end of a bone is now."""
+        j = self.names.index(bone)
+        return self.pivot[j] + self.turn[j] @ (np.array(self.rig.bones[bone][1]) - self.rest[j]) * self.size[j]
+
     def foot(self, bone):
         """The template points that belong to a foot."""
         mine = [self.names.index(bone), *(i for i, b in enumerate(self.names) if self.parent[i] == self.names.index(bone))]
@@ -207,6 +214,53 @@ class Fit:
             if b in feet and cost[row, tip] < 2.0:
                 self.feet[b] = v[np.linalg.norm(v - v[tips[tip]], axis=1) < reach * 1.3].mean(0)
                 log(f"  {b} is {np.linalg.norm(self.feet[b] - ends[b]):.2f} m from where it was expected")
+
+    def find_fingers(self, v, f, side, log=print):
+        """Look for the tips of the wing fingers, once the wrist is in place. Nearest surfaces alone let two fingers settle on one strut.
+
+        Fingers fan out from the wrist, so their tips are matched in order round the fan.
+        """
+        fingers = sorted(b for b in self.names if b.startswith("wing_finger") and b.endswith(side))
+        wrist, elbow = (self.pivot[self.names.index(f"wing_{b}_{side}")] for b in ("wrist", "elbow"))
+        own = np.array([self.end(b) for b in fingers]) - wrist
+        flat = np.linalg.svd(np.r_[own, [elbow - wrist]])[2]
+        middle = own.mean(0) - (own.mean(0) @ flat[2]) * flat[2]
+        middle /= np.linalg.norm(middle)
+        across = np.cross(flat[2], middle)
+        angle = lambda p: np.arctan2(p @ across, p @ middle)
+        reach = np.linalg.norm(own, axis=1)
+        way = v - wrist
+        far = np.linalg.norm(way, axis=1)
+        near = (np.abs(way @ flat[2]) < 0.15 * reach.mean()) & (far > 0.55 * reach.min()) & (far < 1.25 * reach.max())
+        near &= (angle(way) > angle(own).min() - 0.4) & (angle(way) < angle(own).max() + 0.4)
+        # A tip is further from the wrist than its neighbours, and than everything close by
+        a, b = f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2).T
+        beaten = np.zeros(len(v), bool)
+        beaten[a[far[a] < far[b]]] = beaten[b[far[b] < far[a]]] = True
+        tips = np.flatnonzero(near & ~beaten)
+        close = cKDTree(v).query_ball_point(v[tips], 0.2)
+        tips = tips[[far[t] >= far[c].max() for t, c in zip(tips, close)]]
+        way, found = way[tips], np.arange(len(tips))
+        order, spots = np.argsort(angle(own)), found[np.argsort(angle(way[found]))]
+        # The best way to give every finger its own tip without any two crossing
+        cost = np.linalg.norm(own[order][:, None] - way[spots][None], axis=2) + 1.2 * np.abs(angle(own[order])[:, None] - angle(way[spots])[None])
+        k, m = cost.shape
+        log(f"  wing {side}: {m} possible finger tips for {k} fingers")
+        if m < k:
+            return
+        best = np.full((k + 1, m + 1), np.inf)
+        best[0] = 0
+        for i in range(k):
+            for j in range(m):
+                best[i + 1, j + 1] = min(best[i + 1, j], best[i, j] + cost[i, j])
+        j = m
+        for i in range(k, 0, -1):
+            while best[i, j] == best[i, j - 1]:
+                j -= 1
+            j -= 1
+            bone = fingers[order[i - 1]]
+            self.tips[bone] = v[tips[spots[j]]]
+            log(f"  {bone} ends {np.linalg.norm(way[spots[j]] - own[order[i - 1]]):.2f} m from where it was expected")
 
     def copy(self):
         other = object.__new__(Fit)
@@ -249,6 +303,12 @@ class Fit:
             score = fit.step(target, normals, tree, reach)
             if i % 11 == 0 or i == 44:
                 log(f"  round {i:>2}: surfaces {score:.3f} m apart")
+        if surface:
+            for side in "LR":
+                fit.find_fingers(*surface, side, log)
+            for i, reach in enumerate(np.geomspace(0.5, CLOSEST, 30)):
+                score = fit.step(target, normals, tree, reach)
+            log(f"  with every finger on its own strut: surfaces {score:.3f} m apart")
         self.__dict__.update(fit.__dict__)
         return score
 
