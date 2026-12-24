@@ -22,6 +22,7 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
+  material.userData.board = 1.8; // charcoal takes nearly twice the light of cloth to read as well
   const wet = max(AIR.soaked(normalWorldGeometry.y as Float, open), AIR.drenched(positionWorld as Vec3)).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
@@ -88,7 +89,10 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
-  const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
+  const all = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
+  // Most of it goes on the way it came, so a wing before a bright cloud glows, and before a dark cliff it does not. Thin skin lets a third of the red pass
+  const ahead = LIGHT.mirror(positionWorld, toCamera.negate() as Vec3, float(0.5)).mul(2);
+  const soft = all.add(ahead);
   // Lightning runs along the veins, out from the shoulder, in pulses that never repeat
   const charge = uniform(0).onRenderUpdate(() => storm.value), beatOf = uniform(0).onRenderUpdate(() => air.time);
   const run = mx_noise_float(vec3(positionGeometry.x.abs().mul(0.75).sub(beatOf.mul(3.1)), positionGeometry.z.mul(0.9), beatOf.mul(0.9))).mul(0.5).add(0.5);

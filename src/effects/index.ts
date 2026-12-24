@@ -235,7 +235,8 @@ export class Blaze {
   private hold?: Hold | undefined;
   private readonly soot = new Rate();
   private readonly bits = new Rate();
-  private readonly tongues: { at: THREE.Vector3; height: number; seed: number; pace: number }[];
+  private readonly torn = new Rate();
+  private readonly tongues: { at: THREE.Vector3; height: number; wide: number; seed: number; pace: number }[];
   private readonly middle = new THREE.Vector3();
   private grown = 0;
 
@@ -246,7 +247,8 @@ export class Blaze {
     const reach = Math.max(...places.map((p) => this.middle.distanceTo(p as THREE.Vector3)), 0.5);
     this.tongues = places.flatMap((p) => {
       const inner = 1 - 0.6 * (this.middle.distanceTo(p as THREE.Vector3) / reach);
-      return [0, 1].map((k) => ({ at: new THREE.Vector3(p.x + off() * size * 0.16, p.y, p.z + off() * size * 0.16), height: size * inner * (k ? 0.45 + Math.random() * 0.3 : 0.8 + Math.random() * 0.45), seed: Math.random() * 9, pace: (k ? 27 : 21) / Math.sqrt(Math.max(size, 0.5)) }));
+      // A tall one, a smaller one beside it, and a broad low sheet of fire from which both rise, so that no gap stays between a place and the next
+      return ([[0.8, 0.45, 1.15, 21, 0.16], [0.45, 0.3, 1.15, 27, 0.16], [0.42, 0.14, 2.7, 18, 0.05]] as const).map(([low, more, wide, pace, aside]) => ({ at: new THREE.Vector3(p.x + off() * size * aside, p.y, p.z + off() * size * aside), height: size * inner * (low + Math.random() * more), wide, seed: Math.random() * 9, pace: pace / Math.sqrt(Math.max(size, 0.5)) }));
     });
   }
 
@@ -262,13 +264,18 @@ export class Blaze {
     this.hold ??= pool.hold(this.tongues.length);
     this.grown += (fierce - this.grown) * (1 - Math.exp(-1.2 * dt));
     const { grown } = this, { x, y } = AIR.wind.value, gust = AIR.gustAt(middle.x, middle.z), push = (0.03 + gust * 0.085) / Math.sqrt(Math.max(size, 0.5));
-    this.tongues.forEach(({ at, height, seed, pace }, i) => {
+    this.tongues.forEach(({ at, height, wide, seed, pace }, i) => {
       const slot = this.hold!.slots[i];
       if (slot === undefined) return;
       // One flares up while another sinks
       const high = height * grown * (0.8 + 0.3 * Math.sin(EFFECTS.now * 1.7 + seed * 5));
-      pool.flame(at, { height: high, lean: lean.set(x * push * high, 0, y * push * high), light: 0.7, wide: 1.15, pace, seed }, slot);
+      pool.flame(at, { height: high, lean: lean.set(x * push * high, 0, y * push * high), light: 0.7, wide, pace, seed }, slot);
     });
+    // Pieces of fire tear off the tips, roll up on their own and go out in the smoke
+    for (let k = this.torn.due((5 + size * 1.6) * grown, dt); k > 0; k--) {
+      const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!, up = 2 + size * 0.7;
+      pool.flame(a.set(from.at.x + off() * size * 0.14, from.at.y + size * grown * (0.3 + Math.random() * 0.4), from.at.z + off() * size * 0.14), { height: size * (0.22 + Math.random() * 0.3), wide: 1.5, light: 0.6, pace: 24, life: 0.45 + Math.random() * 0.5, lean: b.set(x * push * 2 + off() * 0.3, 1, y * push * 2 + off() * 0.3).normalize(), going: w.set(x * 0.25 + off() * 0.7, up, y * 0.25 + off() * 0.7), drag: 0.8 });
+    }
     for (let k = this.soot.due(9 * this.smoke * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
       pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.12 + Math.random() * 0.5), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.5, grow: 6, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
