@@ -27,6 +27,19 @@ These jobs are **already in `pipeline/colab/asset_queue.json`** and read these f
 | `kael_glider_three_quarter.jpg` | Kael's canvas glider | Open and ready to fly, no rider. Its design is not in any plate yet. |
 | `prow_three_quarter.jpg` | Carved dragon-prow gable of Skarhold | One prow, dark weathered timber, deep Norse carving. |
 
+### Heads, just as important
+The first sculpts showed that one picture of a whole dragon leaves its head soft: Vael's has no eye socket and no mouth line. A second picture of only the head gives it the full detail, and I join the two. Same rules as above, with the head filling the frame and the neck or shoulders cut off cleanly.
+
+| File | Subject | Notes |
+|---|---|---|
+| `vael_head_three_quarter.jpg` | Vael's head and upper neck, Tier 1 | The same head as `vael_head_{front,side,top}.jpg`. Mouth closed, lips clearly visible, amber eye open. |
+| `crimson_drake_head_three_quarter.jpg` | The Crimson Drake's head and upper neck | Matches plate 16. Mouth closed, eye open. |
+| `ignis_maw_head_three_quarter.jpg` | Ignis-Maw's head and upper neck | Matches its full picture above. Mouth closed, eye open. |
+| `kael_head_three_quarter.jpg` | Kael, head and shoulders | Matches plate 17, goggles up on the cap, calm face, mouth closed, eyes open. |
+| `halvard_head_three_quarter.jpg` | Halvard, head and shoulders | Matches the full picture. Calm face, mouth closed, eyes open. |
+| `soren_head_three_quarter.jpg` | Soren, head and shoulders | Matches the full picture. Calm face, mouth closed. |
+| `astrid_head_three_quarter.jpg` | Astrid, head and shoulders | Matches the full picture. Calm face, mouth closed, eyes open. |
+
 ## B. Plates for the build
 Save in `art_bible/`, 2560×1440.
 

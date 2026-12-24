@@ -307,6 +307,118 @@
       ],
       "status": "waiting_for_image",
       "notes": "Carved dragon-prow gable of Skarhold. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "vael_head",
+      "priority": 4,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/vael_head_three_quarter.jpg",
+      "output_glb": "assets/raw/vael_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Vael's head and upper neck, Tier 1. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "crimson_drake_head",
+      "priority": 5,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/crimson_drake_head_three_quarter.jpg",
+      "output_glb": "assets/raw/crimson_drake_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "The Crimson Drake's head and upper neck. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "ignis_maw_head",
+      "priority": 6,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/ignis_maw_head_three_quarter.jpg",
+      "output_glb": "assets/raw/ignis_maw_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Ignis-Maw's head and upper neck. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "kael_head",
+      "priority": 7,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/kael_head_three_quarter.jpg",
+      "output_glb": "assets/raw/kael_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Kael, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "halvard_head",
+      "priority": 24,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/halvard_head_three_quarter.jpg",
+      "output_glb": "assets/raw/halvard_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Halvard, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "soren_head",
+      "priority": 25,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/soren_head_three_quarter.jpg",
+      "output_glb": "assets/raw/soren_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Soren, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+    },
+    {
+      "id": "astrid_head",
+      "priority": 26,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/astrid_head_three_quarter.jpg",
+      "output_glb": "assets/raw/astrid_head_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_image",
+      "notes": "Astrid, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
     }
   ]
 }
