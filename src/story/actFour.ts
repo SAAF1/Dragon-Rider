@@ -12,7 +12,7 @@ const { lerp, smootherstep, clamp } = THREE.MathUtils;
 const SIPHON: Hint = { text: 'tutorial.siphon', keys: [KEYS.siphon[0]] };
 const BREATH: Hint = { text: 'tutorial.breath_charge', keys: [KEYS.breath[0]] };
 const GUST: Hint = { text: 'tutorial.gust', keys: [KEYS.gust[0]] };
-const VAULT: Hint = { text: 'hud.vault_prompt', keys: [KEYS.flare[0]] };
+const VAULT: Hint = { text: 'tutorial.vault', keys: [KEYS.vault[0]] };
 const STRIKE: Hint = { text: 'tutorial.clear_ice', keys: [FOOT_KEYS.tool[0]] };
 const CALL: Hint = { text: 'hud.whistle_catch', keys: [FOOT_KEYS.use[0]] };
 const act = (w: Stage) => w.storm!;
@@ -232,12 +232,12 @@ const a4_beacon_1: Scene<Stage> = {
       hint: (w) => fightHint(w),
       until: (w) => act(w).skirmish.left === 0,
     },
-    ...lightUp(WEST, 3.2, ['dialogue.barks.beacon_sight.02_kael']),
+    ...lightUp(WEST, 2.2, ['dialogue.barks.beacon_sight.02_kael']),
     {
       say: ['dialogue.a4_beacon_1.03_kael'],
       goal: (w) => ORDER(w, WEST),
       hint: () => ({ text: 'hud.beacon_ignite', keys: [KEYS.breath[0]] }),
-      update: (w, dt) => { act(w).thaw(WEST, 3.2, dt); },
+      update: (w, dt) => { act(w).thaw(WEST, 2.2, dt); },
       until: (w) => act(w).beacons[WEST]!.lit,
     },
     {
@@ -301,8 +301,8 @@ const a4_beacon_2: Scene<Stage> = {
     {
       // Too thick for fire. Kael has to go
       goal: (w) => ORDER(w, NORTH),
-      hint: (w) => (w.near(ORDER(w, NORTH), 75) ? VAULT : undefined),
-      until: (w) => w.near(ORDER(w, NORTH), 75) && w.ride!.state.flare > 0.3,
+      hint: (w) => (w.near(ORDER(w, NORTH), 110) ? VAULT : undefined),
+      until: (w) => w.near(ORDER(w, NORTH), 110) && !!w.pressed?.vaulted,
     },
     {
       enter: (w) => leapOff(w),
@@ -434,7 +434,7 @@ const a4_beacon_3: Scene<Stage> = {
       update(w, dt) {
         sinking(w);
         const s = act(w), b = s.beacons[SUMMIT]!;
-        s.thaw(SUMMIT, 6.5, dt);
+        s.thaw(SUMMIT, 3, dt);
         b.ice.value = Math.max(b.ice.value, 0.25);
         b.ice.value = Math.min(1, b.ice.value + dt * 0.03 * s.skirmish.left);
       },
@@ -442,11 +442,11 @@ const a4_beacon_3: Scene<Stage> = {
       hint: (w) => fightHint(w),
       until: (w) => act(w).skirmish.left === 0,
     },
-    ...lightUp(SUMMIT, 6.5, ['dialogue.barks.beacon_sight.03_kael']),
+    ...lightUp(SUMMIT, 3, ['dialogue.barks.beacon_sight.03_kael']),
     {
       goal: (w) => ORDER(w, SUMMIT),
       hint: () => ({ text: 'hud.beacon_ignite', keys: [KEYS.breath[0]] }),
-      update: (w, dt) => { act(w).thaw(SUMMIT, 6.5, dt); },
+      update: (w, dt) => { act(w).thaw(SUMMIT, 3, dt); },
       until: (w) => act(w).beacons[SUMMIT]!.lit,
     },
     {
@@ -836,6 +836,7 @@ const a4_dawn: Scene<Stage> = {
         w.set(DAWN, 1.9, 'title');
         void s.callAstrid();
         s.welcome(true);
+        w.crowded();
         s.film({
           seconds: 8, out: 2.4, fov: 54, fly: (pilot) => flyTo(pilot, w.ride!.state, BRIDGES, 0.5),
           pose(t, eye, at) {
@@ -859,6 +860,8 @@ const a4_dawn: Scene<Stage> = {
       update(w, dt, t) {
         beside(w, dt);
         if (t > 9 && t - dt <= 9) act(w).astrid?.roll(1);
+        // The village lies behind them
+        if (t > 7 && t - dt <= 7) act(w).welcome(false);
       },
       goal: (w) => (w.hero.position.x < 700 ? new THREE.Vector3(900, 1040, -220) : RINGS),
       until: (w) => w.near(RINGS, 420),

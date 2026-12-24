@@ -475,6 +475,8 @@ function stormy({ page, hold }) {
     const gap = (p) => Math.hypot(p.x - n.at.x, p.y - n.at.y, p.z - n.at.z), foe = s.rivals?.filter((r) => r.vigour > 0).sort((a, b) => gap(a) - gap(b))[0];
     let to = s.target ?? foe ?? n.goal;
     if (!to) return hold('Space', ...(s.here > 0.1 ? ['KeyG'] : []));
+    // Close to the northern spire, once its pack has fled, only Kael can go on
+    if (n.scene === 'a4_beacon_2' && n.step === 3 && gap(to) < 105) return hold(...(Math.floor(n.clock * 5) % 2 ? ['KeyV'] : []));
     const h = n.flight.heading, bearing = (p) => wrap(Math.atan2(p.x - n.at.x, p.z - n.at.z) - h);
     // At a tower: past it, out, round, and at it again
     if (!foe && s.lit < 3) {
