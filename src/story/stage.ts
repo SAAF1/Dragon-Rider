@@ -114,6 +114,7 @@ export class Stage {
   private purr?: Lasting;
   /** The one light near the player that is not the sun. It eases from one to the next. */
   glow?: Glow;
+  /** The light as it is now, on its way from one to another. colour is what arrives a metre away: were it kept per size, a big light that shrinks to a small one would blaze on the way. */
   private readonly lit = { colour: new THREE.Color(0, 0, 0), size: 1 };
   fishAt?: THREE.Vector3;
   private strikes: number[] = [];
@@ -936,12 +937,12 @@ export class Stage {
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
     this.snap = false;
     lit.size += ((glow?.size ?? 1) - lit.size) * share;
-    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength / (glow.size * glow.size)) : shade.setRGB(0, 0, 0), share);
+    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength) : shade.setRGB(0, 0, 0), share);
     if (glow && !this.tempest.burning && !this.skirmish?.aflame) {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     // Dragon fire keeps the light to itself while it burns
-    if (!this.tempest.burning && !this.skirmish?.aflame) near.glow.value.copy(lit.colour);
+    if (!this.tempest.burning && !this.skirmish?.aflame) near.glow.value.copy(lit.colour).multiplyScalar(1 / (lit.size * lit.size));
   }
 
   /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
