@@ -469,7 +469,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   veil.open();
 
   if (params.has('probe') || params.has('film')) {
-    window.__EFFECTS__ = { EFFECTS, flight: () => flight }; // for the staged shots of pipeline/capture/film.mjs
+    window.__EFFECTS__ = { EFFECTS, flight: () => flight, fallCourses }; // for the staged shots of pipeline/capture/film.mjs
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {

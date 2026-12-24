@@ -39,6 +39,14 @@ const SHOTS = {
       return {};
     },
   },
+  // Past the foot of a great fall, thirty metres before it
+  fall: {
+    before: [[[], 0.4]], during: [],
+    put: ({ fallCourses }) => {
+      const c = fallCourses().filter((f) => f.arrives).sort((a, b) => b.half[0] - a.half[0])[1], p = c.points[47], far = 30, back = 75;
+      return { x: p.x + c.out.x * far - c.out.z * back, y: 24, z: p.z + c.out.z * far + c.out.x * back, heading: Math.atan2(c.out.z, -c.out.x) + 0.12, pace: 24 };
+    },
+  },
   // Low over the top of the nearest island
   hover: {
     before: [[['Space', 'KeyE'], 0.4]], during: ['Space', 'KeyE'],
