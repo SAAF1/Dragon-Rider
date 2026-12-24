@@ -94,8 +94,9 @@ export class Rider implements WorldPart {
   private speed = 0;
   private fresh = true;
 
-  static async load(dragon: Dragon): Promise<Rider | undefined> {
-    const kael = await Figure.load('kael');
+  /** who: any figure with the ride clips. */
+  static async load(dragon: Dragon, who = 'kael'): Promise<Rider | undefined> {
+    const kael = await Figure.load(who);
     if (!kael) return undefined;
     try {
       const models = await Promise.all(Object.values(GEAR).map(async ([file]) => (await loadAsset(file)).scene.clone()));

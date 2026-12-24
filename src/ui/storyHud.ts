@@ -19,7 +19,7 @@ export interface HudState {
   /** Who is in a fight, and how much each has left, 0..1. */
   bars?: readonly Bar[];
 }
-export interface Bar { name: CopyKey; left: number; foe: boolean }
+export interface Bar { name: CopyKey; left: number; foe: boolean; /** The one great foe: its bar stands across the top, marked where each part of the battle ends. */ boss?: boolean }
 
 const NOTICE_FOR = 3.2;
 /** Reading time for a line of speech, in seconds. */
@@ -112,7 +112,7 @@ export class StoryHud {
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.card.hidden = true;
-    this.goal.classList.toggle('away', state.quiet);
+    this.goal.classList.toggle('away', state.quiet || !!state.bars?.[0]?.boss);
     this.curtain.style.opacity = state.curtain.toFixed(2);
     this.showHint(state.curtain > 0.5 ? undefined : state.hint);
     this.showTally(state.tally);
@@ -158,6 +158,7 @@ export class StoryHud {
 
   private showBars(bars: readonly Bar[] = []): void {
     this.bars.hidden = !bars.length;
+    this.bars.classList.toggle('great', !!bars[0]?.boss);
     if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
     bars.forEach(({ left }, i) => {
       const row = this.bars.children[i] as HTMLElement;

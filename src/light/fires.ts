@@ -80,9 +80,10 @@ const VIOLET = new THREE.Color(0.5, 0.42, 1);
 export const flash = (since: number): number => since < 0 ? 0 : Math.min(since / 0.03, 1) * Math.exp(-since * 9) + (since > 0.34 ? 0.55 * Math.min((since - 0.34) / 0.04, 1) * Math.exp(-(since - 0.34) * 5) : 0);
 
 /** A stroke that something in the game has called down. It takes the place of the storm's own for a moment. */
-const called = { at: -1e3, from: new THREE.Vector3(), to: new THREE.Vector3(), power: 1 };
-export function summon(from: THREE.Vector3, to: THREE.Vector3, clock: number, power = 1): void {
+const called = { at: -1e3, from: new THREE.Vector3(), to: new THREE.Vector3(), power: 1, size: 40 };
+export function summon(from: THREE.Vector3, to: THREE.Vector3, clock: number, power = 1, size = 40): void {
   called.at = clock;
+  called.size = size;
   called.from.copy(from);
   called.to.copy(to);
   called.power = power;
@@ -92,7 +93,7 @@ export function summon(from: THREE.Vector3, to: THREE.Vector3, clock: number, po
 export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: boolean): void {
   if (clock - called.at < 0.9 && clock >= called.at) {
     const age = clock - called.at;
-    FIRES.lightning.set(called.from, called.to, 40).glow.value.copy(VIOLET).multiplyScalar((calm ? Math.exp(-(((age - 0.4) / 0.25) ** 2)) * 0.25 : flash(age)) * 1.5 * called.power);
+    FIRES.lightning.set(called.from, called.to, called.size).glow.value.copy(VIOLET).multiplyScalar((calm ? Math.exp(-(((age - 0.4) / 0.25) ** 2)) * 0.25 : flash(age)) * 1.5 * called.power);
     placed = -1;
     return;
   }

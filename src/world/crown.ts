@@ -1,32 +1,65 @@
 import * as THREE from 'three/webgpu';
 import { FIRES } from '../light/fires';
 import {
-  cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3,
+  cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
-import { beaconFire, Buildings, fireMaterial, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { beaconFire, Buildings, fireMaterial, type Kit, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
+import { rng } from './noise';
 import { ZONES } from './zones';
 
 const [ex, ez] = ZONES.crown.centre;
-const BOWL = 187;
 const PILLAR = 1100;
+/** The three Wind-Beacons of the Storm Crown, in the order that the story lights them. size: times the great one. */
+const PLACES = [
+  { name: 'west', at: [ex - 620, 2120, ez - 420], size: 0.72, turn: 2.6 },
+  { name: 'north', at: [ex + 680, 2110, ez - 700], size: 0.78, turn: 4.3 },
+  { name: 'summit', at: [ex, 2155, ez], size: 1, turn: 0 },
+] as const;
+/** Heights in the tower above its foot: the floor of the lantern storey, and the mouth of the hearth in the middle of it. */
+const FLOOR = 181.4, BOWL = 187;
 
 export interface CrownPart extends WorldPart {
-  /** Dormant: dark and choked with storm-ice. Lit: a pillar of golden fire. The change takes a few seconds. */
-  setLit(lit: boolean): void;
-}
-
-/** Pale blue ice: glossy, with light that seems to come through the thin tips. */
-function iceMaterial(): THREE.MeshPhysicalNodeMaterial {
-  const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, transparent: true, opacity: 0.86 });
-  const cloudy = mx_noise_float(positionWorld.mul(0.7)).mul(0.5).add(0.5);
-  material.colorNode = color(0x9fc3d8).mul(cloudy.mul(0.5).add(0.6));
-  material.roughnessNode = cloudy.mul(0.35).add(0.08);
-  material.emissiveNode = color(0x2c4a66).mul(normalWorldGeometry.y.negate().mul(0.3).add(0.35));
-  return material;
+  readonly beacons: readonly Beacon[];
 }
 
 const dial = (value: number) => uniform(value);
+
+/** Pale blue ice: glossy, with light that seems to come through the thin tips. It goes in patches as `left` falls from 1 to 0, the edges glowing. */
+export function iceMaterial(left: ReturnType<typeof dial> = dial(1)): THREE.MeshPhysicalNodeMaterial {
+  const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, transparent: true, opacity: 0.94, clearcoat: 0.5, clearcoatRoughness: 0.12 });
+  const p = positionWorld, view = normalize(cameraPosition.sub(p)), cloudy = mx_noise_float(p.mul(0.7)).mul(0.5).add(0.5).toVar();
+  const lasts = mx_noise_float(p.mul(0.31)).mul(0.34).add(cloudy.mul(0.3)).add(0.36), over = left.mul(1.3).sub(lasts).toVar();
+  // Seen into: cracks and trapped air lie at some depth under the face, so they slide as one walks past
+  const into = p.sub(view.mul(0.55)), deep = p.sub(view.mul(1.5));
+  const crack = smoothstep(0.05, 0, mx_noise_float(into.mul(vec3(1.5, 0.55, 1.5))).abs()).add(smoothstep(0.04, 0, mx_noise_float(deep.mul(vec3(0.8, 0.35, 0.8)).add(9)).abs()).mul(0.6)).toVar();
+  const bubbles = smoothstep(0.25, 0.6, mx_noise_float(deep.mul(vec3(5, 1.3, 5)))), frost = smoothstep(0.1, 0.65, mx_noise_float(p.mul(2.3)).add(mx_noise_float(p.mul(8.7)).mul(0.6)).add(normalWorldGeometry.y.mul(0.35))).toVar();
+  const rimLight = float(1).sub(clamp(dot(normalWorldGeometry, view).abs(), 0, 1)).pow(2.2);
+  const body = mix(color(0x16303f), color(0x4d7d92), cloudy.mul(0.7).add(rimLight.mul(0.5)));
+  material.colorNode = mix(mix(body, color(0xb9d3dc), crack.mul(0.5).add(bubbles.mul(0.22))), color(0xdbe6ea), frost.mul(0.75));
+  material.roughnessNode = mix(float(0.12), float(0.75), frost);
+  const rim = smoothstep(0.1, 0, over).mul(smoothstep(0.99, 0.9, left));
+  material.emissiveNode = color(0x1c4a66).mul(rimLight.mul(0.4).add(crack.mul(0.16)).add(0.05)).add(vec3(2.4, 1.1, 0.3).mul(rim));
+  material.opacityNode = step(0, over).mul(0.94);
+  material.alphaTest = 0.4;
+  return material;
+}
+
+/** Storm-ice that has grown over the hearth: a crown of crystals that lean outwards. Measures in the tower's own metres, from the middle of the lantern's floor. */
+export function crystals(count = 74, seed = 41): THREE.BufferGeometry {
+  const chance = rng(seed), parts: THREE.BufferGeometry[] = [], up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3(), place = new THREE.Matrix4(), turn = new THREE.Quaternion();
+  for (let i = 0; i < count; i++) {
+    const angle = chance() * Math.PI * 2, out = Math.sqrt(chance()) * 9.5, long = (5 + 13 * chance() ** 2) * (1.15 - out / 16), thick = 0.5 + 0.12 * long * (0.6 + chance());
+    const shape = new THREE.CylinderGeometry(thick * 0.16, thick, long, 6, 1).toNonIndexed().translate(0, long / 2 - 1, 0);
+    way.set(Math.cos(angle) * (0.15 + out * 0.09), 1, Math.sin(angle) * (0.15 + out * 0.09)).normalize();
+    shape.applyMatrix4(place.compose(new THREE.Vector3(Math.cos(angle) * out, out < 7 ? 3 : 0, Math.sin(angle) * out), turn.setFromUnitVectors(up, way), new THREE.Vector3(1, 1, 1)));
+    shape.computeVertexNormals();
+    parts.push(shape);
+  }
+  return mergeGeometries(parts);
+}
+
 
 /** The round glow at the mouth of the pillar. A sprite, so it faces the camera from every side. */
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
@@ -86,63 +119,142 @@ function braidMaterial(strength: ReturnType<typeof dial>): THREE.MeshBasicNodeMa
   return material;
 }
 
-/** The Storm Crown's Wind-Beacon (plate 04). It starts lit, as in the plate, until the story decides otherwise. */
-export async function buildCrown(lit = true): Promise<CrownPart> {
-  const kit = await loadKit('arch_stone');
-  const object = new THREE.Group();
-  const flare = dial(lit ? 1 : 0);
-  let goal = lit ? 1 : 0;
-  let last: number | undefined;
-  let tower: Buildings | undefined;
-  let spin: THREE.Object3D | undefined;
-  const ice = new THREE.Group();
-  const fire = new THREE.Group();
+/** One Wind-Beacon. Dormant it is dark and choked with storm-ice; lit, a pillar of golden fire stands on it. */
+export class Beacon {
+  /** The mouth of the hearth, where the pillar rises, and the floor round it. */
+  readonly mouth = new THREE.Vector3();
+  readonly floor = new THREE.Vector3();
+  /** Heading from the hearth to the side where the walls have fallen. */
+  open = 0;
+  /** 1 while all the ice is there, 0 when the hearth is free. */
+  readonly ice = uniform(1);
+  /** How strongly the fire burns, 0..1, and more for a moment when it has just been lit. */
+  readonly flare = uniform(0);
+  /** How far up the pillar has shot, 0..1. */
+  private readonly rise = uniform(0);
+  private goal = 0;
+  private burst = 0;
+  private readonly frost = new THREE.Group();
+  private readonly fire = new THREE.Group();
+  private ropes?: THREE.Object3D;
 
-  function raise(): Buildings {
-    const base = new Surveyor(object.parent).ground(ex, ez, 2155, 80, 80);
-    const at = new THREE.Vector3(ex, base, ez);
-    const built = new Buildings(kit, [placed('beacon', at)], [260, 1100]);
-    const frost = new THREE.Mesh(mergePieces(kit, [placed('beacon_ice', new THREE.Vector3())], 1, new THREE.Vector3()), iceMaterial());
-    frost.position.copy(at);
-    ice.add(frost);
+  constructor(readonly name: string, readonly size: number) {}
 
-    const mouth = at.clone().setY(base + BOWL);
+  get lit(): boolean {
+    return this.goal > 0;
+  }
+
+  /** Straight to a state, as if it had been so for long. */
+  put(lit: boolean, ice = lit ? 0 : 1): void {
+    this.goal = this.flare.value = this.rise.value = lit ? 1 : 0;
+    this.ice.value = ice;
+    this.burst = 0;
+  }
+
+  /** The hearth catches: a flash, and then the pillar goes up through the clouds. */
+  ignite(): void {
+    this.goal = 1;
+    this.ice.value = 0;
+    this.burst = 1;
+    this.rise.value = 0;
+  }
+
+  build(kit: Kit, at: THREE.Vector3, turn: number): THREE.Object3D {
+    const { size } = this, object = new THREE.Group();
+    this.open = turn - 2.356;
+    this.floor.copy(at).setY(at.y + FLOOR * size);
+    this.mouth.copy(at).setY(at.y + BOWL * size);
+    const material = iceMaterial(this.ice), curtain = new THREE.Mesh(mergePieces(kit, [placed('beacon_ice', new THREE.Vector3())], 1, new THREE.Vector3()), material), crust = new THREE.Mesh(crystals(), material);
+    curtain.position.copy(at);
+    curtain.scale.setScalar(size);
+    curtain.rotation.y = crust.rotation.y = turn;
+    crust.position.copy(this.floor);
+    crust.scale.setScalar(size);
+    this.frost.add(curtain, crust);
+
     // A faint sheath of heat round the braid.
     const sheath = new THREE.Mesh(
       new THREE.CylinderGeometry(24, 9, PILLAR, 24, 1, true).translate(0, PILLAR / 2, 0),
       fireMaterial({ low: 0xffd08a, high: 0xff8a2a, blue: 0, speed: 1.5, twist: 1, turns: 30, tall: 14 }),
     );
-    sheath.material.colorNode = vec3(sheath.material.colorNode as unknown as ReturnType<typeof vec3>).mul(flare).mul(0.3);
-    const ropes = new THREE.Mesh(braid(PILLAR), braidMaterial(flare));
-    for (const part of [sheath, ropes]) part.position.copy(mouth);
-    spin = ropes;
-    const glow = halo(flare);
-    glow.position.copy(mouth).setY(mouth.y + 25);
-    fire.add(sheath, ropes, glow);
-    beaconFire.at.value.copy(mouth).setY(mouth.y + 12);
-    FIRES.beacon.set(mouth.clone().setY(mouth.y + 60), mouth.clone().setY(mouth.y + PILLAR), 30);
-    object.add(built, ice, fire);
+    const shot = smoothstep(this.rise, this.rise.sub(0.06), uv().y);
+    sheath.material.colorNode = vec3(sheath.material.colorNode as unknown as ReturnType<typeof vec3>).mul(this.flare).mul(shot).mul(0.3);
+    const rope = braidMaterial(this.flare);
+    rope.colorNode = vec3(rope.colorNode as unknown as ReturnType<typeof vec3>).mul(shot);
+    const ropes = this.ropes = new THREE.Mesh(braid(PILLAR), rope);
+    for (const part of [sheath, ropes]) {
+      part.position.copy(this.mouth);
+      part.scale.set(size, 1, size);
+      part.frustumCulled = false;
+    }
+    const glow = halo(this.flare);
+    glow.position.copy(this.mouth).setY(this.mouth.y + 25 * size);
+    glow.scale.multiplyScalar(size);
+    this.fire.add(sheath, ropes, glow);
+    object.add(this.frost, this.fire);
+    return object;
+  }
+
+  update(time: number, dt: number): void {
+    const { flare, rise } = this;
+    this.burst *= Math.exp(-dt * 0.9);
+    const wanted = this.goal * (1 + 1.6 * this.burst);
+    flare.value += (wanted - flare.value) * (1 - Math.exp(-dt * (wanted > flare.value ? 6 : 1.4)));
+    rise.value = this.goal ? Math.min(1.1, rise.value + dt * 0.75) : flare.value < 0.01 ? 0 : rise.value;
+    this.fire.visible = flare.value > 0.004;
+    this.frost.visible = this.ice.value > 0.02;
+    if (this.ropes) this.ropes.rotation.y = -time * 0.5;
+  }
+}
+
+/** The Storm Crown's Wind-Beacons (plates 04 and 27). They start lit, as in the plate, until the story decides otherwise. */
+export async function buildCrown(lit = true): Promise<CrownPart> {
+  const kit = await loadKit('arch_stone');
+  const object = new THREE.Group();
+  const beacons = PLACES.map(({ name, size }) => new Beacon(name, size));
+  for (const b of beacons) b.put(lit);
+  let last: number | undefined;
+  let towers: Buildings | undefined;
+  /** The one light that all three share goes to whichever matters most to the eye. */
+  const shine = new THREE.Vector3();
+  let bright = 0;
+
+  function raise(): Buildings {
+    const survey = new Surveyor(object.parent);
+    const feet = PLACES.map(({ at: [x, y, z], size }, i) => (i === 2 ? new THREE.Vector3(x, survey.ground(x, z, y, 80, 80), z) : survey.site(x, z, 40 * size, [], 70) ?? new THREE.Vector3(x, survey.ground(x, z, y, 200, 200), z)));
+    const built = new Buildings(kit, feet.map((at, i) => placed('beacon', at, PLACES[i]!.turn, PLACES[i]!.size)), [260, 1100]);
+    beacons.forEach((b, i) => object.add(b.build(kit, feet[i]!, PLACES[i]!.turn)));
+    object.add(built);
+    shine.copy(beacons[2]!.mouth);
     return built;
   }
 
   return {
-    object,
-    setLit(next) {
-      goal = next ? 1 : 0;
-    },
+    object, beacons,
     update(camera, time) {
       windTime.value = time;
-      tower ??= raise();
-      const passed = last === undefined ? 0 : Math.max(0, time - last);
+      towers ??= raise();
+      const first = last === undefined, passed = first ? 0 : THREE.MathUtils.clamp(time - last!, 0, 0.25);
       last = time;
-      flare.value = THREE.MathUtils.clamp(flare.value + Math.sign(goal - flare.value) * Math.min(passed / 3, Math.abs(goal - flare.value)), 0, 1);
-      beaconFire.strength.value = flare.value * 5;
+      let chosen: Beacon | undefined, most = 0;
+      for (const b of beacons) {
+        b.update(time, passed);
+        const worth = b.flare.value / (200 + b.mouth.distanceTo(camera.position));
+        if (worth > most) [chosen, most] = [b, worth];
+      }
+      // It dims, moves over, and comes up again
+      const moves = !!chosen && chosen.mouth.distanceToSquared(shine) > 100, goal = chosen && !moves ? chosen.flare.value : 0;
+      bright += (goal - bright) * (1 - Math.exp(-passed * (moves ? 9 : 5)));
+      if (first) bright = goal;
+      if (moves && bright < 0.05) shine.copy(chosen!.mouth);
+      const size = beacons.find((b) => b.mouth.distanceToSquared(shine) < 100)?.size ?? 1;
+      beaconFire.at.value.copy(shine).setY(shine.y + 12 * size);
+      beaconFire.strength.value = bright * 5 * size;
+      FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
       // Fire is never still
-      FIRES.beacon.glow.value.setRGB(1, 0.5, 0.17).multiplyScalar(0.36 * flare.value * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
-      fire.visible = flare.value > 0.001;
-      ice.visible = flare.value < 0.5;
-      if (spin) spin.rotation.y = -time * 0.5;
-      tower.update(camera);
+      FIRES.beacon.glow.value.setRGB(1, 0.5, 0.17).multiplyScalar(0.36 * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
+      towers.update(camera);
     },
   };
 }
+const glowFrom = new THREE.Vector3(), glowTo = new THREE.Vector3();

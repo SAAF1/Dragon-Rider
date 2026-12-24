@@ -8,7 +8,7 @@ import type { Vec3 } from '../physics/flightModel';
 
 type Node3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
-const PUFFS = 760;
+const PUFFS = 900;
 /** Brightness of the hottest flame, on the scale of the sun's light. */
 const FIERCE = 6.8;
 export const AMBER = new THREE.Color(1, 0.4, 0.1), AZURE = new THREE.Color(0.2, 0.5, 1);
@@ -17,6 +17,7 @@ export const AMBER = new THREE.Color(1, 0.4, 0.1), AZURE = new THREE.Color(0.2, 
 export interface Puff { size: number; heat: number; life: number; drag: number }
 const JET: Puff = { size: 4.2, heat: 1, life: 1.15, drag: 1.35 };
 const SPARK: Puff = { size: 0.16, heat: 1.2, life: 1.5, drag: 1.1 };
+const THROAT: Puff = { size: 1.35, heat: 1, life: 0.34, drag: 2 };
 const TRAIL: Puff = { size: 1.5, heat: 0.95, life: 0.42, drag: 2.2 };
 const BLAST: Puff = { size: 3.6, heat: 1, life: 0.8, drag: 3.2 };
 const BOLT_SPARK: Puff = { size: 0.13, heat: 4.3, life: 0.7, drag: 2.4 };
@@ -97,10 +98,10 @@ export class Flames {
     this.blaze = 0;
   }
 
-  private puff(at: Vec3, going: Vec3, { size, heat, life, drag }: Puff, before = 0): void {
+  private puff(at: Vec3, going: Vec3, { size, heat, life, drag }: Puff, before = 0, big = 1): void {
     const i = this.next = (this.next + 1) % PUFFS;
     this.from.setXYZW(i, at.x, at.y, at.z, this.time.value - before);
-    this.speed.setXYZW(i, going.x, going.y, going.z, size * (0.75 + Math.random() * 0.5));
+    this.speed.setXYZW(i, going.x, going.y, going.z, size * big * (0.75 + Math.random() * 0.5));
     this.look.setXYZW(i, heat, life * (0.8 + Math.random() * 0.4), drag, Math.random() * 40);
     this.from.needsUpdate = this.speed.needsUpdate = this.look.needsUpdate = true;
   }
@@ -113,15 +114,25 @@ export class Flames {
   }
 
   /** A stream of flame for one frame, from a mouth that moves with `carried`. */
-  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number): void {
-    const n = this.due(who, 190, dt);
+  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1): void {
+    const n = this.due(who, 190 * Math.sqrt(big), dt);
     for (let k = 0; k < n; k++) {
-      const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = spark ? 95 : 118 * (0.8 + Math.random() * 0.4), spread = spark ? 14 : 6.5;
+      const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = (spark ? 95 : 118 * (0.8 + Math.random() * 0.4)) * Math.sqrt(big), spread = (spark ? 14 : 6.5) * big;
       w.set(carried.x + aim.x * pace + off() * spread, carried.y + aim.y * pace + off() * spread, carried.z + aim.z * pace + off() * spread);
       v.set(mouth.x - carried.x * before, mouth.y - carried.y * before, mouth.z - carried.z * before);
-      this.puff(v, w, spark ? SPARK : JET, before);
+      this.puff(v, w, spark ? SPARK : JET, before, big);
     }
-    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * 40, mouth.y + aim.y * 40, mouth.z + aim.z * 40), 1, 4);
+    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * 40, mouth.y + aim.y * 40, mouth.z + aim.z * 40), Math.sqrt(big), 4 * big, AMBER, 1 / Math.sqrt(big));
+  }
+
+  /** Fire welling up in a throat before it is let go. share: how far it has come. */
+  smoulder(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, share: number, dt: number, big = 1): void {
+    for (let k = this.due(who, 50 + 90 * share, dt); k > 0; k--) {
+      const spark = Math.random() < 0.3;
+      w.set(carried.x + aim.x * 3 + off() * (spark ? 9 : 2.4), carried.y + aim.y * 3 + off() * (spark ? 9 : 2.4) + 1, carried.z + aim.z * 3 + off() * (spark ? 9 : 2.4));
+      this.puff(mouth, w, spark ? SPARK : THROAT, 0, big);
+    }
+    this.shine(v.copy(mouth as THREE.Vector3), v, 0.25 + 0.5 * share, 3);
   }
 
   /** The tail that a flying bolt leaves in one frame. */
@@ -146,6 +157,11 @@ export class Flames {
     }
     this.blaze = Math.max(this.blaze, 1);
     this.shine(v.copy(at as THREE.Vector3), v, 2.4 * strength, 5);
+  }
+
+  /** Spray and torn air that a great body leaves behind it. */
+  wake(at: Vec3, going: Vec3, n: number): void {
+    for (let k = 0; k < n; k++) this.puff(at, w.set(going.x + off() * 6, going.y + off() * 5, going.z + off() * 6), VAPOUR, 0, 1.6);
   }
 
   /** A ring of air made visible, square to the way `going`. */

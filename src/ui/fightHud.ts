@@ -31,7 +31,9 @@ export class FightHud {
     this.node.remove();
   }
 
-  show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera): void {
+  show(skirmish: Skirmish | undefined, camera: THREE.PerspectiveCamera): void {
+    if (!skirmish) return void (this.node.hidden = true);
+    const { fight, hunted, notice } = skirmish;
     const on = !!fight && (hunted || notice.cleared || notice.downed || fight.storm.charge > 0.02 || fight.storm.drinking);
     this.node.hidden = !on;
     if (!on) return;

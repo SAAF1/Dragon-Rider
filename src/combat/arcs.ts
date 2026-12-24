@@ -19,7 +19,10 @@ interface Arc {
   sky: boolean;
 }
 
-const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), eyeWay = new THREE.Vector3(), corner = new THREE.Vector3();
+/** Corner of a piece, which of its ends, and which side of the thread. */
+const CORNERS = [[0, 0, -1], [1, 0, 1], [2, 1, -1], [3, 1, 1]] as const;
+const joints = Array.from({ length: 33 }, () => new THREE.Vector3()), edges = Array.from({ length: 33 }, () => new THREE.Vector3());
+const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), eyeWay = new THREE.Vector3(), corner = new THREE.Vector3();
 const off = () => Math.random() - 0.5;
 
 /** Lightning of every size in one draw: threads that crawl over wings and along the beam, and forks out of the clouds. Each lives for a moment only. */
@@ -91,17 +94,19 @@ export class Arcs {
       const share = Math.max(age, 0) / arc.life;
       const now = arc.sky ? Math.max(Math.exp(-share * 7), share > 0.34 ? 0.7 * Math.exp(-(share - 0.34) * 9) : 0) : 1 - share * share;
       const count = arc.light.length;
+      for (let k = 0; k < count; k++) {
+        const p = joints[k]!.fromArray(arc.points, k * 3);
+        if (arc.on) p.applyMatrix4(arc.on);
+      }
+      for (let k = 0; k < count; k++) {
+        // One thread and not a row of sticks: both pieces that meet at a corner share its edge
+        way.subVectors(joints[Math.min(k + 1, count - 1)]!, joints[Math.max(k - 1, 0)]!);
+        eyeWay.subVectors(eye, joints[k]!);
+        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(arc.width, eyeWay.length() * 0.0011) * GLOW);
+      }
       for (let k = 0; k < count - 1 && n < PIECES; k++, n++) {
-        a.fromArray(arc.points, k * 3); b.fromArray(arc.points, k * 3 + 3);
-        if (arc.on) { a.applyMatrix4(arc.on); b.applyMatrix4(arc.on); }
-        way.subVectors(b, a);
-        eyeWay.subVectors(eye, a);
-        const away = eyeWay.length();
-        side.crossVectors(way, eyeWay).normalize();
-        // Never thinner than a hair on the screen
-        const wide = Math.max(arc.width, away * 0.0011) * GLOW, stretch = Math.min(0.12, (wide * 0.4) / Math.max(way.length(), 0.01));
-        for (const [c, end, s] of [[0, 0, -1], [1, 0, 1], [2, 1, -1], [3, 1, 1]] as const) {
-          corner.copy(end ? b : a).addScaledVector(way, end ? stretch : -stretch).addScaledVector(side, s * wide);
+        for (const [c, end, s] of CORNERS) {
+          corner.copy(joints[k + end]!).addScaledVector(edges[k + end]!, s);
           place.setXYZ(n * 4 + c, corner.x, corner.y, corner.z);
           look.setXYZ(n * 4 + c, s, arc.light[k + end]! * now, arc.heat);
         }

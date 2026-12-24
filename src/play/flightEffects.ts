@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, cross, float, instancedBufferAttribute, instanceIndex, hash, length, mod, mx_noise_float, normalize,
+  attribute, cameraPosition, clamp, cross, float, max, instancedBufferAttribute, instanceIndex, hash, length, mod, mx_noise_float, normalize,
   positionGeometry, positionWorld, pow, smoothstep, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
 import type { FlightState } from '../physics/flightModel';
+import { fireOn } from '../light/fires';
+import { AIR } from '../light/worldField';
 import { LIGHT } from '../light/surroundings';
 
 const DROPS = 420;
@@ -11,6 +13,9 @@ const DROP_LIFE = 1.5;
 /** Points along each wingtip's trail, and the time between them. */
 const TRAIL = 44, TRAIL_STEP = 1 / 36;
 const MOTES = 420, MOTE_BOX = 70;
+const RAIN = 1100, RAIN_BOX = 44;
+/** How fast rain falls, in m/s. */
+const FALL = 13;
 
 const world = new THREE.Vector3(), next = new THREE.Vector3(), across = new THREE.Vector3(), toEye = new THREE.Vector3();
 
@@ -27,12 +32,14 @@ export class FlightEffects {
   private readonly speed = new THREE.InstancedBufferAttribute(new Float32Array(DROPS * 4), 4);
   private readonly trails: Trail[] = [0, 1].map(() => ({ points: [], strength: [] }));
   private readonly ribbon = new THREE.BufferGeometry();
+  private rain?: THREE.Object3D;
   private drop = 0;
   private owed = 0;
+  private wetOwed = 0;
   private sinceTrail = 0;
 
   constructor() {
-    this.object.add(this.makeSpray(), this.makeRibbon(), this.makeMotes());
+    this.object.add(this.makeSpray(), this.makeRibbon(), this.makeMotes(), this.makeRain());
     this.object.visible = false;
     for (const part of this.object.children) part.frustumCulled = false;
   }
@@ -48,6 +55,7 @@ export class FlightEffects {
   update(s: FlightState, tips: readonly THREE.Vector3[], height: number, water: number, camera: THREE.Vector3, time: number, dt: number): void {
     this.object.visible = true;
     this.time.value = time;
+    this.rain!.visible = AIR.rain.value > 0.02;
     this.velocity.value.copy(s.air as THREE.Vector3).add(s.wind as THREE.Vector3);
     const pace = this.velocity.value.length();
     this.rush.value = THREE.MathUtils.smoothstep(pace, 20, 62);
@@ -59,6 +67,13 @@ export class FlightEffects {
     for (const tip of tips) {
       const under = water + 0.5 - tip.y;
       if (under > 0) for (let i = 0; i < 5; i++) this.splash(tip.x, water, tip.z, 0.5, 3 + Math.min(under, 1) * 3, 0.45);
+    }
+
+    // Rain runs back along the wings and streams off their ends
+    this.wetOwed = Math.min(this.wetOwed + dt * AIR.rain.value * 70, 12);
+    for (; this.wetOwed >= 1; this.wetOwed--) {
+      const tip = tips[Math.random() < 0.5 ? 0 : 1]!, share = Math.random() * 0.75;
+      this.splash(tip.x + (s.position.x - tip.x) * share, tip.y + (s.position.y - tip.y) * share, tip.z + (s.position.z - tip.z) * share, 0.4, 0.4, 0.16, 0.72);
     }
 
     // Vapour: air spills round the wingtips when the wings pull hard
@@ -79,12 +94,12 @@ export class FlightEffects {
     this.drawRibbon(camera);
   }
 
-  private splash(x: number, y: number, z: number, spread: number, up: number, size: number): void {
+  private splash(x: number, y: number, z: number, spread: number, up: number, size: number, along = 0.35): void {
     const i = this.drop = (this.drop + 1) % DROPS;
     const { value: v } = this.velocity;
     const off = () => (Math.random() - 0.5) * 2;
     this.from.setXYZW(i, x + off() * spread, y, z + off() * spread, this.time.value + Math.random() * 0.05);
-    this.speed.setXYZW(i, v.x * 0.35 + off() * 2.4, up * (0.5 + Math.random()), v.z * 0.35 + off() * 2.4, size * (0.6 + Math.random()));
+    this.speed.setXYZW(i, v.x * along + off() * 2.4, up * (0.5 + Math.random()), v.z * along + off() * 2.4, size * (0.6 + Math.random()));
     this.from.needsUpdate = this.speed.needsUpdate = true;
   }
 
@@ -168,6 +183,25 @@ export class FlightEffects {
     const still = new THREE.Matrix4();
     for (let i = 0; i < MOTES; i++) mesh.setMatrixAt(i, still);
     mesh.renderOrder = 4;
+    return mesh;
+  }
+
+  /** Rain in a box round the camera. At speed it comes at the eye in long streaks. */
+  private makeRain(): THREE.Object3D {
+    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const seed = vec3(hash(instanceIndex), hash(instanceIndex.add(6151)), hash(instanceIndex.add(12289)));
+    const falls = vec3(AIR.wind.x, float(-FALL), AIR.wind.y).toVar();
+    const near = mod(seed.mul(RAIN_BOX).sub(cameraPosition).add(falls.mul(this.time)), RAIN_BOX).sub(RAIN_BOX / 2).toVar();
+    const rush = falls.sub(this.velocity).toVar(), way = normalize(rush), side = normalize(cross(way, near).add(vec3(0, 1e-4, 0))), away = varying(length(near));
+    material.positionNode = cameraPosition.add(near).add(way.mul(positionGeometry.x.mul(length(rush).mul(0.026).add(0.12)))).add(side.mul(positionGeometry.y.mul(max(length(near).mul(0.0016), 0.007))));
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.5).add(fireOn(positionWorld as THREE.Node<'vec3'>).mul(0.5));
+    // A shower comes in sheets
+    const sheet = AIR.gust(cameraPosition.add(near).xz as THREE.Node<'vec2'>).mul(0.7).add(0.45);
+    material.opacityNode = smoothstep(1.2, 5, away).mul(smoothstep(RAIN_BOX / 2, RAIN_BOX / 5, away)).mul(AIR.rain).mul(varying(sheet)).mul(0.34).mul(float(1).sub(uv().x.sub(0.5).abs().mul(2)));
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, RAIN), still = new THREE.Matrix4();
+    for (let i = 0; i < RAIN; i++) mesh.setMatrixAt(i, still);
+    mesh.renderOrder = 4;
+    this.rain = mesh;
     return mesh;
   }
 }

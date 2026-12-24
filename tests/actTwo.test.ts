@@ -68,6 +68,7 @@ describe('the first catch', () => {
 describe('the story as a whole', () => {
   it('leads from each scene to one that exists, but for the last', () => {
     const ends = Object.values(SCENES).filter((s) => !(s.next in SCENES)).map((s) => s.next);
+    // Act III is being built
     expect(ends).toEqual(['a3_ascent']);
   });
   it('sets the three arches along a climb', () => {

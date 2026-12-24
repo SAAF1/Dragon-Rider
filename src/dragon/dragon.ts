@@ -76,11 +76,21 @@ export class Dragon implements WorldPart {
     });
   }
 
+  /** Times the size that its kind has in the model. */
+  bulk = 1;
+  /** The one old tyrant: bigger than any other, torn, with fire under its skin that `charge` stokes. Never drawn at the finest level by its neighbours' measure, but by its own. */
+  static async tyrant(name: string, bulk: number): Promise<Dragon> {
+    const dragon = new Dragon(name, clone((await loadAsset(name)).scene) as THREE.Group, false, undefined, true);
+    dragon.bulk = bulk;
+    dragon.build = 'tier_3_storm_apex';
+    return dragon;
+  }
+
   /** Its build in flight, and the finest level of detail it is worth. */
   private build: Stage = 'tier_1_scout';
   finest = 0;
 
-  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
+  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color, embers = false) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -118,11 +128,23 @@ export class Dragon implements WorldPart {
       node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
       if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint, embers) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint, embers ? this.storm : undefined) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
     });
+  }
+
+  /** The build it flies with from the next take-off on, or at once if it is in the air. */
+  become(stage: Stage): void {
+    this.build = stage;
+    if (this.body) this.grow(stage);
+  }
+
+  /** Part of the way from one build to the next, in mid-flight. */
+  change(from: Stage, to: Stage, share: number): void {
+    const size = THREE.MathUtils.lerp(this.stages[from].size, this.stages[to].size, share) * this.bulk;
+    this.between(from, to, share, size);
   }
 
   /** How brightly the storm shines in the veins of the wings: 0 dark, 1 Storm-Forged, and more while lightning runs through them. */
@@ -145,7 +167,7 @@ export class Dragon implements WorldPart {
   /** Grow into a stage: proportions through bone scales, surface through the shape key of the same name. */
   grow(stage: Stage): void {
     const { size, bones } = this.stages[stage];
-    this.object.scale.setScalar(size);
+    this.object.scale.setScalar(size * this.bulk);
     for (const [name, { bone }] of this.bones) bone.scale.setScalar(bones[name] ?? 1);
     this.storm.value = stage === 'tier_3_storm_apex' ? 1 : 0;
     this.object.traverse((node) => {

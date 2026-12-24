@@ -35,6 +35,9 @@ export class ChaseCamera {
   private age = 0;
   /** Something to keep in the picture besides the dragon, such as a rival. */
   interest?: { x: number; y: number; z: number } | undefined;
+  /** Metres that the camera moves over to the right and half as much up, to see past the dragon's back. */
+  aside = 0;
+  private beside = 0;
   private lean = 0;
   private lift = 0;
   private readonly from = new THREE.Vector3();
@@ -77,7 +80,10 @@ export class ChaseCamera {
     back.set(-Math.sin(heading) * level, -Math.sin(pitch), -Math.cos(heading) * level);
     focus.set(at.x, at.y, at.z);
     goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31));
-    goal.y += shape.height;
+    this.beside += (this.aside - this.beside) * follow(2.2);
+    goal.x -= Math.cos(heading) * this.beside;
+    goal.z += Math.sin(heading) * this.beside;
+    goal.y += shape.height + Math.abs(this.beside) * 0.5;
     goal.y = Math.max(goal.y, water(goal.x, goal.z) + shape.radius + 0.4);
 
     // Pull in at once when rock is in the way, and ease back out
@@ -88,6 +94,8 @@ export class ChaseCamera {
 
     // Look past the dragon, so it sits a little below the middle of the picture
     goal.copy(focus).addScaledVector(back, -14).y += 1.6;
+    goal.x -= Math.cos(heading) * this.beside * 0.35;
+    goal.z += Math.sin(heading) * this.beside * 0.35;
     facing.setFromRotationMatrix(matrix.lookAt(eye, goal, THREE.Object3D.DEFAULT_UP));
     const tremble = this.calm ? 0 : this.shake;
     facing.multiply(twist.setFromAxisAngle(FORWARD, -this.roll + tremble * 0.018 * Math.sin(time * 41)));

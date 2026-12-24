@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { audio } from '../audio';
+import { audio, type Lasting, type LoopName } from '../audio';
 import { Dragon } from '../dragon/dragon';
 import type { Collider } from '../physics/collider';
 import { idlePilot, takeBlow, wrap, type Pilot, type Vec3 } from '../physics/flightModel';
@@ -18,6 +18,8 @@ import { Fight, fighter, RULES, type Fighter } from './fight';
 import { Flames } from './flames';
 import { Mind, WILD } from './mind';
 
+/** Grown wild drakes are half as big again as Vael. */
+export const DRAKE = 1.55;
 /** Beyond this nobody can make out a dragon. */
 const SEEN = 1600;
 const push = new THREE.Vector3(), facing = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3(), spot = new THREE.Vector3(), cloud = new THREE.Vector3();
@@ -25,6 +27,8 @@ const FAIR: StormSky = { cloud: 0, fierce: 0 };
 const FINGERS = ['_L', '_R'].flatMap((side) => [1, 2, 3, 4, 5].map((i) => `wing_finger_${i}${side}`));
 
 interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string }
+/** course: places to lead the player past before it turns to fight. at: where they come from, instead of from round their home. toughness: how much more they can take. */
+export interface Raising { course?: readonly Vec3[]; bulk?: number; toughness?: number; at?: { at: Vec3; heading: number } }
 /** Lines for the player, most urgent first. */
 export interface FightNotice { downed: boolean; incoming: boolean; staggered: boolean; cleared: boolean; primed: boolean }
 
@@ -42,7 +46,7 @@ export class Skirmish implements WorldPart {
   readonly object = new THREE.Group();
   readonly notice: FightNotice = { downed: false, incoming: false, staggered: false, cleared: false, primed: false };
   fight?: Fight | undefined;
-  private readonly flames = new Flames();
+  readonly flames = new Flames();
   private readonly arcs = new Arcs();
   private readonly beam = new TempestBeam(this.arcs);
   /** What the sky holds at a place. Without it there is no storm to drink. */
@@ -60,7 +64,6 @@ export class Skirmish implements WorldPart {
   private readonly air = stillAir();
   private readonly random = rng(77);
   private readonly shown = { cleared: 0, staggered: 0, primed: 0 };
-  private roaring = 0;
   private now = 0;
 
   static async load(vael: Dragon, count: number): Promise<Skirmish> {
@@ -70,6 +73,7 @@ export class Skirmish implements WorldPart {
   private constructor(private readonly vael: Dragon, private readonly dragons: Dragon[]) {
     this.object.add(this.flames.object, this.arcs.object, this.beam.object, ...dragons.map((d) => d.object));
     this.object.visible = false;
+    for (const d of dragons) d.bulk = DRAKE;
     this.fingers = FINGERS.map((name) => vael.socket(name)).filter((bone) => bone !== undefined);
   }
 
@@ -90,6 +94,8 @@ export class Skirmish implements WorldPart {
     for (const { dragon } of this.rivals) dragon.hide();
     this.rivals.length = 0;
     this.fight = undefined;
+    for (const song of this.songs.values()) song.stop(0.2);
+    this.songs.clear();
     this.siphon = false;
     this.glow = 0;
     this.vael.charge = 0;
@@ -111,13 +117,16 @@ export class Skirmish implements WorldPart {
   }
 
   /** Wild dragons that circle a place, as far as there are dragons to spare. */
-  raise(home: Vec3, count: number): void {
+  raise(home: Vec3, count: number, { course, bulk = 1, toughness = 1, at: start }: Raising = {}): void {
     const { fight, rocks } = this;
     if (!fight || !rocks) return;
     const spare = this.dragons.filter((d) => !this.rivals.some((r) => r.dragon === d)).slice(0, count);
     spare.forEach((dragon, i) => {
-      const angle = (i / spare.length) * Math.PI * 2 + 0.7, at = { x: home.x + Math.sin(angle) * 210, y: home.y + 18 * i, z: home.z + Math.cos(angle) * 210 };
-      const flyer = new Flyer(rocks, at, angle + Math.PI / 2, 26, WILD), who = fighter(flyer.state, new Mind(this.random));
+      const angle = (i / spare.length) * Math.PI * 2 + 0.7, at = start ? { x: start.at.x + 40 * i, y: start.at.y + 14 * i, z: start.at.z } : { x: home.x + Math.sin(angle) * 210, y: home.y + 18 * i, z: home.z + Math.cos(angle) * 210 };
+      const flyer = new Flyer(rocks, at, start ? start.heading : angle + Math.PI / 2, 30, WILD), who = fighter(flyer.state, new Mind(this.random));
+      dragon.bulk = DRAKE * bulk;
+      Object.assign(who, { bulk, toughness });
+      if (course) who.mind!.lead(course);
       this.rivals.push({ dragon, flyer, who, home, aim: 'roam' });
       fight.add(who);
     });
@@ -132,6 +141,18 @@ export class Skirmish implements WorldPart {
     if (!falling) s.air.y += 15 * dt;
   }
 
+  /** A sound that lasts as long as something goes on. */
+  private sing(what: string, on: boolean, name: LoopName, at: Vec3): void {
+    const now = this.songs.get(what);
+    if (on && !now) this.songs.set(what, audio.loop(name, at));
+    else if (on) now!.move(at);
+    else if (now) {
+      now.stop(0.25);
+      this.songs.delete(what);
+    }
+  }
+  private readonly songs = new Map<string, Lasting>();
+
   /** Levels of detail, for the picture. */
   update(camera: THREE.Camera, time: number): void {
     cloud.setFromMatrixPosition(camera.matrixWorld);
@@ -141,6 +162,7 @@ export class Skirmish implements WorldPart {
 
   play(fire: boolean, time: number, dt: number): void {
     const { fight, session, flames, air } = this;
+    this.now = time;
     if (!fight || !session) return;
     const passed = Math.min(dt, 0.1), { state: s } = session, me = fight.vael;
     this.now = time;
@@ -170,8 +192,14 @@ export class Skirmish implements WorldPart {
     }
     const { storm } = fight;
     storm.update(this.siphon && fight.down <= 0, 1 - s.tuck, this.sky?.(s.position) ?? FAIR, passed);
+    const poured = me.tempest;
     fight.update(fire, passed);
+    if (me.tempest && !poured) audio.play('tempest_start', me.mouth);
     this.show(passed);
+    this.sing('beam', me.tempest, 'tempest_beam', me.mouth);
+    this.sing('drink', storm.open > 0.4 && storm.here > 0.06, 'storm_drink', s.position);
+    const fierce = [me, ...fight.rivals].find((f) => f.blowing && !f.tempest);
+    this.sing('fire', !!fierce, 'fire_breath', fierce?.mouth ?? me.mouth);
     this.charge(passed);
     session.watch(fight.locked && fight.target ? fight.target.state.position : undefined);
     flames.end(passed);
@@ -186,6 +214,7 @@ export class Skirmish implements WorldPart {
     // It throbs like something alive, and quivers while lightning runs
     vael.charge = this.glow * (1 + 0.14 * Math.sin(now * 5.3) + (live || pouring ? 0.2 * Math.sin(now * 43) * Math.sin(now * 29) : 0));
     if (storm.open > 0.3) session!.act('drink');
+    session!.peer(pouring ? 4.2 : 0);
     this.crawling += dt * (storm.charge ** 2 * 7 + live * 24 + (pouring ? 16 : 0));
     for (; this.crawling >= 1; this.crawling--) this.crawl(0.55 + 0.6 * Math.min(1, this.glow));
     const velocity = { x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z };
@@ -200,6 +229,61 @@ export class Skirmish implements WorldPart {
     if (!finger) return;
     const start = Math.random() * 0.8, long = 1.2 + Math.random() * 2.6, side = Math.random() - 0.5;
     this.arcs.strike({ x: 0, y: start, z: 0.06 }, { x: side * 0.9, y: start + long, z: 0.06 + Math.random() * 0.2 }, this.now, { on: finger.matrixWorld, width: 0.022, rough: 0.13, forks: 3, life: 0.07 + Math.random() * 0.1, light });
+  }
+
+  /** Vael breathes flame at a place with nobody in the saddle and no fight on. */
+  solo(at: Vec3 | undefined, dt: number): void {
+    const { flames } = this;
+    flames.begin(this.now);
+    if (at) {
+      this.object.visible = true;
+      this.vael.socket('socket_breath_origin')?.getWorldPosition(mouth);
+      spot.set(at.x, at.y, at.z).sub(mouth).normalize();
+      flames.jet(this, mouth, spot, { x: 0, y: 0, z: 0 }, dt);
+    }
+    flames.end(dt);
+  }
+
+  /** A stroke that is seen from afar. */
+  fork(from: Vec3, to: Vec3, width: number): void {
+    this.arcs.strike(from, to, this.now, { width, rough: 0.12, forks: 7, life: 0.62, heat: 0.45, light: 1.1, sky: true });
+    this.object.visible = true;
+  }
+
+  /** Lightning runs over both wings at once. */
+  surge(threads: number): void {
+    for (let k = 0; k < threads; k++) this.crawl(1.4);
+  }
+
+  /** All that Vael has drunk breaks out at once: a ring of light and thunder. */
+  burst(at: Vec3): void {
+    for (const way of [{ x: 0, y: 1, z: 0 }, { x: 1, y: 0.3, z: 0 }, { x: 0, y: 0.3, z: 1 }]) this.flames.boom(at, way);
+    this.flames.sear(at, 110);
+    this.flames.flash(at, 7, 14);
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2;
+      this.arcs.strike(at, { x: at.x + Math.sin(a) * 34, y: at.y + (Math.random() - 0.4) * 24, z: at.z + Math.cos(a) * 34 }, this.now, { width: 0.09, rough: 0.16, forks: 4, life: 0.4, light: 1.3 });
+    }
+    this.surge(24);
+  }
+
+  /** Keeps time while no fight is on. */
+  clock(time: number): void {
+    this.now = time;
+  }
+
+  /** The air crackles round a place. */
+  spark(at: Vec3, wide: number, time: number): void {
+    const off = () => (Math.random() - 0.5) * 2 * wide;
+    this.arcs.strike({ x: at.x + off(), y: at.y + off(), z: at.z + off() }, { x: at.x + off(), y: at.y + off(), z: at.z + off() }, time, { width: 0.05, rough: 0.2, forks: 2, life: 0.1, heat: 0.8, light: 0.9 });
+    this.object.visible = true;
+  }
+
+  /** Every rival goes home at once. */
+  bench(): void {
+    for (const { dragon } of this.rivals) dragon.hide();
+    this.rivals.length = 0;
+    if (this.fight) this.fight.rivals.length = this.fight.bolts.length = 0;
   }
 
   /** Lightning out of the clouds to a place. */
@@ -222,18 +306,13 @@ export class Skirmish implements WorldPart {
       if (!f.blowing) continue;
       if (f.tempest) {
         session!.act('blow');
-        this.roaring -= dt;
-        if (this.roaring <= 0) { this.roaring = 0.22; audio.play('torch_whoosh', f.mouth, { speed: 1.9, gain: 1.6 }); }
         continue;
       }
-      flames.jet(f, f.mouth, f.aim, carried(f), dt);
+      flames.jet(f, f.mouth, f.aim, carried(f), dt, f.plume ? 2.1 : 1);
       if (f === me) session!.act('blow');
-      this.roaring -= dt;
-      if (this.roaring <= 0) {
-        this.roaring = 0.32;
-        audio.play('torch_whoosh', f.mouth, { speed: 0.5, gain: 1.5 });
-      }
     }
+    // Fire gathers in the throat of whoever is about to breathe
+    for (const f of fight.rivals) if (f.mind?.plan === 'warn') flames.smoulder(f, f.mouth, f.aim, carried(f), Math.min(1, f.mind.since), dt, f.plume ? 2.6 : 1);
     for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt);
     shown.cleared -= dt; shown.staggered -= dt; shown.primed -= dt;
     for (const n of fight.news) {
@@ -256,7 +335,7 @@ export class Skirmish implements WorldPart {
         for (let k = 0; k < 14; k++) this.crawl(1.3);
         flames.flash(n.at, 3.5, 7);
         session!.strike(0, -2, 0, 0.22);
-        audio.play('torch_whoosh', n.at, { speed: 0.35, gain: 2.4 });
+        audio.play('storm_bolt', n.at);
       } else if (n.kind === 'primed') {
         shown.primed = 3;
         audio.vael('roar', n.at);

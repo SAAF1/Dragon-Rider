@@ -6,7 +6,7 @@ import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
 import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
-import { JETS, stillAir, THERMALS, windAt, type Jet } from '../physics/wind';
+import { JETS, stillAir, THERMALS, windAt, type Air, type Jet } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
@@ -93,7 +93,7 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[] },
+    private readonly effects: FlightEffects, calm: boolean, private readonly from?: { at: Vec3; heading: number; jets?: readonly Jet[]; /** More wind than the world has, added to what is there. */ gale?: (at: Vec3, air: Air) => void },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
@@ -115,7 +115,7 @@ export class FlightSession {
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
-    while (flyer.step(wish, (at) => windAt(at, air, THERMALS, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+    while (flyer.step(wish, (at) => { windAt(at, air, THERMALS, this.jets); this.from?.gale?.(at, air); return air.wind; }, (x, z) => swellHeight(x, z, time))) {
       this.impact = Math.max(this.impact, bumper.impact);
       if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
       if (bumper.impact > 3) this.log[bumper.wet ? 'wet' : 'hits']++;
@@ -171,6 +171,11 @@ export class FlightSession {
   /** Keep something else in view as well. */
   watch(at: Vec3 | undefined): void {
     this.chase.interest = at;
+  }
+
+  /** Look past the dragon from so many metres to its right. */
+  peer(aside: number): void {
+    this.chase.aside = aside;
   }
 
   /** Begin a move, such as an attack. */

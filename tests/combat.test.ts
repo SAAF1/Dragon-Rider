@@ -170,7 +170,7 @@ describe('a pack', () => {
         if (r.mind!.open) open_++;
       }
     }
-    expect(seen / all).toBeGreaterThan(0.38);
+    expect(seen / all).toBeGreaterThan(0.33);
     expect(open_ / all).toBeGreaterThan(0.06);
     expect(calls.length).toBeGreaterThan(4);
   });

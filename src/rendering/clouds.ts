@@ -97,7 +97,7 @@ export class CloudField {
       const off = length(at.sub(vec2(...MAELSTROM))), open = this.torn(at, cells.g.sub(0.5).mul(420) as Float).toVar();
       // Their sides bulge, and at the top they spread into an anvil
       const lean = knobs.sub(0.5).mul(0.24).add(smoothstep(2350, ANVIL, p.y).mul(0.07)).add(smoothstep(1300, 2100, off).mul(0.12));
-      const tower = smoothstep(0.44, 0.52, cells.r.add(lean)).mul(smoothstep(4300, 3000, off)).mul(this.tempest).mul(open.oneMinus()).toVar();
+      const tower = smoothstep(0.44, 0.52, cells.r.add(lean)).mul(smoothstep(2300, 1650, off)).mul(this.tempest).mul(open.oneMinus()).toVar();
       const above = smoothstep(-120, 160, p.y.sub(floor.add(tall)));
       full.assign(mix(cover.mul(open.mul(0.5).oneMinus()), mix(float(0.3), float(0.94), tower), above.mul(smoothstep(0, 0.2, this.tempest))));
       high.assign(mix(high, float(ANVIL).sub(floor), smoothstep(0, 0.12, tower)));
@@ -118,7 +118,7 @@ export class CloudField {
       let open = 0;
       for (const { value: t } of this.tears) open = Math.max(open, (1 - smooth(Math.hypot(x - t.x, z - t.y) + ragged, t.z * 0.72, t.z)) * t.w);
       const lean = (this.read((x + wx) / 1500, y / 1250, (z + wz) / 1500, 1) - 0.5) * 0.24 + smooth(y, 2350, ANVIL) * 0.07 + smooth(off, 1300, 2100) * 0.12;
-      const tower = smooth(cell + lean, 0.44, 0.52) * (1 - smooth(off, 3000, 4300)) * storm * (1 - open);
+      const tower = smooth(cell + lean, 0.44, 0.52) * (1 - smooth(off, 1650, 2300)) * storm * (1 - open);
       cover = lerp(cover * (1 - open * 0.5), lerp(0.3, 0.94, tower), smooth(y - floor - tall, -120, 160) * smooth(storm, 0, 0.2));
       tall = lerp(tall, ANVIL - floor, smooth(tower, 0, 0.12));
     }

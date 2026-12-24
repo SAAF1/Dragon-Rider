@@ -20,12 +20,14 @@ import { Rider } from './characters/rider';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { FIRST_SCENE, SCENES, StorySession } from './story/session';
+import { CALM_CROWN } from './story/actFour';
 import { loadProgress } from './story/save';
 import { Stage } from './story/stage';
 import { FightHud } from './ui/fightHud';
 import { controlList, flightHud, footControlList, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
+import type { CrownPart } from './world/crown';
 import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -159,7 +161,7 @@ async function main(): Promise<void> {
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
-  await play({ renderer, scene, camera, atmosphere, parts, picture, clouds, vael, rider, world: world.object, settings, applySettings, show });
+  await play({ renderer, scene, camera, atmosphere, parts, picture, clouds, vael, rider, world: world.object, crown: world.crown, settings, applySettings, show });
 }
 
 interface View3D {
@@ -173,6 +175,7 @@ interface View3D {
 
 interface Shell extends View3D {
   clouds: CloudField;
+  crown: CrownPart;
   vael: Dragon;
   rider: Rider | undefined;
   world: THREE.Object3D;
@@ -182,10 +185,15 @@ interface Shell extends View3D {
 }
 
 /** Each part of the world with the weather of its plate. */
-const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
+const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => {
+  const mood = MOODS[viewById(view)!.look];
+  // Whoever has flown to the end of the story finds the crown at peace
+  return { centre, altitude, mood: mood.tempest && atPeace() ? CALM_CROWN : mood };
+});
+const atPeace = () => loadProgress()?.scene === 'a4_open_sky';
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, picture, clouds, vael, world, settings, applySettings, show, rider }: Shell): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, clouds, vael, world, crown, settings, applySettings, show, rider }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
@@ -204,14 +212,14 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, cloud
   let weather: Weather | undefined;
   /** Wild dragons for free flight. They are fetched while the first flight has already begun. */
   let skirmish: Skirmish | undefined;
-  const wild = async (): Promise<Skirmish> => {
-    if (skirmish) return skirmish;
+  let fetched: Promise<Skirmish> | undefined;
+  const wild = () => fetched ??= (async () => {
     const made = await Skirmish.load(vael, 3);
     await renderer.compileAsync(made.object, camera, scene);
     scene.add(made.object);
     parts.push(made);
     return skirmish = made;
-  };
+  })();
 
   /** The storm at a place, as far as Vael can drink it. */
   const sky = ({ x, y, z }: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(x, y, z), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
@@ -277,7 +285,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, cloud
         if (skirmish?.fight) {
           // The crown belongs to wild dragons. Some time after they have been driven off, others come
           quiet -= dt;
-          if (!skirmish.left && quiet <= 0) {
+          if (!skirmish.left && quiet <= 0 && !atPeace()) {
             // Never out of thin air next to the player: on the far side of the crown if need be
             const [x, z] = ZONES.crown.centre, { position: p } = session.state, dx = x - p.x, dz = z - p.z, far = Math.max(Math.hypot(dx, dz), 1), further = Math.max(620 - far, 0);
             skirmish.raise({ x: x + (dx / far) * further, y: 2150, z: z + (dz / far) * further }, 3);
@@ -309,7 +317,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, cloud
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf() }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, crown, clouds, effects, pack: wild, rider, regions: regionsOf() }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }
@@ -345,7 +353,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, cloud
       clear: flight.clearance(flight.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
     };
     // For pipeline/capture/direct.mjs, which sets things up by hand
-    window.__GAME__ = () => ({ skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
+    window.__GAME__ = () => ({ crown, skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
     // For tests/story.play.mjs
     window.__STORY__ = () => story && stage && { ...story.report(), paused: !!game?.pause, clock, ...counted };
   }

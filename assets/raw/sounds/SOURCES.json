@@ -4,6 +4,7 @@
     "egg_crack_2.ogg",
     "egg_crack_3.ogg",
     "egg_hatch_1.ogg",
+    "fire_breath.ogg",
     "glider_canvas.ogg",
     "glider_close_1.ogg",
     "glider_open_1.ogg",
@@ -11,6 +12,10 @@
     "hook_catch_2.ogg",
     "hook_throw_1.ogg",
     "hook_throw_2.ogg",
+    "ignis_calm_1.ogg",
+    "ignis_pain_1.ogg",
+    "ignis_roar_1.ogg",
+    "ignis_roar_2.ogg",
     "lynx_growl_1.ogg",
     "lynx_growl_2.ogg",
     "lynx_growl_3.ogg",
@@ -34,6 +39,16 @@
     "step_wood_3.ogg",
     "step_wood_4.ogg",
     "step_wood_5.ogg",
+    "storm_bolt_1.ogg",
+    "storm_bolt_2.ogg",
+    "storm_drink.ogg",
+    "tempest_beam.ogg",
+    "tempest_start_1.ogg",
+    "thunder_1.ogg",
+    "thunder_2.ogg",
+    "thunder_3.ogg",
+    "thunder_far_1.ogg",
+    "thunder_far_2.ogg",
     "torch_burn.ogg",
     "torch_whoosh_1.ogg",
     "torch_whoosh_2.ogg",
@@ -137,6 +152,13 @@
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
+      "page": "https://freesound.org/s/243614/",
+      "title": "Thunderstorm lightning strike",
+      "author": "foad",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
       "page": "https://freesound.org/s/244926/",
       "title": "fire-whoosh.wav",
       "author": "hnhnh",
@@ -151,6 +173,13 @@
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
+      "page": "https://freesound.org/s/264827/",
+      "title": "MIG Welding",
+      "author": "unfa",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
       "page": "https://freesound.org/s/350593/",
       "title": "Chihuahua Puppy Whine",
       "author": "AustinXYZ",
@@ -161,6 +190,13 @@
       "page": "https://freesound.org/s/350743/",
       "title": "sheepsnbells.wav",
       "author": "aerror",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/362975/",
+      "title": "Big Tesla coil sound cut.wav",
+      "author": "follytowers",
       "licence": "CC0 1.0",
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
@@ -182,6 +218,13 @@
       "page": "https://freesound.org/s/428336/",
       "title": "Canvas Dropcloth Snap 2",
       "author": "zembacraftworks",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/434359/",
+      "title": "Close lightning strike 2018 07 07",
+      "author": "csengeri",
       "licence": "CC0 1.0",
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
@@ -298,6 +341,20 @@
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
+      "page": "https://freesound.org/s/717844/",
+      "title": "230405 Thunder DRY rolling crash big cracks distortion mic overload, roof, EM272s, Toronto 7am",
+      "author": "TRP",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/717888/",
+      "title": "230812 Thunder, med crack, rain stops dry rolling, Stratford 9am 2am",
+      "author": "TRP",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
       "page": "https://freesound.org/s/719638/",
       "title": "Lasso rope being spun, spinning through air then throw",
       "author": "zapsplat.com",
@@ -375,6 +432,13 @@
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
+      "page": "https://freesound.org/s/840628/",
+      "title": "Closeup Thunder Strike 01",
+      "author": "loganzsound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
       "page": "https://freesound.org/s/843346/",
       "title": "Egg Cracked on steel bowl",
       "author": "loganzsound",
@@ -399,6 +463,13 @@
       "page": "https://freesound.org/s/850104/",
       "title": "Cat trills shortly (calm/quiet)",
       "author": "CatPhony",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/871766/",
+      "title": "ELECArc_Sparking Electricity Bed",
+      "author": "harrisonlace",
       "licence": "CC0 1.0",
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },

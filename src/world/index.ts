@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { buildAcademy } from './academy';
-import { buildCrown } from './crown';
+import { buildCrown, type CrownPart } from './crown';
 import { buildMeadows } from './meadows';
 import { buildTerrain } from './terrain';
 import { buildSkarhold } from './skarhold';
@@ -17,14 +17,13 @@ const PARTS: (() => Promise<WorldPart>)[] = [
   buildTerrain,
   buildSkarhold,
   buildAcademy,
-  () => buildCrown(),
   buildMeadows,
   buildWildlife,
 ];
 
-export async function buildWorld(): Promise<WorldPart> {
-  const parts = await Promise.all(PARTS.map((build) => build()));
+export async function buildWorld(): Promise<WorldPart & { crown: CrownPart }> {
+  const crown = buildCrown(), parts = await Promise.all([...PARTS.map((build) => build()), crown]);
   const object = new THREE.Group();
   object.add(...parts.map((p) => p.object));
-  return { object, update: (camera, time) => parts.forEach((p) => p.update?.(camera, time)) };
+  return { object, crown: await crown, update: (camera, time) => parts.forEach((p) => p.update?.(camera, time)) };
 }

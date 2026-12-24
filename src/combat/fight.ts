@@ -25,6 +25,12 @@ export interface Fighter {
   mind?: Mind;
   /** Times the size of a drake. */
   bulk?: number;
+  /** Hits count for so many times less. */
+  toughness?: number;
+  /** Breath of its own kind: how far it reaches, how wide it fans out, and how it hurts. Whoever moves it aims it. */
+  plume?: { reach: number; wide: number; hurts: number };
+  /** Its vigour does not sink below this for now. */
+  least?: number;
   /** Fights to the end, whatever becomes of the others. */
   stout?: boolean;
 }
@@ -38,7 +44,7 @@ export interface Happening { kind: 'bolt' | 'hit' | 'bump' | 'spent' | 'scorch' 
 export interface Ground { open(from: Vec3, to: Vec3): number; sea(x: number, z: number): number }
 
 export const RULES = {
-  bolt: { speed: 92, life: 1.9, costs: 0.13, waits: 0.24, hurts: 0.2, hurtsVael: 0.21, reach: 6.5, turns: 2.1 },
+  bolt: { speed: 92, life: 1.9, costs: 0.13, waits: 0.24, hurts: 0.2, hurtsVael: 0.21, reach: 8, turns: 2.1 },
   arc: { after: 0.3, reach: 54, wide: 0.17, costs: 0.4, hurts: 0.62, hurtsVael: 1.05 },
   /** The beam goes through everyone in its way. It strikes at once and then again and again. turns: radians per second that it swings round. */
   tempest: { after: 0.16, reach: 175, wide: 5, hurts: 0.55, strikes: 0.16, every: 0.34, push: 15, turns: 1.9 },
@@ -50,7 +56,7 @@ export const RULES = {
   /** Vael heals this much per second after some peace. */
   heal: 0.025, peace: 6,
   /** Closer than this two dragons knock each other aside. */
-  body: { near: 8.5, push: 11, hurts: 0.05, waits: 1 },
+  body: { near: 9.5, push: 11, hurts: 0.05, waits: 1 },
   /** Hits on a back that is turned count so many times. */
   open: 1.6,
   /** Below this a drake loses heart, and sooner for every one of the pack that has fled before. */
@@ -79,6 +85,8 @@ export class Fight {
   target?: Fighter | undefined;
   /** Keep to the chosen target instead of whichever is ahead. */
   locked = false;
+  /** Something that stands still and wants burning, such as ice. Breath is drawn to it when no rival is ahead. */
+  mark?: Vec3 | undefined;
   readonly storm = new StormCharge();
   /** When the beam last struck each rival. */
   private readonly seared = new Map<Fighter, number>();
@@ -196,6 +204,9 @@ export class Fight {
       const to = sub(target.state.position, vael.mouth), far = size(to), lead = Math.min(far / RULES.bolt.speed, 1.5);
       const there = unit(sub(along(to, velocity(target.state), lead), along({ x: 0, y: 0, z: 0 }, velocity(vael.state), lead)));
       if (far < RULES.aim.reach && dot(unit(to), ahead) > Math.cos(RULES.aim.off)) way = there;
+    } else if (this.mark) {
+      const to = sub(this.mark, vael.mouth);
+      if (size(to) < RULES.aim.reach && dot(unit(to), ahead) > Math.cos(RULES.aim.off)) way = unit(to);
     }
     if (!vael.blowing || !vael.tempest) return void Object.assign(vael.aim, way);
     // A beam sweeps through the air, it does not jump
@@ -239,7 +250,7 @@ export class Fight {
   /** One rival attacks, then another. */
   private takeTurns(): void {
     const busy = this.attacker?.mind?.plan;
-    if (this.attacker && (!this.rivals.includes(this.attacker) || busy === 'cross' || busy === 'peel' || busy === 'evade' || busy === 'reel' || busy === 'flee' || busy === 'roam')) {
+    if (this.attacker && (!this.rivals.includes(this.attacker) || busy === 'cross' || busy === 'peel' || busy === 'evade' || busy === 'reel' || busy === 'flee' || busy === 'roam' || busy === 'lead')) {
       this.attacker = undefined;
       this.pause = this.rivals.length > 1 ? 0.8 : 1.8;
     }
@@ -264,6 +275,12 @@ export class Fight {
   private threaten(r: Fighter, dt: number): void {
     const { mind } = r, { vael } = this;
     if (!mind) return;
+    if (r.plume) {
+      if (mind.plan === 'warn' && mind.since === 0) this.news.push({ kind: 'warn', at: { ...r.mouth }, who: r });
+      r.blowing = mind.plan === 'breathe';
+      if (r.blowing) this.burn(r, vael, dt);
+      return;
+    }
     const to = sub(vael.state.position, r.mouth), far = size(to), ahead = nose(r.state);
     // Its head follows Vael as far as its neck can turn
     // A jet is there at once, but bolts must be thrown at where Vael will be
@@ -283,7 +300,7 @@ export class Fight {
 
   /** An arc of flame reaches for someone. */
   private burn(from: Fighter, to: Fighter, dt: number): void {
-    const { arc } = RULES, way = sub(to.state.position, from.mouth), far = size(way);
+    const arc = from.plume ? { ...RULES.arc, reach: from.plume.reach, wide: from.plume.wide, hurtsVael: from.plume.hurts } : RULES.arc, way = sub(to.state.position, from.mouth), far = size(way);
     if (far > arc.reach || to.vigour <= 0) return;
     if (dot(way, from.aim) / Math.max(far, 0.1) < Math.cos(arc.wide + 4 / Math.max(far, 6))) return;
     if (this.ground.open(from.mouth, to.state.position) < 1) return;
@@ -318,7 +335,10 @@ export class Fight {
 
   private hurt(who: Fighter, much: number, push: Vec3, strength: number, kind: 'hit' | 'scorch'): void {
     if (who.vigour <= 0 || (who === this.vael && this.down > 0)) return;
-    who.vigour = Math.max(0, who.vigour - much * (who.mind?.open ? RULES.open : 1));
+    who.vigour = Math.max(0, who.vigour - (much * (who.mind?.open ? RULES.open : 1)) / (who.toughness ?? 1));
+    if (who.least !== undefined) who.vigour = Math.max(who.vigour, who.least);
+    // Whoever leads the player on has not begun to fight yet
+    if (who.mind?.plan === 'lead') who.vigour = Math.max(who.vigour, 0.55);
     who.unhurt = 0;
     if (who.mind && !who.stout && who.vigour < RULES.heart.least + RULES.heart.each * this.fled) who.vigour = 0;
     this.news.push({ kind, at: { ...who.state.position }, who, push, strength });
@@ -346,7 +366,7 @@ export class Fight {
     this.bumped -= dt;
     for (const r of this.rivals) {
       const way = sub(r.state.position, vael.state.position), far = size(way);
-      if (far > body.near || this.bumped > 0) continue;
+      if (far > body.near * Math.sqrt(r.bulk ?? 1) || this.bumped > 0) continue;
       this.bumped = body.waits;
       const off = far > 0.5 ? unit(way) : { x: 1, y: 0, z: 0 };
       if (r.mind?.plan !== 'flee') r.mind?.become('peel');
@@ -373,7 +393,7 @@ export class Fight {
       for (const who of others) {
         if (done || who.vigour <= 0) continue;
         const near = distanceToWay(who.state.position, b.at, next);
-        if (who === vael && vael.state.spinSide !== 0 && near < bolt.reach + 5) {
+        if (who === vael && vael.state.spinSide !== 0 && near < 11.5) {
           // Back to where it came from
           const { by } = b;
           b.by = vael;
@@ -383,7 +403,7 @@ export class Fight {
           Object.assign(next, b.at);
           break;
         }
-        if (near > bolt.reach) continue;
+        if (near > (who === vael ? 6 : bolt.reach * (who.bulk ?? 1))) continue;
         this.hurt(who, who === vael ? bolt.hurtsVael : bolt.hurts, along({ x: 0, y: 2, z: 0 }, unit(b.going), who === vael ? 12 : 11), who === vael ? 0.6 : 0.55, 'hit');
         if (who.vigour > 0 && who.mind?.plan === 'warn') who.mind.become('reel'); // a hit in time stops the breath
         done = true;
@@ -401,7 +421,7 @@ export class Fight {
     const { dive } = RULES, { state: s } = this.vael;
     this.dived = s.pitch < -0.45 && s.airspeed > dive.speed ? 0 : this.dived + dt;
     if (this.boomed > 0 || this.dived > 1.1 || s.load < dive.load || s.airspeed < dive.speed * 0.9) return;
-    const near = this.rivals.filter((r) => r.vigour > 0 && size(sub(r.state.position, s.position)) < dive.reach);
+    const near = this.rivals.filter((r) => r.vigour > 0 && size(sub(r.state.position, s.position)) < dive.reach * Math.sqrt(r.bulk ?? 1));
     if (!near.length) return;
     this.boomed = dive.waits;
     this.news.push({ kind: 'boom', at: { ...s.position }, who: this.vael });

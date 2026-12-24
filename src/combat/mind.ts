@@ -4,7 +4,7 @@ import { idlePilot, TUNING, wrap, type FlightState, type Pilot, type Tuning, typ
  * What a rival dragon is up to. A fight has a beat that the player can learn: the pack flies along in front and to the sides, one roars and cuts
  * in, breathes as it cuts across the player's bow, and then runs off with its back open. Whoever is chased breaks, dives and slips through arches.
  */
-export type Plan = 'roam' | 'stalk' | 'warn' | 'breathe' | 'cross' | 'peel' | 'evade' | 'reel' | 'flee';
+export type Plan = 'roam' | 'stalk' | 'warn' | 'breathe' | 'cross' | 'peel' | 'evade' | 'reel' | 'flee' | 'lead';
 
 export interface Quarry { position: Vec3; velocity: Vec3 }
 /** A hole in the rock to fly through. heading: either way along it. */
@@ -27,9 +27,9 @@ export const WARNING = 1.05, BREATH = 1.3;
 export const SPENT = 3.2;
 const LASTS: Partial<Record<Plan, [seconds: number, next: Plan]>> = { warn: [WARNING, 'breathe'], breathe: [BREATH, 'cross'], cross: [SPENT, 'peel'], peel: [2, 'stalk'], evade: [4.6, 'peel'], reel: [1.5, 'evade'] };
 /** It breathes from within this distance. */
-const FIRE_AT = 130;
+const FIRE_AT = 105;
 /** Where a drake of the pack flies along: metres ahead of the player, and to the side. */
-const AHEAD = 82, ASIDE = 46;
+const AHEAD = 54, ASIDE = 32;
 const FLOOR = 24;
 
 type Jink = 'break' | 'dive' | 'climb' | 'gate';
@@ -85,7 +85,7 @@ export class Mind {
 
   constructor(private readonly random: () => number, private readonly pace = 40) {
     this.side = random() < 0.5 ? 1 : -1;
-    this.tier = (random() - 0.35) * 34;
+    this.tier = (random() - 0.35) * 26;
     this.swap = 3 + random() * 5;
   }
 
@@ -94,7 +94,15 @@ export class Mind {
     return this.plan === 'cross' || this.plan === 'reel';
   }
 
+  /** Fly past some places, just ahead of the player, and turn to fight after the last. */
+  lead(course: readonly Vec3[]): void {
+    this.course = [...course];
+    this.become('lead');
+  }
+  private course: Vec3[] = [];
+
   become(plan: Plan): void {
+    if (this.plan === 'lead' && plan !== 'lead' && this.course.length) return;
     if (this.plan === 'flee' || this.plan === plan) return;
     this.plan = plan;
     this.since = 0;
@@ -109,9 +117,9 @@ export class Mind {
     const to = quarry ? { x: quarry.position.x - p.x, y: quarry.position.y - p.y, z: quarry.position.z - p.z } : { x: 0, y: 0, z: 0 };
     const far = quarry ? size(to) : Infinity, lasts = LASTS[this.plan];
     // It holds its breath until it is close enough to burn
-    if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 66 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
+    if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 60 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
     if (this.plan === 'roam' && far < SIGHT) this.become('stalk');
-    if (far > LOST && this.plan !== 'flee') this.become('roam');
+    if (far > LOST && this.plan !== 'flee' && this.plan !== 'lead') this.become('roam');
 
     let pace = this.pace;
     const { side } = this;
@@ -146,7 +154,14 @@ export class Mind {
       if (this.plan === 'stalk' && this.chased > 1.1) this.become('evade');
       if (this.plan === 'peel' && this.chased > 1.6) this.become('evade');
 
-      if (this.plan === 'flee') {
+      if (this.plan === 'lead') {
+        const next = this.course[0]!;
+        way.x = next.x - p.x; way.y = next.y - p.y + 8 * Math.sin(this.since * 1.1); way.z = next.z - p.z;
+        // Never lost and never caught: it looks round and waits
+        pace = clamp(Math.max(flat, 26) + (62 - (before > 0 ? far : -far)) * 0.55, 21, 60);
+        if (Math.hypot(way.x, way.y, way.z) < 60) this.course.shift();
+        if (!this.course.length) this.become('stalk');
+      } else if (this.plan === 'flee') {
         // Away to one side and up, looking over the shoulder
         const level = Math.max(Math.hypot(to.x, to.z), 1);
         way.x = (to.z / level) * side * 0.6 - to.x / level;
@@ -155,13 +170,13 @@ export class Mind {
         pace = 62;
       } else if (this.plan === 'peel') {
         // Out and up on its own side, in a wide arc that brings it back in front
-        const gap = spot(AHEAD + 30, side * (ASIDE + 40), 34 + this.tier);
+        const gap = spot(AHEAD + 26, side * (ASIDE + 34), 26 + this.tier);
         pace = join(gap, 0.4);
       } else if (this.plan === 'evade') {
         pace = this.dodge(s, senses, far, dt);
       } else if (this.plan === 'cross') {
         // On ahead with little weaves, neither fast nor sharp
-        const gap = spot(88, side * (34 + 9 * Math.sin(this.since * 1.7)), 6 + 9 * Math.sin(this.since * 1.25 + 1));
+        const gap = spot(58, side * (22 + 9 * Math.sin(this.since * 1.7)), 6 + 9 * Math.sin(this.since * 1.25 + 1));
         pace = join(gap, 0.16);
       } else if (this.plan === 'warn' || this.plan === 'breathe') {
         // It wheels in with a roar and cuts across the player's bow, throat first
@@ -177,7 +192,7 @@ export class Mind {
         this.trying = senses.turn ? this.trying + (far < 200 ? dt : 0) : 0;
         if (senses.turn) {
           // Into place for a pass: ahead and to the side, where the player sees it coming
-          const gap = spot(86, side * 54, 14);
+          const gap = spot(66, side * 46, 13);
           pace = join(gap, 0.55);
           if (far < FIRE_AT && ((gap < 34 && before > 20) || (this.trying > 6 && before > 0) || this.trying > 9)) this.become('warn');
         } else {
@@ -190,9 +205,9 @@ export class Mind {
           pace = join(gap, 0.42);
         }
       }
-      if (far < 34 && this.plan !== 'reel') {
+      if (far < 30 && this.plan !== 'reel') {
         // Give way before wings touch
-        const l = Math.max(size(way), 1), room = ((34 - far) / 34) * 2.4 * l, f = Math.max(far, 1);
+        const l = Math.max(size(way), 1), room = ((30 - far) / 30) * 2.4 * l, f = Math.max(far, 1);
         way.x -= (to.x / f) * room; way.y += (to.y > 0 ? -0.7 : 0.7) * room; way.z -= (to.z / f) * room;
       }
     }
