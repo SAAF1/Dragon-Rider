@@ -72,6 +72,7 @@ const v = new THREE.Vector3();
  */
 export class Foley {
   private scene = '';
+  private covered = false;
   private readonly loops = new Map<LoopName, Lasting>();
   /** Counts down to the next sound of a kind that comes now and then. */
   private readonly due = new Map<string, number>();
@@ -111,9 +112,11 @@ export class Foley {
       this.was.clear();
       this.due.clear();
       this.last.copy(w.chick.at);
-      audio.cut();
       audio.prepare(...(NEEDS[scene] ?? []));
     }
+    // With the curtain comes the end of all that was still on its way. The next scene orders its own before this is asked again
+    if (covered && !this.covered) audio.cut();
+    this.covered = covered;
     this.play();
     this.place();
     if (covered) return;

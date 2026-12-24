@@ -77,6 +77,8 @@ export class AudioEngine {
   private cloud = 0;
   private veil?: BiquadFilterNode;
   private crackled = 0;
+  /** Sounds that were out of earshot a moment ago. */
+  private unheard: { name: OnceName; position: Place; options: Once; until: number }[] = [];
   /** How often each sound was heard, for tests. */
   private readonly log = new Map<string, number>();
 
@@ -136,7 +138,11 @@ export class AudioEngine {
     const sound = SOUNDS[name], takes = TAKES.get(name);
     if (!ctx || ctx.state !== 'running' || this.paused || !takes || this.volumes[sound.bus] === 0) return;
     const level = (options.gain ?? 1) * (position ? falloff(distanceTo(this.ear, position), sound.near, sound.far) : 1);
-    if (level < 0.003) return;
+    if (level < 0.003) {
+      // A scene that has just begun elsewhere speaks before the camera has followed: ask again in a moment
+      if (position && this.unheard.length < 32) this.unheard.push({ name, position: { x: position.x, y: position.y, z: position.z }, options, until: ctx.currentTime + 0.5 });
+      return;
+    }
     this.note(name);
     const delay = options.delay ?? 0;
     if (sound.hush && level > 0.1) this.hushed = Math.max(this.hushed, ctx.currentTime + delay + sound.hush);
@@ -201,6 +207,7 @@ export class AudioEngine {
     const now = this.ctx?.currentTime ?? 0;
     for (const v of this.voices) if (v.starts > now) v.source.stop();
     this.hushed = 0;
+    this.unheard.length = 0;
   }
 
   /** A sound that goes on until it is stopped. */
@@ -319,6 +326,11 @@ export class AudioEngine {
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime, dt = Math.min(now - this.heard, 0.25);
     this.heard = now;
+    if (this.unheard.length) {
+      const again = this.unheard.filter((u) => u.until > now && falloff(distanceTo(ear, u.position), SOUNDS[u.name].near, SOUNDS[u.name].far) > 0.02);
+      this.unheard = this.unheard.filter((u) => u.until > now && !again.includes(u));
+      for (const { name, position, options } of again) this.play(name, position, options);
+    }
     this.setWind(now);
     this.setBeds(now);
     this.setStrands(now, dt);
