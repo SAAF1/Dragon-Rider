@@ -71,6 +71,12 @@ if (riding) {
       { from: [-4, 4, -9], at: [0, 0, 0], lens: 48 }, { from: [2, -6, 6], at: [0, 0, 0], lens: 52, light: 'behind' }, { from: [0.5, 12, -0.5], at: [0, 0, -0.6], lens: 50 },
       { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } }, { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } }, { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42, light: 'storm' },
     ],
+    speed: [
+      ...[14, 26, 42].map((speed) => ({ from: [2.7, 1.0, 1.6], at: [0, 0.75, 0.5], lens: 34, motion: { speed } })),
+      { from: [1.0, 1.5, -1.6], at: [0, 1.0, 0.5], lens: 34, motion: { speed: 26 } }, { from: [0.6, 1.2, 3.2], at: [0, 0.9, 0.5], lens: 26, motion: { speed: 26 } },
+      { from: [0.3, 1.6, -3.4], at: [0, 0.8, 0.5], lens: 34, motion: { speed: 26, wishRoll: 1 }, after: 0.35 },
+{ from: [1.3, 1.15, 0.1], at: [0, 0.98, 0.45], lens: 34, motion: { speed: 24 } }, { from: [1.2, 1.3, -0.4], at: [0, 1.0, 0.45], lens: 34, motion: { speed: 24 }, after: 3.15 }, { from: [-0.9, 1.5, -0.7], at: [0, 1.0, 0.4], lens: 34, motion: { speed: 24 } },
+    ],
     light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
   };
   views = SETS[kind];
