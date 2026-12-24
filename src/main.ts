@@ -239,6 +239,12 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     view = viewById(ZONES[id].view)!;
     show(view);
   };
+  /** The title fades and takes no more orders. */
+  const leave = () => {
+    const screen = document.querySelector<HTMLElement>('main.title');
+    screen?.classList.add('leaving');
+    if (screen) screen.inert = true;
+  };
   const title = () => {
     game?.controls.dispose();
     game?.end?.();
@@ -260,6 +266,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       zone: look, settings: change,
       fly: () => {
         if (zone) return take();
+        leave();
         void veil.close().then(() => { if (!game) take(roost.launch); veil.open(); });
       },
       begin: (from) => void tell(from ?? FIRST_SCENE),
@@ -344,7 +351,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     if (loading || leaving) return;
     leaving = true;
     // The mist rolls in over the ledge, the first time long enough to hide the loading, and rolls off again over the story
-    document.querySelector('main.title')?.classList.add('leaving');
+    leave();
     await veil.close('ui.boot.loading');
     loading = true;
     roost.leave();

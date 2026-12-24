@@ -49,6 +49,7 @@ openRoost(ui, host, closed, 'armory');
 ## Looking at it
 
 ```sh
+npm run menus                                                                 # keyboard, gamepad, focus and layout work, in half a minute
 npx vite build
 node pipeline/capture/screens.mjs --bare --out renders/back --size 1600x900   # still pictures of the game, once; slow without a GPU
 node pipeline/capture/uiLab.mjs --size 1280x720,1440x900,2560x1440            # every screen in front of them, in seconds

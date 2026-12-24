@@ -104,7 +104,8 @@ export class StoryHud {
   private foeNames = '';
   private readonly stopSpark: () => void;
 
-  constructor(root: HTMLElement) {
+  /** misty: the story comes out of the same mist that the title went into, and not out of darkness. */
+  constructor(root: HTMLElement, private misty = false) {
     this.speech.setAttribute('role', 'status');
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
@@ -118,6 +119,8 @@ export class StoryHud {
     this.vitalsFade = new Fade(this.vitals);
     this.cardFade = new Fade(this.card);
     this.curtain.style.opacity = '1';
+    this.curtain.classList.toggle('misty', misty);
+    this.card.classList.toggle('dark', misty);
     for (const part of [corner, side]) this.shy.add(part);
   }
 
@@ -196,6 +199,8 @@ export class StoryHud {
     if (!covered && !quiet && this.cardLeft <= 0) this.missionLeft -= dt;
     this.missionFade.set(this.missionLeft > 0 && !quiet && !covered && this.cardLeft <= 0);
     this.curtain.style.opacity = curtain.toFixed(2);
+    if (this.misty && curtain < 0.55) this.card.classList.remove('dark');
+    if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
     const { hint } = state;
     this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
     this.prompt.tick(dt);

@@ -35,7 +35,7 @@ export class StorySession {
   private readonly mark: Mark = { at: new THREE.Vector3(), kind: 'goal' };
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
-    this.hud = stage.hud = new StoryHud(ui);
+    this.hud = stage.hud = new StoryHud(ui, true);
     this.act = scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {

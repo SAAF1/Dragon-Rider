@@ -32,12 +32,13 @@ function row(key: CopyKey, control: HTMLElement, sign?: IconName): HTMLElement {
   return el('div', 'row', undefined, el('span', 'what', undefined, ...(sign ? [html(icon(sign))] : []), ...(written(key) ? [el('span', '', key)] : [])), control);
 }
 
-function choices<T extends string | number>(name: string, key: CopyKey, all: readonly T[], now: T, face: (value: T) => Node, pick: (value: T) => void): HTMLElement {
+function choices<T extends string | number>(name: string, key: CopyKey, all: readonly T[], now: T, face: (value: T) => Node, pick: (value: T) => void, spoken?: (value: T) => string): HTMLElement {
   const group = named(el('div', 'choices', undefined, ...all.map((value) => {
     const input = el('input');
     input.type = 'radio';
     input.name = name;
     input.checked = value === now;
+    if (spoken) input.setAttribute('aria-label', spoken(value));
     input.addEventListener('change', () => pick(value));
     return el('label', '', undefined, input, face(value));
   })), key);
@@ -55,7 +56,7 @@ function toggle(key: CopyKey, now: boolean, pick: (on: boolean) => void): HTMLEl
 }
 
 function slider(key: CopyKey, now: number, pick: (value: number) => void): HTMLElement {
-  const input = named(el('input'), key), fill = el('i');
+  const input = named(el('input'), written(key) ? key : 'ui.settings.heading_audio'), fill = el('i');
   Object.assign(input, { type: 'range', min: '0', max: '1', step: '0.05' });
   input.value = String(now);
   const show = () => { fill.style.transform = `scaleX(${input.value})`; };
@@ -78,7 +79,7 @@ export function openSettings(root: HTMLElement, settings: Settings, onChange: (s
           row('ui.settings.invert_pitch', toggle('ui.settings.invert_pitch', settings.invertPitch, (on) => change({ invertPitch: on }))),
           el('div', 'row', undefined, entry('ui.controls.title', () => openControls(root, settings, onChange)))),
         group('ui.settings.heading_comfort',
-          row(TEXT_KEY(), choices('text', TEXT_KEY(), TEXT_SIZES, settings.textSize as (typeof TEXT_SIZES)[number], (size) => { const letter = icon('letter'); letter.style.scale = String(0.62 * size); return letter; }, (size) => change({ textSize: size }))),
+          row(TEXT_KEY(), choices('text', TEXT_KEY(), TEXT_SIZES, settings.textSize as (typeof TEXT_SIZES)[number], (size) => { const letter = icon('letter'); letter.style.scale = String(0.62 * size); return letter; }, (size) => change({ textSize: size }), (size) => `${Math.round(size * 100)}%`)),
           row('ui.settings.calm_camera', toggle('ui.settings.calm_camera', calm, (on) => change({ calm: on })))),
         el('footer', '', undefined, entry('ui.settings.close', () => dialog.close()), entry('ui.settings.reset', () => {
           change({ ...structuredClone(DEFAULTS), calm: undefined });

@@ -17,7 +17,7 @@ const { values: args } = parseArgs({ options: { only: { type: 'string' }, size: 
 const STATES = {
   title: 'title', title_new: 'title', title_free: 'title', ask: 'title', settings: 'title', controls: 'title', controls_pad: 'title', credits: 'title', pause: 'sky',
   stable: 'roost', armory: 'fin', armory_locked: 'saddle', journal: 'roost', flight: 'sky', flight_warn: 'sky', flight_news: 'sky', fight: 'fire', fight_low: 'fire',
-  story_goal: 'sky', story_edge: 'cave', story_shy: 'deck', story_speech: 'sky', story_talk: 'cave', story_pad: 'sky', story_lynx: 'lynx', story_raid: 'raid', story_card: 'deck', veil: 'sky',
+  story_goal: 'sky', story_edge: 'cave', story_shy: 'deck', story_speech: 'sky', story_talk: 'cave', story_pad: 'sky', story_lynx: 'lynx', story_raid: 'raid', story_card: 'deck', story_mist: 'deck', veil: 'sky',
 };
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });

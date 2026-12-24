@@ -77,6 +77,33 @@ const STATES: Record<string, () => void> = {
   story_lynx: () => story({ marks: [{ at: at(-0.3, -0.1, 6), kind: 'danger' }], tally: { gone: 1, of: 3, jostles: 1, lives: 3, charge: 1 }, hint: { text: 'tutorial.torch', keys: FOOT_KEYS.tool } }),
   story_raid: () => story({ marks: [{ at: at(0.3, 0.3, 90), kind: 'danger' }, { at: at(-0.4, 0.2, 60), kind: 'goal' }], flying: { speed: 27, height: 330 }, bars: [{ name: 'combat.enemy_crimson_drake', left: 0.7, foe: true }, { name: 'combat.enemy_crimson_drake', left: 0.3, foe: true }, { name: 'names.vael', left: 0.55, foe: false }] }, (hud) => hud.tell('combat.incoming')),
   story_card: () => story({}, (hud) => hud.title('story.act_2_title', 5)),
+  story_mist: () => { story({ curtain: 1 }, (hud) => hud.title('story.act_1_title', 5)); document.querySelector('.curtain')!.classList.add('misty'); document.querySelector('.card')!.classList.add('dark'); },
+  /** Everything of the game at once and in motion, for tests/menus.play.mjs. */
+  steady: () => {
+    const root = (): HTMLElement => { const node = document.createElement('div'); ui.append(node); return node; };
+    const air = flightHud(root()), tale = new StoryHud(root()), wild = new FightHud(root());
+    const goal: Mark = { at: at(0, 0, 100), kind: 'goal' }, danger: Mark = { at: at(0, 0, 60), kind: 'danger' };
+    const rival = { state: { position: at(0.4, 0.3, 90) }, vigour: 1, mind: { plan: 'chase' } };
+    const vael = { vigour: 1, breath: 1, state: { spinSide: 0 } };
+    let t = 0;
+    const frame = () => {
+      t += 1 / 60;
+      const swing = Math.sin(t * 2), speed = 25 + 12 * swing;
+      air.show(flight({ airspeed: speed, position: { x: 0, y: 300 + 80 * swing, z: 1600 } }), none, 1 / 60);
+      goal.at.copy(at(swing * 1.4, 0.3 * swing, 100));
+      danger.at.copy(at(-swing, 0.2, 60));
+      tale.update({ ...calm, marks: [goal, danger], flying: { speed, height: 300 + 80 * swing }, bars: [{ name: 'names.vael', left: 0.5 + 0.4 * swing, foe: false }] }, camera, 1 / 60);
+      rival.state.position.copy(at(swing * 1.3, 0.3, 90));
+      vael.vigour = 0.6 + 0.3 * swing;
+      vael.breath = 0.5 - 0.4 * swing;
+      wild.show({ hunted: true, notice: {}, fight: { rivals: [rival], target: rival, locked: swing > 0, vael } } as unknown as Skirmish, camera);
+    };
+    frame();
+    (window as unknown as { play: (n: number) => Promise<number> }).play = async (n) => {
+      for (let i = 0; i < n; i++) { frame(); await new Promise(requestAnimationFrame); }
+      return n;
+    };
+  },
   veil: () => { void new Veil(document.body, 'ui.boot.loading'); },
 };
 const speech = 'dialogue.a1_hum.04_kael' as never;

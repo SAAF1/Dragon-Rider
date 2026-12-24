@@ -23,7 +23,7 @@ export class Roost {
   private readonly sun = Math.PI + 0.7;
   private readonly views: Record<RoostLook, RoostView> = {
     title: { eye: new THREE.Vector3(0.7, 1.55, 10), at: new THREE.Vector3(-2.2, 2.6, 0), fov: 45 },
-    roost: { eye: new THREE.Vector3(1.4, 2.3, 7.6), at: new THREE.Vector3(-2.1, 1.5, 0), fov: 44 },
+    roost: { eye: new THREE.Vector3(-1.4, 2.3, 5.6), at: new THREE.Vector3(-2.5, 1.9, 0), fov: 42 },
     saddle: { eye: new THREE.Vector3(-0.4, 3.1, 4.6), at: new THREE.Vector3(-1.5, 1.9, 0), fov: 42 },
     fin: { eye: new THREE.Vector3(4.2, 2.6, 5), at: new THREE.Vector3(1.6, 1.5, -0.6), fov: 42 },
     winch: { eye: new THREE.Vector3(-1.2, 2.2, 4.8), at: new THREE.Vector3(-2.4, 1.6, 0), fov: 42 },

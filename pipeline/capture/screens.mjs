@@ -19,7 +19,7 @@ const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8')), { title_screen: words } = copy.ui;
 const press = (page, text) => page.evaluate((label) => [...document.querySelectorAll('button')].find((b) => b.textContent === label).click(), text);
-const roost = (what) => async (page) => page.evaluate((view) => { const r = window.__ROOST__; if (['saddle', 'fin', 'winch'].includes(view)) r.wear({ [view]: true }); r.look(view, true); }, what);
+const roost = (what) => async (page) => page.evaluate((view) => { const r = window.__ROOST__; if (['saddle', 'fin', 'winch'].includes(view)) r.wear({ [view]: true }); r.look(view, true); window.__ADVANCE__(1); }, what);
 const story = (seconds) => async (page) => {
   await press(page, words.cta_continue);
   await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
