@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { clash } from './clash';
 import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { written } from '../core/copy';
@@ -634,7 +635,7 @@ function battle(w: Stage, phase: 1 | 2 | 3): void {
   s.phase = phase;
   tyrant.calm = 0;
   tyrant.dragon.object.visible = true;
-  tyrant.who.least = [0.66, 0.33, 0.012][phase - 1]!;
+  tyrant.who.least = [0.66, 0.33, 0.1][phase - 1]!;
   if (phase === 1) {
     s.narrowEye();
     const at = new THREE.Vector3(EYE.x, EYE.y, EYE.z + 60);
@@ -748,15 +749,29 @@ const a4_ignis: Scene<Stage> = {
       say: ['dialogue.a4_ignis.06_kael'],
       enter(w) { battle(w, 3); w.hud.title('combat.boss_phase_3', 3.5); },
       update: (w, dt) => lightning(w, dt, 6),
-      hint: (w) => (act(w).skirmish.fight!.storm.charge > 0.5 && act(w).tyrant!.who.vigour < 0.12 ? BREATH : tyrantHint(w)),
-      until: (w) => act(w).tyrant!.who.vigour <= 0.013,
+      hint: (w) => (act(w).skirmish.fight!.storm.charge > 0.5 && act(w).tyrant!.who.vigour < 0.2 ? BREATH : tyrantHint(w)),
+      until: (w) => act(w).tyrant!.who.vigour <= 0.101,
     },
+    // Fire against fire
+    clash(act, BREATH, (w) => {
+      const s = act(w);
+      s.skirmish.leave();
+      w.dim = 1.35;
+      w.letGo();
+      s.strikes = 1.1;
+      s.gale = 0;
+      w.set({ ...SEA_STORM, height: 4, cover: 0.97, veil: 0.6, storm: 1, key: -1.7 }, 2.7, 'last_fight');
+      s.closeNight();
+      audio.play('ignis_pain', s.tyrant!.puppet.at);
+    }),
     {
       // Nobody dies. The fire goes out of it, and what is left is an old dragon that has been in pain for a long time
       say: ['dialogue.a4_ignis.07_kael'],
       enter(w) {
         const s = act(w), t = s.tyrant!;
         s.skirmish.leave();
+        s.contest = undefined;
+        s.pace = 1;
         // A cut to black on its cry, and then open water past the last stacks, with the evening light behind them both
         w.dim = 1.35;
         w.letGo();
@@ -881,7 +896,7 @@ const a4_dawn: Scene<Stage> = {
       enter(w) {
         const s = act(w);
         s.film({
-          seconds: 13, in: 1.6, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
+          seconds: 60, in: 1.6, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
           pose(t, eye, at) {
             const { position: q, heading: h } = w.ride!.state, back = smootherstep(t, 1, 12.5), r = lerp(17, 88, back);
             eye.set(q.x - Math.sin(h + 0.4) * r, q.y + lerp(3, 17, back), q.z - Math.cos(h + 0.4) * r);
@@ -892,9 +907,10 @@ const a4_dawn: Scene<Stage> = {
       update(w, dt, t) {
         beside(w, dt);
         if (t > 3 && t - dt <= 3) audio.vael('joy', w.hero.position);
-        act(w).dark = t > 12.5;
+        // Nobody speaks in the dark
+        act(w).dark = t > 12.5 && quiet(w);
       },
-      until: (w, t) => t > 13 && quiet(w),
+      until: (w) => act(w).dark && w.dim >= 1,
     },
   ],
   end: (w) => { act(w).welcome(false); act(w).astrid?.dragon.hide(); },

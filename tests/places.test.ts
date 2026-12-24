@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { DECK, RAID_DECKS } from '../src/story/places';
 import { figure, seats } from '../src/world/spectators';
-import { KEPT, QUAY } from '../src/world/skarhold';
+import { GAP, KEPT, QUAY } from '../src/world/skarhold';
 import { armoury, COURT_AT, courtyard } from '../src/world/academy';
 import { COURT } from '../src/world/court';
 import { Collider, type Contact } from '../src/physics/collider';
@@ -49,6 +49,15 @@ describe('the crane', () => {
 });
 
 describe("the fishers' deck", () => {
+  it('leaves the first walk of the story free, from where it starts to the gap in the rail', () => {
+    expect(GAP).toEqual([DECK.rail.x, DECK.rail.z]);
+    const turn = (17 * Math.PI) / 180;
+    for (let far = 0; far < 13; far += 0.25) {
+      const [dx, dz] = [DECK.start.x + Math.sin(DECK.ahead) * far - DECK.spawn.x, DECK.start.z + Math.cos(DECK.ahead) * far - DECK.spawn.z], left = dx * Math.cos(turn) - dz * Math.sin(turn), out = dx * Math.sin(turn) + dz * Math.cos(turn);
+      for (const [piece, l, o] of QUAY) expect(Math.hypot(l - left, o - out), `${piece} beside the way, ${far} m on`).toBeGreaterThan(1.4);
+    }
+  });
+
   it('knows which decks the drakes burn and where the story has people in the raid', () => {
     expect(KEPT.map(([x, y, z]) => [x, y, z])).toEqual([...RAID_DECKS, ...DECK.folk].map((p) => p.toArray()));
   });

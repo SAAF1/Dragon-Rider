@@ -62,7 +62,7 @@ function standing(): THREE.BufferGeometry {
   return mergeGeometries([upright, ...folded, ...legs]);
 }
 
-interface Gull { home: THREE.Vector3; at: THREE.Vector3; way: THREE.Vector3; heading: number; bank: number; perch: number; left: number; round: number; flap: number; phase: number; size: number }
+interface Gull { home: THREE.Vector3; at: THREE.Vector3; way: THREE.Vector3; heading: number; bank: number; perch: number; left: number; round: number; flap: number; phase: number; size: number; big: number }
 const v = new THREE.Vector3(), to = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), s = new THREE.Vector3();
 const PACE = 8.5;
 
@@ -77,8 +77,8 @@ export class Gulls extends THREE.Group {
   private last = -1;
   private readonly random = rng(91);
 
-  /** perches: places to stand on; without any, they stay up. over: the middles of their rounds, shared out among them. wide: how many times as wide their rounds are. */
-  constructor(private readonly perches: readonly THREE.Vector3[], private readonly over: readonly THREE.Vector3[], count: number, private readonly wide = 1) {
+  /** perches: places to stand on; without any, they stay up. over: the middles of their rounds, shared out among them. wide: how many times as wide their rounds are. big: how many times as large the birds are. dark: brown birds of prey, which show before cloud. */
+  constructor(private readonly perches: readonly THREE.Vector3[], private readonly over: readonly THREE.Vector3[], count: number, private readonly wide = 1, private readonly big = 1, dark = false) {
     super();
     const { random } = this;
     this.sideways = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -86,6 +86,7 @@ export class Gulls extends THREE.Group {
     this.strokes = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
     const plain = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
     const beating = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
+    if (dark) beating.color.set(0x4a3c30);
     const out = attribute<'float'>('beat', 'float'), stroke = attribute<'vec2'>('stroke', 'vec2');
     // The arm swings from the shoulder and the hand follows a little later
     const swing = sin(stroke.x).mul(stroke.y).mul(out).mul(0.75).add(sin(stroke.x.sub(0.9)).mul(stroke.y).mul(out.sub(0.36).max(0)).mul(1.1)).add(stroke.y.oneMinus().mul(out).mul(0.16));
@@ -103,7 +104,7 @@ export class Gulls extends THREE.Group {
     }
     this.birds = Array.from({ length: count }, (_, i) => {
       const sits = perches.length > 0 && i < count * 0.6, home = over[i % over.length]!, perch = sits ? this.free([]) : -1;
-      return { home, at: (sits ? perches[perch]! : home.clone().add(new THREE.Vector3((random() - 0.5) * 50, random() * 14, (random() - 0.5) * 50))).clone(), way: new THREE.Vector3(1, 0, 0), heading: random() * 6.3, bank: 0, perch, left: 6 + random() * 40, round: random() * 6.3, flap: 0.3, phase: random() * 6, size: 0.95 + random() * 0.25 };
+      return { home, at: (sits ? perches[perch]! : home.clone().add(new THREE.Vector3((random() - 0.5) * 50, random() * 14, (random() - 0.5) * 50))).clone(), way: new THREE.Vector3(1, 0, 0), heading: random() * 6.3, bank: 0, perch, left: 6 + random() * 40, round: random() * 6.3, flap: 0.3, phase: random() * 6, size: 0.95 + random() * 0.25, big };
     });
   }
 
@@ -127,7 +128,7 @@ export class Gulls extends THREE.Group {
     const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.1);
     this.last = time;
     // Once a raid has scattered them, nobody looks for gulls far off
-    const far = HEED.raid ? 130 : 420 + 280 * (this.wide - 1);
+    const far = HEED.raid ? 130 : (420 + 280 * (this.wide - 1)) * this.big;
     this.visible = this.over.some((o) => camera.position.distanceTo(o) < far);
     if (!this.visible) return;
     let up = 0, down = 0;
@@ -137,7 +138,7 @@ export class Gulls extends THREE.Group {
       if (sits) this.still.setMatrixAt(down++, m.compose(b.at, q.setFromEuler(e.set(0, b.heading, 0)), s.setScalar(b.size)));
       else {
         this.strokes.setXY(up, b.phase, b.flap);
-        m.compose(b.at, q.setFromEuler(e.set(-Math.asin(THREE.MathUtils.clamp(b.way.y / PACE, -0.7, 0.7)), b.heading, b.bank, 'YXZ')), s.setScalar(b.size * 1.05));
+        m.compose(b.at, q.setFromEuler(e.set(-Math.asin(THREE.MathUtils.clamp(b.way.y / PACE, -0.7, 0.7)), b.heading, b.bank, 'YXZ')), s.setScalar(b.size * b.big * 1.05));
         this.sideways.setXYZ(up, m.elements[0], m.elements[1], m.elements[2]);
         this.upward.setXYZ(up, m.elements[4], m.elements[5], m.elements[6]);
         this.air.setMatrixAt(up++, m);
