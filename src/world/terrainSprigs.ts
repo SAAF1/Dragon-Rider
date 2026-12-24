@@ -69,12 +69,14 @@ class Shape {
       if (!i) a = along.clone().cross(Math.abs(along.y) > 0.9 ? v(1, 0, 0) : UP);
       a.addScaledVector(along, -a.dot(along)).normalize();
       const b = along.clone().cross(a), ring = this.position.length / 3;
+      // The scars of birch bark lie across it, so its picture runs up and down again from ring to ring, or they would be drawn out into stripes.
+      const up = bark === 'pale' ? (i % 2 ? 0.05 : 0.95) : 1 - (off + (i / (path.length - 1)) * 0.6);
       for (let k = 0; k <= sides; k++) {
         const angle = (k / sides) * Math.PI * 2 + shift;
         const n = a.clone().multiplyScalar(Math.cos(angle)).addScaledVector(b, Math.sin(angle));
         const swell = ribs?.(i, (k % sides) / sides * Math.PI * 2) ?? 0;
         // The bark's picture repeats sideways, so once round meets itself.
-        this.corner(p.clone().addScaledVector(n, radii[i]! * (1 + swell)), n, x + 3 + (k / sides) * (w - 6), y + 4 + (1 - (off + (i / (path.length - 1)) * 0.6)) * (h - 8),
+        this.corner(p.clone().addScaledVector(n, radii[i]! * (1 + swell)), n, x + 3 + (k / sides) * (w - 6), y + 4 + up * (h - 8),
           [p.y * p.y * 0.12, light(p) * (1 + Math.min(swell, 0) * 1.6), WOOD, 0.5]);
         if (last >= 0 && k) this.index.push(last + k - 1, last + k, ring + k - 1, ring + k - 1, last + k, ring + k);
       }

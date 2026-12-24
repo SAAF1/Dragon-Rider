@@ -131,7 +131,7 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   material.roughnessNode = float(0.78);
 
   // A leaf lets about as much light through as it throws back, most of it straight on
-  const through = max(dot(normal, SUN.direction).negate(), 0).mul(crown ? 0.08 : 0.16).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.2)).add(0.015).mul(float(1).sub(wood));
+  const through = max(dot(normal, SUN.direction).negate(), 0).mul(crown ? 0.08 : 0.16).add(pow(max(dot(view, SUN.direction), 0), 4).mul(crown ? 0.12 : 0.2)).add(0.015).mul(float(1).sub(wood));
   const glow = varying(look.w);
   material.emissiveNode = colour.mul(crown ? vec3(0.9, 0.86, 0.48) : vec3(0.95, 0.82, 0.34)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(LIGHT.sunShare(positionWorld)).mul(through)
     .add(LIGHT.fill(positionWorld, normal.negate() as THREE.Node<'vec3'>).mul(float(1).sub(wood)).mul(0.13))).mul(light)
