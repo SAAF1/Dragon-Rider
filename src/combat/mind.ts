@@ -2,7 +2,7 @@ import type { Rail } from '../play/rail';
 import { idlePilot, TUNING, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 
 /** What a rival dragon is up to. It always shows what comes next: a breath follows a roar, and after an attack it turns away. */
-export type Plan = 'roam' | 'stalk' | 'warn' | 'breathe' | 'peel' | 'reel' | 'flee';
+export type Plan = 'roam' | 'stalk' | 'warn' | 'breathe' | 'peel' | 'reel' | 'flee' | 'raze';
 
 export interface Quarry { position: Vec3; velocity: Vec3 }
 export interface Senses {
@@ -11,6 +11,8 @@ export interface Senses {
   turn: boolean;
   /** Share of a straight way that is free of rock. */
   open(from: Vec3, to: Vec3): number;
+  /** Something on the ground to set on fire while it is not its turn to attack. */
+  prey?: Vec3 | undefined;
   /** The place it circles when nothing is going on. */
   home: Vec3;
 }
@@ -22,6 +24,8 @@ const LASTS: Partial<Record<Plan, [seconds: number, next: Plan]>> = { warn: [WAR
 /** It breathes from within this distance, and turns away nearer than that. */
 const FIRE_AT = 78, TOO_NEAR = 24;
 const FLOOR = 24;
+/** Seconds that it waits for its turn before it dives on the prey, and within what distance it breathes on it and pulls out. */
+const BORED = 4, SCORCH_AT = 115, PULL_OUT = 62;
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const size = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
@@ -40,7 +44,7 @@ export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot): vo
 }
 
 /** Whoever flies a rival: tells the fight what it is up to, and steers. */
-export interface Brain { plan: Plan; since: number; readonly pilot: Pilot; become(plan: Plan): void; rail?: Rail | undefined; think(s: FlightState, senses: Senses, dt: number): Pilot }
+export interface Brain { plan: Plan; since: number; readonly pilot: Pilot; become(plan: Plan): void; rail?: Rail | undefined; readonly prey?: Vec3 | undefined; readonly scorching?: boolean; readonly razed?: number; think(s: FlightState, senses: Senses, dt: number): Pilot }
 
 /** Flies one rival. Decides now and then, steers all the time. */
 export class Mind implements Brain {
@@ -56,6 +60,12 @@ export class Mind implements Brain {
   private dodging = 0;
   /** Seconds that it has been trying to get at Vael. */
   private trying = 0;
+  private idle = 0;
+  /** What it is diving on, and whether its fire reaches it by now. */
+  prey?: Vec3 | undefined;
+  scorching = false;
+  /** Times that it finished setting its prey on fire. */
+  razed = 0;
 
   constructor(private readonly random: () => number, private readonly pace = 40) {
     this.side = random() < 0.5 ? 1 : -1;
@@ -82,8 +92,22 @@ export class Mind implements Brain {
     this.trying = this.plan === 'stalk' && senses.turn ? this.trying + (far < 160 ? dt : 0) : 0;
     if (this.trying > 7) this.become('peel');
 
+    this.idle = senses.prey && !senses.turn && (this.plan === 'stalk' || this.plan === 'roam') ? this.idle + dt : 0;
+    if (this.idle > BORED) this.become('raze');
+    const { prey } = senses, down = prey && { x: prey.x - p.x, y: prey.y + 14 - p.y, z: prey.z - p.z }, drop = down ? size(down) : 0;
+    this.prey = this.plan === 'raze' ? prey : undefined;
+    this.scorching = this.plan === 'raze' && drop < SCORCH_AT;
+    if (this.plan === 'raze' && (!down || drop < PULL_OUT || this.since > 16)) {
+      if (down && drop < PULL_OUT) this.razed++;
+      this.scorching = false;
+      this.become('peel');
+    }
+
     let pace = this.pace;
-    if (this.plan === 'roam' || !quarry) {
+    if (this.plan === 'raze' && down) {
+      Object.assign(way, down);
+      pace = 44;
+    } else if (this.plan === 'roam' || !quarry) {
       // Wide rounds about home, never quite level
       const out = { x: p.x - home.x, z: p.z - home.z }, r = Math.max(Math.hypot(out.x, out.z), 1), in_ = clamp((r - 230) / 160, -0.7, 1.6);
       way.x = (out.z / r) * side - (out.x / r) * in_;

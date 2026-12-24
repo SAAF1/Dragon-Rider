@@ -145,6 +145,18 @@ export class StoryHud {
     this.key.replaceChildren(...(after === undefined ? [...caps(hint.keys), words(before)] : [words(before), ...caps(hint.keys), words(after)]));
   }
 
+  private showBars(bars: readonly Bar[] = []): void {
+    this.bars.hidden = !bars.length;
+    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
+    bars.forEach(({ left }, i) => {
+      const row = this.bars.children[i] as HTMLElement;
+      row.classList.toggle('beaten', left <= 0);
+      row.classList.toggle('low', left < 0.35);
+      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
+    });
+  }
+
+
   private showTally(tally: Tally | undefined): void {
     this.tally.hidden = !tally;
     if (!tally) return;
@@ -158,17 +170,6 @@ export class StoryHud {
       row('lynxes', tally.of, tally.gone), row('eggs', tally.lives, tally.jostles),
       el('span', 'charge', undefined, ...caps(FOOT_KEYS.burst), el('span', 'bar', undefined, this.charge), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])),
     );
-  }
-
-  private showBars(bars: readonly Bar[] = []): void {
-    this.bars.hidden = !bars.length;
-    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
-    bars.forEach(({ left }, i) => {
-      const row = this.bars.children[i] as HTMLElement;
-      row.classList.toggle('beaten', left <= 0);
-      row.classList.toggle('low', left < 0.35);
-      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
-    });
   }
 
   private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {

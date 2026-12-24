@@ -28,7 +28,7 @@ export class FightHud {
     this.node.remove();
   }
 
-  show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera): void {
+  show({ fight, hunted, notice }: Pick<Skirmish, 'hunted' | 'notice'> & { fight?: Skirmish['fight'] }, camera: THREE.PerspectiveCamera): void {
     const on = !!fight && (hunted || notice.cleared || notice.downed);
     this.node.hidden = !on;
     if (!on) return;
@@ -52,7 +52,7 @@ export class FightHud {
       if (behind) { x = -x; y = -1; }
       const reach = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), outside = behind || reach > 1;
       if (outside && reach > 0) { x /= reach; y /= reach; }
-      const angry = r.mind!.plan === 'warn' || r.mind!.plan === 'breathe';
+      const angry = r.mind!.plan === 'warn' || r.mind!.plan === 'breathe' || r.mind!.plan === 'raze';
       node.className = `rival${outside ? ' edge' : ''}${angry ? ' angry' : ''}${r === fight.target ? ' target' : ''}${r === fight.target && fight.locked ? ' locked' : ''}`;
       node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;
       node.style.top = `${((1 - y) * 50).toFixed(2)}vh`;

@@ -6,7 +6,7 @@ import { ACT_TWO } from './actTwo';
 import { ACT_THREE } from './actThree';
 import type { CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
-import { RAID } from './raid';
+import { FightHud } from '../ui/fightHud';
 import { LEDGE } from './places';
 import { Runner, type Scene } from './runner';
 import { Winnings } from './save';
@@ -24,11 +24,13 @@ export const FIRST_SCENE = 'a1_hum';
 /** How long the closing card stays, in seconds. */
 const CARD = 4.5;
 const STILL = idleFeet();
+const NOBODY = { hunted: false, notice: { downed: false, incoming: false, staggered: false, cleared: false } };
 
 /** The story being played: joins the runner, the stage, the controls and the screen. */
 export class StorySession {
   readonly runner: Runner<Stage>;
   private readonly hud: StoryHud;
+  private readonly fightHud: FightHud;
   private closing = 0;
   /** Title of the act being played. */
   private act: CopyKey;
@@ -37,6 +39,7 @@ export class StorySession {
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
     this.hud = stage.hud = new StoryHud(ui);
+    this.fightHud = new FightHud(ui);
     stage.trial = new TrialHud(ui.querySelector<HTMLElement>('.story')!);
     stage.shop = new ShopCard(ui.querySelector<HTMLElement>('.story')!);
     const won = stage.winnings = new Winnings(scene);
@@ -74,7 +77,8 @@ export class StorySession {
     const pilot = flying ? controls.read(dt, invertPitch) : undefined;
     // Behind the curtain nothing moves
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
-    stage.spitting = !!stage.ride && controls.spitting && runner.curtain < 0.6;
+    stage.breathing = !!stage.ride && controls.fire && runner.curtain < 0.6;
+    if (stage.raid && controls.aimed) stage.raid.fight!.lock();
     feet.tool = flying ? controls.hooked : feet.tool;
     const { ride } = stage;
     if (ride && runner.phase === 'playing' && !stage.director.showing) {
@@ -99,13 +103,14 @@ export class StorySession {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
-    const { fight, raid, } = stage, state = stage.ride?.kael ?? stage.flying;
+    const { fight } = stage, state = stage.ride?.kael ?? stage.flying;
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
-      bars: stage.score ?? (raid && [...raid.raiders.map((r) => ({ name: 'combat.enemy_crimson_drake' as const, left: r.resolve / RAID.resolve, foe: true })), { name: 'names.vael', left: raid.health / RAID.health, foe: false }]),
+      bars: stage.score,
       flying: !filmed && state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
+    this.fightHud.show(stage.raid ?? NOBODY, this.camera);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
   }
 
@@ -126,7 +131,7 @@ export class StorySession {
       goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,
       wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
-      raid: stage.raid && { health: stage.raid.health, routed: stage.raid.routed, burning: stage.raid.burning.size, hits: stage.hits, target: stage.target, inbound: stage.inbound, raiders: stage.raid.raiders.map(({ x, y, z, mood, resolve }) => ({ x, y, z, mood, resolve })) },
+      raid: stage.raid && { vigour: stage.raid.fight!.vael.vigour, breath: stage.raid.fight!.vael.breath, down: stage.raid.fight!.down, routed: stage.routed, burning: stage.raid.burning.size, incoming: stage.raid.notice.incoming, target: stage.raid.fight!.target?.state.position, rivals: stage.raid.fight!.rivals.map((r) => ({ ...flat(r.state.position), plan: r.mind!.plan, vigour: r.vigour, clear: stage.clearance(r.state.position) })) },
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
       camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
     };
@@ -143,5 +148,6 @@ export class StorySession {
 
   dispose(): void {
     this.stage.setActive(false);
+    this.fightHud.dispose();
   }
 }

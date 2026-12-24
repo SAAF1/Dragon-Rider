@@ -19,6 +19,8 @@ export interface Fighter {
   unhurt: number;
   /** Times it was touched in a friendly bout. */
   touched?: number;
+  /** Blows hurt it this many times less. */
+  tough?: number;
   /** Rivals only. */
   mind?: Brain;
 }
@@ -197,11 +199,11 @@ export class Fight {
     if (!mind) return;
     const to = sub(vael.state.position, r.mouth), far = size(to), ahead = nose(r.state);
     // Its head follows Vael as far as its neck can turn
-    const way = unit(along(to, velocity(vael.state), Math.min(far / 90, 1) * 0.6)), free = dot(way, ahead) > 0.72;
+    const way = mind.prey ? unit(sub(mind.prey, r.mouth)) : unit(along(to, velocity(vael.state), Math.min(far / 90, 1) * 0.6)), free = dot(way, ahead) > 0.72;
     Object.assign(r.aim, free ? way : ahead);
     if (mind.plan === 'warn' && mind.since === 0) this.news.push({ kind: 'warn', at: { ...r.mouth }, who: r });
     const was = r.blowing;
-    r.blowing = mind.plan === 'breathe' && far < 70;
+    r.blowing = (mind.plan === 'breathe' && far < 70) || !!mind.scorching;
     if (mind.plan === 'breathe' && !r.blowing && !was) {
       // Too far for an arc: three bolts instead
       const n = Math.floor(mind.since / 0.36), before = Math.floor((mind.since - dt) / 0.36);
@@ -240,7 +242,7 @@ export class Fight {
       this.news.push({ kind: 'hit', at: { ...who.state.position }, who, push, strength: Math.max(strength, 0.35) });
       return;
     }
-    who.vigour = Math.max(0, who.vigour - much);
+    who.vigour = Math.max(0, who.vigour - much / (who.tough ?? 1));
     who.unhurt = 0;
     this.news.push({ kind, at: { ...who.state.position }, who, push, strength });
     if (who.vigour > 0) return;
@@ -304,7 +306,7 @@ export class Fight {
         }
         if (near > bolt.reach) continue;
         this.hurt(who, who === vael ? bolt.hurtsVael : bolt.hurts, along({ x: 0, y: 2, z: 0 }, unit(b.going), 8), 0.45, 'hit');
-        if (who.vigour > 0 && who.mind?.plan === 'warn') who.mind.become('reel'); // a hit in time stops the breath
+        if (who.vigour > 0 && (who.mind?.plan === 'warn' || who.mind?.plan === 'raze')) who.mind.become('reel'); // a hit in time stops the breath
         done = true;
       }
       if (!done && this.ground.open(b.at, next) < 1) done = true;

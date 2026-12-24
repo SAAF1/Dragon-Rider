@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { audio } from '../audio';
+import type { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Spring } from '../dragon/spring';
 import type { Collider } from '../physics/collider';
@@ -64,15 +64,17 @@ export class Leap {
   private around = 0;
 
   constructor(
-    private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, private readonly rider: Rider, private readonly glider: THREE.Object3D,
+    private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, private readonly rider: Rider, private readonly glider: Figure,
     private readonly stage: THREE.Object3D, private readonly calm: boolean,
   ) {
-    glider.visible = false;
-    stage.add(glider);
+    // Folded on the back until it is needed, like the one Kael wears on foot
+    rider.object.getObjectByName('socket_back')!.add(glider.object);
+    glider.play('folded', { fade: 0 });
+    glider.object.visible = false;
   }
 
   static async load(camera: THREE.PerspectiveCamera, rocks: Collider, rider: Rider, stage: THREE.Object3D, calm: boolean): Promise<Leap> {
-    return new Leap(camera, rocks, rider, clone(await loadGlider()), stage, calm);
+    return new Leap(camera, rocks, rider, await loadGlider(), stage, calm);
   }
 
   get away(): boolean {
@@ -122,6 +124,7 @@ export class Leap {
       s.pitch = s.aim = dip; s.bank = s.bankRate = s.effort = s.stall = 0;
       this.become('glide');
       this.rider.play('glide', 0.25);
+      this.glider.play('open', { fade: 0 });
       audio.play('glider_open', s.position);
     } else if (this.mode === 'glide' && this.since > 0.4) this.fold();
   }
@@ -129,6 +132,7 @@ export class Leap {
   private fold(): void {
     this.become('fall');
     this.rider.play('fall', 0.3);
+    this.glider.play('open', { fade: 0, rate: -1 });
     audio.play('glider_close', this.state.position);
   }
 
@@ -215,8 +219,6 @@ export class Leap {
     drawn.set(s.position.x, s.position.y, s.position.z);
     if (this.mode === 'glide') {
       body.rotation.set(-s.pitch, s.heading, s.bank, 'YXZ');
-      glider.rotation.copy(body.rotation);
-      glider.position.copy(drawn).add(hang.set(0, 0.25, 0));
       body.position.copy(drawn).add(hang.set(0, -0.98, -0.42).applyEuler(body.rotation));
       this.lie.settle(0.5);
     } else {
@@ -227,9 +229,11 @@ export class Leap {
       // Turned about the belly, not the feet
       body.position.copy(drawn).sub(hang.set(0, 0.95, 0).applyEuler(body.rotation));
     }
-    glider.visible = this.mode === 'glide';
+    glider.object.visible = true;
+    if (glider.finished && glider.playing === 'open') glider.play(this.mode === 'glide' ? 'soar' : 'folded', { fade: this.mode === 'glide' ? 0.3 : 0 });
     body.updateMatrixWorld(true);
     rider.step(dt);
+    glider.update(dt, this.camera);
     this.chase!.update({ x: drawn.x, y: drawn.y, z: drawn.z, heading: s.heading, pitch: this.mode === 'glide' ? s.pitch : Math.max(s.pitch, -0.95), bank: s.bank }, s, 0, sea, time, dt);
 
     const down = Math.max(-s.air.y, 1), over = s.position.y - sea(s.position.x, s.position.z);
@@ -259,7 +263,7 @@ export class Leap {
     const { last, rider, state: s } = this;
     Object.assign(last, { fall: this.falling, speed: Math.hypot(s.air.x, s.air.y, s.air.z), saved: this.saved, count: last.count + 1 });
     this.mode = 'no';
-    this.glider.visible = false;
+    this.glider.object.visible = false;
     rider.regain();
     return 'caught';
   }
@@ -268,7 +272,7 @@ export class Leap {
   end(): void {
     if (!this.away) return;
     this.mode = 'no';
-    this.glider.visible = false;
+    this.glider.object.visible = false;
     this.rider.regain(0);
   }
 

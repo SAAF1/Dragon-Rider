@@ -4,7 +4,8 @@ import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { inView, loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
-import { hideMaterial, membraneMaterial } from './hide';
+import { hideMaterial, membraneMaterial, type WingAir, type WingRest } from './hide';
+import { eyeMaterial } from './eye';
 import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
@@ -26,7 +27,7 @@ export interface Placement {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [45, 160] as const;
+const LOD_AT = [22, 160] as const;
 const BEATS_PER_SECOND = 0.62;
 /** Height of the body's middle above its feet at tier 1: the point that the flight model moves and turns. */
 const MIDDLE = 1.45;
@@ -38,14 +39,27 @@ const turn = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
 
+const LIDS = [['eyelid_L', 1], ['eyelid_R', -1]] as const;
+const HINGE = new THREE.Vector3(0, 1, 0);
+const closed = (wrist?: Turns[string]) => (wrist ? Math.min(Math.abs(wrist[1]) / 92, 1) : 0);
+
+/** Files store positions packed into -1..1. The skeleton holds what unpacks them. */
+function restOf(mesh: THREE.SkinnedMesh, rig: THREE.Object3D): WingRest {
+  const bone = mesh.skeleton.bones[0]!, home = mesh.worldToLocal(rig.getWorldPosition(new THREE.Vector3()));
+  const unpack = mesh.matrixWorld.clone().invert().multiply(bone.matrixWorld).multiply(mesh.skeleton.boneInverses[0]!).multiply(mesh.bindMatrix);
+  const [scale, offset] = [new THREE.Vector3(), new THREE.Vector3()];
+  unpack.decompose(offset, new THREE.Quaternion(), scale);
+  return { scale, offset: offset.sub(home), wrist: mesh.worldToLocal(rig.getObjectByName('wing_wrist_L')!.getWorldPosition(new THREE.Vector3())).sub(home) };
+}
+
 export class Dragon implements WorldPart {
   readonly object = new THREE.Group();
   private readonly levels: THREE.Object3D[];
   private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
   private readonly storm: { value: number } = { value: 0 };
-  /** What the wing skin feels: seconds, and airspeed as a share of 30 m/s. */
-  private readonly air = { time: 0, speed: 0.6 };
+  /** What the wing skin feels: seconds, airspeed as a share of 30 m/s, and how far each wing is closed. */
+  private readonly air: WingAir = { time: 0, speed: 0.6, foldLeft: 0, foldRight: 0 };
   private readonly tipMesh: THREE.SkinnedMesh;
   private readonly tips: { vertex: number; at: THREE.Vector3 }[];
   private placement?: Placement;
@@ -67,17 +81,6 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Several wild ones of another colour and build that share one model. They are never drawn at the finest level. */
-  static async wild(name: string, count: number, tint: THREE.Color, stage: Stage): Promise<Dragon[]> {
-    const { scene } = await loadAsset(name);
-    return Array.from({ length: count }, () => {
-      const dragon = new Dragon(name, clone(scene) as THREE.Group, false, tint);
-      dragon.build = stage;
-      dragon.finest = 1;
-      return dragon;
-    });
-  }
-
   /** Its build in flight, and the finest level of detail it is worth. */
   build: Stage = 'tier_1_scout';
   finest = 0;
@@ -95,7 +98,7 @@ export class Dragon implements WorldPart {
   get veins(): number { return this.storm.value; }
   set veins(value: number) { this.storm.value = value; }
 
-  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
+  private constructor(name: string, model: THREE.Group, hero = true) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -133,7 +136,8 @@ export class Dragon implements WorldPart {
       node.receiveShadow = true;
       node.castShadow = !node.layers.isEnabled(0) && !(node.material as THREE.Material).name.endsWith('_eye'); // only the stand-ins cast
       const source = node.material as THREE.MeshStandardMaterial;
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
+      if (source.name.endsWith('_membrane')) node.userData.rest = restOf(node, rig);
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : source.name.endsWith('_hatchling_eye') ? () => eyeMaterial(source) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
@@ -200,9 +204,19 @@ export class Dragon implements WorldPart {
       turn.setFromEuler(angles).premultiply(back).multiply(frame);
       bone.quaternion.premultiply(turn);
     }
+    // A closed wing has its wrist turned by about 90 degrees
+    [this.air.foldLeft, this.air.foldRight] = [closed(turns.wing_wrist_L), closed(turns.wing_wrist_R)];
     if (this.melt.left <= 0) return;
     const share = THREE.MathUtils.smootherstep(1 - this.melt.left / this.melt.long, 0, 1);
     for (const [name, { bone }] of this.bones) bone.quaternion.slerpQuaternions(this.was.get(name)!, turn.copy(bone.quaternion), share);
+  }
+
+  /** Close the eyes: 0 is open, 1 shut. Each lid turns about its own bone, which lies along the hinge. */
+  blink(shut: number): void {
+    for (const [name, sign] of LIDS) {
+      const lid = this.bones.get(name);
+      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(HINGE, sign * shut * THREE.MathUtils.degToRad(94)));
+    }
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */

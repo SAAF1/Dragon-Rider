@@ -2,10 +2,12 @@ import * as THREE from 'three/webgpu';
 import type { Dragon, FlightAttitude } from '../dragon/dragon';
 import type { FlightMotion } from '../dragon/flight';
 import { Spring } from '../dragon/spring';
+import { AIR } from '../light/worldField';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import { Figure } from './figure';
+import { HAIR, SCARF, Windblown } from './windblown';
 
 /**
  * Kael in the saddle on Vael, with the gear.
@@ -17,7 +19,7 @@ import { Figure } from './figure';
  *   rider.hit(push, strength);                    // with Vael's hit()
  *   rider.wear({ saddle: true, fin: false, winch: false });
  *
- * She leads the turns: her weight goes over before Vael rolls. Climbs and dives press her down or lift her out of the seat,
+ * The faster they go, the lower she lies over Vael's neck. She leads the turns: her weight goes over before Vael rolls. Climbs and dives press her down or lift her out of the seat,
  * her hands and feet stay on the horn and in the stirrups, and her eyes stay close to level and look where the flight is going.
  */
 
@@ -25,6 +27,8 @@ const GEAR = { saddle: ['gear_saddle', 'socket_saddle'], fin: ['gear_tail_fin', 
 export type Gear = keyof typeof GEAR;
 /** Distance in metres where the gear's simpler model takes over, and where it is too small to see. */
 const GEAR_LOD = [12, 220] as const;
+/** Beyond this many metres her loose hair is thinner than a pixel. */
+const LOOSE_UNTIL = 40;
 
 const { clamp, degToRad } = THREE.MathUtils;
 const [a, b, c, target, axis] = Array.from({ length: 5 }, () => new THREE.Vector3());
@@ -76,6 +80,9 @@ class Grip {
   }
 }
 
+/** How far she lies down over the neck, 0 to 1: a hand's width at an easy pace, flat against it in a dive, sitting up to brake. */
+const low = (motion: FlightMotion) => clamp(0.18 + THREE.MathUtils.smoothstep(motion.speed, 14, 40) * 0.72 + motion.tuck * 0.5 - motion.flare * 0.8, 0, 1);
+
 export class Rider implements WorldPart {
   /** Kael. She hangs on Vael's saddle, so this needs no place in the scene of its own. */
   readonly object: THREE.Object3D;
@@ -84,13 +91,19 @@ export class Rider implements WorldPart {
   private readonly grips: Grip[];
   private readonly bones = new Map<string, THREE.Object3D>();
   /** Weight to the side (left is positive), how far she ducks, and how far the ride lifts, tips or twists her. */
-  private readonly lean = new Spring(7, 0.8);
+  private readonly lean = new Spring(9, 0.8);
   private readonly duck = new Spring(5, 0.9);
   private readonly rise = new Spring(9, 0.45);
   private readonly tip = new Spring(8, 0.55);
   private readonly tilt = new Spring(8, 0.5);
   private readonly look = new Spring(8, 0.9);
   private readonly nod = new Spring(8, 0.9);
+  private readonly wisps: Windblown[];
+  /** Head and shoulders, which hair and scarf cannot enter. */
+  private readonly solid = [new THREE.Sphere(undefined, 0.105), new THREE.Sphere(undefined, 0.15)];
+  private readonly air = new THREE.Vector3();
+  private readonly was = new THREE.Vector3();
+  private buffet = 0;
   private speed = 0;
   private fresh = true;
   private loose = false;
@@ -135,6 +148,7 @@ export class Rider implements WorldPart {
     this.seat.add(kael.object);
     kael.object.traverse((node) => { if ((node as THREE.Bone).isBone) this.bones.set(node.name, node); });
     const bone = (name: string) => this.bones.get(name)!;
+    this.wisps = [new Windblown(kael.object, bone('head'), HAIR), new Windblown(kael.object, bone('neck'), SCARF)];
     kael.mix({ ride: 1 });
     kael.step(0);
     this.seat.updateWorldMatrix(true, true);
@@ -217,15 +231,16 @@ export class Rider implements WorldPart {
     if (this.fresh) {
       this.fresh = false;
       this.speed = motion.speed;
-      this.duck.settle(motion.tuck);
+      this.duck.settle(low(motion));
+      this.was.set(at.x, at.y, at.z);
     }
     const gain = dt > 0 ? clamp((motion.speed - this.speed) / dt, -25, 25) : 0;
     this.speed = motion.speed;
     // Into the turn: first because she wants it, then because it carries her
-    const lean = this.lean.toward(clamp(-wishRoll * 0.55 - motion.turnRate / 95 - bank / 150, -1, 1), dt);
-    const duck = this.duck.toward(clamp(motion.tuck * 0.95 + THREE.MathUtils.smoothstep(motion.speed, 26, 48) * 0.6 - motion.flare * 0.6, 0, 1), dt);
-    const side = Math.abs(lean), low = duck * (1 - side * 0.45);
-    kael.mix({ ride: Math.max(1 - side - low, 0), ride_lean_left: Math.max(lean, 0), ride_lean_right: Math.max(-lean, 0), ride_crouch: low });
+    const lean = this.lean.toward(clamp(-wishRoll * 0.8 - motion.turnRate / 130 - bank / 210, -1, 1), dt);
+    const duck = this.duck.toward(low(motion), dt);
+    const side = Math.abs(lean), crouch = duck * (1 - side * 0.45);
+    kael.mix({ ride: Math.max(1 - side - crouch, 0), ride_lean_left: Math.max(lean, 0), ride_lean_right: Math.max(-lean, 0), ride_crouch: crouch });
     kael.step(dt);
 
     // Lift presses her into the seat and weightlessness lets her rise from it, a moment after Vael; each downstroke is a small push
@@ -233,7 +248,8 @@ export class Rider implements WorldPart {
     const rise = this.rise.toward(-push, dt);
     const tip = this.tip.toward(clamp(-gain * 0.5 + push * 4.5 - motion.flare * 7, -14, 16), dt);
     const tilt = this.tilt.toward(clamp(motion.roll * 0.035, -9, 9), dt);
-    this.object.position.set(0, clamp(rise * 0.028, -0.018, 0.055), 0);
+    // In the saddle the hips slide towards the inside of the turn
+    this.object.position.set(lean * 0.045, clamp(rise * 0.028, -0.018, 0.055), 0);
     if (this.settling > 0) {
       this.settling -= dt;
       const k = THREE.MathUtils.smootherstep(1 - this.settling / this.settles, 0, 1);
@@ -241,8 +257,12 @@ export class Rider implements WorldPart {
       this.object.quaternion.copy(this.fromTurn).slerp(turn.identity(), k);
     } else this.object.quaternion.identity();
     this.object.updateWorldMatrix(true, true);
-    this.bend('spine_01', tip * 0.45, 0, -tilt * 0.5);
-    this.bend('spine_03', tip * 0.55, 0, -tilt * 0.5);
+    // The wind tugs at her shoulders, never twice alike
+    this.buffet += dt * (2.2 + motion.speed * 0.16);
+    const rough = Math.min(motion.speed / 40, 1.3), t = this.buffet;
+    const shake = (Math.sin(t) + Math.sin(t * 2.3 + 1) * 0.6) * rough * 0.7, sway = (Math.sin(t * 0.71 + 2) + Math.sin(t * 1.9) * 0.5) * rough * 0.8;
+    this.bend('spine_01', tip * 0.45 + crouch * crouch * 13, 0, -tilt * 0.5 - lean * 5);
+    this.bend('spine_03', tip * 0.55 + shake, sway * 0.6 + lean * 6, -tilt * 0.5 + sway);
 
     // Eyes level and on the way ahead. A full roll takes the head along
     const upright = Math.cos(spin), leaning = lean * 26;
@@ -258,6 +278,23 @@ export class Rider implements WorldPart {
     this.bend('neck', nod * 0.35 - tip * 0.4, look * 0.4, level * 0.4);
     this.bend('head', nod * 0.65 - tip * 0.4, look * 0.6, level * 0.6);
     for (const grip of this.grips) grip.hold();
+    if (dt > 0 && this.wisps[0]!.object.visible) this.blow(at, motion, dt);
+  }
+
+  private blow(at: FlightAttitude, motion: FlightMotion, dt: number): void {
+    const { air, was, solid } = this;
+    air.set(was.x - at.x, was.y - at.y, was.z - at.z).divideScalar(dt);
+    was.set(at.x, at.y, at.z);
+    // Standing still while flying, or put somewhere else at once: go by the speed that the flight model gives
+    if (air.length() < motion.speed * 0.5 || air.length() > motion.speed * 1.6 + 10) this.object.getWorldDirection(air).multiplyScalar(-motion.speed);
+    air.x += AIR.wind.value.x;
+    air.z += AIR.wind.value.y;
+    // Vael's neck and her own body shield her from some of it, and the wings throw gusts back at her
+    air.multiplyScalar(0.7);
+    air.y += Math.sin(motion.beat * Math.PI * 2) * 3 * motion.effort;
+    this.bones.get('head')!.getWorldPosition(solid[0]!.center).y += 0.09;
+    this.bones.get('spine_03')!.getWorldPosition(solid[1]!.center);
+    for (const part of this.wisps) part.update(dt, air, solid);
   }
 
   /** A blow, as given to Dragon.hit: she is thrown the other way from Vael. */
@@ -269,7 +306,8 @@ export class Rider implements WorldPart {
 
   update(camera: THREE.Camera): void {
     this.kael.choose(camera);
-    const level = pickLod(this.object.getWorldPosition(a).distanceTo(camera.position), GEAR_LOD);
+    const far = this.object.getWorldPosition(a).distanceTo(camera.position), level = pickLod(far, GEAR_LOD);
+    for (const { object } of this.wisps) object.visible = far < LOOSE_UNTIL;
     for (const [kind, levels] of this.gear) levels.forEach((node, i) => { node.visible = i === level && !(kind === 'saddle' && this.bare); });
     if (this.shade) this.shade.visible = !this.bare;
   }

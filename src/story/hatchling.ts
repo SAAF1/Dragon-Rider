@@ -8,10 +8,14 @@ export interface Feelings { /** Head on one side. */ tilt: number; /** Low on it
 const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0 };
 /** Walking speed and the metres that all four feet cover in one round, for a scout. Smaller ones take shorter, quicker steps. */
 const PACE = 2.2, STEP = 2.6;
+/** The newly hatched one has a body of its own, with shorter legs. Vael outgrows it at this age, which falls between two meals. */
+const YOUNG_UNTIL = 0.2, YOUNG_STEP = 1.5;
 /** Scale of a hatchling, where a scout is 1: about 0.9 m from nose to tail, like a big cat. */
 const NEWBORN = 0.13;
 /** The same for a soarer, who is as grown as 2. */
 const SOARER = 1.12;
+
+const spot = new THREE.Vector3();
 
 /** Newly hatched Vael on the ground: walks to places, looks at things and shows feelings. */
 export class Hatchling {
@@ -34,11 +38,25 @@ export class Hatchling {
   private lookY = 0;
   private lookX = 0;
 
-  constructor(private readonly dragon: Dragon) {}
+  private readonly eyes = { y: 0, x: 0, toY: 0, toX: 0, next: 0 };
+  private readonly lids = { at: 2, shut: 0 };
+
+  /** grown is the dragon that will carry Kael, and young the model of a hatchling. Without it, grown is shrunk. */
+  constructor(private readonly grownDragon: Dragon, private readonly young?: Dragon) {}
+
+  private get isYoung(): boolean {
+    return !!this.young && this.grown < YOUNG_UNTIL;
+  }
+
+  /** The body that is on stage. */
+  private get dragon(): Dragon {
+    return this.isYoung ? this.young! : this.grownDragon;
+  }
 
   hide(): void {
     this.shown = false;
-    this.dragon.place(undefined, undefined, false);
+    this.grownDragon.place(undefined, undefined, false);
+    this.young?.place(undefined, undefined, false);
   }
 
   put(at: THREE.Vector3, heading: number, age = 0): void {
@@ -83,7 +101,7 @@ export class Hatchling {
     const { now, wants, at, turns } = this;
     this.grown += (this.age - this.grown) * (1 - Math.exp(-1.3 * dt));
     if (Math.abs(this.age - this.grown) < 0.002) this.grown = this.age;
-    const { size } = this, step = STEP * size, quick = PACE * Math.sqrt(size);
+    const { size, isYoung } = this, step = (isYoung ? YOUNG_STEP : STEP) * size, quick = PACE * Math.sqrt(size);
     let up = 0;
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Feelings)[]) now[key] += (wants[key] - now[key]) * follow(key === 'peck' || key === 'gape' || key === 'shake' ? 16 : 5);
@@ -111,10 +129,16 @@ export class Hatchling {
     this.stride += pace * dt;
     const look = this.watch;
     const wantY = look ? THREE.MathUtils.clamp(wrap(Math.atan2(look.x - at.x, look.z - at.z) - this.heading) * 57.3, -75, 75) : 0;
-    const wantX = look ? THREE.MathUtils.clamp(Math.atan2(look.y - at.y - 2.15 * size, Math.hypot(look.x - at.x, look.z - at.z)) * 57.3, -40, 62) : 0;
+    const wantX = look ? THREE.MathUtils.clamp(Math.atan2(look.y - at.y - (isYoung ? 2.45 : 2.15) * size, Math.hypot(look.x - at.x, look.z - at.z)) * 57.3, -40, 62) : 0;
     this.lookY += (wantY * (1 - now.curl) - this.lookY) * follow(6);
     this.lookX += (wantX * (1 - now.curl) - this.lookX) * follow(6);
 
+    const other = isYoung ? this.grownDragon : this.young;
+    if (other?.object.visible) other.place(undefined, undefined, false);
+    if (isYoung) {
+      this.poseYoung(dt, time, up);
+      return;
+    }
     const breath = Math.sin(time * 2.6), sleep = now.curl;
     const wag = Math.sin(time * 3.1) * (1 - sleep), shiver = Math.sin(time * 34) * now.shake;
     const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
@@ -148,6 +172,73 @@ export class Hatchling {
     const drop = down * 0.65 * size - Math.abs(Math.sin((this.stride / step) * Math.PI * 2)) * 0.13 * size * this.gait;
     this.dragon.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, this.grown, size, dt);
   }
+
+  /**
+   * The hatchling's own model rests on four bent legs with half folded wings, so its poses are small turns away from that.
+   * Its eyes get there first and the head follows; it blinks, and everything about it is a little too big and too quick.
+   */
+  private poseYoung(dt: number, time: number, up: number): void {
+    const { now, at, turns, size, eyes, lids } = this, { sin, max, min } = Math;
+    const sleep = now.curl, awake = 1 - sleep, shiver = sin(time * 34) * now.shake;
+    const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
+    const pair = (name: string, x: number, y: number, z: number) => { set(`${name}_L`, x, y, z); set(`${name}_R`, x, -y, -z); };
+    const breath = sin(time * (sleep > 0.5 ? 1.7 : 3.4));
+    const a = (this.stride / (YOUNG_STEP * size)) * Math.PI * 2, walk = this.gait;
+
+    // Glances: the eyes jump, never glide
+    if (time > eyes.next || time < eyes.next - 5) {
+      eyes.next = time + 0.5 + Math.random() * 1.9;
+      eyes.toY = (Math.random() - 0.5) * 13;
+      eyes.toX = (Math.random() - 0.5) * 7;
+    }
+    const jump = 1 - Math.exp(-28 * dt);
+    eyes.y += (eyes.toY - eyes.y) * jump;
+    eyes.x += (eyes.toX - eyes.x) * jump;
+    const [aheadY, aheadX] = [THREE.MathUtils.clamp(this.lookY * 0.16 + eyes.y, -16, 16), THREE.MathUtils.clamp(-this.lookX * 0.12 + eyes.x, -9, 9)];
+    // Both turn in towards what is in front of its nose
+    set('eye_L', aheadX, aheadY - 9, 0);
+    set('eye_R', aheadX, aheadY + 9, 0);
+
+    set('root', 0, 0, shiver * 6 + sin(a) * 2.5 * walk);
+    set('spine_02', breath * 0.7, 0, 0);
+    set('spine_04', -breath * 0.5 + now.crouch * 5, sin(a) * 4 * walk, 0);
+    set('jaw', 14 * now.gape, 0, 0);
+    const nod = sin(a * 2 + 0.6) * 1.6 * walk;
+    for (let i = 1; i <= 4; i++) set(`neck_0${i}`, -this.lookX * 0.13 + now.peck * 10 + sleep * 7 + breath * 0.4 + nod * 0.5, this.lookY * 0.15 + sleep * 13, shiver * 4 + now.tilt * 4);
+    set('head', -this.lookX * 0.36 - now.peck * 8 - now.gape * 7 - nod * 2, this.lookY * 0.30 + sleep * 12, now.tilt * 21 + sleep * 12 + shiver * 9);
+    const wag = sin(time * (4 + 3 * now.flutter)) * awake;
+    for (let i = 1; i <= 8; i++) set(`tail_0${i}`, (i < 4 ? 2 : -3) * awake - sin(time * 1.3 - i * 0.5) * 1.5 * awake, wag * (2 + i * 1.1) * (0.55 + 0.6 * walk + 0.4 * now.flutter) - sleep * 20, 0);
+
+    // Wings: folded closer when calm, thrown open when excited or in the air. It cannot fly, but it does not know that
+    const open = min(max(now.flutter, up > 0 ? 1 : 0), 1), beat = sin(time * 19) * open, rest = 1 - open;
+    pair('wing_shoulder', 0, 10 * rest - 18 * open, -9 * rest - 8 * sleep + 15 * open + beat * 19 + shiver * 4 + breath * 0.8);
+    pair('wing_elbow', 0, 8 * rest - 18 * open, beat * 8 - 4 * rest);
+    pair('wing_wrist', 0, 5 * rest - 34 * open, beat * 8);
+    for (let i = 1; i <= 5; i++) pair(`wing_finger_${i}`, 0, (i - 3) * -4 * open + (i - 2) * 3 * rest, beat * 4);
+
+    // Opposite corners step together
+    const down = max(now.crouch * 0.55, sleep);
+    for (const [side, s] of [['L', 1], ['R', -1]] as const) {
+      const front = sin(a) * s * walk, liftF = max(0, Math.cos(a) * s) * walk, liftR = max(0, -Math.cos(a) * s) * walk;
+      set(`leg_front_${side}`, -front * 21 + down * 30, 0, s * 4 * down);
+      set(`leg_front_lower_${side}`, -liftF * 34 - down * 62, 0, 0);
+      set(`leg_front_foot_${side}`, liftF * 40 + front * 10 + down * 32, 0, 0);
+      set(`leg_rear_${side}`, front * 20 - down * 22, 0, s * 5 * down);
+      set(`leg_rear_lower_${side}`, liftR * 26 + down * 40, 0, 0);
+      set(`leg_rear_hock_${side}`, -liftR * 30 - down * 22, 0, 0);
+      set(`leg_rear_foot_${side}`, liftR * 26 - front * 9 + down * 4, 0, 0);
+    }
+    const drop = max(now.crouch * 0.23, sleep * 0.56) * size + (0.09 - Math.abs(Math.cos(a)) * 0.05) * size * walk;
+    const { young } = this;
+    young!.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, 0, size);
+
+    // A blink takes a sixth of a second, and sometimes a second one follows at once
+    if (time > lids.at + 0.17 || time < lids.at - 9) lids.at = time + (Math.random() < 0.2 ? 0.12 : 1.4 + Math.random() * 3.6);
+    const into = (time - lids.at) / 0.17, blink = into > 0 && into < 1 ? sin(into * Math.PI) : 0;
+    const heavy = max(sleep * 1.05, now.crouch * 0.18, now.shake * 0.85, now.peck * 0.3);
+    lids.shut += (min(heavy, 1) - lids.shut) * (1 - Math.exp(-9 * dt));
+    young!.blink(max(blink, lids.shut));
+  }
 }
 
-const spot = new THREE.Vector3();
+
