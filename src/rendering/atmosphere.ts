@@ -5,7 +5,7 @@ import {
   positionWorld, pow, smoothstep, transformNormalToView, uniform, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { getLook, type LookName } from './looks';
-import { makeCloudDeck } from '../world/greybox';
+import { makeCloudDeck } from './cloudDeck';
 import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '../world/zones';
 import { SUN } from './sun';
 

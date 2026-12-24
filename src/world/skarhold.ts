@@ -1,0 +1,193 @@
+import * as THREE from 'three/webgpu';
+import { Buildings, flags, loadKit, placed, showShadowCasters, Surveyor, windTime, type Placed } from './architecture';
+import type { WorldPart } from './index';
+import { rng } from './noise';
+import { ZONES } from './zones';
+
+const [bx, bz] = ZONES.skarhold.centre;
+/** Where shot 06 looks from. The village faces this way. */
+const VIEW: [number, number] = [bx + 940, bz + 1120];
+const DECK = 12;
+
+/** [piece, share of the deck's length from the stair end (0) to the far end (1), metres in front of the wall, degrees]. */
+type Spot = [piece: string, share: number, out: number, degrees: number];
+
+/** What a terrace carries. bays counts deck modules of 12 m. */
+const PLANS: Record<string, { bays: number; on: Spot[] }> = {
+  fishers: { bays: 5, on: [['hut', 0.24, 0, 8], ['rack', 0.44, 5.5, 4], ['props', 0.36, 6, 0], ['hut', 0.62, 0, -10], ['crane', 0.86, 3, 0]] },
+  homes: { bays: 6, on: [['longhouse', 0.2, -3, 6], ['props', 0.33, 6, 10], ['longhouse', 0.46, -4, -5], ['shed', 0.66, 1, 0], ['hut', 0.85, 0, -8]] },
+  hall: { bays: 7, on: [['hall', 0.33, -6, 4], ['props', 0.52, 6, 0], ['longhouse', 0.68, -3, -7], ['hut', 0.88, 0, 6]] },
+  yard: { bays: 5, on: [['longhouse', 0.24, -3, 5], ['rack', 0.46, 5.5, 0], ['shed', 0.5, 0, -6], ['longhouse', 0.76, -3, -6]] },
+  watch: { bays: 4, on: [['hut', 0.26, 0, 6], ['props', 0.44, 5, 0], ['watchtower', 0.76, 3, 0]] },
+  dock: { bays: 4, on: [['shed', 0.24, 1, 6], ['props', 0.44, 5.5, 0], ['shed', 0.54, 1, -8], ['crane', 0.82, 3, 0]] },
+  cots: { bays: 4, on: [['hut', 0.22, 0, 9], ['shed', 0.5, 1, 0], ['hut', 0.8, 0, -9]] },
+};
+
+interface Spire {
+  axis: [number, number];
+  /** Wall distance to assume where the survey finds nothing. */
+  radius: number;
+  /** Degrees that the middle of its village is turned away from the view, clockwise from above. */
+  turn: number;
+  /** Lowest deck, and stair flights (9 m up, 12 m along) between one deck and the next. */
+  base: number;
+  flights: number;
+  /** Plans from the bottom up. They stand left and right of the stairs in turn, as in the plate. */
+  decks: string[];
+  /** Decks that have a cliff lift at the far end. */
+  lifts: number[];
+}
+const SPIRES: Record<string, Spire> = {
+  great: { axis: [bx - 180, bz - 40], radius: 240, turn: 2, base: 282, flights: 5, decks: ['fishers', 'homes', 'hall', 'yard', 'homes', 'dock', 'yard', 'cots', 'homes', 'watch'], lifts: [0, 1, 4, 6] },
+  east: { axis: [bx + 190, bz - 330], radius: 167, turn: 8, base: 327, flights: 5, decks: ['yard', 'homes', 'watch', 'yard', 'cots', 'watch'], lifts: [0, 3] },
+  outer: { axis: [bx + 420, bz + 60], radius: 92, turn: 0, base: 262, flights: 4, decks: ['cots', 'dock', 'yard', 'watch'], lifts: [1] },
+  south: { axis: [bx - 330, bz + 430], radius: 185, turn: 22, base: 290, flights: 5, decks: ['fishers', 'yard', 'homes', 'cots', 'watch'], lifts: [1, 2] },
+};
+
+/** Rope bridges between decks: [spire, deck number] at each end. */
+const BRIDGES: { from: [string, number]; to: [string, number]; sag: number }[] = [
+  { from: ['great', 2], to: ['east', 1], sag: 9 }, { from: ['great', 6], to: ['east', 5], sag: 9 }, { from: ['outer', 3], to: ['east', 1], sag: 16 },
+  { from: ['south', 1], to: ['great', 1], sag: 9 }, { from: ['south', 4], to: ['great', 5], sag: 9 },
+];
+
+/** A deck once the wall behind it has been found. Distances along it run clockwise from the middle of the stairs. */
+class Ledge {
+  readonly y: number;
+  readonly side: number;
+  readonly bays: number;
+  readonly wall: number;
+  readonly items: Placed[] = [];
+  readonly on: Spot[];
+  /** Where the stairs arrive, and the far end. */
+  readonly near: number;
+  readonly far: number;
+  private readonly facing: number;
+
+  constructor(readonly spire: Spire, readonly index: number, survey: Surveyor) {
+    const { axis, radius, base, flights, decks, turn } = spire;
+    ({ bays: this.bays, on: this.on } = PLANS[decks[index]!]!);
+    this.y = base + index * flights * 9;
+    this.side = index % 2 ? 1 : -1;
+    this.near = this.side * flights * 6;
+    this.far = this.near + this.side * this.bays * DECK;
+    this.facing = Math.atan2(VIEW[0] - axis[0], VIEW[1] - axis[1]) - THREE.MathUtils.degToRad(turn);
+    // The middle of a few readings, so that one bulge or cleft does not decide.
+    const reads = [0.05, 0.3, 0.5, 0.7, 0.95].map((k) => survey.wall(axis, this.y - 3, this.facing + (this.near + (this.far - this.near) * k) / radius, radius));
+    this.wall = reads.sort((a, b) => a - b)[2]!;
+  }
+
+  /** The azimuth at a distance along the deck. */
+  angle(along: number): number {
+    return this.facing + along / (this.wall + 4);
+  }
+
+  /** A point along the deck, out metres in front of the wall. */
+  point(along: number, out: number, up = 0): THREE.Vector3 {
+    const a = this.angle(along), r = this.wall + out;
+    const { axis } = this.spire;
+    return new THREE.Vector3(axis[0] + Math.sin(a) * r, this.y + up, axis[1] + Math.cos(a) * r);
+  }
+
+  put(piece: string, along: number, out: number, degrees = 0, up = 0, scale: number | [number, number, number] = 1): void {
+    this.items.push(placed(piece, this.point(along, out, up), this.angle(along) + THREE.MathUtils.degToRad(degrees), scale));
+  }
+}
+
+function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
+  const random = rng(31);
+  const cloth: Placed[] = [];
+  const spires = new Map(Object.entries(SPIRES).map(([name, spire]) => [name, spire.decks.map((_, i) => new Ledge(spire, i, survey))]));
+  const ledges = [...spires.values()].flat();
+  const gaps = new Map<Ledge, number[]>(ledges.map((l) => [l, []]));
+  const wind = Math.atan2(-0.9, 0.45);
+
+  const flagAt = (ledge: Ledge, along: number, out: number, up = 0) => {
+    ledge.put('flagpole', along, out, 0, up);
+    cloth.push(placed('flag', ledge.point(along, out, up + 8.6), wind + random() * 0.5));
+  };
+
+  for (const ledge of ledges) {
+    const { bays, near, far, side } = ledge;
+    const along = (share: number) => near + (far - near) * share;
+    for (let i = 0; i < bays; i++) ledge.put('deck', along((i + 0.5) / bays), 3, 0, random() * 0.12 - 0.06);
+    for (const [piece, share, out, turn] of ledge.on) {
+      ledge.put(piece, along(share), out, turn * side);
+      if (piece === 'crane') gaps.get(ledge)!.push(along(share));
+    }
+    for (let share = 0.12; share < 1; share += 22 / (bays * DECK)) ledge.put('lantern', along(share), 8.3);
+    flagAt(ledge, along(0.985), 8.2);
+    if (ledge.spire.lifts.includes(ledge.index)) ledge.put('lift', far + side * 2.6, 3.4);
+  }
+
+  // Stairs climb across the middle from each deck to the next one on the other side.
+  for (const decks of spires.values()) {
+    for (let i = 0; i + 1 < decks.length; i++) {
+      const a = decks[i]!, b = decks[i + 1]!, { flights } = a.spire;
+      for (let k = 0; k < flights; k++) {
+        const x = a.near - a.side * 12 * k, step = (b.wall - a.wall) * (k / flights);
+        // The model climbs clockwise. Mirrored, it climbs the other way.
+        a.put('stair', x, 2.6 + step, 0, k * 9, [-a.side, 1, 1]);
+        if (k) a.put('deck', x, 1.2 + step, 0, k * 9 - 0.05, [0.24, 1, 0.5]);
+      }
+    }
+  }
+
+  for (const { from, to, sag } of BRIDGES) {
+    const a = spires.get(from[0])![from[1]]!, b = spires.get(to[0])![to[1]]!;
+    // Leave from the ends that are nearest to each other.
+    const ends = [a.near, a.far].flatMap((ea) => [b.near, b.far].map((eb) => ({ ea, eb, d: a.point(ea, 5).distanceTo(b.point(eb, 5)) })));
+    const { ea, eb } = ends.sort((m, n) => m.d - n.d)[0]!;
+    const inward = (ledge: Ledge, end: number) => end + Math.sign((ledge.near + ledge.far) / 2 - end) * 2.5;
+    const p = a.point(inward(a, ea), 6.5, 0.05), q = b.point(inward(b, eb), 6.5, 0.05);
+    const toward = Math.atan2(-(q.z - p.z), q.x - p.x);
+    a.items.push(placed('bridge_post', p, toward + Math.PI));
+    b.items.push(placed('bridge_post', q, toward));
+    gaps.get(a)!.push(inward(a, ea), ea);
+    gaps.get(b)!.push(inward(b, eb), eb);
+    const n = Math.round(p.distanceTo(q) / 4);
+    const at = (t: number) => p.clone().lerp(q, t).setY(THREE.MathUtils.lerp(p.y, q.y, t) - sag * 4 * t * (1 - t));
+    for (let i = 0; i < n; i++) {
+      const s = at(i / n), e = at((i + 1) / n);
+      const x = e.clone().sub(s), z = new THREE.Vector3(x.x, 0, x.z).normalize().cross(new THREE.Vector3(0, 1, 0));
+      const y = z.clone().cross(x).normalize();
+      a.items.push({ piece: 'bridge', matrix: new THREE.Matrix4().makeBasis(x.divideScalar(4), y, z).setPosition(s.add(e).multiplyScalar(0.5)) });
+    }
+  }
+
+  // Railings along every open edge, with gaps for bridges and cranes.
+  for (const ledge of ledges) {
+    const open = (at: number, width: number) => gaps.get(ledge)!.some((g) => Math.abs(g - at) < width);
+    const [low, high] = [Math.min(ledge.near, ledge.far), Math.max(ledge.near, ledge.far)];
+    for (let along = low + 2.1; along < high; along += 4.05) if (!open(along, 3)) ledge.put('rail', along, 9.1);
+    if (!open(ledge.far, 1)) for (const out of [7, 3]) ledge.put('rail', ledge.far - ledge.side * 0.15, out, 90);
+    if (!open(ledge.near, 1)) ledge.put('rail', ledge.near + ledge.side * 0.15, 7.2, 90);
+  }
+  return { items: ledges.flatMap((l) => l.items), cloth };
+}
+
+/** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
+export async function buildSkarhold(): Promise<WorldPart> {
+  const kit = await loadKit('arch_timber');
+  const object = new THREE.Group();
+  let village: Buildings | undefined;
+  return {
+    object,
+    update(camera, time) {
+      windTime.value = time;
+      if (!village) {
+        // Only now is the terrain in place to be measured.
+        const { items, cloth } = layOut(new Surveyor(object.parent, object));
+        village = new Buildings(kit, items, [70, 330]);
+        object.add(village, flags(kit, cloth));
+        showShadowCasters(rootOf(object));
+      }
+      village.update(camera);
+    },
+  };
+}
+
+export function rootOf(object: THREE.Object3D): THREE.Object3D {
+  let root = object;
+  while (root.parent) root = root.parent;
+  return root;
+}
