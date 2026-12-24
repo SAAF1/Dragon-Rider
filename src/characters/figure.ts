@@ -149,6 +149,9 @@ export class Figure {
     const made = new Map<THREE.Material, THREE.Material>();
     const copy = this.faces[0] ? (copies.get(name) ?? 0) : 0;
     if (this.faces[0]) copies.set(name, copy + 1);
+    this.face = Face.of(body, name, this.expression);
+    // The skin of a face that is seen from close by has wrinkles, for which it carries a chart
+    const lined = new Map<THREE.Material, THREE.Material>();
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
@@ -167,16 +170,16 @@ export class Figure {
         return;
       }
       if (source.userData.metres === undefined) return; // only people carry it
-      if (!made.has(source)) made.set(source, personMaterial(source));
-      node.material = made.get(source)!;
+      const creases = node.geometry.attributes.uv1 && this.face?.creases, kept = creases ? lined : made;
+      if (!kept.has(source)) kept.set(source, personMaterial(source, creases));
+      node.material = kept.get(source)!;
     });
     const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
     if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 2 : 7)); node.parent!.add(this.hair[level]!); });
-    if (copy) for (const material of made.values()) {
+    if (copy) for (const material of [...made.values(), ...lined.values()]) {
       const key = material.customProgramCacheKey.bind(material);
       material.customProgramCacheKey = () => `${key()}|${name}${copy}`;
     }
-    this.face = Face.of(body, name, this.expression);
     this.show(0);
   }
 

@@ -52,6 +52,7 @@ export class Speech {
   private readonly beats: Beat[] = [];
   /** Seconds of the line during which the mouth moves. */
   readonly seconds: number;
+  private readonly pace: number;
 
   /** seconds: how long the subtitle stands. Speech fills it, but nobody drawls: a short line in a long time ends early. */
   constructor(readonly text: string, seconds: number) {
@@ -83,6 +84,7 @@ export class Speech {
     const pace = t > 0 ? Math.min(Math.max(seconds * 0.96 / t, 0.62), 1.25) : 1;
     for (const b of this.beats) { b.from *= pace; b.to *= pace; }
     this.seconds = t * pace;
+    this.pace = pace;
   }
 
   /** The mouth at a moment. Lips are slow: each shape starts before its sound and lingers after it, except that m, b and p really shut. */
@@ -100,16 +102,23 @@ export class Speech {
       for (const k in b.mouth) out[k as keyof Mouth] = (out[k as keyof Mouth] ?? 0) + share * b.loud * b.mouth[k as keyof Mouth]!;
     }
     for (const k in out) out[k as keyof Mouth] = out[k as keyof Mouth]! / Math.max(total, 1);
+    // Mixing neighbours levels everything out. Give vowels back their opening, narrow sounds their narrowness, and lips their full shape
+    for (const k in out) out[k as keyof Mouth] = k === 'jaw' ? Math.min(Math.max(LEVEL + (out.jaw! - LEVEL) * 1.9, 0), 9.5) : Math.min(out[k as keyof Mouth]! * 1.25, 1);
     if (shut > 0) for (const k in out) out[k as keyof Mouth] = out[k as keyof Mouth]! * (1 - shut * (k === 'press' ? 0 : k === 'round' || k === 'funnel' ? 0.4 : 0.97));
     if (shut > 0) out.press = Math.max(out.press ?? 0, 0.6 * shut);
     return out;
   }
 
-  /** 1 where a new sentence begins or a comma lets the speaker breathe: where people blink. */
-  pauses(from: number, to: number): boolean {
-    return this.beats.some((b) => b.loud === 0 && b.from >= from && b.from < to);
+  /** Does a phrase end between two moments? 1 at the end of a sentence, 0.4 at a comma, 0 if none does. That is where people blink. */
+  ends(from: number, to: number): number {
+    let most = to >= this.seconds && from < this.seconds ? 1 : 0;
+    for (const b of this.beats) if (b.loud === 0 && b.from >= from && b.from < to) most = Math.max(most, b.to - b.from > 0.3 * this.pace ? 1 : 0.4);
+    return most;
   }
 }
+
+/** Degrees that the jaw is open on average while somebody speaks. */
+const LEVEL = 3;
 
 /** 0 well outside, 1 well inside. */
 const edge = (x: number) => { const s = Math.min(Math.max(x * 0.5 + 0.5, 0), 1); return s * s * (3 - 2 * s); };

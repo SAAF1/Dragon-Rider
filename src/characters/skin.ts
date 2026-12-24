@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  BRDF_Lambert, diffuseColor, dot, frontFacing, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, positionWorld, saturate, select, smoothstep, texture, uv, vec2, vec3,
+  abs, BRDF_Lambert, cross, dFdx, dFdy, diffuseColor, dot, exp, float, frontFacing, max, mix, normalize, normalMap, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, saturate, select, sign, sin, smoothstep, texture, uv, vec2, vec3,
 } from 'three/tsl';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
@@ -95,8 +95,30 @@ function cellTexture(size: number, cells: number, dimple: number, relief: number
 
 let grain: { leather: THREE.DataTexture; pores: THREE.DataTexture } | undefined;
 
+/** How deep the lines of a face are cut now, 0 to 1: across the forehead, between the brows, at the corners of the eyes and beside the mouth. */
+export type Creases = THREE.UniformNode<'vec4', THREE.Vector4>;
+
+/**
+ * Wrinkles that come and go with a face, as the height of the skin in millimetres. They are drawn on the chart that faces.py lays over every
+ * face: eyes at 0.25 and 0.75 across, and mouth, nose, eyes, brows and hair at 0.2, 0.4, 0.6, 0.72 and 1 from below.
+ */
+function creases(chart: THREE.Node<'vec2'>, deep: Creases): THREE.Node<'float'> {
+  const x = chart.x.sub(0.5), y = chart.y, side = abs(x), near = (v: THREE.Node<'float'>, wide: number) => exp(v.div(wide).pow(2).negate());
+  // No line runs quite straight or at the same depth
+  const waver = sin(x.mul(31)).mul(0.006).add(sin(x.mul(13).add(1.3)).mul(0.009)), uneven = sin(x.mul(23).add(y.mul(41))).mul(0.3).add(0.75);
+  const line = (at: number, wide: number) => near(y.sub(at).add(waver).sub(side.mul(side).mul(-0.16)) as THREE.Node<'float'>, wide);
+  const forehead = line(0.80, 0.0075).add(line(0.855, 0.008).mul(0.85)).add(line(0.91, 0.0075).mul(0.6)).mul(smoothstep(0.31, 0.17, side)).mul(uneven);
+  const between = near(side.sub(0.045).sub(y.sub(0.74).mul(0.10)) as THREE.Node<'float'>, 0.0075).mul(smoothstep(0.665, 0.71, y)).mul(smoothstep(0.82, 0.755, y)).add(near(y.sub(0.655) as THREE.Node<'float'>, 0.008).mul(smoothstep(0.05, 0.02, side)).mul(0.6));
+  // Fans that start at the outer corner of each eye
+  const out = side.sub(0.375), up = y.sub(0.595), turn = up.div(max(out, 0.012)), fan = (at: number) => near(turn.sub(at) as THREE.Node<'float'>, 0.11);
+  const eyes = fan(0.55).add(fan(0.05)).add(fan(-0.5).mul(0.8)).mul(smoothstep(0.004, 0.02, out)).mul(smoothstep(0.075, 0.035, out)).mul(smoothstep(0.09, 0.05, abs(up)));
+  // From the wing of the nose past the corner of the mouth
+  const fold = near(side.sub(mix(float(0.265), float(0.115), smoothstep(0.17, 0.43, y))) as THREE.Node<'float'>, 0.011).mul(smoothstep(0.15, 0.24, y)).mul(smoothstep(0.445, 0.40, y));
+  return forehead.mul(deep.x).mul(0.42).add(between.mul(deep.y).mul(0.6)).add(eyes.mul(deep.z).mul(0.32)).add(fold.mul(deep.w).mul(0.7)).negate() as unknown as THREE.Node<'float'>;
+}
+
 /** The build script leaves the metres that the full width of the texture covers in userData.metres. */
-export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
+export function personMaterial(source: THREE.MeshStandardMaterial, deep?: Creases): THREE.Material {
   const material = new PersonMaterial({
     map: source.map, roughnessMap: source.roughnessMap, metalnessMap: source.metalnessMap, aoMap: source.aoMap, roughness: 1, metalness: 1,
     side: THREE.DoubleSide, // the sculpts have open collars and lacing, through which the inside shows
@@ -115,11 +137,18 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
   const cloth = skin.oneMinus().mul(smoothstep(0.2, 0.38, smoothness)); // no grain on glass and eyes
   const bent = relief.xy.add(pebbles.xy.mul(2).sub(1).mul(cloth).mul(0.55)).add(pores.xy.mul(2).sub(1).mul(skin).mul(0.42));
   material.normalNode = normalMap(vec3(bent, relief.z).normalize().mul(0.5).add(0.5), vec2(1, 1));
+  // The slope of the wrinkles, from how their height changes from pixel to pixel
+  const height = deep ? creases(uv(1), deep).mul(skin).toVar() : undefined;
+  if (height) {
+    const [across, down] = [dFdx(positionView), dFdy(positionView)], n = material.normalNode as THREE.Node<'vec3'>;
+    const [r1, r2] = [cross(down, n), cross(n, across)], area = dot(across, r1), metre = height.mul(0.001);
+    material.normalNode = normalize(n.mul(abs(area).max(1e-12)).sub(sign(area).mul(r1.mul(dFdx(metre)).add(r2.mul(dFdy(metre))))));
+  }
   // Rain darkens leather as it soaks in, and leaves a film on both that shines
   const open = texture(source.aoMap ?? source.roughnessMap!).r as unknown as THREE.Node<'float'>;
   const wet = AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open);
   const inside = select(frontFacing, 1, 0.22);
-  material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus());
+  material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus()).mul(height ? height.mul(vec3(0.55, 0.8, 0.85)).add(1) : 1); // little light reaches the bottom of a crease
   // Creases between the pebbles hold dirt and do not shine
   const dry = saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)).add(pores.b.oneMinus().mul(0.3).mul(skin)));
   // What is metal on cloth says how thin the skin is: the low sun shines red through ears and the wings of the nose
