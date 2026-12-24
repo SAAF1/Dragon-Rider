@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { Buildings, flags, loadKit, mergePieces, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
-import { composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
+import { GROUPS, composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
 import { Folk, type Post, type Round } from './folk';
 import { Gulls } from './gulls';
 import { LampLight, LAMPS } from './lamps';
@@ -244,6 +244,12 @@ const WORK: Record<string, readonly { x: number; z: number; up?: number; degrees
   crane: [{ x: 0.72, z: 0.32, degrees: 180, clip: 'haul' }],
 };
 
+/** Metres from the middle of a house to where somebody can crouch before its front wall. */
+const FRONT: Record<string, number> = { hut: 5.4, longhouse: 10.2, hall: 13.4 };
+
+/** Things too long to be a point. */
+const BULKY = new Set(['table', 'bench', 'boat', 'logs', 'laundry', 'crane', 'rack']);
+
 /** Who lives where. Everybody has either a post or a round. */
 function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: Post[]; rounds: Round[]; shelters: THREE.Vector3[] } {
   const posts: Post[] = [], rounds: Round[] = [], random = rng(5);
@@ -273,7 +279,17 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
     const half = ledge.bays > 4 ? ledge.step / ledge.bays - 0.04 : 0.94;
     rounds.push({ way: walk(0.05, half), holds: (['bucket', 'crate', 'basket'] as const)[Math.floor(random() * 3)], rest: 4 });
   }
-  const shelters = items.filter((i) => /^(hut|longhouse|hall|shed)$/.test(i.piece)).map((i) => new THREE.Vector3(1.9, 0, { hut: 5.3, longhouse: 10.4, hall: 13.6, shed: 1 }[i.piece]!).applyMatrix4(i.matrix));
+  // Along the front of every house, clear of its steps, of whatever stands there and of each other
+  const solid = items.flatMap(({ piece, matrix }) => (GROUPS[piece as keyof typeof GROUPS] ?? [[piece, 0, 0, 0]]).filter(([name]) => !FRONT[name] && !/^(deck|rail|stair)/.test(name))
+    .map(([name, x, y, z]) => ({ at: new THREE.Vector3(x, y, z).applyMatrix4(matrix), room: BULKY.has(name) ? 1.45 : 0.85 })));
+  const shelters: THREE.Vector3[] = [];
+  for (const { piece, matrix } of items) {
+    if (!FRONT[piece]) continue;
+    for (const out of [0, 0.9, 1.6]) for (const x of [1.6, -1.6, 2.5, -2.5, 3.4, -3.4]) {
+      const spot = new THREE.Vector3(x, 0, FRONT[piece] + out).applyMatrix4(matrix);
+      if (solid.every((o) => Math.abs(o.at.y - spot.y) > 2 || Math.hypot(o.at.x - spot.x, o.at.z - spot.z) > o.room)) shelters.push(spot);
+    }
+  }
   return { posts, rounds, shelters };
 }
 

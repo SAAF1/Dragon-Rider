@@ -3,6 +3,7 @@ import { attribute } from 'three/tsl';
 import { Buildings, fireMaterial, flags, loadKit, placed, Surveyor, windTime, type Placed } from './architecture';
 import { loadAsset } from './assets';
 import { COURT } from './clearings';
+import { Stabled, type Bed } from './stabled';
 import { buildCourt, COURT as ARENA } from './court';
 import { swaying } from './dressing';
 import { Folk, RIDERS, type Post, type Round } from './folk';
@@ -153,7 +154,7 @@ function courtyard() {
   const facing = (degrees: number) => Math.PI / 2 + THREE.MathUtils.degToRad(degrees);
   const post = (x: number, z: number, degrees: number, clip: string, more: Partial<Post> = {}): Post => ({ at: spot(x, 0, z), heading: facing(degrees), clip, ...more });
   const posts: Post[] = [
-    post(bay(0) + 0.6, -3.1, 200, 'gut'), post(-13.9, 3.0, 185, 'gut'), post(bay(2) - 0.95, -3.4, 90, 'sit_talk'), post(bay(2) + 0.95, -3.2, -90, 'sit'), post(bay(3) + 0.95, -5.1, -90, 'sit_talk'),
+    post(bay(0) - 0.9, -2.9, 200, 'gut'), post(-13.9, 3.0, 185, 'gut'), post(bay(2) - 0.95, -3.4, 90, 'sit_talk'), post(bay(2) + 0.95, -3.2, -90, 'sit'), post(bay(3) + 0.95, -5.1, -90, 'sit_talk'),
     post(bay(4) + 1.35, -3.3, 180, 'hammer', { holds: 'mallet' }), post(bay(4) - 0.6, -5.7, 185, 'gut'), post(5.2, 6.4, 40, 'talk'), post(6.1, 7.3, 220, 'listen'), post(17.0, 2.6, 160, 'gut'), post(-7.4, 30.2, 8, 'idle'),
   ];
   const rounds: Round[] = [
@@ -161,7 +162,9 @@ function courtyard() {
     { way: [spot(9.6, 0, -2.4), spot(8.6, 0, 3.2), spot(0, 0, 4.4), spot(-1.7, 0, 0.6)], holds: 'crate', rest: 7 },
     { way: [spot(-12, 0, 9), spot(-14, 0, 20), spot(-9, 0, 30), spot(6, 0, 31), spot(13, 0, 21)], rest: 9 },
   ];
-  return { stone: [...stone, ...stands], cloth, lights, fires, props: props.map((p) => ({ ...p, piece: p.piece.toLowerCase() })), stands, posts, rounds, shelters: [spot(bay(2) - 2, 0, -2), spot(bay(3) + 2, 0, -2)] };
+  // One sleeps rolled up, the other lies with its head towards the court
+  const beds: Bed[] = [{ at: spot(bay(0) + 0.2, 0.2, -5.4), heading: facing(50), asleep: true }, { at: spot(bay(1), 0.2, -5.2), heading: facing(-14), asleep: false }];
+  return { beds, stone: [...stone, ...stands], cloth, lights, fires, props: props.map((p) => ({ ...p, piece: p.piece.toLowerCase() })), stands, posts, rounds, shelters: [-1.6, -0.6, 0.6, 1.6, -2.4, 2.4].flatMap((x) => [spot(bay(2) + x, 0, -8), spot(bay(3) + x, 0, -8)]) };
 }
 
 /** The riders' gear on its stands: a saddle, a tail fin, a winch. */
@@ -190,7 +193,8 @@ export async function buildAcademy(): Promise<WorldPart> {
   const rings = new Buildings(kit, ringSegments(), [170, 620]);
   close.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>, 0.3);
   const arena = await buildCourt(COURT_AT);
-  object.add(rings, tack, arena.object);
+  const stabled = new Stabled(court.beds);
+  object.add(rings, tack, arena.object, stabled);
   LAMPS.add(court.lights);
   let parts: Buildings[] = [], folk: Folk;
   return {
@@ -210,6 +214,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       for (const part of parts) part.update(camera);
       rings.update(camera);
       folk.update(time, camera);
+      stabled.update(camera, time);
       tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
       arena.choose(camera);
     },
