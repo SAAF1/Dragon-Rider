@@ -151,12 +151,14 @@ export class FlightEffects {
     // Air stops fine spray quickly; what is left hangs and sinks
     const slowed = age.mul(-2.2).exp().oneMinus().div(2.2);
     material.positionNode = from.xyz.add(vec3(speed.x, speed.y.mul(1.7), speed.z).mul(slowed)).sub(vec3(0, age.mul(age).mul(1.5), 0));
-    material.scaleNode = vec2(speed.w.mul(sqrt(share).mul(3.6).add(0.45)));
+    // Each is drawn out and turned in a way of its own, or they would look like balls
+    material.scaleNode = vec2(1.35, 0.85).mul(speed.w.mul(sqrt(share).mul(3.6).add(0.45)));
+    material.rotationNode = from.w.mul(31).add(speed.x.mul(5));
     const place = uv().sub(0.5).mul(2), seed = varying(from.w.mul(3.7).add(speed.x)), old = varying(share);
     const disc = smoothstep(1, 0.1, length(place));
     // Drops and threads at first, which the air grinds to mist
-    const drops = texture(torn, place.mul(0.21).add(vec2(seed, seed.mul(1.7)))), haze = texture(mist, place.mul(0.2).add(vec2(seed.mul(1.3), seed.mul(0.7))));
-    const veil = disc.mul(smoothstep(disc.mul(-0.45).add(0.62), disc.mul(-0.45).add(1.1), haze.x.mul(0.75).add(haze.y.mul(0.35)))), wet = smoothstep(0.7, 1.7, drops.x.mul(0.5).add(drops.y).add(disc.mul(0.9)).sub(old.mul(0.5))).mul(0.8).add(veil.mul(0.4));
+    const drops = texture(torn, place.mul(0.3).add(vec2(seed, seed.mul(1.7)))), haze = texture(mist, place.mul(0.2).add(vec2(seed.mul(1.3), seed.mul(0.7))));
+    const veil = disc.mul(smoothstep(disc.mul(-0.45).add(0.62), disc.mul(-0.45).add(1.1), haze.x.mul(0.75).add(haze.y.mul(0.35)))), wet = smoothstep(0.3, 0.85, drops.x.mul(0.5).add(drops.y).add(disc.mul(0.12)).sub(old.mul(0.2))).mul(disc).add(veil.mul(0.25));
     material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.2);
     material.opacityNode = mix(wet, veil.mul(0.75), smoothstep(0.02, 0.4, old)).mul(varying(pow(share.oneMinus(), 1.3).mul(smoothstep(0, 0.05, share)))).mul(softly(0.6)).mul(0.62);
     const spray = new THREE.Sprite(material);
