@@ -71,6 +71,8 @@ def courses(kit, roof, strip, r, exposure, column, thick, rows_in_strip=1, u_sca
             grid.append([roof.point(side, e, s, l) for e, s, l in zip(edge, ss, lift)])
             v.append(0.06)
             kit.sheet_grid(grid, band, u, v, moss=moss, tint=tint, smooth=rows_in_strip == 1, flip=side > 0)
+            if kit.sheet == "house" and rows_in_strip == 1:
+                fringe(kit, roof, side, ss, edge, lift, r, thick=c == n - 1)
             if lod < 2:
                 lip = [grid[-1], [roof.point(side, e - 0.01, s, -0.04) for e, s in zip(edge, ss)]]
                 kit.sheet_grid(lip, band, u, [0.2, 0.02], moss=0, tint=0.32, smooth=False, flip=side > 0)
@@ -92,6 +94,25 @@ def courses(kit, roof, strip, r, exposure, column, thick, rows_in_strip=1, u_sca
         ts, some = (0, 0.33, 0.67, 1) if lod < 2 else (0, 1), np.linspace(-1, 1, (5, 4, 2)[lod])
         low = [[roof.point(side, t, s, -0.09) for s in some] for t in ts]
         kit.sheet_grid(low, kit.lane("wood", r), [roof.point(1, 0.5, s).y for s in some], [1 - t for t in ts], tint=0.2, smooth=False, flip=side < 0)
+
+
+def fringe(kit, roof, side, ss, edge, lift, r, thick):
+    """Loose stalks along the lower edge of a course of thatch, which would otherwise end like cut card."""
+    v0, v1 = kit.bands["thatch"]
+    s = -0.995
+    while s < 0.995:
+        s += r.uniform(0.6, 1.4) * (0.05 if thick else 0.11) * 2 / roof.length
+        t, h = float(np.interp(s, ss, edge)), float(np.interp(s, ss, lift))
+        long, wide, lean = r.uniform(0.05, 0.17), r.uniform(0.006, 0.02), r.uniform(-0.05, 0.05)
+        up = r.uniform(-0.5, 0.15) * h
+        a = roof.point(side, t - 0.03, s, h * r.uniform(0.35, 1.0))
+        d = (roof.point(side, t + 0.05, s, h * 0.4 + up) - a).normalized()
+        b = a + d * (long + 0.05) + Vector((0, lean, -0.25 * long))
+        w = Vector((0, wide / 2, 0))
+        u = r.uniform(0, 1)
+        f = (0, 1, 2) if side < 0 else (2, 1, 0)
+        q = [(u, v0 + (v1 - v0) * 0.9), (u, v0 + (v1 - v0) * 0.8), (u + wide / kit.metres, v0 + (v1 - v0) * 0.9)]
+        kit.add([a - w, b, a + w], [f], [[q[i] for i in f]], False, 0.0, 0.5 + r.uniform(-0.16, 0.24))
 
 
 def shingles(kit, roof, side, t0, t1, n, band, width, thick, u_scale, moss, r, last):
@@ -377,7 +398,8 @@ def house(kit, w, l, wall, rise, cover, name, base=0.6, bays=4, windows=2, head=
     walls = kit.random(name + "walls")
     side_tops = lambda _: wall
     spots = [l * (k + 0.5) / bays for k in range(bays)][1 if bays > 2 else 0:][:windows]
-    sill, hw = base + (wall - base) * 0.42, 0.45
+    # Low eaves come down over the windows, whose lintels must stay under the thatch
+    sill, hw = min(base + (wall - base) * 0.42, roof.under(x + 0.4) - 1.2), 0.45
     skip = [(s - hw, s + hw, sill, sill + 0.9) for s in spots]
     plank_wall(kit, (x, -y), (x, y), base, side_tops, walls, skip=skip)
     plank_wall(kit, (-x, y), (-x, -y), base, side_tops, walls, skip=[(l - b, l - a, c, d) for a, b, c, d in skip])
@@ -896,3 +918,6 @@ ASSETS = {
     "stair": stair, "bridge": bridge, "bridge_post": bridge_post, "lift": lift, "crane": crane, "props": props,
     "rack": rack, "lantern": lantern, "flagpole": flagpole, "flag": flag,
 }
+
+# The same houses on the finer sheet, for whoever stands before them
+CLOSE = {name: ASSETS[name] for name in ("hut", "longhouse", "shed")}
