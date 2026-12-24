@@ -162,9 +162,12 @@ export class Figure {
     this.mixer.update(dt);
   }
 
+  /** Less than 1 for things that can do with a simpler model closer by. */
+  detail = 1;
+
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
-    this.show(pickLod(distance, LOD_AT));
+    this.show(pickLod(distance / this.detail, LOD_AT));
   }
 
   private show(level: number): void {

@@ -88,12 +88,13 @@ export class RockLods extends THREE.Group {
     return mesh;
   }
 
-  update(camera: THREE.Camera): void {
+  /** hollow: a small rock that the camera stands inside of. Its walls hide most of the others, so those can be simpler. */
+  update(camera: THREE.Camera, hollow?: RockInstance): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const levels = this.instances.map((r) => {
       r.distance = r.centre.distanceTo(camera.position);
       r.visible = frustum.intersectsSphere(sphere.set(r.centre, r.radius));
-      return pickLod(r.distance / r.radius, SWITCH_AT);
+      return Math.max(pickLod(r.distance / r.radius, SWITCH_AT), hollow && r !== hollow ? 1 : 0);
     });
     camera.getWorldDirection(ahead).multiplyScalar(SHADOW_AHEAD).add(camera.position);
     const shaded = this.instances.map((r) => r.centre.distanceTo(ahead) - r.radius < SHADOW_BALL);

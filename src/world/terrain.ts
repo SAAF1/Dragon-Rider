@@ -70,10 +70,13 @@ export async function buildTerrain(): Promise<WorldPart> {
   setShore(shore, water.feet);
   object.add(plants, water.object, surf.object);
 
+  /** Rocks so small that whoever is within them stands in their middle. */
+  const hollows = rocks.flatMap((r) => r.instances).filter((r) => r.radius < 40);
   return {
     object,
     update(camera, time) {
-      for (const r of rocks) r.update(camera);
+      const hollow = hollows.find((r) => r.centre.distanceTo(camera.position) < r.radius * 0.8);
+      for (const r of rocks) r.update(camera, hollow);
       plants.update(camera, time);
       water.update(time);
       surf.update(time);
