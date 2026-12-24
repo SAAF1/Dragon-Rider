@@ -54,6 +54,8 @@ export class Figure {
   private readonly hair: THREE.SkinnedMesh[] = [];
   /** What the face shows, for models whose face can move. */
   readonly expression: Expression = plainFace();
+  /** A film camera is close to everybody, so that the sharp shadows are enough. */
+  filmed = false;
   /** The finest level of detail to draw. */
   finest = 0;
   private current?: THREE.AnimationAction;
@@ -194,7 +196,7 @@ export class Figure {
     this.levels.forEach((node, i) => { node.visible = i === shown; });
     if (this.shade && this.dim) this.shade.visible = !(this.dim.visible = this.finest > 0);
     // Close to the camera the sharp map has their shadow already
-    if (this.stand) this.stand.visible = this.finest === 0;
+    if (this.stand) this.stand.visible = this.finest === 0 && !this.filmed;
     this.hair.forEach((node, i) => { node.visible = i === shown; });
   }
 }

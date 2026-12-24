@@ -579,7 +579,11 @@ const a2_horn: Scene<Stage> = {
         // Those who hear it: Kael looks up, and Vael bows to it before answering
         if (once(3)) w.performance.picture('kael', 'halvard', 'close');
         if (t > 1.8 && t < 4.2) w.chick.wants.crouch = 0.5;
-        if (once(4.3)) w.performance.picture('vael', 'kael', 'vael');
+        if (once(4.3)) {
+          // Low between the two men, up at all of Vael
+          w.performance.picture('vael', 'kael', 'vael');
+          w.director.show({ from: (s) => new THREE.Vector3(-1602.3 - s * 0.05, 284.55, 521.7), at: () => w.chick.face(new THREE.Vector3()).add(new THREE.Vector3(0, -0.25, 0)), fov: 50, lag: 5, hand: 0.8 });
+        }
         if (once(6)) w.director.show({ from: (s) => new THREE.Vector3(-1605.6, 285.5 + s * 0.12, 518.4), at: new THREE.Vector3(-1598.4, 285.7, 522), fov: 52, hand: 0.4 });
         if (once(4.4)) audio.vael('roar', w.chick.at);
         if (t < 4.2) return;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import type { Actor } from '../characters/actor';
 
@@ -27,14 +28,18 @@ export class Horn {
     shape.computeVertexNormals();
     const brass = new THREE.MeshStandardNodeMaterial({ color: 0xb08a45, metalness: 1, roughness: 0.32, side: THREE.DoubleSide });
     const leather = new THREE.MeshStandardNodeMaterial({ color: 0x3a2417, roughness: 0.9 });
-    this.object.add(new THREE.Mesh(shape, brass));
+    const pieces: Record<'brass' | 'leather', THREE.BufferGeometry[]> = { brass: [shape], leather: [] };
     // Bound with leather where the hands go, and ringed towards the bell
-    for (const [t, long, material] of [[0.23, 0.1, leather], [0.42, 0.1, leather], [0.6, 0.014, brass], [0.985, 0.012, brass]] as const) {
-      const r = radius(t) + 0.004, band = new THREE.Mesh(new THREE.CylinderGeometry(r, r, long, 20, 1, long < 0.05).rotateX(Math.PI / 2), material);
+    for (const [t, long, material] of [[0.23, 0.1, 'leather'], [0.42, 0.1, 'leather'], [0.6, 0.014, 'brass'], [0.985, 0.012, 'brass']] as const) {
+      const r = radius(t) + 0.004, band = new THREE.Object3D();
       band.position.copy(curve.getPointAt(t));
       band.lookAt(band.position.clone().add(curve.getTangentAt(t)));
-      this.object.add(band);
+      band.updateMatrix();
+      const ring = new THREE.CylinderGeometry(r, r, long, 20, 1, long < 0.05).rotateX(Math.PI / 2).applyMatrix4(band.matrix);
+      ring.deleteAttribute('uv');
+      pieces[material].push(ring);
     }
+    for (const [material, parts] of [[brass, pieces.brass], [leather, pieces.leather]] as const) this.object.add(new THREE.Mesh(mergeGeometries(parts), material));
     this.object.traverse((node) => { node.castShadow = node.receiveShadow = true; node.layers.enable(HERO_LAYER); });
     this.object.visible = false;
   }

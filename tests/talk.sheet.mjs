@@ -86,7 +86,7 @@ await page.setViewportSize({ width, height });
 console.log(`begins after ${Math.round(performance.now() / 1000)} s`);
 const began = s.clock, held = new Set();
 /** Moments so far. Each worker takes every so manyth. */
-let count = 0, still = 0;
+let count = 0, still = 0, blocked = -9;
 /** The last picture: which cue, and when. */
 let taken = -1, last = -9;
 const picture = async (label, facts) => {
@@ -107,6 +107,8 @@ const picture = async (label, facts) => {
 };
 while (s && s.scene === scene && s.phase !== 'over' && s.clock - began < Number(args.longest)) {
   const { cue } = s, at = +(s.clock - began).toFixed(2);
+  // Say so when the camera stands in rock or timber: once for each picture
+  if (s.cameraClear < 0.15 && s.phase === 'playing' && at - blocked > 1) { blocked = at; console.log(`camera inside something at ${at} s, step ${s.step}, cue ${cue?.id ?? '-'}: ${s.cameraClear.toFixed(2)} m, at ${Object.values(s.eye).map((v) => v.toFixed(1))}`); }
   if (s.phase === 'playing' || s.phase === 'opening') {
     if (cue && cue.count !== taken) {
       const now = cue.text ? cue.part === 'line' && cue.t > cue.seconds * 0.45 : cue.part === 'after' && cue.t > cue.after * 0.5;

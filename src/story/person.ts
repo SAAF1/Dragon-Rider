@@ -70,6 +70,10 @@ export class Person {
     this.figure.finest = level;
   }
 
+  set filmed(yes: boolean) {
+    this.figure.filmed = yes;
+  }
+
   get expression(): Expression {
     return this.figure.expression;
   }

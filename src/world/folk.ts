@@ -156,7 +156,7 @@ export class Folk extends THREE.Group {
     for (const p of this.people) if (p.body.position.distanceTo(camera.position) < 330) this.live(p, dt, time);
     for (const herd of this.herds) {
       // In a talk somebody else is the one to look at
-      herd.spare = HEED.talk ? 1.8 : 1;
+      herd.finest = HEED.talk ? 1 : 0;
       herd.update(dt, camera);
     }
     this.hand(camera);

@@ -44,6 +44,7 @@ export interface Filming {
 const DARK = 2;
 const UP = new THREE.Vector3(0, 1, 0);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+const contact = { distance: 0, x: 0, y: 0, z: 0 };
 const { smoothstep } = THREE.MathUtils;
 const headingTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
 
@@ -412,6 +413,8 @@ export class Performance {
   /** How much of the way from a face to the camera is clear, 0 to 1. Whoever stands in the way counts as a wall. */
   private free(face: THREE.Vector3, eye: THREE.Vector3, others: readonly Party[]): number {
     let clear = this.solids.sweep(face, eye, 0.16);
+    // Rock and timber are only felt from outside: a camera that already stands in one sees a clear way
+    if (this.solids.nearest(eye, 0.5, contact) && contact.distance < 0.2) clear = Math.min(clear, 0.5);
     const way = c.copy(eye).sub(face), long = way.length();
     way.normalize();
     for (const other of others) {
@@ -454,7 +457,8 @@ export class Performance {
   /** Only whoever the picture is about is drawn at their finest: nobody counts the buttons on the others. */
   private sharpen(s?: Party): void {
     this.kael.hero.figure.finest = s && s !== this.kael ? 1 : 0;
-    for (const party of this.people) party.actor.figure.finest = s && s !== party ? 1 : 0;
+    this.kael.hero.figure.filmed = !!s;
+    for (const party of this.people) Object.assign(party.actor.figure, { finest: s && s !== party ? 1 : 0, filmed: !!s });
     const { chick } = this.vael;
     if (chick.shown) chick.detail(!s ? 1 : s === this.vael ? (this.people.length ? 1 : 0) : chick.size > 0.5 ? 2 : 1);
   }
