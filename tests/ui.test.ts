@@ -7,6 +7,7 @@ import { bindKeys, changedKeys, FOOT_KEYS, KEYS, rebind, STEER_KEYS } from '../s
 import { byAuthor, CREDITS } from '../src/ui/credits';
 import { zoneAt } from '../src/ui/flightScreens';
 import { nowhere, project, view } from '../src/ui/hudParts';
+import { Floor } from '../src/ui/floor';
 import { nextBox, type Box } from '../src/ui/menus';
 import { hasRoost, journalText, roostOf, sceneIndex } from '../src/ui/roostState';
 import { ACTS, SCENES } from '../src/story/session';
@@ -58,6 +59,10 @@ describe('changing keys', () => {
     bindKeys(keys);
     expect(FOOT_KEYS.use).toEqual(['KeyG']);
   });
+  it('keeps the mouse within reason', () => {
+    expect(parseSettings('{"sensitivity":2.2}').sensitivity).toBe(2.2);
+    for (const wrong of ['0', '40', '"fast"', 'null']) expect(parseSettings(`{"sensitivity":${wrong}}`).sensitivity).toBe(1);
+  });
   it('ignores damaged saves', () => {
     expect(parseSettings('{"keys":{"air.beat":[],"air.gust":"KeyX","air.lock":[3]},"textSize":9,"calm":"yes"}')).toEqual(parseSettings(null));
   });
@@ -74,6 +79,36 @@ describe('moving through a menu', () => {
   it('prefers what lies straight ahead', () => {
     const from = box(0, 100), all = [box(200, 40), box(260, 100)];
     expect(nextBox(from, all, 'right')).toBe(1);
+  });
+});
+
+describe('one thing to read at a time', () => {
+  it('gives the floor to what matters most, after a breath', () => {
+    const floor = new Floor();
+    floor.ask('mission', true);
+    floor.settle(0.1);
+    expect(floor.has('mission')).toBe(true);
+    floor.ask('speech', true);
+    floor.settle(0.1);
+    expect([floor.has('mission'), floor.has('speech')]).toEqual([false, false]);
+    floor.settle(0.4);
+    expect(floor.has('speech')).toBe(true);
+    floor.ask('speech', false);
+    floor.settle(0.1);
+    floor.settle(0.4);
+    expect(floor.has('mission')).toBe(true);
+  });
+  it('lets danger speak at once, but not over people', () => {
+    const floor = new Floor();
+    floor.ask('prompt', true);
+    floor.settle(0.1);
+    floor.ask('danger', true);
+    floor.settle(0.1);
+    expect(floor.has('danger')).toBe(true);
+    floor.ask('speech', true);
+    floor.settle(0.5);
+    floor.settle(0.5);
+    expect([floor.has('danger'), floor.has('speech')]).toEqual([false, true]);
   });
 });
 
@@ -105,11 +140,16 @@ describe('the roost', () => {
   });
   it('opens once Vael has hatched', () => {
     expect([undefined, 'a1_hatch', 'a2_tithe', 'a3_ascent'].map(hasRoost)).toEqual([false, false, true, true]);
-    expect(roostOf('a2_tithe').tier).toBe(0);
-    expect(roostOf('a2_raid').tier).toBe(1);
+    expect(roostOf({ scene: 'a2_tithe' }).tier).toBe(0);
+    expect(roostOf({ scene: 'a2_raid' }).tier).toBe(1);
+  });
+  it('knows what was won and bought', () => {
+    const { marks, gear, tier } = roostOf({ scene: 'a3_armory', medals: { rings: 3, dive: 2 }, gear: ['saddle'] });
+    expect([marks, tier, gear.saddle.state, gear.fin.state, gear.winch.state]).toEqual([3, 2, 'fitted', 'open', 'costly']);
+    expect(roostOf({ scene: 'a2_raid' }).gear.fin.state).toBe('locked');
   });
   it('has a title and a text for every entry of the field log', () => {
-    const { journal } = roostOf('a4_open_sky');
+    const { journal } = roostOf({ scene: 'a4_open_sky' });
     expect(new Set(journal).size).toBe(journal.length);
     for (const id of journal) {
       expect(lookup(copy, `codex.titles.${id}`), id).toBeTruthy();

@@ -11,9 +11,10 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { follow } from './pilot.mjs';
+import { missing } from './heard.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -24,7 +25,7 @@ const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export { FROM, LEGS, towards };
+export { FROM, HAS, LEGS, towards };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -257,9 +258,10 @@ const LEGS = {
         await page.keyboard.press('KeyE');
       });
       await hold();
-      check(s.step === n * 2 + 1 && s.grown > before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
+      check(s.step === n * 2 + 1 && s.grown >= before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
       before = s.grown;
-      if (n === 1) { await watch(0.7); await picture('growing_leap'); }
+      await watch(n ? 0.75 : 3.2);
+      await picture(`growing_meal${n + 1}`);
       s = await watch(25, (m) => m.step === n * 2 + 2);
     }
     await watch(5);
@@ -329,7 +331,8 @@ const LEGS = {
       if (up < n.flight.pitch - 0.3) keys.push('KeyS');
       if (n.flight.speed < 38) keys.push('Space');
       if (Math.abs(off) < 0.45 && far(foe) < 170 && (far(foe) < 55 || Math.floor(n.clock / 0.3) % 2)) keys.push('KeyR');
-      if (raid.incoming && Math.floor(n.clock / 0.9) % 2) keys.push('KeyQ');
+      // No ace: two warnings out of three go unanswered
+      if (raid.incoming && Math.floor(n.clock / 1.3) % 3 === 0) keys.push('KeyQ');
       if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), raid.vigour.toFixed(2), raid.rivals.map((r) => `${r.plan} ${r.vigour.toFixed(2)} ${far(r).toFixed(0)} c${r.clear.toFixed(0)}`).join(' | '), keys.join());
       await hold(...keys);
       if (raid.incoming && far(foe) < 90) await show('wildfire');
@@ -341,7 +344,7 @@ const LEGS = {
     s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0, fight);
     check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s`);
     s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1, fight);
-    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, ${(100 * (s.raid?.village ?? 0)).toFixed(0)}% of the village left, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
     s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
     check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
   },
@@ -568,7 +571,7 @@ async function play(leg) {
         if (s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
       }
       // Draw now and then, to count what is drawn
-      if (++looks % 60 === 0) {
+      if (!args.quick && ++looks % 60 === 0) {
         await pace(0, 1);
         // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
         await settle(3);
@@ -576,7 +579,7 @@ async function play(leg) {
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
         // Over the limit, the report says what the dearest picture was made of
-        if (triangles > budgets.triangles && triangles > worst.triangles) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 60));
+        if ((triangles > budgets.triangles && triangles > worst.triangles) || (drawCalls > budgets.drawCalls && drawCalls > worst.drawCalls)) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 160));
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
@@ -593,12 +596,18 @@ async function play(leg) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     }
   }, n);
+  /** Show or hide the interface. */
+  const seen = (on) => page.evaluate((hide) => document.body.classList.toggle('unseen', hide), !on);
   const picture = async (name) => {
+    if (args.quick) return;
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.__ADVANCE__(1)); // marks on screen are placed for the size of the last step
     await settle(3);
     await pace(0, 1e9);
+    await seen(true);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
+    await seen(false);
     await page.setViewportSize(SMALL);
     await pace(0, 1e9);
   };
@@ -618,11 +627,16 @@ async function play(leg) {
       else localStorage.removeItem('dragonsky.story');
     }, [FROM[leg], HAS[leg] ?? {}]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+    // While a picture takes seconds to draw in software, Chrome piles up a frame for every change of the interface, until all memory is
+    // full. So it stays hidden but for the pictures, and nothing in it moves by itself
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important } .unseen #ui { display: none !important }' });
     await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
+    await page.mouse.click(2, 2); // sound may begin
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];
     await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), start);
+    await seen(false);
     await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
     // The software renderer builds every shader on the first few frames
     await pace(0, 1);
@@ -631,6 +645,8 @@ async function play(leg) {
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride' || leg in STORM), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
+    const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));
+    check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);

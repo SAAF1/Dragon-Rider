@@ -18,6 +18,7 @@
   so every checkpoint begins with it. `spire.ts` is Kael on the lantern floor, `stormSky.ts` the roads, the stars and the northern lights.
   Ignis-Maw loads `ignis_maw.glb` when it is there; until then a crimson drake at 4 times its size stands in.
 * `figures.ts`: egg, glider and torch.
+* `foley.ts`: what is heard, from footsteps to music.
 * `session.ts`: joins runner, stage, controls and screen. `save.ts`: progress in `localStorage`.
 
 In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight as in free flight, with Kael in the saddle (`src/characters/rider.ts`).
@@ -26,6 +27,8 @@ Act IV fights by `src/combat`, the same rules as free flight: `fight.ts` (who hu
 `skirmish.ts`, which draws and plays it all. The cast is fetched when the act begins, in its scenes' first step, `FETCH`, while the curtain is down.
 
 ## Light and sound
+
+Music and everyday sounds follow by themselves: see `foley.ts` and `src/README.md`.
 
 `w.set(mood, sun, tune)` cuts to a light and a tune behind the curtain; `w.shift(mood, seconds)` melts into another. Moods are `STORY_MOODS` in
 `src/light/moods.ts`. `w.glow` is the one light near the player: it drives `FIRES.near`, and a burning torch takes it over.

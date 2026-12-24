@@ -74,7 +74,7 @@ export class FlightEffects {
 
     // Spray: the wash of the wings lifts it from a few metres up, and a tip or claw that touches throws much more
     const wash = THREE.MathUtils.smoothstep(height, 9, 2.5) * THREE.MathUtils.smoothstep(pace, 9, 26);
-    let stirred = wash * 0.55;
+    let stirred = wash * (0.45 + 0.45 * THREE.MathUtils.smoothstep(pace, 20, 60));
     this.owed = Math.min(this.owed + dt * wash * 130, 40);
     for (; this.owed >= 1; this.owed--) this.splash(s.position.x, water, s.position.z, 2.6, 2 + wash * 3, 1);
     this.owedTips += dt * 210;
@@ -85,7 +85,7 @@ export class FlightEffects {
       if (under <= 0) continue;
       stirred = 1;
       // A wing cuts the water open and throws it back and up in a sheet
-      for (let i = 0; i < Math.min(each, 30); i++) this.splash(tip.x, water, tip.z, 0.35, 2.5 + Math.min(under, 1) * 4, 0.35 + Math.random() ** 2 * 0.8);
+      for (let i = 0; i < Math.min(each, 30); i++) this.splash(tip.x, water, tip.z, 0.35, 2.5 + Math.min(under, 1) * 4, 0.28 + Math.random() ** 2 * 0.6);
     }
     // The body strikes the water: a crown of spray, the higher the faster it came down
     const touching = height < TOUCH;

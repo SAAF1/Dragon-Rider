@@ -53,11 +53,16 @@ export const STORY_MOODS = {
   /** The sun breaks through as the shell opens. */
   hatched: { height: 9, haze: 4, cover: 0.6, low: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
   /** The far north's blue hour: no true night, but dark enough for lanterns. */
-  village_evening: { height: -5, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1 },
+  village_evening: { height: -7, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1.35 },
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
   after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
   /** Blue hour with mist on the water: dark enough for lantern beams, light enough to see the rock that hides one. */
   night_hunt: { height: 2, haze: 1.5, cover: 0.5, low: 0.45, veil: 0.7, storm: 0.15, mist: 0.0006, swell: 0.5, key: -1 },
+  /** Four days of growing up in the glade: clear morning, bright noon, gold before evening, and the last red. */
+  glade_morning: { height: 12, haze: 2, cover: 0.35, low: 0.35, veil: 0.05, storm: 0, mist: 0.0003, swell: 0.5, key: 0.35 },
+  glade_noon: { height: 28, haze: 1, cover: 0.45, low: 0.4, veil: 0.05, storm: 0, mist: 0.0001, swell: 0.5, key: 0.2 },
+  glade_gold: { height: 7, haze: 3, cover: 0.5, low: 0.45, veil: 0.05, storm: 0, mist: 0.0003, swell: 0.6, key: 0.3 },
+  glade_dusk: { height: 4, haze: 3.5, cover: 0.55, low: 0.5, veil: 0.05, storm: 0, mist: 0.0003, swell: 0.6, key: 0.25 },
   /** Smoke and fire over the village in the last light. */
   raid: { height: 2, haze: 5, cover: 0.72, low: 0.72, veil: 0.3, storm: 0.3, mist: 0.0004, swell: 0.9, key: -0.25 },
   /** Plate 26: copper light from the very edge of the world. */

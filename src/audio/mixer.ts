@@ -161,6 +161,36 @@ export function hearFalls(falls: readonly Fall[], ear: Ear): { level: number; pa
 export const hearSea = (height: number) => (1 / (1 + Math.max(height, 0) / 22)) * (1 - smooth(150, 480, height));
 export const hearVillage = (distance: number) => (1 - smooth(110, 620, distance)) ** 1.5;
 
+/** Spray and rushing water under somebody who flies low and fast over the sea. */
+export const hearSkim = (height: number, airspeed: number) => (1 - smooth(2.5, 15, height)) * smooth(10, 34, airspeed);
+
+/** Seconds from now to the next bar line. played: seconds of music so far. */
+export function untilBar(played: number, bar: number, first: number): number {
+  const into = (((played - first) % bar) + bar) % bar;
+  // Too late for a line that is as good as here: that one still counts
+  return into < 0.02 ? 0 : bar - into;
+}
+
+/** Sound takes its time: a second for every 340 metres. Beyond a few seconds nobody connects it with the flash any more. */
+export const lag = (distance: number) => Math.min(distance / 340, 7);
+
+/** How places answer. send: how much of every effect goes round the walls. long: seconds until the echo has died. top: brightness of it in Hz. taps: single clear echoes, as [seconds, gain]. */
+export interface Room { send: number; long: number; top: number; taps: readonly (readonly [number, number])[] }
+export const ROOMS = {
+  /** Behind the fall: wet rock all round, a hole in the roof. */
+  grotto: { send: 0.42, long: 1.9, top: 4200, taps: [[0.031, 0.5], [0.052, 0.4]] },
+  /** Under the sea arch: a huge roof far overhead. */
+  arch: { send: 0.3, long: 3.4, top: 2600, taps: [[0.16, 0.45], [0.29, 0.3]] },
+  /** The village decks between cliffs. */
+  cliffs: { send: 0.2, long: 1.4, top: 2200, taps: [[0.34, 0.6], [0.71, 0.35]] },
+  /** The stone court under the open sky. */
+  court: { send: 0.22, long: 1.5, top: 5200, taps: [[0.09, 0.5], [0.17, 0.3]] },
+} satisfies Record<string, Room>;
+export type Space = keyof typeof ROOMS | 'open';
+
+/** Highest frequency that still gets through when the listener is wrapped in cloud, from 0 to 1. */
+export const muffled = (cloud: number) => 19000 * (900 / 19000) ** clamp01(cloud);
+
 /** The egg's hum over one pulse: a quick swell and a long fall that never quite ends. phase counts pulses. */
 export function eggPulse(phase: number): number {
   const t = phase - Math.floor(phase);

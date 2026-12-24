@@ -25,6 +25,8 @@ export interface Fighter {
   touched?: number;
   /** Blows hurt it this many times less. */
   tough?: number;
+  /** Its fire hurts this many times as much. */
+  bite?: number;
   /** Rivals only. */
   mind?: Brain;
   /** Times the size of a drake. */
@@ -316,7 +318,7 @@ export class Fight {
     if (to === this.vael && to.state.spinSide !== 0) return this.parry(from);
     // Flame has weight: it shoves, and buffets again and again
     const jolt = Math.floor(this.age / 0.4) !== Math.floor((this.age - dt) / 0.4);
-    this.hurt(to, (to === this.vael ? arc.hurtsVael : arc.hurts) * (1 - (0.5 * far) / arc.reach) * dt, along({ x: 0, y: 0, z: 0 }, from.aim, jolt ? 6 : 9 * dt), jolt ? 0.4 : 0, jolt ? 'hit' : 'scorch');
+    this.hurt(to, (from.bite ?? 1) * (to === this.vael ? arc.hurtsVael : arc.hurts) * (1 - (0.5 * far) / arc.reach) * dt, along({ x: 0, y: 0, z: 0 }, from.aim, jolt ? 6 : 9 * dt), jolt ? 0.4 : 0, jolt ? 'hit' : 'scorch');
   }
 
   /** Tempest-Fire on a rival: a heavy blow when it strikes, and more as it goes on. */
@@ -423,7 +425,7 @@ export class Fight {
           break;
         }
         if (near > (who === vael ? 6 : bolt.reach * (who.bulk ?? 1))) continue;
-        this.hurt(who, who === vael ? bolt.hurtsVael : bolt.hurts, along({ x: 0, y: 2, z: 0 }, unit(b.going), who === vael ? 12 : 11), who === vael ? 0.6 : 0.55, 'hit');
+        this.hurt(who, (b.by.bite ?? 1) * (who === vael ? bolt.hurtsVael : bolt.hurts), along({ x: 0, y: 2, z: 0 }, unit(b.going), who === vael ? 12 : 11), who === vael ? 0.6 : 0.55, 'hit');
         if (who.vigour > 0 && (who.mind?.plan === 'warn' || who.mind?.plan === 'raze')) who.mind.become('reel'); // a hit in time stops the breath
         done = true;
       }

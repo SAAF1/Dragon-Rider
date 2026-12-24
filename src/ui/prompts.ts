@@ -25,6 +25,7 @@ function cap(code: string): HTMLElement {
     sign.style.rotate = `${turn}deg`;
     return el('kbd', '', undefined, sign as unknown as Node);
   }
+  if (code === 'MouseMove') return el('kbd', 'mouse', undefined, svg('0 0 24 24', 'icon', { d: 'M9 6H15L17 8V16L15 18H9L7 16V8ZM12 8V11M3.6 9.6L1.2 12L3.6 14.4M20.4 9.6L22.8 12L20.4 14.4M9.6 3.2L12 0.8L14.4 3.2M9.6 20.8L12 23.2L14.4 20.8' }));
   if (code.startsWith('Mouse')) return el('kbd', 'mouse', undefined, svg('0 0 24 24', 'icon', { d: 'M7 3H17L20 6V17L16 21H8L4 17V6ZM12 3V10M4 10H20' }, { d: code === 'Mouse0' ? 'M7 3H12V10H4V6Z' : 'M12 3H17L20 6V10H12Z', className: 'filled' }));
   const name = SIGNS[code] ?? (code.startsWith('Key') ? printed?.get(code)?.toUpperCase() : undefined) ?? code.replace(/^(Key|Digit)/, '').replace(/(?<=.)(Left|Right)$/, '');
   return words('kbd', name.length > 1 ? 'wide' : '', name);
@@ -66,6 +67,7 @@ function buttons(codes: readonly string[], ground: Ground): HTMLElement[] {
 /** The keys or buttons for some key codes, on the device that was used last. all: also second choices, for lists. */
 export function caps(codes: readonly string[], ground: Ground = 'air'): HTMLElement[] {
   if (device() === 'pad') {
+    if (codes[0] === 'MouseMove') return [stickCap()];
     const found = buttons(codes, ground);
     if (found.length) return found;
   }
@@ -89,13 +91,14 @@ export function perDevicePrompt(write: () => void): () => void {
 
 /** One quiet line that says which key to press. It steps back after a while, and comes again if nothing happens. */
 export class Prompt {
-  readonly node = el('p', 'prompt');
+  readonly node: HTMLElement;
   private shown = '';
   private age = 0;
   private args?: [CopyKey, readonly string[], Ground];
   private readonly stop = onDevice(() => { if (this.args) this.write(...this.args); });
 
-  constructor() {
+  constructor(kind = '') {
+    this.node = el('p', `prompt ${kind}`.trim());
     this.node.setAttribute('role', 'status');
     this.node.style.opacity = '0';
   }
@@ -111,22 +114,29 @@ export class Prompt {
     this.age = 0;
     this.args = text ? [text, keys, ground] : undefined!;
     if (text) this.write(text, keys, ground);
-    this.fade();
   }
 
-  tick(dt: number): void {
-    this.age += dt;
-    this.fade();
-  }
-
-  private lit = false;
-  private fade(): void {
+  /** Whether it would like to be read now. */
+  get wanted(): boolean {
     // Eleven seconds to read and do it, then twenty of peace
-    const lit = !!this.shown && this.age % 31 < 11;
+    return !!this.shown && this.age % 31 < 11;
+  }
+
+  /**
+   * may: it has the floor. Until then it waits, without losing any of its time. sign: while it waits, show the keys alone. They are no words, and
+   * whoever does not know what to press sees at least that much.
+   */
+  tick(dt: number, may: boolean, sign = false): void {
+    if (may || !this.wanted) this.age += dt;
+    const lit = (may || sign) && this.wanted;
+    if (lit && may === this.wordless) this.node.classList.toggle('wordless', this.wordless = !may);
     if (lit === this.lit) return;
     this.lit = lit;
     this.node.style.opacity = lit ? '1' : '0';
   }
+
+  private lit = false;
+  private wordless = false;
 
   /** The keys stand inside the sentence, or in front of a bare label. */
   private write(text: CopyKey, keys: readonly string[], ground: Ground): void {

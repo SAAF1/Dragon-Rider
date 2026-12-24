@@ -4,12 +4,14 @@ import type { Fighter } from '../combat/fight';
 import type { FightNotice, Skirmish } from '../combat/skirmish';
 import { KEYS } from '../play/controls';
 import { el, svg } from './dom';
+import { floor } from './floor';
 import { Fade, Meter, moveTo, Notices, nowhere, project, StormGauge, type Seen } from './hudParts';
 import { Prompt } from './prompts';
 
 const NOTICES: [keyof FightNotice, CopyKey, 'news' | 'danger'][] = [
   ['downed', 'combat.defeat_hint', 'news'], ['incoming', 'combat.incoming', 'danger'], ['staggered', 'combat.staggered', 'news'], ['cleared', 'combat.victory', 'news'], ['primed', 'hud.storm_charge_ready', 'news'],
 ];
+const ALARM_FOR = 1.3;
 const point = new THREE.Vector3();
 
 /** What goes on a rival: a small diamond, brackets and its strength on the one Vael aims at, an arrow at the edge for those out of sight. */
@@ -61,6 +63,9 @@ export class FightHud {
   private readonly near = new Fade(this.vitals);
   private readonly whole = new Fade(this.node);
   /** Things about fighting that the player has done, so they need no prompt. */
+  private alarmed = 0;
+  /** Where the rivals are on the screen, for whatever has to step aside for them. */
+  readonly seen: Seen[] = [];
   private readonly known = { breath: false, gust: false };
 
   /** teaches: asks for the keys of a fight until they have been used. The story has lessons of its own. */
@@ -70,6 +75,7 @@ export class FightHud {
   }
 
   dispose(): void {
+    floor.clear();
     this.prompt.dispose();
     this.node.remove();
   }
@@ -79,7 +85,11 @@ export class FightHud {
     const fight = skirmish?.fight, storm = fight?.storm;
     const on = !!fight && (skirmish!.hunted || skirmish!.notice.cleared || skirmish!.notice.downed || storm!.charge > 0.02 || storm!.drinking);
     this.whole.set(on);
-    if (!on) return;
+    this.seen.length = 0;
+    if (!on) {
+      for (const line of ['danger', 'fight', 'drill'] as const) floor.ask(line, false);
+      return;
+    }
     const { hunted, notice } = skirmish!, { vael } = fight;
     this.health.set(vael.vigour, 0.3);
     this.breath.set(vael.breath);
@@ -87,18 +97,23 @@ export class FightHud {
     this.storm.set(storm!.charge);
     this.near.set(hunted || storm!.charge > 0.02 || storm!.drinking);
     const next = NOTICES.find(([kind]) => notice[kind]);
-    this.notices.show(next?.[1], next?.[2]);
+    const alarm = next?.[2] === 'danger';
+    this.alarmed = alarm ? this.alarmed + dt : 0;
+    // The words of an alarm are read in a moment. After that the floor is free for what to do about it
+    const danger = floor.ask('danger', alarm && this.alarmed < ALARM_FOR), news = floor.ask('fight', !!next && !alarm);
+    this.notices.show(next && (alarm || news) ? next[1] : undefined, next?.[2], alarm ? danger : news);
     this.known.breath ||= vael.breath < 0.8;
     this.known.gust ||= vael.state.spinSide !== 0;
     if (!hunted || !this.teaches) this.prompt.show();
     else if (notice.incoming && !this.known.gust) this.prompt.show('tutorial.gust', KEYS.gust);
     else if (!this.known.breath && fight.target) this.prompt.show('tutorial.breath', KEYS.breath);
     else this.prompt.show();
-    this.prompt.tick(dt);
+    this.prompt.tick(dt, floor.ask('drill', this.prompt.wanted));
     let i = 0;
     for (const rival of fight.rivals) {
       if (rival.vigour <= 0) continue;
       if (i === this.marks.length) this.field.append(this.marks[this.marks.push(new RivalMark()) - 1]!.node);
+      this.seen.push(this.marks[i]!.seen);
       this.marks[i++]!.show(rival, rival === fight.target, rival === fight.target && fight.locked, camera);
     }
     for (; i < this.marks.length; i++) this.marks[i]!.show(undefined, false, false, camera);

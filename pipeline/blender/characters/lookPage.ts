@@ -2,10 +2,15 @@ import * as THREE from 'three/webgpu';
 import { Dragon, type Stage } from '../../../src/dragon/dragon';
 import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
+import { plainFace, type Expression } from '../../../src/characters/expression';
 import { Figure } from '../../../src/characters/figure';
 import { Egg, loadFish } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { loadAsset } from '../../../src/world/assets';
+import { look } from '../../../src/world/folk';
+import { Herd } from '../../../src/world/herd';
 import { MOODS, STORY_MOODS, type Mood } from '../../../src/light/moods';
 import { Atmosphere } from '../../../src/rendering/atmosphere';
 import { CloudField } from '../../../src/rendering/clouds';
@@ -17,10 +22,12 @@ export interface View { clip?: string; time?: number; from: [number, number, num
 export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; /** How grown it is. */ stage?: Stage; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 /** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
 export interface Chick { wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
+/** A person's face some seconds into an expression. look, from and at are metres from the feet; shapes are laid on top. */
+export interface Portrait { name?: string; wants?: Partial<Omit<Expression, 'look' | 'line'>>; line?: [string, number, number]; look?: [number, number, number]; shapes?: Record<string, number>; clip?: string; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number }
 /** The egg, `after` seconds from its hatching. */
 export interface Hatched { after: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 declare global {
-  interface Window { drawEgg?: (views: Hatched[], columns: number, width: number, height: number) => Promise<void>; drawChick?: (views: Chick[], columns: number, width: number, height: number) => Promise<void>; drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawFaces?: (views: Portrait[], columns: number, width: number, height: number) => Promise<void>; drawEgg?: (views: Hatched[], columns: number, width: number, height: number) => Promise<void>; drawChick?: (views: Chick[], columns: number, width: number, height: number) => Promise<void>; drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -120,7 +127,7 @@ window.drawViews = async (name, views, columns, width, height) => {
 
 window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const vael = await Dragon.load(name);
-  const rider = name === 'crimson_drake' ? undefined : await Rider.load(vael, name === 'vael' ? 'kael' : 'astrid');
+  const rider = name === 'crimson_drake' ? undefined : await (name === 'vael' ? Rider.load(vael) : Rider.load(vael, 'astrid', ['saddle']));
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');
@@ -184,6 +191,83 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
         if (!frame++) return;
         void renderer.setAnimationLoop(null);
         ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
+        done();
+      });
+    });
+  }
+  document.body.replaceChildren(sheet);
+};
+
+window.drawFaces = async (views, columns, width, height) => {
+  const people = new Map<string, Figure>(), crowd = new Map<string, Herd>();
+  await MeshoptSimplifier.ready;
+  const sheet = document.createElement('canvas');
+  sheet.width = width * columns;
+  sheet.height = height * Math.ceil(views.length / columns);
+  const ink = sheet.getContext('2d')!;
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.near = 0.05;
+  const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
+  ahead.lookAt(0, 0, -1);
+  let lit = '';
+  for (let [i, { name = 'kael', wants = {}, line, look, shapes = {}, clip = 'idle', from, at, lens = 20, light = 'noon', level }] of views.entries()) {
+    if (light !== lit) {
+      const { aside, ...mood } = LIGHTS[light];
+      atmosphere.apply('arches_golden', ahead, aside, mood);
+      lit = light;
+    }
+    const shownName = name;
+    if (name.endsWith('_crowd') && !crowd.has(name)) { // as the villagers in the background are drawn
+      const model = name.replace('_crowd', ''), herd = new Herd(model, await loadAsset(model), 1, { look });
+      herd.join().position.copy(PLACE);
+      herd.members[0]!.play('idle', { fade: 0 });
+      crowd.set(name, herd);
+      scene.add(herd);
+    }
+    if (!people.has(name.replace('_crowd', ''))) {
+      name = name.replace('_crowd', '');
+      const made = (await Figure.load(name.replace(/\d$/, '')))!; // villager_a2 is a second villager_a
+      made.object.position.copy(PLACE);
+      scene.add(made.object);
+      people.set(name, made);
+    }
+    for (const [n, p] of people) p.object.visible = n === shownName;
+    for (const [n, h] of crowd) h.visible = n === shownName;
+    const figure = people.get(shownName.replace('_crowd', ''))!;
+    target.set(...at).add(PLACE);
+    camera.position.set(...from).add(PLACE);
+    if (level) camera.position.sub(target).multiplyScalar(6).add(target);
+    camera.fov = level ? lens / 6 : lens;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    Object.assign(figure.expression, plainFace(), { strength: 1, line: undefined, look: look ? new THREE.Vector3(...look).add(PLACE) : camera.position.clone() }, wants);
+    if (line) figure.expression.line = { text: line[0], seconds: line[1], at: line[2] };
+    const face = figure.face;
+    if (face) face.still = true;
+    figure.play(Object.keys(figure.clips).find((n) => n !== clip)!, { fade: 0 });
+    figure.play(clip, { fade: 0 });
+    for (let t = 0; t < 90; t++) { figure.object.updateMatrixWorld(true); figure.step(1 / 60); }
+    for (const [shape, share] of Object.entries(shapes)) face?.put(shape, share);
+    figure.choose(camera);
+    if (shownName.endsWith('_crowd')) figure.object.visible = false;
+    crowd.get(shownName)?.update(1 / 60, camera);
+    atmosphere.update(camera, 40, target);
+    await new Promise<void>((done) => {
+      let frame = 0;
+      void renderer.setAnimationLoop(() => {
+        picture.restart();
+        picture.render(scene, camera, 0, frame ? 6 : 1);
+        if (!frame++) return;
+        void renderer.setAnimationLoop(null);
+        ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
+        const label = [wants.mood, line && `"${line[0]}" ${line[2]}s`, ...Object.entries(shapes).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(', ');
+        ink.font = '600 13px sans-serif';
+        ink.lineWidth = 3;
+        ink.strokeText(label, (i % columns) * width + 8, Math.floor(i / columns) * height + 18);
+        ink.fillStyle = '#fff';
+        ink.fillText(label, (i % columns) * width + 8, Math.floor(i / columns) * height + 18);
         done();
       });
     });

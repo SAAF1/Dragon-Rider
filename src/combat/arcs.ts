@@ -15,6 +15,8 @@ interface Arc {
   light: Float32Array;
   on: THREE.Matrix4 | undefined;
   width: number; heat: number; born: number; life: number;
+  /** Seconds that the air on its way goes on glowing, faint and violet. */
+  linger: number;
   /** Flashes twice, as strokes from the sky do. */
   sky: boolean;
 }
@@ -62,9 +64,9 @@ export class Arcs {
    * A jagged thread from one point to another, with forks.
    * rough: how far it strays, as a share of its length. on: the matrix that carries it along, or nothing for the world.
    */
-  strike(from: Vec3, to: Vec3, time: number, { width = 0.05, rough = 0.14, forks = 2, life = 0.09, heat = 1, light = 1, on, sky = false }: Partial<{ width: number; rough: number; forks: number; life: number; heat: number; light: number; on: THREE.Matrix4; sky: boolean }> = {}): void {
+  strike(from: Vec3, to: Vec3, time: number, { width = 0.05, rough = 0.14, forks = 2, life = 0.09, heat = 1, light = 1, linger = 0, on, sky = false }: Partial<{ linger: number; width: number; rough: number; forks: number; life: number; heat: number; light: number; on: THREE.Matrix4; sky: boolean }> = {}): void {
     const long = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
-    const count = sky || long > 11 ? 33 : long > 2 ? 17 : 9;
+    const count = sky || long > 11 ? 33 : long > 2 || linger ? 17 : 9;
     const points = new Float32Array(count * 3), weak = new Float32Array(count);
     points.set([from.x, from.y, from.z]);
     points.set([to.x, to.y, to.z], (count - 1) * 3);
@@ -73,14 +75,14 @@ export class Arcs {
       for (let i = step / 2; i < count; i += step) for (let k = 0; k < 3; k++) points[i * 3 + k] = (points[(i - step / 2) * 3 + k]! + points[(i + step / 2) * 3 + k]!) / 2 + off() * stray * 2;
     }
     for (let i = 0; i < count; i++) weak[i] = light * (sky ? Math.min(1, (count - 1 - i) / 2) : 1 - 0.55 * (i / (count - 1))); // out of the sky it thins out to nothing, as it has no end that can be seen
-    this.arcs.push({ points, light: weak, on, width, heat, born: time, life, sky });
+    this.arcs.push({ points, light: weak, on, width, heat, born: time, life, linger, sky });
     for (let n = 0; n < forks; n++) {
       const i = 1 + Math.floor(Math.random() * (count - 3)), reach = (0.18 + Math.random() * 0.3) * long * (1 - i / count);
       a.fromArray(points, i * 3);
       way.set(to.x - from.x, to.y - from.y, to.z - from.z).normalize().multiplyScalar(0.9);
       way.x += off() * 1.7; way.y += off() * 1.7; way.z += off() * 1.7;
       b.copy(a).addScaledVector(way.normalize(), reach);
-      this.strike(a.clone(), b, time, { width: width * 0.55, rough: rough * 1.2, forks: n === 0 && forks > 2 ? 1 : 0, life: life * 0.8, heat, light: light * 0.55, sky, ...(on && { on }) });
+      this.strike(a.clone(), b, time, { width: width * 0.55, rough: rough * 1.2, forks: n === 0 && forks > 2 ? 1 : 0, life: life * 0.8, heat, light: light * 0.55, linger, sky, ...(on && { on }) });
     }
   }
 
@@ -90,9 +92,9 @@ export class Arcs {
     let n = 0;
     for (let i = arcs.length - 1; i >= 0; i--) {
       const arc = arcs[i]!, age = time - arc.born;
-      if (age > arc.life || age < -0.01) { arcs.splice(i, 1); continue; }
-      const share = Math.max(age, 0) / arc.life;
-      const now = arc.sky ? Math.max(Math.exp(-share * 7), share > 0.34 ? 0.7 * Math.exp(-(share - 0.34) * 9) : 0) : 1 - share * share;
+      if (age > arc.life + arc.linger || age < -0.01) { arcs.splice(i, 1); continue; }
+      const share = Math.min(Math.max(age, 0) / arc.life, 1), after = arc.linger ? 0.09 * Math.exp((-3.5 * Math.max(age - arc.life * 0.5, 0)) / arc.linger) : 0;
+      const now = arc.sky ? Math.max(Math.exp(-share * 7), share > 0.34 ? 0.7 * Math.exp(-(share - 0.34) * 9) : 0) : Math.max(1 - share * share, after);
       const count = arc.light.length;
       for (let k = 0; k < count; k++) {
         const p = joints[k]!.fromArray(arc.points, k * 3);
@@ -110,7 +112,7 @@ export class Arcs {
         for (const [c, end, s] of CORNERS) {
           corner.copy(joints[k + end]!).addScaledVector(edges[k + end]!, s);
           place.setXYZ(n * 4 + c, corner.x, corner.y, corner.z);
-          look.setXYZ(n * 4 + c, s, arc.light[k + end]! * now, arc.heat);
+          look.setXYZ(n * 4 + c, s, arc.light[k + end]! * now, share < 1 ? arc.heat : 0);
         }
       }
     }

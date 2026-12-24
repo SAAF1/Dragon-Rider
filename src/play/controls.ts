@@ -82,7 +82,11 @@ export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^K
 export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], siphon: [4], pause: 9 } as const;
 export const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
-const LOOK = { mouse: 0.0024, stick: 2.8 };
+const PIXEL = 0.0024, LOOK = { mouse: PIXEL, stick: 2.8 };
+/** How far the view turns for the same movement of the mouse: 1 is as made. It acts at once. */
+export function setSensitivity(share: number): void {
+  LOOK.mouse = PIXEL * share;
+}
 const DEAD = 0.14;
 
 /** A stick axis without its dead zone, gentler near the middle. */
@@ -90,6 +94,16 @@ export function stickAxis(raw: number): number {
   const size = Math.abs(raw);
   if (size < DEAD) return 0;
   return Math.sign(raw) * Math.min(1, (size - DEAD) / (1 - DEAD)) ** 1.5;
+}
+
+/** Ask the browser for the mouse. It only agrees shortly after a click or a key, so ask then and not after loading. */
+export function holdMouse(surface: HTMLElement, refused?: () => void): void {
+  if (document.pointerLockElement === surface) return;
+  try {
+    void Promise.resolve(surface.requestPointerLock()).catch(() => refused?.());
+  } catch {
+    // No pointer lock here: keyboard and gamepad still work.
+  }
 }
 
 /** Keyboard, mouse and gamepad in one place. read() gives what the pilot wants now. */
@@ -179,12 +193,17 @@ export class Controls {
 
   /** The mouse only steers while the page holds it. Browsers may refuse, and then the next click asks again. */
   private lock(): void {
-    if (document.pointerLockElement === this.surface) return;
-    try {
-      void Promise.resolve(this.surface.requestPointerLock()).catch(() => undefined);
-    } catch {
-      // No pointer lock here: keyboard and gamepad still work.
-    }
+    clearTimeout(this.again);
+    holdMouse(this.surface, () => {
+      // Browsers refuse for a second or so after Escape. The click that led back into the game still counts a little later
+      this.again = window.setTimeout(() => { if (this.active) holdMouse(this.surface); }, 1350);
+    });
+  }
+  private again = 0;
+
+  /** The mouse should turn the view, but the browser has not handed it over. The next click on the picture asks again. */
+  get mouseless(): boolean {
+    return this.active && document.pointerLockElement !== this.surface;
   }
 
   private press(code: string, repeat: boolean): void {

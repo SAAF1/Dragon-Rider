@@ -26,6 +26,47 @@ async function kept(image, options) {
   return made;
 }
 
+/**
+ * Shapes come from Blender without normals, because it derives them without our own ones. Add how far the smooth normal turns with each shape:
+ * that of the moved surface minus that of the surface at rest, both averaged over points that lie together.
+ */
+function turnNormals(primitive) {
+  const targets = primitive.listTargets().filter((t) => t.getAttribute('POSITION') && !t.getAttribute('NORMAL'));
+  if (!targets.length) return;
+  const rest = primitive.getAttribute('POSITION').getArray(), own = primitive.getAttribute('NORMAL').getArray(), index = primitive.getIndices().getArray();
+  const count = rest.length / 3, together = new Map(), first = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    // Points of the two lips lie together too, but face apart
+    const key = [0, 1, 2].map((k) => Math.round(rest[i * 3 + k] * 2e5)).join() + [0, 1, 2].map((k) => Math.round(own[i * 3 + k] * 1.5)).join();
+    if (!together.has(key)) together.set(key, i);
+    first[i] = together.get(key);
+  }
+  const smooth = (at) => {
+    const n = new Float64Array(count * 3), out = new Float32Array(count * 3);
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const [ux, uy, uz, vx, vy, vz] = [at[b] - at[a], at[b + 1] - at[a + 1], at[b + 2] - at[a + 2], at[c] - at[a], at[c + 1] - at[a + 1], at[c + 2] - at[a + 2]];
+      const cross = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      for (const i of [index[t], index[t + 1], index[t + 2]]) for (let k = 0; k < 3; k++) n[first[i] * 3 + k] += cross[k];
+    }
+    for (let i = 0; i < count; i++) {
+      const j = first[i] * 3, long = Math.hypot(n[j], n[j + 1], n[j + 2]) || 1;
+      for (let k = 0; k < 3; k++) out[i * 3 + k] = n[j + k] / long;
+    }
+    return out;
+  };
+  const before = smooth(rest);
+  for (const target of targets) {
+    const by = target.getAttribute('POSITION').getArray();
+    const after = smooth(rest.map((x, i) => x + by[i])), turned = new Float32Array(count * 3);
+    for (let i = 0; i < count * 3; i += 3) {
+      if (Math.abs(after[i] - before[i]) + Math.abs(after[i + 1] - before[i + 1]) + Math.abs(after[i + 2] - before[i + 2]) < 2e-3) continue;
+      for (let k = 0; k < 3; k++) turned[i + k] = after[i + k] - before[i + k];
+    }
+    target.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(turned).setBuffer(primitive.getAttribute('POSITION').getBuffer()));
+  }
+}
+
 const [input, output] = process.argv.slice(2);
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
@@ -35,6 +76,7 @@ const before = statSync(input).size;
 const doc = await io.read(input);
 // Wing skin keeps its thickness in the metalness channel, which only the game's own shader reads.
 for (const m of doc.getRoot().listMaterials()) if (m.getName().endsWith('_membrane')) m.setMetallicFactor(0);
+for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) if (p.getAttribute('NORMAL')) turnNormals(p);
 await doc.transform(
   dedup(),
   // Keep empties (gear sockets) and attributes that game shaders read but glTF materials do not use.
