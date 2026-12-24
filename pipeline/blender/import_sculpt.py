@@ -41,6 +41,7 @@ LENGTH_M = 10.0     # rough size the sculpt is brought to for fitting; the fit f
 TARGET = 29000      # triangles for one side
 HEAD_TARGET = 7600  # of which a separately sculpted head gets this many
 UNWRAP = {"method": "ANGLE_BASED"}  # "MINIMUM_STRETCH" where pieces have slits in them, such as parted jaws: these collapse otherwise
+LID_GRAIN = 0.002  # how much of the texture beside the eye its lids wear, as a share of the whole for one radius of the eye
 THIN = (0.035, 0.10)  # wing skin lets the most light through below the first thickness and none above the second, in metres
 
 
@@ -797,7 +798,7 @@ def main(name, path):
     skin_uv = out["uv"][0][(hv[parts[0][0]][parts[0][1]] == hv[above]).all(2).any(1).argmax()].mean(0)
     for part, pv, pf, pn, at in eye_parts(dragon, *eye):
         slot, bone = (2, "head") if part == "eye" else (0, "eyelid_L" if part == "lid_upper" else "head")
-        uv = at if slot else skin_uv + at * 0.002
+        uv = at if slot else skin_uv + at * LID_GRAIN
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv[pf], pn)
         pw = rig.only(pv, bone)
         move = np.c_[pv - eye[0], np.ones(len(pv))] @ grow

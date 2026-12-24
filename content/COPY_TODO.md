@@ -354,6 +354,12 @@ One line at the top left. The existing `story.act_*_objective_*` lines stay as t
 |---|---|---|---|
 | `ui.controls.spark` | Pause screen's list of controls, and beside the torch's charge bar in the lynx fight: the key that throws a burst of sparks from the flare-torch and drives off everything in front of Kael. Refills in 18 s. Stands next to `ui.controls.torch` ("Swing Flare-Torch"). The game shows only the key until this is written | 24 | `OPEN` |
 
+### Act III (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `tutorial.glider_open` | Whistle-catch trial, and any time Kael has jumped off Vael and falls: which key snaps the glider open in mid-air. Holds `{key}`. Until it is written the game shows `hud.vault_prompt` | 70 | `OPEN` |
+
 ### Menus and credits (requested by `@claude`, 2026-12-24): `OPEN`
 
 Until these are written, the game leaves the words out (the sliders have icons, the numbers stand alone) or uses the older key named below.

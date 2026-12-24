@@ -97,7 +97,7 @@ const TEXT_KEY = (): CopyKey => (written('ui.settings.text_size') ? 'ui.settings
 /** Every action in the air and on foot, with where its keys are kept. */
 const AIR: [keyof typeof KEYS, CopyKey][] = [
   ['up', 'ui.controls.pitch_up'], ['down', 'ui.controls.pitch_down'], ['left', 'ui.controls.roll_left'], ['right', 'ui.controls.roll_right'],
-  ['beat', 'ui.controls.flap'], ['tuck', 'ui.controls.tuck'], ['flare', 'ui.controls.brake'], ['gust', 'ui.controls.gust'], ['breath', 'ui.controls.breath'], ['lock', 'ui.controls.lock_on'],
+  ['beat', 'ui.controls.flap'], ['tuck', 'ui.controls.tuck'], ['flare', 'ui.controls.brake'], ['gust', 'ui.controls.gust'], ['breath', 'ui.controls.breath'], ['lock', 'ui.controls.lock_on'], ['vault', 'ui.controls.vault'],
 ];
 const FOOT: [keyof typeof FOOT_PAD, CopyKey][] = [
   ['run', 'ui.controls.move'], ['jump', 'ui.controls.jump'], ['use', 'ui.controls.interact'], ['tool', 'ui.controls.grapple'], ['burst', 'ui.controls.spark'],

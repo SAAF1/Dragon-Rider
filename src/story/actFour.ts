@@ -383,7 +383,7 @@ function hearthSide(w: Stage, eye: THREE.Vector3, at: THREE.Vector3, t: number, 
 function leapOff(w: Stage): void {
   const s = act(w), { state } = w.ride!, from = new THREE.Vector3(state.position.x, state.position.y + 1.5, state.position.z);
   s.skirmish.leave();
-  w.alight();
+  w.letGo();
   s.lone.put(from, state.heading, state.airspeed);
   w.parts.rider!.object.visible = false;
   s.spire?.dispose();
@@ -759,7 +759,7 @@ const a4_ignis: Scene<Stage> = {
         s.skirmish.leave();
         // A cut to black on its cry, and then open water past the last stacks, with the evening light behind them both
         w.dim = 1.35;
-        w.alight();
+        w.letGo();
         const way = new THREE.Vector3(Math.sin(-0.9), 0, Math.cos(-0.9)), m = s.stagePlace = new THREE.Vector3(-500, 27, 3350);
         s.stageWay = way;
         t.put(m.clone().addScaledVector(way, -46).setY(11), Math.atan2(way.x, way.z), 26);
@@ -798,7 +798,7 @@ const a4_ignis: Scene<Stage> = {
         if (t > 11 && t - dt <= 11) { audio.vael('chirp', s.lone.at); s.lone.dragon.act('drink'); }
         s.lone.update({ at: face, face: turned + Math.PI, fast: 42, grip: 26 }, w.time, dt);
         s.breath(undefined, dt);
-        s.lone.dragon.charge = 0.75 + 0.2 * Math.sin(w.time * 1.7);
+        s.lone.dragon.veins = 0.75 + 0.2 * Math.sin(w.time * 1.7);
         if (t < 3) s.skirmish.flames.wake(new THREE.Vector3(tyrant.puppet.at.x, 3, tyrant.puppet.at.z), new THREE.Vector3(0, 7, 0), 2);
         s.dark = t > 20.4;
       },

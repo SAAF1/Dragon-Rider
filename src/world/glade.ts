@@ -1,4 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { dot, float, max, normalize, smoothstep, vec2 } from 'three/tsl';
+import { LIGHT } from '../light/surroundings';
+import { SUN } from '../rendering/sun';
 import { GLADE } from './terrainLayout';
 
 /** Where the glade lies in the world: its middle at the nest, -z towards the cleft that the low sun shines through. */
@@ -20,4 +23,17 @@ export function gladePrints(): { print: { inverse: THREE.Matrix4; low: THREE.Vec
     const ball = new THREE.Box3(low, high).getBoundingSphere(new THREE.Sphere()).applyMatrix4(GLADE_MATRIX);
     return { print: { inverse, low, high }, centre: ball.center, radius: ball.radius };
   });
+}
+
+/** The way out through the cleft, level, as places.ts has it. */
+const CLEFT = GLADE.turn + Math.PI + 0.38;
+
+/**
+ * Share of the sun that reaches things in the glade. The map of the world's sunlight has cells far larger than the whole place, so it can only be asked about
+ * what stands outside: the walls let the sun in through the cleft, and from high above.
+ */
+export function gladeSun(p: THREE.Node<'vec3'>): THREE.Node<'float'> {
+  const way = SUN.direction as unknown as THREE.Node<'vec3'>;
+  const cleft = smoothstep(0.72, 0.93, dot(normalize(way.xz), vec2(Math.sin(CLEFT), Math.cos(CLEFT)))).mul(smoothstep(0.75, 0.5, way.y)), above = smoothstep(0.7, 0.9, way.y);
+  return LIGHT.sunShare(p.add(way.mul(float(90))) as THREE.Node<'vec3'>).mul(max(cleft, above)) as THREE.Node<'float'>;
 }

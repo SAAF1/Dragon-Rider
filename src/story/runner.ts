@@ -54,6 +54,8 @@ export interface Host<W> {
   started(id: string, scene: Scene<W>): void;
   /** A later checkpoint was reached. */
   checkpoint(): void;
+  /** Whether a scene can begin, or still has models to fetch. The curtain stays down until then. */
+  ready?(id: string): boolean;
   /** The last scene that exists has ended. next is where the story will go on. */
   finished(next: string): void;
 }
@@ -70,10 +72,11 @@ export class Runner<W> {
   /** Failures in the current scene. */
   failures = 0;
   private marked = 0;
+  private wanted: string;
   private after: () => void = () => undefined;
 
   constructor(private readonly scenes: Readonly<Record<string, Scene<W>>>, first: string, private readonly host: Host<W>) {
-    this.id = first;
+    this.id = this.wanted = first;
     this.open(first);
   }
 
@@ -85,7 +88,7 @@ export class Runner<W> {
     if (this.phase === 'over') return;
     if (this.phase === 'closing') {
       this.curtain = Math.min(1, this.curtain + dt / CLOSE);
-      if (this.curtain >= 1) this.after();
+      if (this.curtain >= 1 && (this.host.ready?.(this.wanted) ?? true)) this.after();
       return;
     }
     this.curtain = Math.max(0, this.curtain - dt / OPEN);
@@ -97,7 +100,10 @@ export class Runner<W> {
     if (scene.failed?.(world)) return this.retry(true);
     if (!scene.steps[this.step]!.until(world, this.seconds)) return;
     if (this.step + 1 < scene.steps.length) this.enter(this.step + 1);
-    else this.close(() => this.leave());
+    else {
+      this.wanted = scene.next;
+      this.close(() => this.leave());
+    }
   }
 
   /** Back to the last checkpoint. */
@@ -111,6 +117,17 @@ export class Runner<W> {
       else this.scene.begin(world);
       this.reveal();
       this.enter(this.marked);
+    });
+  }
+
+  /** Straight to a step of this scene, for tests and for looking at pictures. */
+  jump(step: number): void {
+    this.close(() => {
+      const { world } = this.host;
+      this.scene.begin(world);
+      this.scene.steps.slice(0, step + 1).findLast((s) => s.from)?.from!(world);
+      this.reveal();
+      this.enter(step);
     });
   }
 

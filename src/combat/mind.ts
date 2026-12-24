@@ -1,3 +1,4 @@
+import type { Rail } from '../play/rail';
 import { idlePilot, TUNING, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
 
 /**
@@ -29,6 +30,7 @@ export const WARNING = 1.05, BREATH = 1.3;
 /** Seconds that it runs on ahead after a breath, spent, with its back to the player. */
 export const SPENT = 3.2;
 const LASTS: Partial<Record<Plan, [seconds: number, next: Plan]>> = { warn: [WARNING, 'breathe'], breathe: [BREATH, 'cross'], cross: [SPENT, 'peel'], peel: [2, 'stalk'], evade: [4.6, 'peel'], reel: [1.5, 'evade'] };
+const JOUST: typeof LASTS = { warn: [0.95, 'breathe'], breathe: [1.25, 'peel'], peel: [3.4, 'stalk'], reel: [1.2, 'peel'] };
 /** It breathes from within this distance. */
 const FIRE_AT = 90;
 /** Where a drake of the pack flies along: metres ahead of the player, and to the side. */
@@ -56,14 +58,18 @@ export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot, har
   pilot.pitch = Math.abs(off) > 1.4 ? wish * 0.4 : wish;
   pilot.beat = s.airspeed < pace || climb > 0.12 ? 1 : 0;
   pilot.tuck = climb < -0.5 && s.airspeed < pace ? 0.8 : 0;
-  pilot.flare = climb > -0.3 ? clamp((s.airspeed - pace - 3) / 10, 0, 0.7) : 0;
+  // Whoever throws itself into a turn without braking only brakes when it is far too fast
+  pilot.flare = climb <= -0.3 ? 0 : hard === 1 && !brake ? (s.airspeed > pace + 10 ? 0.6 : 0) : clamp((s.airspeed - pace - 3) / 10, 0, 0.7);
   // Brake into a sharp turn: slower is tighter
   if (brake && Math.abs(off) > 0.6 && s.airspeed > 27) Object.assign(pilot, { flare: 0.75, beat: 0 });
   pilot.gust = 0;
 }
 
+/** Whoever flies a rival: tells the fight what it is up to, and steers. */
+export interface Brain { plan: Plan; since: number; readonly pilot: Pilot; become(plan: Plan): void; rail?: Rail | undefined; readonly prey?: Vec3 | undefined; readonly scorching?: boolean; readonly razed?: number; /** Its back is turned: the moment to strike. */ readonly open?: boolean; lead?(course: readonly Vec3[]): void; think(s: FlightState, senses: Senses, dt: number): Pilot }
+
 /** Flies one rival. Decides now and then, steers all the time. */
-export class Mind {
+export class Mind implements Brain {
   plan: Plan = 'roam';
   /** Seconds since the plan was made. */
   since = 0;
@@ -95,10 +101,11 @@ export class Mind {
   /** Times that it finished setting its prey on fire. */
   razed = 0;
 
-  constructor(private readonly random: () => number, private readonly pace = 40) {
+  /** jousts: it attacks head on, like a knight, breaks off past the player and comes round again. Friends do that. The wild cut across the bow instead. */
+  constructor(private readonly random: () => number, private readonly pace = 40, private readonly jousts = false) {
     this.side = random() < 0.5 ? 1 : -1;
-    this.tier = (random() - 0.35) * 26;
-    this.swap = 3 + random() * 5;
+    this.tier = jousts ? 0 : (random() - 0.35) * 26;
+    this.swap = jousts ? Infinity : 3 + random() * 5;
   }
 
   /** Its back is turned and its breath spent: this is the moment to strike. */
@@ -127,9 +134,9 @@ export class Mind {
     this.since += dt;
     const { quarry, home } = senses, { position: p } = s, { way, front, pilot } = this;
     const to = quarry ? { x: quarry.position.x - p.x, y: quarry.position.y - p.y, z: quarry.position.z - p.z } : { x: 0, y: 0, z: 0 };
-    const far = quarry ? size(to) : Infinity, lasts = LASTS[this.plan];
+    const far = quarry ? size(to) : Infinity, lasts = (this.jousts && JOUST[this.plan]) || LASTS[this.plan];
     // It holds its breath until it is close enough to burn
-    if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 54 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
+    if (lasts && this.since > lasts[0] && !(!this.jousts && this.plan === 'warn' && far > 54 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
     if (this.plan === 'roam' && far < SIGHT) this.become('stalk');
     if (far > LOST && this.plan !== 'flee' && this.plan !== 'lead' && this.plan !== 'raze') this.become('roam');
 
@@ -186,8 +193,8 @@ export class Mind {
       // Vael sits on its tail and closes in
       const hunted = far < 120 && before > 0.95 * far && (front.x * s.air.x + front.z * s.air.z) > 0.55 * size(s.air);
       this.chased = hunted ? this.chased + dt : Math.max(0, this.chased - dt * 2);
-      if (this.plan === 'stalk' && this.chased > 1.1) this.become('evade');
-      if (this.plan === 'peel' && this.chased > 1.6) this.become('evade');
+      if (this.plan === 'stalk' && this.chased > 1.1 && !this.jousts) this.become('evade');
+      if (this.plan === 'peel' && this.chased > 1.6 && !this.jousts) this.become('evade');
 
       if (this.plan === 'lead') {
         const next = this.course[0]!;
@@ -203,6 +210,16 @@ export class Mind {
         way.z = (-to.x / level) * side * 0.6 - to.z / level;
         way.y = 0.32;
         pace = 62;
+      } else if (this.jousts && (this.plan === 'warn' || this.plan === 'breathe')) {
+        // At where they will be by the time the flames get there
+        const lead = clamp(far / 75, 0, 1.4);
+        way.x = to.x + v.x * lead; way.y = to.y + v.y * lead; way.z = to.z + v.z * lead;
+        pace = clamp(Math.max(size(v), 12) + (far - 50) * 0.35, 24, 64);
+      } else if (this.jousts && this.plan === 'peel') {
+        // Away to one side and up, looking over the shoulder
+        const level = Math.max(Math.hypot(to.x, to.z), 1);
+        way.x = (to.z / level) * side - (to.x / level) * 0.35; way.y = clamp((quarry.position.y + 32 - p.y) / 70, -0.4, 0.5); way.z = (-to.x / level) * side - (to.z / level) * 0.35;
+        pace = 60;
       } else if (this.plan === 'peel') {
         // Out and up on its own side, in a wide arc that brings it back in front
         const gap = spot(AHEAD + 26, side * (ASIDE + 34), 26 + this.tier);
@@ -243,9 +260,10 @@ export class Mind {
           pace = join(gap, 0.42);
         }
       }
-      if (far < 30 && this.plan !== 'reel') {
+      const close = this.jousts ? 45 : 30;
+      if (far < close && this.plan !== 'reel' && !(this.jousts && this.plan === 'breathe')) {
         // Give way before wings touch
-        const l = Math.max(size(way), 1), room = ((30 - far) / 30) * 2.4 * l, f = Math.max(far, 1);
+        const l = Math.max(size(way), 1), room = ((close - far) / close) * (this.jousts ? 2.2 : 2.4) * l, f = Math.max(far, 1);
         way.x -= (to.x / f) * room; way.y += (to.y > 0 ? -0.7 : 0.7) * room; way.z -= (to.z / f) * room;
       }
     }
@@ -255,8 +273,10 @@ export class Mind {
     // What it dives on stands on rock, which is not in the way until it pulls out
     this.avoid(s, senses, dt, this.diving ? Math.max(drop - 34, 20) : Infinity);
     const leaves = (this.plan === 'cross' && this.since < 1.2) || (this.plan === 'breathe' && this.since > 0.5), attacks = this.plan === 'warn' || this.plan === 'breathe' || this.diving;
-    steer(s, this.dodging > 0 ? this.around : way, pace, pilot, attacks || leaves || (this.jinked > 0 && this.plan === 'evade' && this.jink === 'break') ? 1 : EASY, !leaves && (attacks || this.plan === 'evade'));
-    if (this.plan === 'reel') {
+    if (this.jousts) steer(s, this.dodging > 0 ? this.around : way, pace, pilot, 1, false);
+    else steer(s, this.dodging > 0 ? this.around : way, pace, pilot, attacks || leaves || (this.jinked > 0 && this.plan === 'evade' && this.jink === 'break') ? 1 : EASY, !leaves && (attacks || this.plan === 'evade'));
+    if (this.plan === 'reel' && this.jousts) Object.assign(pilot, { beat: 0, flare: 0.8, tuck: 0, pitch: -0.2 });
+    else if (this.plan === 'reel') {
       // Knocked out of the air for a moment, wings anywhere. Then they snap open and catch it
       if (this.since < 0.6) Object.assign(pilot, { beat: 0, flare: 0, tuck: 0.75, pitch: -0.55, roll: side });
       else Object.assign(pilot, { beat: 1, flare: this.since < 0.9 ? 0.7 : 0, tuck: 0, pitch: 0.55, roll: -side * 0.25 });
