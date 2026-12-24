@@ -5,6 +5,7 @@ import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
 import type { CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
+import { RAID } from './raid';
 import { LEDGE } from './places';
 import { Runner, type Scene } from './runner';
 import { saveProgress } from './save';
@@ -66,6 +67,7 @@ export class StorySession {
     const pilot = flying ? controls.read(dt, invertPitch) : undefined;
     // Behind the curtain nothing moves
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
+    stage.spitting = !!stage.ride && controls.spitting && runner.curtain < 0.6;
     feet.tool = flying ? controls.hooked : feet.tool;
     const asked = this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage);
     // Those who have read a line may go on
@@ -81,10 +83,11 @@ export class StorySession {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
-    const { fight, flying: state } = stage;
+    const { fight, raid, flying: state } = stage;
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
+      bars: raid && [...raid.raiders.map((r) => ({ name: 'combat.enemy_crimson_drake' as const, left: r.resolve / RAID.resolve, foe: true })), { name: 'names.vael', left: raid.health / RAID.health, foe: false }],
       flying: state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
@@ -104,6 +107,7 @@ export class StorySession {
       flight: stage.flying && { speed: stage.flying.airspeed, pitch: stage.flying.pitch, heading: stage.flying.heading, lift: hero.lift },
       goal: goal && flat(goal),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
+      raid: stage.raid && { health: stage.raid.health, routed: stage.raid.routed, burning: stage.raid.burning.size, hits: stage.hits, target: stage.target, inbound: stage.inbound, raiders: stage.raid.raiders.map(({ x, y, z, mood, resolve }) => ({ x, y, z, mood, resolve })) },
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
       camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
     };

@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, dot, exp, float, Fn, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
-  screenCoordinate, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
+  abs, clamp, dot, exp, float, Fn, floor, getScreenPosition, getViewPosition, length, Loop, max, min, mix, normalize, pow,
+  smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
 import type { Atmosphere } from './atmosphere';
 import { fireHalo, fireOn } from '../light/fires';
+import { evenNoise } from './blueNoise';
 import { Clouds, type CloudField } from './clouds';
 import { Develop } from './develop';
 import { NearLight } from './nearLight';
@@ -110,7 +111,7 @@ export class Picture {
       const sun = getScreenPosition(u.sun.mul(100), u.project);
       const reach = sun.sub(here).toVar();
       reach.mulAssign(min(float(0.75).div(max(length(reach), 1e-3)), 1));
-      const start = interleavedGradientNoise(screenCoordinate.xy);
+      const start = evenNoise(float(0) as never);
       const light = float(0).toVar();
       Loop(STEPS, ({ i }) => {
         const share = float(i).add(start).div(STEPS);

@@ -1,15 +1,16 @@
 # The story (`/src/story/`)
 
 * `runner.ts`: plays scenes. Knows nothing about the game, so it is unit tested with a toy world.
-* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II goes as far as the first flight.
+* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II is complete but for the night hunt past the watchtowers (`a2_lanterns`).
 * `places.ts`: coordinates. `sets.ts`: the nest ledge, the Under-Fall Grotto and its porch, updrafts, arches of light, sparks.
 * `stage.ts`: everything a scene can use (`w` in the scenes): Kael, the egg, the torch, young Vael, the shoal, light, sound.
 * `hero.ts`: Kael walking, gliding and on the hook. `person.ts`: which clip shows what Kael does. `hatchling.ts`: Vael on the ground, from hatchling to scout.
 * `lynxFight.ts`: rules of the lynx fight. `lynxPack.ts`: draws it. `shoal.ts`: leaping fish.
+* `raid.ts`: rules of the raid: how the drakes think, embers, wildfire, parries. `drakes.ts`: draws them and every fire. They are Vael's model in crimson until there is one of their own.
 * `figures.ts`: egg, glider and torch as stand-ins, and loading of finished ones.
 * `session.ts`: joins runner, stage, controls and screen. `save.ts`: progress in `localStorage`.
 
-In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight as in free flight, with Kael in the saddle (`src/play/rider.ts`).
+In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight as in free flight, with Kael in the saddle (`src/characters/rider.ts`).
 
 ## Light and sound
 

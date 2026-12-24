@@ -14,9 +14,10 @@ export interface Air {
 
 const GROUND = 6360, TOP = 6460;
 const BLUE: Rgb = [0.005802, 0.013558, 0.0331];
-const HAZE_SCATTER = 0.003996, HAZE_ABSORB = 0.0044, OZONE: Rgb = [0.00065, 0.001881, 0.000085];
+// Moisture and salt throw back nine tenths of the light they catch. Only soot would swallow it
+const HAZE_SCATTER = 0.0052, HAZE_ABSORB = 0.0005, OZONE: Rgb = [0.00065, 0.001881, 0.000085];
 /** What the ground sends back up. Sea and cloud: brighter than bare sea, darker than cloud. */
-const GROUND_ALBEDO = 0.25;
+const GROUND_ALBEDO = 0.35;
 /** Sunlight above the air, on the scale where a white wall in full sun is about as bright as 1. */
 export const SUN_POWER = 6;
 

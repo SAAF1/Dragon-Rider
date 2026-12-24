@@ -95,6 +95,7 @@ export class Atmosphere {
   private set(mood: Mood, atOnce: boolean): void {
     this.mood = mood;
     this.cover.value = this.field.cover.value = mood.cover;
+    this.field.low.value = mood.low;
     this.field.storm.value = mood.storm;
     SWELL.value = mood.swell;
     this.light.become(mood, atOnce);
