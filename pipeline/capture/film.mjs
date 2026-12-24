@@ -81,7 +81,7 @@ const hold = async (from, to) => {
   for (const key of to) if (!from.includes(key)) await page.keyboard.down(key);
 };
 let held = [], state = await step(0.05, 4);
-while (!state) state = await step(0.05, 4); // the flight is still being made ready
+for (let i = 0; !state && i < 200; i++) { await page.waitForTimeout(500); state = await step(0.05, 1); } // the dragon may still be loading
 if (shot.put) state = await page.evaluate((put) => {
   const fx = window.__EFFECTS__, s = fx.flight().state, to = (0, eval)(`(${put})`)(fx, s.position), { heading = s.heading, pitch = 0, pace } = to;
   for (const k of ['x', 'y', 'z']) if (to[k] !== undefined) s.position[k] = to[k];

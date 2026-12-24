@@ -133,7 +133,6 @@ export const a3_spar: Scene<Stage> = {
         w.run = undefined;
         bout(w);
         w.shift(BREWING, 26);
-        audio.mood('fight', 3);
       },
       update(w, dt) {
         const { fight } = w.skirmish;
@@ -173,7 +172,8 @@ export const a3_spar: Scene<Stage> = {
         wing.launch(s ? s.position : beside(spot(me), me.heading, 20, 5, 30), s?.heading ?? me.heading, s?.airspeed ?? 30);
         w.shift(SQUALL, 9);
         w.rain.strength = 0.75;
-        audio.play('thunder', beside(spot(me), me.heading, -900, 500, 1500));
+        const far = beside(spot(me), me.heading, -900, 0, 1500);
+        audio.bolt(far.clone().setY(far.y + 900), far, 1.5);
       },
       update(w, dt, t) {
         const s = w.flying!, wing = w.troupe.wings[0]!;
@@ -186,7 +186,7 @@ export const a3_spar: Scene<Stage> = {
         if (Math.floor(t / 3.1) !== Math.floor((t - dt) / 3.1)) {
           const p = spot(s), a = t * 2.4, foot = v(p.x + Math.sin(a) * 620, p.y - 220, p.z + Math.cos(a) * 620);
           w.lightning.strike(foot.clone().add(v(90, 900, -60)), foot);
-          audio.play('thunder', foot, { speed: 1.1 });
+          audio.bolt(foot.clone().add(v(90, 900, -60)), foot, 1.5);
         }
       },
       until: (w, t) => t > 9.5 && !w.hud.speaking,

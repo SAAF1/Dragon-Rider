@@ -7,7 +7,6 @@ import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { LIGHT } from '../light/surroundings';
-import { cleared } from './clearings';
 import { Gaze } from './gaze';
 import { FoliageMaterial } from './foliageMaterial';
 import type { RockInstance } from './terrainRocks';
@@ -185,7 +184,7 @@ export class PlantCards extends THREE.Group {
   }
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
-    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows: rows.filter(([, x, y, z]) => !cleared(local.set(x, y, z).applyMatrix4(rock.matrix))), shown: 0 })));
+    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows, shown: 0 })));
   }
 
   /** Nothing grows here any more: a drum round a point, so many metres high above and below. For floors that are built on rock. */

@@ -32,7 +32,8 @@ import { Flames } from '../combat/flames';
 import { Lightning } from '../combat/lightning';
 import { Skirmish } from '../combat/skirmish';
 import { Rain } from '../play/rain';
-import { Rack } from './armoryScene';
+import { TACK } from '../world/academy';
+import { STABLE } from '../world/stabled';
 import type { ShopCard } from '../ui/shopCard';
 import type { TrialHud } from '../ui/trialHud';
 import type { Run } from '../play/trials';
@@ -46,7 +47,7 @@ import type { Course } from '../play/wingmate';
 import { RaySchool } from './rays';
 import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
-import { EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
+import { Blaze, EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
 import { RisingAir, Shaft } from '../effects/air';
 import { dustRing } from '../effects/wash';
 import { Hatchling } from './hatchling';
@@ -143,7 +144,6 @@ export class Stage {
   /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
   leap?: Leap | undefined;
   grapple?: Grapple;
-  rack!: Rack;
   /** A bout or a battle in the air, once a scene calls for one. */
   skirmish!: Skirmish;
   readonly lightning = new Lightning();
@@ -182,10 +182,10 @@ export class Stage {
     if (!/^a[34]_/.test(scene) || this.troupe) return;
     const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
     if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
-    [this.gates, this.rack] = await Promise.all([Gates.build(), Rack.load()]);
+    this.gates = await Gates.build();
     this.skirmish = await Skirmish.load(this.parts.vael, 0);
     this.ice = new StormIce();
-    this.root.add(this.rack.object, this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
+    this.root.add(this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
     this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
     this.root.add(troupe.object, this.gates.object);
     await renderer.compileAsync(troupe.object, camera, whole);
@@ -220,10 +220,8 @@ export class Stage {
     this.root.add(
       ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.columns.object, this.beam.object, young.object, rays, this.ray, ...this.lampBeams,
     );
-    hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
-    hero.on.step = () => audio.play(this.timber ? 'step_wood' : 'step_rock', hero.position);
     this.root.visible = false;
     parts.scene.add(this.root);
   }
@@ -280,7 +278,6 @@ export class Stage {
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
     // At home in the glade Kael puts the wings down
-    this.hero.glider.object.visible = outside;
     this.hero.glider.finest = 0;
     this.smoke(false);
     this.columns.hide();
@@ -298,7 +295,8 @@ export class Stage {
     this.gates?.show([]);
     this.trial?.clear();
     this.shop?.clear();
-    this.rack?.show(undefined);
+    TACK.taken = [];
+    STABLE.empty = false;
     this.run = this.score = undefined;
     this.stageOf = '';
     this.director.drop();
@@ -308,6 +306,7 @@ export class Stage {
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
     this.shoal.visible = this.rays.visible = this.gate.visible = false;
     this.watch = undefined;
+    this.embers = [];
     this.gather();
     this.dim = this.caught = 0;
     this.reeling = Infinity;
@@ -389,6 +388,7 @@ export class Stage {
 
   /** Light up an arch to fly through, or none. */
   showGate(arch?: { at: THREE.Vector3; heading: number; radius: number }): void {
+    if (this.gate.visible) audio.play('gate_pass', this.gate.position);
     this.gate.visible = !!arch;
     if (!arch) return;
     this.gate.position.copy(arch.at);
@@ -405,6 +405,11 @@ export class Stage {
   /** A leaping fish that the hook could reach from the glider. */
   get prey(): THREE.Vector3 | undefined {
     return this.hero.mode === 'glide' && this.caught === 0 && this.reeling > 1 ? (this.rays.visible ? this.rays : this.shoal).near(this.hero.position, REACH)?.at : undefined;
+  }
+
+  /** How thick the air is with mist or cloud just now. */
+  get mist(): number {
+    return this.weather.now.mist;
   }
 
   /** Metres above the waves. */
@@ -476,7 +481,7 @@ export class Stage {
   crowded(): void {
     // Half a kilometre away and round the corner
     this.ledge.object.visible = false;
-    this.parts.vael.finest = this.hero.glider.finest = 1;
+    this.parts.vael.finest = 1;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
@@ -547,8 +552,6 @@ export class Stage {
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
-    // Nobody fights with wings on the back: they lie with the pack
-    this.hero.glider.object.visible = false;
     this.hero.armed = !at;
     this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
@@ -608,6 +611,7 @@ export class Stage {
 
   /** Blue static from the egg. */
   static(n: number): void {
+    audio.crackle(this.egg.position, Math.min(1, 0.3 + n / 40));
     const { position: p, shell: { min, max } } = this.egg, floor = p.y + 0.02, wide = (max.x - min.x) / 2, tall = (max.y - min.y) / 2;
     const on = (out: THREE.Vector3, high: number, turn: number, far = 1) => out.set(p.x + Math.sin(turn) * Math.cos(high) * wide * far, p.y + min.y + tall * (1 + Math.sin(high)), p.z + Math.cos(turn) * Math.cos(high) * wide * far);
     for (let k = Math.ceil(n / 8); k > 0; k--) {
@@ -631,6 +635,7 @@ export class Stage {
 
   /** A few threads and specks that leap about a place. */
   spark(at: THREE.Vector3, n: number, spread: number): void {
+    audio.crackle(at, Math.min(1, 0.2 + n / 60));
     for (let k = Math.ceil(n / 9); k > 0; k--) EFFECTS.crackle(at, way.set(Math.random() - 0.5, Math.random() - 0.4, Math.random() - 0.5).multiplyScalar(spread * 0.5).add(at));
     EFFECTS.specks(n / 2, at, way.set(0, 0.6, 0), spread);
   }
@@ -676,6 +681,9 @@ export class Stage {
 
   private cuts = 0;
 
+  /** Places that still burn a little. */
+  embers: readonly THREE.Vector3[] = [];
+  private scars: { at?: readonly THREE.Vector3[]; fires: Blaze[] } = { fires: [] };
   private filmed = '';
   /** The lamp that lights the face in a film shot. */
   private key?: Glow | undefined;
@@ -765,6 +773,11 @@ export class Stage {
       rider?.fly({ x, y, z, heading: this.chick.heading, pitch: 0, bank: 0 }, Object.assign(this.resting, { speed: 0, time }), dt);
     }
     for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
+    if (this.embers !== this.scars.at) {
+      for (const fire of this.scars.fires) fire.out();
+      this.scars = { at: this.embers, fires: this.embers.map((place) => new Blaze([place], 0.4, 0.8)) };
+    }
+    for (const fire of this.scars.fires) fire.burn(dt, 0.6);
     // Now and then a thread of it crawls over Vael's crest, more often when something excites them
     if (this.chick.shown && Math.random() < dt * (0.35 + 2.2 * Math.max(this.chick.wants.flutter, this.chick.wants.shake))) this.bristle(1, 0.8);
     if (this.torch.visible) this.torchlight.burn(this.torch.tip(v), dt, 1 + Math.min(this.flare * 1.6, 1.8));
@@ -805,9 +818,17 @@ export class Stage {
     if (!ride || this.raid) return !!this.raid;
     this.crowded();
     skirmish.enter(ride, this.solids);
-    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.2, finest: 1 });
+    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.4, bite: 1.7, finest: 1 });
     this.raid = skirmish;
     return true;
+  }
+
+  /** Dives that the village can stand before it burns down. */
+  static readonly STANDS = 5;
+
+  /** What is left of the village, 1 to 0. */
+  get village(): number {
+    return this.raid ? Math.max(0, 1 - this.raid.razings / Stage.STANDS) : 1;
   }
 
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */

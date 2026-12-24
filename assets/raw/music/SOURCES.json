@@ -1,9 +1,55 @@
 {
   "files": {
+    "academy.ogg": {
+      "loop": [
+        1.77,
+        65.8294
+      ],
+      "bar": [
+        1.3636,
+        0.41
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/the-ancient-legend",
+          "title": "The Ancient Legend",
+          "author": "vitalezzz",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/the_ancient_legend_2.mp3"
+        }
+      ]
+    },
+    "awakening.ogg": {
+      "loop": [
+        34.3,
+        75.4509
+      ],
+      "bar": [
+        1.7143,
+        0.01
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/epic-transformation-124",
+          "title": "Epic transformation",
+          "author": "Dizzy Crow",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/Transformation.ogg"
+        }
+      ]
+    },
     "calm_flight.ogg": {
       "loop": [
         6.66,
         146.3236
+      ],
+      "bar": [
+        2.9091,
+        1.63
       ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [
@@ -17,10 +63,35 @@
         }
       ]
     },
+    "duel.ogg": {
+      "loop": [
+        0.0,
+        69.8182
+      ],
+      "bar": [
+        1.4545,
+        0.01
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/hopeorchestral-battle-music",
+          "title": "Hope (Orchestral battle music)",
+          "author": "MintoDog",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/hope_orchestral_battle_music_bpm165_0.ogg"
+        }
+      ]
+    },
     "fight.ogg": {
       "loop": [
         25.26,
         97.26
+      ],
+      "bar": [
+        1.5,
+        0.02
       ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [
@@ -39,6 +110,10 @@
         0.0,
         76.8
       ],
+      "bar": [
+        2.4,
+        0.05
+      ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [
         {
@@ -56,6 +131,10 @@
         0.0,
         123.4286
       ],
+      "bar": [
+        1.1755,
+        0.27
+      ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [
         {
@@ -68,10 +147,56 @@
         }
       ]
     },
+    "soar.ogg": {
+      "loop": [
+        57.56,
+        120.0965
+      ],
+      "bar": [
+        2.5,
+        0.06
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/adventurers-path",
+          "title": "Adventurer's Path",
+          "author": "vitalezzz",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/adventurers_path_0.mp3"
+        }
+      ]
+    },
+    "tension.ogg": {
+      "loop": [
+        0.0,
+        69.8081
+      ],
+      "bar": [
+        1.7442,
+        0
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/stealth-music",
+          "title": "Stealth in the Woods",
+          "author": "Lisboa",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/Stealth%20in%20the%20Woods_0.mp3"
+        }
+      ]
+    },
     "title.ogg": {
       "loop": [
-        7.92,
-        85.57
+        25.56,
+        87.5371
+      ],
+      "bar": [
+        1.9355,
+        0.4
       ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [
@@ -89,6 +214,10 @@
       "loop": [
         0.0,
         78.5472
+      ],
+      "bar": [
+        2.1818,
+        1.84
       ],
       "changes": "trimmed, blended at the loop, level set to -18 LUFS",
       "sources": [

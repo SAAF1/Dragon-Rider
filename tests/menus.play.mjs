@@ -21,8 +21,8 @@ const check = (ok, what) => {
   if (!ok) problems.push(what);
 };
 
-async function open(state) {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+async function open(state, [width, height] = [1280, 720], text = 1) {
+  const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`${state}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${state}: ${e}`));
   await page.addInitScript(() => {
@@ -30,7 +30,7 @@ async function open(state) {
     window.pad = pad;
     navigator.getGamepads = () => (window.plugged ? [pad] : []);
   });
-  await page.goto(`${server.resolvedUrls.local[0]}pipeline/capture/uiLab.html?state=${state}`);
+  await page.goto(`${server.resolvedUrls.local[0]}pipeline/capture/uiLab.html?state=${state}&text=${text}`);
   await page.waitForFunction(() => window.ready, null, { timeout: 60_000 });
   await page.waitForTimeout(300);
   return page;
@@ -62,7 +62,7 @@ const seen = (page) => page.evaluate(() => {
   const volume = () => page.evaluate(() => document.activeElement.value), before = await volume();
   await press('ArrowLeft', 'ArrowLeft');
   check(Math.abs(before - (await volume()) - 0.1) < 1e-6, `left turns the music down: ${before} to ${await volume()}`);
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
   check(await heading(page) === ui.controls.title, 'and on to the controls');
   await page.focus('[data-name="air.beat"]');
   await press('Enter', 'KeyX');
@@ -119,6 +119,38 @@ for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
   check(spent <= 10, `${frames} frames of flight, fight and story lay the page out ${spent} times`);
   await page.context().close();
 }
+// Nothing lies over anything else, nothing leaves the picture, and there is one line to read
+const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'lesson_talk', 'lesson_walk', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
+const looks = GAME.flatMap((state) => [[1280, 720], [1440, 900], [2560, 1440]].flatMap((size) => [1, 1.4].map((text) => [state, size, text]))), bad = [];
+await Promise.all([0, 1, 2, 3].map(async () => {
+  for (let look; (look = looks.shift());) {
+    const page = await open(...look);
+    await page.waitForTimeout(500);
+    const found = await page.evaluate(() => {
+      const READ = '.mission, .speech, .prompt:not(.wordless), .notice span, .place span, .card, .brief', PANELS = `${READ}, .instruments, .vitals, .tally, .eye, .bout, .board, .outcome, .purse, .tag`;
+      const seen = (n) => { for (let up = n; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 0.1) return false; return !!n.textContent || !!n.children.length; };
+      const boxes = [...document.querySelectorAll(PANELS)].filter(seen).map((n) => {
+        // The words themselves, and not the empty width of their block
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const { left, top, right, bottom } = n.matches(READ) ? range.getBoundingClientRect() : n.getBoundingClientRect();
+        return { name: n.className || n.parentElement.className, read: n.matches(READ), left, top, right, bottom };
+      }).filter((b) => b.right - b.left > 1);
+      const wrong = [];
+      boxes.forEach((a, i) => {
+        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) wrong.push(`${a.name} leaves the picture`);
+        for (const b of boxes.slice(i + 1)) if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) wrong.push(`${a.name} lies over ${b.name}`);
+      });
+      const lines = boxes.filter((b) => b.read);
+      if (lines.length > 1) wrong.push(`${lines.length} lines to read: ${lines.map((b) => b.name).join(' and ')}`);
+      return { wrong, count: boxes.length };
+    });
+    if (found.wrong.length || !found.count) bad.push(`${look[0]} at ${look[1].join('x')}, text ${look[2]}: ${found.wrong.join('; ') || 'nothing to see'}`);
+    await page.context().close();
+  }
+}));
+check(!bad.length, bad.length ? `panels:\n        ${bad.join('\n        ')}` : `in ${GAME.length} moments of the game, at three sizes and two text sizes, no panel covers another and there is one line to read`);
+
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nmenu test failed:\n${problems.join('\n')}` : '\nmenu test passed');

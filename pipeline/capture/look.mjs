@@ -18,16 +18,17 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
   options: {
     views: { type: 'string', default: '' }, eye: { type: 'string' }, light: { type: 'string', default: 'day' }, burst: { type: 'boolean', default: false }, renderer: { type: 'string', default: 'webgl' },
-    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' },
+    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, act: { type: 'string' }, after: { type: 'string', default: '0' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' },
   },
 });
 /** The story's own moods, as in src/light/moods.ts. aside: degrees from the middle of the view to the sun. */
 const LIGHTS = {
   day: { aside: 70, mood: { height: 16, haze: 3, cover: 0.66, low: 0.74, veil: 0.1, storm: 0.1, mist: 0.00012, swell: 0.75, key: 0.05 } },
+  gale: { aside: 60, mood: { height: 9, haze: 2.2, cover: 0.93, low: 0.8, veil: 0.5, storm: 0.9, mist: 0.00025, swell: 1.35, key: -1.1 } },
   low: { aside: -20, mood: { height: 11 } },
   blue: { aside: 120, mood: { height: 1, haze: 1, cover: 0.5, low: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 } },
   gold: { aside: -60, mood: { height: 14, haze: 4, cover: 0.36, low: 1, veil: 0.1, storm: 0, mist: 0.00025, swell: 0.6, key: 0.1 } },
-  storm: { aside: 90, mood: { height: 6, haze: 2.2, cover: 0.93, low: 1.1, veil: 0.7, storm: 0.9, mist: 0.0012, swell: 1, key: -0.8 } },
+  storm: { aside: 90, mood: { height: 6, haze: 2.2, cover: 0.93, low: 1.1, veil: 0.7, storm: 0.9, mist: 0.0012, swell: 1.35, key: -0.8 } },
 };
 const views = JSON.parse(readFileSync(join(ROOT, 'pipeline/capture/places.json'), 'utf8'));
 const chosen = args.eye ? args.eye.split(';').map((eye, i) => [`eye_${i + 1}`, eye.split(',').map(Number)])
@@ -56,7 +57,7 @@ async function work() {
   for (let next = queue.shift(); next; next = queue.shift()) {
     const { id, eye, light } = next;
     for (let i = 0; i < (args.burst ? 4 : 1); i++) {
-      const probe = await page.evaluate((view) => window.__LOOK__(view), { eye, ...LIGHTS[light], ...(args.aside && { aside: Number(args.aside) }), time: Number(args.time) + i * 0.1, settle: Number(args.settle), dt: i && 0.1 });
+      const probe = await page.evaluate((view) => window.__LOOK__(view), { eye, ...LIGHTS[light], ...(args.aside && { aside: Number(args.aside) }), time: Number(args.time) + i * 0.1, settle: Number(args.settle), dt: i && 0.1, act: args.act, after: i ? 0 : Number(args.after) });
       await page.screenshot({ path: join(out, `${id}_${light}${args.burst ? `_${i}` : ''}.jpg`), type: 'jpeg', quality: 93 });
       if (args.cost) for (const c of (await page.evaluate(() => window.__COST__())).slice(0, 400)) console.log(`        ${String(c.triangles).padStart(8)}  layers ${c.layers}  ${c.name}`);
       const problems = checkBudget(probe, budgets, errors);

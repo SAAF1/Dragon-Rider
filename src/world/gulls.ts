@@ -126,7 +126,9 @@ export class Gulls extends THREE.Group {
   update(time: number, camera: THREE.Camera): void {
     const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.1);
     this.last = time;
-    this.visible = this.over.some((o) => camera.position.distanceTo(o) < 420 + 280 * (this.wide - 1));
+    // Once a raid has scattered them, nobody looks for gulls far off
+    const far = HEED.raid ? 130 : 420 + 280 * (this.wide - 1);
+    this.visible = this.over.some((o) => camera.position.distanceTo(o) < far);
     if (!this.visible) return;
     let up = 0, down = 0;
     for (const b of this.birds) {

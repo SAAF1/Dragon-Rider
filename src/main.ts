@@ -20,14 +20,14 @@ import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { idlePilot } from './physics/flightModel';
-import { bindKeys, Controls } from './play/controls';
+import { bindKeys, Controls, holdMouse, setSensitivity } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
 import { Leap } from './play/leap';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { ACTS, FIRST_SCENE, SCENES, StorySession } from './story/session';
-import { loadProgress } from './story/save';
+import { loadProgress, Winnings } from './story/save';
 import { Stage } from './story/stage';
 import { FightHud } from './ui/fightHud';
 import { flightHud } from './ui/flightScreens';
@@ -36,6 +36,7 @@ import { Roost } from './ui/roost';
 import { openRoost } from './ui/roostScreen';
 import { hasRoost, roostOf } from './ui/roostState';
 import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
+import { MouseSign } from './ui/mouseSign';
 import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
@@ -51,7 +52,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __EFFECTS__?: object; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] }; __EFFECTS__?: object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -71,6 +72,8 @@ async function main(): Promise<void> {
   const eye = params.get('eye')?.split(',').map(Number);
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   const veil = shotId || stray || eye ? undefined : new Veil(document.body, 'ui.boot.loading');
+  // Everything is fetched at once, and the line on the mist says how far it has come
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => veil?.progress(done / all);
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
@@ -91,6 +94,7 @@ async function main(): Promise<void> {
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
+    setSensitivity(s.sensitivity);
     document.documentElement.style.setProperty('--text', String(s.textSize));
     speed.reset();
     finest = Math.min(devicePixelRatio, DPR_CAP[s.quality]);
@@ -186,13 +190,19 @@ async function main(): Promise<void> {
     const seen = () => camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(camera.position);
     await captureFrame(stand, shot.time, eye && !params.has('vael') ? seen() : vael.object.position, Number(params.get('settle') ?? 10));
     // For pipeline/capture/look.mjs: more pictures without loading the world again. With dt, time goes on from the picture before
-    if (eye) window.__LOOK__ = async ({ eye: [a, b, c, d, e, f], mood, aside, time, settle, dt }) => {
+    if (eye) window.__LOOK__ = async ({ eye: [a, b, c, d, e, f], mood, aside, time, settle, dt, act, after = 0 }) => {
       const eyes: View = { ...shot!, time, camera: { position: [a!, b!, c!], target: [d!, e!, f!], fov: 60 } };
       if (!dt) {
         Object.assign(asked, mood, { aside });
         show(eyes);
         camera.near = 0.25;
         camera.updateProjectionMatrix();
+      }
+      // What people and gulls do in a raid, or as a dragon passes over the middle of the view, so many seconds on
+      if (after) {
+        HEED.raid = act === 'raid';
+        HEED.dragon = act ? new THREE.Vector3(d!, e! + 16, f!) : undefined;
+        for (let t = 0; t < after; t += 0.1) for (const part of parts) part.update?.(camera, time - after + t);
       }
       await captureFrame(stand, time, seen(), settle);
       return window.__DRAGONSKY__!;
@@ -260,6 +270,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     quieten();
   };
   const canvas = renderer.domElement;
+  const mouseSign = new MouseSign(document.body);
   /** The reach that the player looks at from the title, or none: then it is Vael on the roost ledge. */
   let zone: ZoneId | undefined;
   let view = viewById(ZONES.arches.view)!;
@@ -298,6 +309,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   };
   /** The title fades and takes no more orders. */
   const leave = () => {
+    holdMouse(canvas);
     const screen = document.querySelector<HTMLElement>('main.title');
     screen?.classList.add('leaving');
     if (screen) screen.inert = true;
@@ -330,12 +342,16 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       begin: (from) => void tell(from ?? FIRST_SCENE),
       resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
       ...(hasRoost(scene) && { roost: () => {
-        const state = roostOf(scene);
+        let state = roostOf(saved!);
         const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
         if (!roost.active) look(undefined);
         roost.look('roost');
         openRoost(ui, {
-          state: () => state, fit: () => state,
+          state: () => state,
+          fit: (gear) => {
+            new Winnings(scene!).buy(gear);
+            return state = roostOf(loadProgress() ?? undefined);
+          },
           preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
         }, () => roost.look('title'));
       } }),
@@ -471,6 +487,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let clock = 0;
   /** Move the game on, without drawing. */
   const advance = (dt: number) => {
+    mouseSign.show(!!game && !game.pause && game.controls.mouseless, dt);
     if (game?.pause) game.controls.poll();
     else if (game) {
       EFFECTS.tick(clock);
@@ -490,9 +507,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    camera.updateMatrixWorld();
+    audio.listen(camera);
     return window.__STORY__?.();
   };
   if (params.has('probe')) window.__JUMP__ = (step) => story?.jump(step);
+  // For tests/audio.play.mjs: from scene to scene without loading everything again
+  if (params.has('probe')) window.__TELL__ = async (scene) => { title(); await tell(scene); };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture

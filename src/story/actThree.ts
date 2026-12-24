@@ -103,7 +103,6 @@ const a3_ascent: Scene<Stage> = {
       say: ['dialogue.a3_ascent.04_cadet', 'dialogue.a3_ascent.05_kael'],
       enter(w) {
         w.director.release(2.6);
-        audio.mood('title', 4);
       },
       update: (w, dt, t) => escort(w, dt, t + 7),
       goal: () => EYE,
@@ -193,7 +192,7 @@ const a3_welcome: Scene<Stage> = {
     }),
     talk(['dialogue.a3_welcome.05_soren', 'dialogue.a3_welcome.06_soren'], {
       // He steps past Kael, up to the dragon
-      '05': (w) => ({ from: c(-0.75, 1.72, 7.4), at: () => w.troupe.soren.face.add(new THREE.Vector3(0, -0.12, 0)), fov: 32, lag: 4, hand: 0.7 }),
+      '05': (w) => ({ from: c(1.05, 1.72, 7.6), at: () => w.troupe.soren.face.add(new THREE.Vector3(0, -0.12, 0)), fov: 32, lag: 4, hand: 0.7 }),
       '06': () => ({ from: (t: number) => c(6.6 - t * 0.05, 1.75, 5.6), at: c(2.3, 1.72, 5.75), fov: 33, hand: 0.6 }),
     }, {
       update(w, dt, t) {
@@ -211,15 +210,26 @@ const a3_welcome: Scene<Stage> = {
       },
     }),
     talk(['dialogue.a3_welcome.07_soren', 'dialogue.a3_welcome.08_soren', 'dialogue.a3_welcome.09_astrid', 'dialogue.a3_welcome.10_soren', 'dialogue.a3_welcome.11_kael'], {
-      '07': (w) => closeUp(w.troupe.soren, 0.5, 1.8),
+      // He turns from the dragon to its rider, and Kael to him
+      '07': (w) => {
+        const { soren } = w.troupe;
+        w.hero.put(SPOT.kael, Math.PI / 2 + 0.18);
+        w.hero.still = 'idle';
+        return closeUp({ get face() { return soren.face; }, heading: 0.18 - Math.PI / 2 }, 0.5, 1.8);
+      },
       '08': (w) => closeUp(kaelFace(w), -0.45, 1.7),
-      '09': (w) => closeUp(w.troupe.astrid, 0.45),
+      '09': (w) => {
+        w.hero.put(SPOT.kael, NORTH);
+        w.hero.still = 'idle';
+        w.troupe.soren.goal = { to: SPOT.soren.clone(), facing: 0.1 };
+        return closeUp(w.troupe.astrid, 0.45);
+      },
       '10': (w) => closeUp(w.troupe.soren, 0.62),
       '11': () => ({ from: (t: number) => c(-0.5 + t * 0.1, 1.15, 2.6), at: c(1.15, 1.95, 7.5), fov: 42, hand: 0.6 }),
     }, {
       enter(w) {
         w.troupe.soren.right.to = undefined;
-        w.troupe.soren.goal = { to: SPOT.soren.clone(), facing: 0.1 };
+        w.troupe.soren.goal = { to: w.troupe.soren.at.clone(), facing: 0.18 - Math.PI / 2 };
         w.chick.wants.crouch = w.chick.wants.tilt = 0;
       },
       update: attend,
