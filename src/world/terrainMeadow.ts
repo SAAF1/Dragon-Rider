@@ -1,13 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { rng } from './noise';
+import { CLOSE_ROCK_BELOW } from './closeRock';
 import type { RockInstance } from './terrainRocks';
 
 const CELL = 4;
 const STOREY = 12;
 /** Ground steeper than this grows nothing but moss. The y of its normal. */
 const STEEPEST = 0.6;
-/** Numbers kept per triangle: three corners, its flat normal, and the y of the smooth normal at each corner. */
-const STRIDE = 15;
+/** Numbers kept per triangle: three corners, its flat normal, the y of the smooth normal at each corner, and whether close rock grows over it. */
+const STRIDE = 16;
 
 /** A few square metres of level ground, and what is scattered on it. */
 export interface Cell {
@@ -27,25 +28,28 @@ export const SPOT = 8;
 /** A box that nothing may grow in, such as a house. */
 export interface Footprint { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3 }
 
+/** How far the close-up rock stands out from the coarse one at a place on a slope, given its flat normal and the y of its smooth one. */
+export type Lift = (x: number, y: number, z: number, nx: number, nz: number, up: number, blocked: readonly Footprint[]) => number;
+
 /** A corner: x, y, z, and the y of its smooth normal. */
 type Corner = [number, number, number, number];
 
 /** File a triangle under its cell. Flat ground has triangles far larger than a cell, so those are halved first. */
-function split(a: Corner, b: Corner, c: Corner, flat: THREE.Vector3, bins: Map<string, number[]>): void {
+function split(a: Corner, b: Corner, c: Corner, flat: THREE.Vector3, bins: Map<string, number[]>, covered: number): void {
   const across = (p: Corner, q: Corner) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
   const [ab, bc, ca] = [across(a, b), across(b, c), across(c, a)];
   if (Math.max(ab, bc, ca) > CELL * CELL) {
-    if (bc >= ab && bc >= ca) return split(b, c, a, flat, bins);
-    if (ca >= ab && ca >= bc) return split(c, a, b, flat, bins);
+    if (bc >= ab && bc >= ca) return split(b, c, a, flat, bins, covered);
+    if (ca >= ab && ca >= bc) return split(c, a, b, flat, bins, covered);
     const m = a.map((v, i) => (v + b[i]!) / 2) as Corner;
-    split(a, m, c, flat, bins);
-    split(m, b, c, flat, bins);
+    split(a, m, c, flat, bins, covered);
+    split(m, b, c, flat, bins, covered);
     return;
   }
   const key = [0, 1, 2].map((k) => Math.floor((a[k]! + b[k]! + c[k]!) / 3 / (k === 1 ? STOREY : CELL))).join();
   let bin = bins.get(key);
   if (!bin) bins.set(key, bin = []);
-  bin.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], ...flat, a[3], b[3], c[3]);
+  bin.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], ...flat, a[3], b[3], c[3], covered);
 }
 
 /** The level ground of one copy of a rock, cut into cells. */
@@ -72,7 +76,7 @@ export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance):
     if (area < 1e-4 || a.y < 6) continue;
     n.divideScalar(area * 2);
     if (n.y < STEEPEST) continue;
-    split([a.x, a.y, a.z, ups[ia]!], [b.x, b.y, b.z, ups[ib]!], [c.x, c.y, c.z, ups[ic]!], n, bins);
+    split([a.x, a.y, a.z, ups[ia]!], [b.x, b.y, b.z, ups[ib]!], [c.x, c.y, c.z, ups[ic]!], n, bins, +(Math.min(ups[ia]!, ups[ib]!, ups[ic]!) <= CLOSE_ROCK_BELOW));
   }
   const box = new THREE.Box3();
   return [...bins].map(([key, bin]) => {
@@ -94,7 +98,7 @@ export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance):
  * thrives says how well a place suits it, from 0 (nothing there) to 1.
  */
 export function scatter(
-  cell: Cell, kind: number, perMetre: number, blocked: readonly Footprint[], thrives: (x: number, y: number, z: number, luck: number) => number = () => 1,
+  cell: Cell, kind: number, perMetre: number, blocked: readonly Footprint[], thrives: (x: number, y: number, z: number, luck: number) => number = () => 1, lift: Lift = () => 0,
 ): Float32Array {
   const random = rng(cell.seed + kind * 7919);
   const wanted = cell.area * perMetre;
@@ -121,7 +125,9 @@ export function scatter(
     })) continue;
     const well = thrives(p.x, p.y, p.z, seed);
     if (well <= 0) continue;
-    out.set([p.x, p.y, p.z, seed * 0.98 + 0.01, t[k + 9]!, t[k + 11]!, t[k + 12]! * w + t[k + 13]! * u + t[k + 14]! * v, well], made++ * SPOT);
+    const up = t[k + 12]! * w + t[k + 13]! * u + t[k + 14]! * v;
+    if (t[k + 15]) p.y += lift(p.x, p.y, p.z, t[k + 9]!, t[k + 11]!, up, blocked) / Math.max(up, 0.5);
+    out.set([p.x, p.y, p.z, seed * 0.98 + 0.01, t[k + 9]!, t[k + 11]!, up, well], made++ * SPOT);
   }
   // Rank says how early something disappears with distance, so it follows the order.
   for (let i = 0; i < made; i++) out[i * SPOT + 3]! += Math.floor((i / made) * 1000);

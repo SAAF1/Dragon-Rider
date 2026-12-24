@@ -16,6 +16,8 @@ export type PlantRow = [number, number, number, number, number, number, number];
 
 const GLOW = 100;
 const VINES = 12;
+/** Loops slung under an arch. These are always cards. */
+export const SLUNG = 11;
 /** Side of a plot of ground, in metres. */
 const PLOT = 12;
 const LIMIT = 5600;
@@ -24,12 +26,12 @@ const SHADOW_LIMIT = 1000;
 const FULL = 460;
 
 /** Cards closer than this many metres shrink away, because terrainUndergrowth.ts draws the plant with real shape there. */
-export const REAL_WITHIN = { tree: 165, bush: 95, low: 60 } as const;
+export const REAL_WITHIN = { tree: 165, bush: 95, low: 60, vine: 80 } as const;
 /** The last part of that distance, as a share, over which one takes over from the other. */
 export const HANDOVER = 0.12;
 
-/** What a card stands for. Creepers are always cards. */
-export function plantKind(card: number): keyof typeof REAL_WITHIN | 'vine' {
+/** What a card stands for. */
+export function plantKind(card: number): keyof typeof REAL_WITHIN {
   const kind = card % GLOW;
   return kind < 4 ? 'tree' : kind === 8 || kind === 10 ? 'low' : kind < 10 ? 'bush' : 'vine';
 }
@@ -278,7 +280,7 @@ function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, row: Pl
   }
   helper.updateMatrix();
   mesh.setMatrixAt(i, helper.matrix);
-  (mesh.geometry.attributes.root as THREE.InstancedBufferAttribute).setXYZW(i, helper.position.x, helper.position.y, helper.position.z, what === 'vine' ? 0 : REAL_WITHIN[what]);
+  (mesh.geometry.attributes.root as THREE.InstancedBufferAttribute).setXYZW(i, helper.position.x, helper.position.y, helper.position.z, kind === SLUNG ? 0 : REAL_WITHIN[what]);
   (mesh.geometry.attributes.rect as THREE.InstancedBufferAttribute).setXYZW(i, ...rect);
   (mesh.geometry.attributes.look as THREE.InstancedBufferAttribute).setXY(i, bright, what === 'tree' ? 2 : card >= GLOW ? 1 : 0);
 }

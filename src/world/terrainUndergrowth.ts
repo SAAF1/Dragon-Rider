@@ -9,10 +9,10 @@ import { fbm, noise3 } from './noise';
 import { AIR } from '../light/worldField';
 import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
-import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
-import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, stature, treeKind } from './terrainPlants';
+import { scatter, SPOT, type Cell, type Footprint, type Lift } from './terrainMeadow';
+import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, SLUNG, stature, treeKind } from './terrainPlants';
 import { MOSS, type Sod } from './terrainSod';
-import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind } from './terrainSprigs';
+import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind, vineShape } from './terrainSprigs';
 
 /** Trees closer than this have every branch. */
 const TREE_DETAIL = 42;
@@ -167,8 +167,8 @@ function lumpMaterial(grain: Grain, sod: Sod): THREE.Material {
 interface Wild { stand: 'fern' | 'heather' | 'flower' | 'lump'; perMetre: number; reach: number; sink: number; where: (x: number, y: number, z: number, up: number, seed: number) => number }
 const WILD: readonly Wild[] = [
   { stand: 'heather', perMetre: 0.3, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.45 + seed * 0.6 : 0) },
-  { stand: 'fern', perMetre: 0.2, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.55 + seed * 0.75 : 0) },
-  { stand: 'flower', perMetre: 0.55, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.25 ? 0.3 + seed * 0.22 : 0) },
+  { stand: 'fern', perMetre: 0.32, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.2 + ((seed * 7.7) % 1) ** 1.6 * 1.15 : 0) },
+  { stand: 'flower', perMetre: 0.55, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.18 ? 0.1 + ((seed * 5.3) % 1) ** 2 * 0.36 : 0) },
   { stand: 'lump', perMetre: 0.16, reach: 55, sink: 0.12, where: (x, y, z, _up, seed) => (noise3(x / 9, y / 9, z / 9, 24) > 0.05 ? 0.22 + seed ** 5 * 1.1 : 0) },
 ];
 
@@ -178,6 +178,7 @@ const sphere = new THREE.Sphere();
 export class Undergrowth extends THREE.Group {
   private readonly trees: Record<TreeKind, Stand[]>;
   private readonly litter: Stand;
+  private readonly vines: Stand;
   private readonly shrubs: Stand[];
   private readonly low: Record<Wild['stand'], Stand>;
   private readonly all: Stand[];
@@ -188,22 +189,23 @@ export class Undergrowth extends THREE.Group {
     this.trees = Object.fromEntries(TREE_KINDS.map((kind) => [kind, [new Stand(treeShape(kind, TREE_SEED[kind], false), wood, 6), new Stand(treeShape(kind, TREE_SEED[kind], true), wood, 40)]])) as Record<TreeKind, Stand[]>;
     this.shrubs = [71, 72].map((seed, i) => new Stand(shrubShape(seed, i === 1), wood, 70));
     this.litter = new Stand(litterShape(), leafMaterial(sheet, grain, 0, false, true), 170);
+    this.vines = new Stand(vineShape(91), wood, 26);
     this.low = {
       fern: new Stand(fernShape(81), soft, 170), heather: new Stand(heatherShape(82), soft, 380),
       flower: new Stand(flowerShape(83), soft, 200), lump: new Stand(lumpShape(84), lumpMaterial(grain, sod), 90),
     };
-    this.all = [...Object.values(this.trees).flat(), this.litter, ...this.shrubs, ...Object.values(this.low)];
+    this.all = [...Object.values(this.trees).flat(), this.litter, this.vines, ...this.shrubs, ...Object.values(this.low)];
     this.add(...this.all.map((s) => s.mesh));
   }
 
   /** cells: nearest first, with the distance from the camera to each. */
-  update(camera: THREE.Vector3, frustum: THREE.Frustum, cards: PlantCards | undefined, cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[], shade: (x: number, y: number, z: number) => number): void {
+  update(camera: THREE.Vector3, frustum: THREE.Frustum, cards: PlantCards | undefined, cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[], shade: (x: number, y: number, z: number) => number, lift: Lift): void {
     for (const s of this.all) s.start();
     const near: { distance: number; put: () => void }[] = [];
     cards?.eachNear(camera, (row, x, y, z, distance, turn) => {
       const [card, , , , high, , bright] = row, tall = high * stature(row);
       const kind = plantKind(card);
-      if (kind === 'vine') return;
+      if (card % 100 === SLUNG) return;
       const until = REAL_WITHIN[kind];
       if (distance >= until || !frustum.intersectsSphere(sphere.set(sphere.center.set(x, y + tall / 2, z), tall * 0.8))) return;
       const size = tall * (1 - THREE.MathUtils.smoothstep(distance, until * (1 - HANDOVER), until));
@@ -212,7 +214,8 @@ export class Undergrowth extends THREE.Group {
         if (kind === 'tree') {
           const [full, simple] = this.trees[treeKind(card, seed)], bent = bentAt(seed);
           if (distance > TREE_DETAIL || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
-        } else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
+        } else if (kind === 'vine') this.vines.add(x, y + tall - size, z, size, turn, seed, bright, glow);
+        else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
         // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.
         else if (glow || card % 100 === 10) this.low.fern.add(x, y, z, Math.min(size * 0.45, 1.9), turn, seed, bright, glow);
       } });
@@ -224,7 +227,7 @@ export class Undergrowth extends THREE.Group {
       const kind = 8 + i, target = this.low[stand];
       for (const { cell, distance } of cells) {
         if (distance > reach) break;
-        const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre, blocked(cell)), where, sink, stand === 'lump');
+        const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre, blocked(cell), undefined, lift), where, sink, stand === 'lump');
         for (let k = 0; k < plants.length; k += PLANT) {
           const [x, y, z] = [plants[k]!, plants[k + 1]!, plants[k + 2]!], seed = plants[k + 5]!;
           const until = reach * (0.55 + 0.45 * ((seed * 91.7) % 1));
@@ -235,7 +238,7 @@ export class Undergrowth extends THREE.Group {
     });
     for (const { cell, distance } of cells) {
       if (distance > LITTER) break;
-      const patches = cell.scattered[LITTER_KIND] ??= strew(scatter(cell, LITTER_KIND, 0.42, blocked(cell)), shade);
+      const patches = cell.scattered[LITTER_KIND] ??= strew(scatter(cell, LITTER_KIND, 0.42, blocked(cell), undefined, lift), shade);
       for (let k = 0; k < patches.length; k += PLANT) {
         const far = Math.hypot(patches[k]! - camera.x, patches[k + 1]! - camera.y, patches[k + 2]! - camera.z);
         const size = patches[k + 3]! * (1 - THREE.MathUtils.smoothstep(far, LITTER * 0.7, LITTER));
@@ -251,7 +254,9 @@ function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => 
   const out: number[] = [];
   for (let i = 0; i < spots.length; i += SPOT) {
     const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1, deep = shade(x, y, z);
-    if (deep > 0.12 + seed * 0.3) out.push(x, y, z, 1.1 + seed * 1.3, seed * 391, seed, spots[i + 4]!, spots[i + 5]!);
+    // In the open only a few leaves have blown together here and there
+    const size = deep > 0.12 + seed * 0.3 ? 1.1 + seed * 1.3 : (seed * 13.3) % 1 < 0.3 ? 0.35 + seed * 0.4 : 0;
+    if (size) out.push(x, y, z, size, seed * 391, seed, spots[i + 4]!, spots[i + 5]!);
   }
   return new Float32Array(out);
 }
@@ -262,7 +267,7 @@ function grow(spots: Float32Array, where: Wild['where'], sink: number, lumps: bo
   for (let i = 0; i < spots.length; i += SPOT) {
     const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1;
     const size = where(x, y, z, spots[i + 6]!, seed);
-    if (size) out.push(x, y - sink * size, z, size, seed * 391, seed, lumps ? +((seed * 57.3) % 1 < 0.6) : 1, 0);
+    if (size) out.push(x, y - sink * size, z, size, seed * 391, seed, lumps ? +((seed * 57.3) % 1 < 0.15) : 1, 0);
   }
   return new Float32Array(out);
 }
