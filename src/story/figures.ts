@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Figure } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, float, mix, mx_noise_float, mx_worley_noise_float, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
+import { float, mix, mx_noise_float, mx_worley_noise_float, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { hasAsset, loadAsset } from '../world/assets';
 
@@ -61,6 +61,8 @@ export async function loadGlider(): Promise<Figure> {
 export class Egg extends THREE.Group {
   readonly glow = uniform(0.4);
   readonly heat = uniform(0);
+  /** How much room it takes up, in its own metres. */
+  readonly shell: THREE.Box3;
   private readonly whole = new THREE.Group();
   private readonly broken = new THREE.Group();
   private readonly shards: { mesh: THREE.Object3D; way: THREE.Vector3 }[] = [];
@@ -99,6 +101,7 @@ export class Egg extends THREE.Group {
         if (m?.emissiveMap) m.onBeforeRender = () => { m.emissiveIntensity = glow.value * 3 + heat.value; };
       });
     } else this.whole.add(new THREE.Mesh(shape(0, Math.PI), shell));
+    this.shell = new THREE.Box3().setFromObject(this.whole);
     // The lower half stays in the nest. Four pieces of the upper half fly off.
     const bowl = shape(Math.PI * 0.5, Math.PI * 0.5), rim = bowl.attributes.position!;
     for (let i = 0; i <= 40; i++) rim.setY(i, rim.getY(i) + (i % 5 < 3 ? 0.07 : -0.04) * (1 + Math.sin(i * 2.3) * 0.5));
@@ -150,39 +153,18 @@ export class Egg extends THREE.Group {
   }
 }
 
-/** The flare-torch: a pitch-soaked head whose flame flickers by itself. */
+/** The flare-torch: a pitch-soaked head. Its flame is drawn by effects/. */
 export class Torch extends THREE.Group {
-  /** Grows for a moment with a swing or a burst. */
-  readonly flare = uniform(0);
-  private readonly time = uniform(0);
-
   constructor() {
     super();
     const v = (y: number) => new THREE.Vector3(0, y, 0);
-    const wood = solidMesh([rod(v(-0.12), v(0.5), 0.022, 0x4a3220), paint(new THREE.CapsuleGeometry(0.05, 0.1, 4, 10).translate(0, 0.55, 0), 0x1c1410)]);
-    const fire = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const up = attribute<'float'>('up', 'float');
-    const lick = mx_noise_float(positionLocal.mul(vec3(7, 4, 7)).sub(vec3(0, this.time.mul(3.4), 0)));
-    fire.positionNode = positionLocal.mul(vec3(1, float(1).add(this.flare.mul(0.7)).add(lick.mul(up).mul(0.7)), 1)).add(vec3(lick.mul(up).mul(0.09), 0, lick.mul(up).mul(-0.07)));
-    fire.colorNode = mix(vec3(2.6, 1.5, 0.45), vec3(1.7, 0.32, 0.04), up).mul(float(1).add(this.flare));
-    fire.opacityNode = float(1).sub(up).mul(0.85);
-    const flames = [0.085, 0.05].map((r, i) => {
-      const g = new THREE.ConeGeometry(r, 0.42 - i * 0.12, 12, 6, true).translate(0, 0.21 - i * 0.06, 0);
-      const p = g.attributes.position!;
-      const height = 0.42 - i * 0.12;
-      g.setAttribute('up', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, k) => p.getY(k) / height), 1));
-      return g;
-    });
-    const flame = new THREE.Mesh(mergeGeometries(flames), fire);
-    flame.position.y = 0.53;
-    flame.frustumCulled = false;
-    flame.name = 'flame';
-    this.add(wood, flame);
+    this.add(solidMesh([rod(v(-0.12), v(0.5), 0.022, 0x4a3220), paint(new THREE.CapsuleGeometry(0.05, 0.1, 4, 10).translate(0, 0.55, 0), 0x1c1410)]));
   }
 
-  update(dt: number, time: number): void {
-    this.time.value = time;
-    this.flare.value *= Math.exp(-5 * dt);
+  /** The top of the pitch-soaked head in the world, where the flame sits. */
+  tip(out: THREE.Vector3): THREE.Vector3 {
+    this.updateWorldMatrix(true, false);
+    return out.set(0, 0.56, 0).applyMatrix4(this.matrixWorld);
   }
 }
 

@@ -13,6 +13,24 @@ Expected modules:
 * `/src/audio/` — Sound: music moods, placed effects, Vael's voice, wind, sea and waterfalls (see below)
 * `/src/ui/` — Copy-driven HUD, Roost/Armory upgrade panel, and M1 graphics quality toggles (zero hardcoded strings; all copy loaded from `/content/copy.json`)
 
+## Small effects (`/src/effects/`)
+
+One pool, two draws, for everything small that burns, sparks, smokes or drifts. The big fire of a fight stays in `src/combat/flames.ts`.
+
+| Call | What it does |
+|---|---|
+| `EFFECTS.crackle(from, to, { power, floor })` | Static leaps: a branching thread for two or three pictures, an afterglow, light on what is near, specks that bounce off `floor` |
+| `EFFECTS.sparks(n, at, way, spread, { colour, size, floor })` | Glowing specks that fly, fall and bounce |
+| `new Torchlight(size)`, `.burn(tip, dt, fierce)`, `.out()` | The flame of a torch: leans with wind and movement, leaves a sheet of fire when swung |
+| `new Blaze(places, size)`, `.burn(dt)`, `.shine()`, `.out()` | Burning wood with its smoke, embers and light. `shine` once per picture |
+| `new SmokeColumns(feet, {...})`, `.out()` | Smoke from chimneys, or from a village on fire seen from the sea |
+| `RisingAir`, `Shaft` (`air.ts`) | What an updraft carries; a sunbeam without edges |
+| `EFFECTS.shimmer.over(at, wide, high)` | Hot air that bends the view, asked for in every picture |
+| `LAMPS.shine(at, colour, strength)` (`src/world/lamps.ts`) | A small light on every surface near it, for one picture |
+
+`node pipeline/capture/effects.mjs --only torch,sneeze` films each of them alone in the finished game. The films of the flame and the smoke puff come from a
+simulation: `pipeline/effects/bake_fire.py`.
+
 ## Sound (`/src/audio/`)
 
 ```ts

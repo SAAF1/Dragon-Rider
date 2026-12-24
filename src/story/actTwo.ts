@@ -149,7 +149,7 @@ function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly Copy
         chick.wants.flutter = t > 2.4 && t < 3.6 ? 0.8 : 0;
         if (n === 2 && t >= 2.6 && t - dt < 2.6) {
           // Too much at once: a sneeze full of sparks
-          w.spark(mouth, 70, 1.8);
+          w.sneeze();
           audio.play('vael_hatchling_sneeze', chick.at);
         }
         if (n === 3 && t > 2.6 && t < 5 && !chick.walking) chick.goal = g(Math.sin(t * 2.4) * 2.6, 0.03, Math.cos(t * 2.4) * 2.6 + 0.5);
@@ -195,7 +195,7 @@ const a2_growing: Scene<Stage> = {
         if (t > 2.2) chick.age = 1;
         chick.wants.flutter = t > 3.2 && t < 6.2 ? 1 : 0;
         chick.wants.gape = t > 4.6 && t < 5.8 ? 1 : 0;
-        if (t > 2 && t < 4 && Math.random() < dt * 16) w.spark(chick.at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.4 + Math.random() * chick.size, (Math.random() - 0.5) * 3)), 6, 1.4);
+        if (t > 2 && t < 4 && Math.random() < dt * 16) w.bristle(2, 1.6);
         if (t >= 4.6 && t - dt < 4.6) {
           audio.stage = 'scout';
           audio.vael('roar', chick.at);
@@ -294,7 +294,7 @@ const a2_first_flight: Scene<Stage> = {
     },
     {
       say: ['dialogue.a2_first_flight.05_kael'],
-      enter: (w) => audio.vael('worry', w.hero.position),
+      enter(w) { audio.vael('worry', w.hero.position); w.smoke(true); },
       goal: () => DECK.rail,
       until: (w, t) => t > 5 && !w.hud.speaking,
     },
@@ -311,6 +311,7 @@ const a2_raid: Scene<Stage> = {
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(PORCH.at(0, 8, 16), 0.42, [CHASM]);
+    w.smoke(true);
     w.set(STORY_MOODS.raid, 1.1, 'fight');
     audio.stage = 'scout';
     audio.prepare('fight', 'torch_whoosh', 'vael_grown_roar', 'vael_grown_anger', 'vael_grown_worry');

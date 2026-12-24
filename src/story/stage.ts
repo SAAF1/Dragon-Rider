@@ -23,13 +23,15 @@ import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
 import { swellHeight } from '../rendering/sea';
+import { EFFECTS, SmokeColumns, Torchlight } from '../effects';
+import { RisingAir, Shaft } from '../effects/air';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
 import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
-import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
-import { buildNest, gateRing, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
+import { FIRES_AFAR, GROTTO, LEDGE, NEST_AT, PALL, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
+import { buildNest, gateRing, type Set } from './sets';
 
 export interface StageParts {
   scene: THREE.Scene;
@@ -50,7 +52,6 @@ export interface StageParts {
 export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number }
 export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32);
 
-const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
@@ -64,7 +65,11 @@ const shade = new THREE.Color();
 /** The cast, the sets and everything that scenes can ask of them. Built once, the first time the story starts. */
 export class Stage {
   readonly root = new THREE.Group();
-  readonly sparks = new Sparks();
+  /** Glowing specks of any colour. way: where most of them go, spread: how far they stray, both in m/s. */
+  readonly sparks = {
+    throw: (n: number, at: THREE.Vector3, going: THREE.Vector3, spread: number, colour: THREE.Color, life = 0.6, size = 0.03) => EFFECTS.sparks(n, at, going, spread, { colour, life, size: size * 0.4, floor: this.hero.walker.grounded ? this.hero.position.y : -1e4 }),
+  };
+  private readonly torchlight = new Torchlight();
   readonly chick: Hatchling;
   /** What the player pressed in this step of the game. */
   feet: FootWish = idleFeet();
@@ -92,9 +97,8 @@ export class Stage {
   soaked = 0;
   private flare = 0;
   private drawnAt = 0;
-  private readonly columns = updraftColumns();
-  private readonly beam = sunShaft();
-  private readonly trail: ReturnType<typeof swingTrail>;
+  private readonly columns = new RisingAir();
+  private readonly beam = new Shaft();
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
     const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young] = await Promise.all([
@@ -127,10 +131,8 @@ export class Stage {
   ) {
     this.chick = new Hatchling(parts.vael, young);
     this.gate.visible = false;
-    this.trail = swingTrail();
-    this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam, young.object,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.columns.object, this.beam.object, young.object,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -148,6 +150,8 @@ export class Stage {
     camera.updateProjectionMatrix();
     if (active) return;
     world.visible = true;
+    this.torchlight.out();
+    this.columns.hide();
     this.fight = undefined;
     this.glow = undefined;
     FIRES.near.glow.value.setRGB(0, 0, 0);
@@ -190,7 +194,10 @@ export class Stage {
     // At home in the glade Kael puts the wings down
     this.hero.glider.object.visible = outside;
     this.hero.glider.finest = 0;
-    this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
+    this.smoke(false);
+    this.columns.hide();
+    this.shone = undefined;
+    this.beam.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
@@ -334,15 +341,15 @@ export class Stage {
 
   /** One ray of sun through the cleft onto a place on the floor. */
   shaft(on: THREE.Vector3): void {
-    this.beam.visible = true;
-    this.shone.copy(on);
+    this.shone = on.clone();
   }
-  private readonly shone = new THREE.Vector3();
+  private shone?: THREE.Vector3 | undefined;
 
-  private aimShaft(): void {
-    this.beam.position.copy(this.shone).addScaledVector(SUN.direction.value, 11);
-    this.beam.lookAt(this.shone);
-    this.beam.scale.set(1, 1, 11);
+  /** Put it on the nearest spot that the sun can truly reach past the rock. */
+  private aimShaft(on: THREE.Vector3): void {
+    const spots = [0, 0.5, 1, 1.5, 2, 2.5, 3].flatMap((far) => Array.from({ length: far ? 12 : 1 }, (_, i) => on.clone().add(v.set(Math.sin(i * 0.524) * far, 0.15, Math.cos(i * 0.524) * far))));
+    const { value: sun } = SUN.direction, free = spots.find((p) => this.solids.sweep(p, p.clone().addScaledVector(sun, 60), 0.05) >= 1);
+    this.beam.place(free ?? on);
   }
 
   /** Kael's open hand. */
@@ -423,13 +430,32 @@ export class Stage {
 
   /** Blue static from the egg. */
   static(n: number): void {
-    v.copy(this.egg.position);
-    v.y += 0.55;
-    this.sparks.throw(n, v, way.set(0, 1.4, 0), 2.2, BLUE, 0.5, 0.022);
+    const { position: p, shell: { min, max } } = this.egg, floor = p.y + 0.02, wide = (max.x - min.x) / 2, tall = (max.y - min.y) / 2;
+    const on = (out: THREE.Vector3, high: number, turn: number, far = 1) => out.set(p.x + Math.sin(turn) * Math.cos(high) * wide * far, p.y + min.y + tall * (1 + Math.sin(high)), p.z + Math.cos(turn) * Math.cos(high) * wide * far);
+    for (let k = Math.ceil(n / 8); k > 0; k--) {
+      const turn = Math.random() * 6.3, high = Math.random() * 1.3 - 0.2;
+      on(v, high, turn);
+      // Over the shell, or down into the sticks of the nest
+      if (Math.random() < 0.6) on(way, high + (Math.random() - 0.5) * 1.2, turn + (Math.random() - 0.5) * 1.6, 1.06);
+      else on(way, 0, turn + (Math.random() - 0.5) * 0.8, 2.5 + Math.random() * 2.5).setY(floor + Math.random() * 0.12);
+      EFFECTS.crackle(v, way, { power: 1 + Math.min(n / 60, 1), floor });
+    }
+    if (n > 12) EFFECTS.specks(n / 2, on(v, 0.6, Math.random() * 6.3), way.set(0, 1.2, 0), 1.6, floor);
   }
 
-  spark(at: THREE.Vector3, n: number, spread: number): void {
-    this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
+  /** Static runs over Vael's crest. */
+  bristle(times: number, power = 1): void {
+    for (let k = 0; k < times; k++) {
+      this.chick.crest(v, way);
+      EFFECTS.crackle(v, way, { power, floor: this.chick.at.y });
+    }
+  }
+
+  /** Vael sneezes a whole storm, for so small a storm. */
+  sneeze(): void {
+    const { heading, size, at } = this.chick;
+    EFFECTS.sneeze(this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.12, Math.cos(heading)), 0.25 + size * 1.1, at.y);
+    this.bristle(3, 1.3);
   }
 
   /** Somebody who is on stage starts something else. */
@@ -488,7 +514,10 @@ export class Stage {
     this.purr?.move(this.chick.at);
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
-    this.sparks.update(dt);
+    // Now and then a thread of it crawls over Vael's crest, more often when something excites them
+    if (this.chick.shown && Math.random() < dt * (0.35 + 2.2 * Math.max(this.chick.wants.flutter, this.chick.wants.shake))) this.bristle(1, 0.8);
+    if (this.torch.visible) this.torchlight.burn(this.torch.tip(v), dt, 1 + Math.min(this.flare * 1.6, 1.8));
+    else this.torchlight.out();
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
   }
@@ -501,6 +530,15 @@ export class Stage {
   /** Fetch the drakes before they are needed. */
   callDrakes(): void {
     void this.parts.wild().then((s) => { this.skirmish = s; }, console.error);
+  }
+
+  private pall?: SmokeColumns | undefined;
+
+  /** Smoke over the village, to be seen from far out at sea. */
+  smoke(on: boolean): void {
+    if (on === !!this.pall) return;
+    this.pall?.out();
+    this.pall = on ? new SmokeColumns(FIRES_AFAR, PALL) : undefined;
   }
 
   /** Two Crimson Sky-Drakes come down on the village. False while they are not here yet. */
@@ -542,8 +580,7 @@ export class Stage {
   }
 
   private useTorch(dt: number): void {
-    const { hero, fight, feet, torch } = this;
-    torch.update(dt, this.time);
+    const { hero, fight, feet } = this;
     this.flare = Math.max(0, this.flare - dt * 2.6);
     const at = LEDGE.local(hero.position, new THREE.Vector3());
     const facing = () => hero.heading - LEDGE.turn;
@@ -552,19 +589,19 @@ export class Stage {
         hero.face(fight.aimFrom(at, facing()) + LEDGE.turn);
         hero.swing();
         this.strikes = [...STRIKES];
-        torch.flare.value = 1;
+        this.flare = Math.max(this.flare, 0.5);
         audio.play('torch_whoosh', hero.position);
       } else if (feet.burst && fight.charge >= 1) {
         hero.face(fight.aimFrom(at, facing(), FIGHT.burst.reach) + LEDGE.turn);
         hero.swing();
         fight.burst(at, facing());
-        torch.flare.value = 2.2;
         this.flare = 1;
         audio.play('torch_whoosh', hero.position, { speed: 0.6, gain: 5 });
         for (const turn of [-0.6, -0.3, 0, 0.3, 0.6]) {
           const a = hero.heading + turn;
           v.copy(hero.position).add(way.set(Math.sin(a) * 0.7, 1.2, Math.cos(a) * 0.7));
-          this.sparks.throw(24, v, way.set(Math.sin(a) * 9, 1.6, Math.cos(a) * 9), 2.4, ORANGE, 0.75, 0.05);
+          EFFECTS.sparks(24, v, way.set(Math.sin(a) * 9, 1.6, Math.cos(a) * 9), 2.4, { size: 0.007, floor: hero.position.y });
+          EFFECTS.pool.flame(v, { height: 0.9, lean: way.multiplyScalar(0.12), life: 0.35, light: 0.7, wide: 1.4 });
         }
       }
     }
@@ -574,34 +611,28 @@ export class Stage {
       if (!fight.strike(at, facing())) continue;
       this.flare = Math.max(this.flare, 0.6);
       v.copy(hero.position).add(way.set(Math.sin(hero.heading) * 1.7, 0.9, Math.cos(hero.heading) * 1.7));
-      this.sparks.throw(34, v, way.set(0, 1.5, 0), 3, ORANGE, 0.5, 0.035);
+      EFFECTS.sparks(40, v, way.set(Math.sin(hero.heading) * 2, 1.5, Math.cos(hero.heading) * 2), 3.2, { size: 0.005, floor: hero.position.y });
     }
-    const swept = THREE.MathUtils.clamp((hero.swinging - 0.08) / 0.26, 0, 1);
-    this.trail.visible = swept > 0 && hero.swinging < 0.42;
-    this.trail.userData.strength.value = 0.8 * (1 - THREE.MathUtils.smoothstep(hero.swinging, 0.2, 0.42));
-    this.trail.position.copy(hero.position).setY(hero.position.y + 1.05);
-    // The ring's first edge lies along +x; the sweep goes from Kael's left to the right
-    this.trail.rotation.y = hero.heading - Math.PI / 2 + 0.75 - 1.5 * swept;
   }
 
   /** The parts of the picture that only need doing once per frame. */
   draw(): void {
-    const { hero, torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
+    const { torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
     const dt = THREE.MathUtils.clamp(this.time - this.drawnAt, 0, 0.25);
     this.drawnAt = this.time;
     atmosphere.follow(this.weather.now, this.weather.heading);
-    this.columns.update(this.time);
-    if (this.beam.visible) this.aimShaft();
+    this.columns.update(this.time, camera);
+    if (this.shone) this.aimShaft(this.shone);
+    this.shone = undefined;
+    this.beam.update(dt);
     for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
-    if (!hero.armed) this.trail.visible = false;
     // The fight's own fires hold the light
     if (this.raid) return void (this.snap = true);
     let glow = this.glow;
     if (torch.visible) {
-      torch.updateWorldMatrix(true, false);
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
-      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
+      glow = { at: torch.tip(v).setY(v.y + 0.16), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);

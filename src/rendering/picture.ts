@@ -192,7 +192,7 @@ export class Picture {
       const glows = max(raw.rgb.sub(light.smoothSky(way as THREE.Node<'vec3'>, 1)).sub(this.atmosphere.disc(way as THREE.Node<'vec3'>)), 0).mul(smoothstep(0.05, 0.4, raw.a)).mul(solid.select(float(0), float(1))).mul(smoothstep(1500, 5000, cloud.z)).mul(cloud.w.oneMinus());
       // Before open sky they hang in front of the far clouds
       const behind = light.smoothSky(way as THREE.Node<'vec3'>, 1).add(this.atmosphere.disc(way as THREE.Node<'vec3'>));
-      const before = solid.select(float(0), smoothstep(1500, 5000, cloud.z));
+      const before = solid.select(float(0), smoothstep(300, 1000, cloud.z));
       const hung = max(raw.rgb.sub(behind.mul(veiled.oneMinus())), 0).mul(cloud.w.oneMinus()).sub(lit.mul(veiled)).mul(before);
       return vec4(max(near.mul(cloud.w).add(glows).add(lit).add(hung), 0).add(streaming).add(halo), 1);
     })();

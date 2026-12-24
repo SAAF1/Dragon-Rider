@@ -3,7 +3,7 @@
  * 'balanced'. The keys come from the legs of tests/story.play.mjs, so a scene added there is played here too; SHOTS below says when
  * to photograph it and from where. For the eye of an art director: it judges nothing itself.
  *
- *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 2] [--sheets docs/audit]
+ *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 2] [--names sneeze,split] [--sheets docs/audit]
  *
  * --jobs 0 only lays out the contact sheets again.
  *
@@ -21,7 +21,7 @@ import { FROM, LEGS } from '../../tests/story.play.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '2' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' } },
+  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '2' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -176,7 +176,7 @@ async function story(leg) {
     await press(copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start']);
     await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 300_000, polling: 300 });
     const read = () => page.evaluate(() => window.__STORY__?.());
-    const shots = (SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).map((s) => ({ ...s }));
+    const shots = (SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).filter((s) => !args.names || args.names.split(',').some((n) => s.name.includes(n))).map((s) => ({ ...s }));
     const first = await read(), scene = first.scene, begun = first.clock;
     let step = -1, since = 0;
     /** Take every picture that is due. */

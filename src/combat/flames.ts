@@ -19,7 +19,6 @@ const JET: Puff = { size: 4.2, heat: 1, life: 1.15, drag: 1.35 };
 const SPARK: Puff = { size: 0.16, heat: 1.2, life: 1.5, drag: 1.1 };
 const TRAIL: Puff = { size: 1.5, heat: 0.95, life: 0.42, drag: 2.2 };
 const BLAST: Puff = { size: 3.6, heat: 1, life: 0.8, drag: 3.2 };
-const HEARTH: Puff = { size: 3.4, heat: 0.95, life: 1.5, drag: 0.9 };
 const VAPOUR: Puff = { size: 4.4, heat: 0, life: 1.1, drag: 2.6 };
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), tip = new THREE.Vector3();
@@ -131,18 +130,6 @@ export class Flames {
       this.puff(v, w, Math.random() < 0.15 ? SPARK : TRAIL, before);
     }
     this.shine(v.copy(at as THREE.Vector3), v, 0.55, 3);
-  }
-
-  /** Something on the ground burns for one frame. */
-  smoulder(at: Vec3, dt: number): void {
-    const n = this.due(at, 26, dt);
-    for (let k = 0; k < n; k++) {
-      const spark = Math.random() < 0.25;
-      v.set(at.x + off() * 3, at.y + 0.3, at.z + off() * 3);
-      w.set(off() + 1.2, spark ? 9 : 4.5 + Math.random() * 2, off());
-      this.puff(v, w, spark ? SPARK : HEARTH);
-    }
-    this.shine(v.set(at.x, at.y + 3, at.z), v, 0.5, 5);
   }
 
   /** Fire bursts against something. */

@@ -7,6 +7,9 @@ import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { Dragon } from './dragon/dragon';
+import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { RisingAir, Shaft } from './effects/air';
+import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
 import { Atmosphere } from './rendering/atmosphere';
@@ -39,7 +42,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __EFFECTS__?: object; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -64,18 +67,19 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load('vael').then(async (dragon) => [dragon, await Rider.load(dragon)] as const), CloudField.load()]);
+  const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load('vael').then(async (dragon) => [dragon, await Rider.load(dragon)] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
-  scene.add(world.object, vael.object);
+  scene.add(world.object, vael.object, small);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
-  const parts: WorldPart[] = [world, vael];
+  const parts: WorldPart[] = [EFFECTS, world, vael];
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
+    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -165,6 +169,8 @@ async function main(): Promise<void> {
       await captureFrame(stand, time, camera.position, settle);
       return window.__DRAGONSKY__!;
     };
+    // For pipeline/capture/effects.mjs, which lights fires of its own
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
     // What the last picture was made of: triangles times copies of every mesh that shows, dearest first
     if (eye) window.__COST__ = () => {
       const cost: { name: string; layers: number; triangles: number }[] = [];
@@ -210,7 +216,7 @@ const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) =>
 /** The title screen, and the flights and the story that start from it. */
 async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, rider }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  atmosphere.calm = still.matches;
+  atmosphere.calm = EFFECTS.calm = still.matches;
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
   let view = viewById(ZONES[zone].view)!;
@@ -376,7 +382,10 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   /** Move the game on, without drawing. */
   const advance = (dt: number) => {
     if (game?.pause) game.controls.poll();
-    else if (game) game.step(dt);
+    else if (game) {
+      EFFECTS.tick(clock);
+      game.step(dt);
+    }
     else if (!loading) {
       if (!still.matches) clock += dt;
       // A slow drift around the view, so the title feels alive.
