@@ -14,7 +14,8 @@ import { createServer } from 'vite';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
 const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
-const riding = name === 'ride';
+const beast = ['crimson_drake', 'cinder_blood', 'vael'].includes(name);
+const riding = name === 'ride' || beast;
 const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
 const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`)?.extras.clips ?? '{}');
@@ -55,6 +56,11 @@ if (riding) {
       { from: [7, 1.2, 2], lens: 34, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } },
       { from: [7, 1.2, 2], lens: 34, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } },
       { from: [5, 1.6, 5], lens: 34, motion: { effort: 1, beat: 0.02, speed: 24 } },
+    ],
+    dragon: [
+      { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42 }, { from: [9, 0.6, 0], at: [0, 0, -0.5], lens: 48, motion: { effort: 1, beat: 0.25 } }, { from: [1.6, 0.9, 5.4], at: [0, 0.6, 2.2], lens: 30 },
+      { from: [-4, 4, -9], at: [0, 0, 0], lens: 48 }, { from: [2, -6, 6], at: [0, 0, 0], lens: 52, light: 'behind' }, { from: [0.5, 12, -0.5], at: [0, 0, -0.6], lens: 50 },
+      { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } }, { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } }, { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42, light: 'storm' },
     ],
     light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
   };
@@ -102,7 +108,7 @@ page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && co
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
-if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height]);
+if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;
