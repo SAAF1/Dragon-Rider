@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Buildings, flags, loadKit, placed, showShadowCasters, Surveyor, windTime, type Placed } from './architecture';
+import { Buildings, flags, loadKit, placed, showShadowCasters, smoke, Surveyor, windTime, type Placed } from './architecture';
 import type { WorldPart } from './index';
 import { rng } from './noise';
 import { ZONES } from './zones';
@@ -50,6 +50,11 @@ const BRIDGES: { from: [string, number]; to: [string, number]; sag: number }[] =
   { from: ['south', 1], to: ['great', 1], sag: 9 }, { from: ['south', 4], to: ['great', 5], sag: 9 },
 ];
 
+/** Where the smoke leaves each building, from its own origin. */
+const CHIMNEYS: Record<string, THREE.Vector3> = {
+  hall: new THREE.Vector3(1.84, 15.6, -4.5), longhouse: new THREE.Vector3(1.38, 11.2, -3.4), hut: new THREE.Vector3(1.02, 8.9, -1.7),
+};
+
 /** A deck once the wall behind it has been found. Distances along it run clockwise from the middle of the stairs. */
 class Ledge {
   readonly y: number;
@@ -62,6 +67,7 @@ class Ledge {
   readonly near: number;
   readonly far: number;
   private readonly facing: number;
+  private readonly walls: number[];
 
   constructor(readonly spire: Spire, readonly index: number, survey: Surveyor) {
     const { axis, radius, base, flights, decks, turn } = spire;
@@ -71,9 +77,32 @@ class Ledge {
     this.near = this.side * flights * 6;
     this.far = this.near + this.side * this.bays * DECK;
     this.facing = Math.atan2(VIEW[0] - axis[0], VIEW[1] - axis[1]) - THREE.MathUtils.degToRad(turn);
-    // The middle of a few readings, so that one bulge or cleft does not decide.
-    const reads = [0.05, 0.3, 0.5, 0.7, 0.95].map((k) => survey.wall(axis, this.y - 3, this.facing + (this.near + (this.far - this.near) * k) / radius, radius));
-    this.wall = reads.sort((a, b) => a - b)[2]!;
+    const reads = [0, 0.25, 0.5, 0.75, 1].map((k) => survey.wall(axis, this.y - 3, this.facing + (this.near + (this.far - this.near) * k) / radius, radius));
+    // Lean towards the bulges, which would swallow a house, but do not follow a single spike or cleft too far.
+    this.wall = [...reads].sort((a, b) => a - b)[3]!;
+    this.walls = reads.map((w, i) => THREE.MathUtils.clamp(((reads[i - 1] ?? w) + w * 2 + (reads[i + 1] ?? w)) / 4, this.wall - 5, this.wall + 5));
+  }
+
+  /** The smoothed wall behind a point along the deck. */
+  private wallAt(along: number): number {
+    const t = THREE.MathUtils.clamp((along - this.near) / (this.far - this.near), 0, 1) * 4;
+    const i = Math.min(3, Math.floor(t));
+    return THREE.MathUtils.lerp(this.walls[i]!, this.walls[i + 1]!, t - i);
+  }
+
+  /** Long decks step up once, half way along, so that they do not read as one slab. */
+  level(along: number): number {
+    return this.bays > 4 && (along - this.near) * this.side > this.step * DECK ? 1.4 : 0;
+  }
+
+  /** The bay after which the deck steps up. */
+  get step(): number {
+    return Math.floor(this.bays / 2);
+  }
+
+  /** The wall where the stairs arrive. */
+  get landing(): number {
+    return this.walls[0]!;
   }
 
   /** The azimuth at a distance along the deck. */
@@ -83,9 +112,9 @@ class Ledge {
 
   /** A point along the deck, out metres in front of the wall. */
   point(along: number, out: number, up = 0): THREE.Vector3 {
-    const a = this.angle(along), r = this.wall + out;
+    const a = this.angle(along), r = this.wallAt(along) + out;
     const { axis } = this.spire;
-    return new THREE.Vector3(axis[0] + Math.sin(a) * r, this.y + up, axis[1] + Math.cos(a) * r);
+    return new THREE.Vector3(axis[0] + Math.sin(a) * r, this.y + up + this.level(along), axis[1] + Math.cos(a) * r);
   }
 
   put(piece: string, along: number, out: number, degrees = 0, up = 0, scale: number | [number, number, number] = 1): void {
@@ -110,6 +139,10 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
     const { bays, near, far, side } = ledge;
     const along = (share: number) => near + (far - near) * share;
     for (let i = 0; i < bays; i++) ledge.put('deck', along((i + 0.5) / bays), 3, 0, random() * 0.12 - 0.06);
+    if (ledge.level(far)) {
+      const at = near + side * ledge.step * DECK;
+      ledge.put('stair', at - side * 2.4, 6.4, 0, 0, [side * 0.2, 0.155, 1]);
+    }
     for (const [piece, share, out, turn] of ledge.on) {
       ledge.put(piece, along(share), out, turn * side);
       if (piece === 'crane') gaps.get(ledge)!.push(along(share));
@@ -124,7 +157,7 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
     for (let i = 0; i + 1 < decks.length; i++) {
       const a = decks[i]!, b = decks[i + 1]!, { flights } = a.spire;
       for (let k = 0; k < flights; k++) {
-        const x = a.near - a.side * 12 * k, step = (b.wall - a.wall) * (k / flights);
+        const x = a.near - a.side * 12 * k, step = (b.landing - a.landing) * (k / flights);
         // The model climbs clockwise. Mirrored, it climbs the other way.
         a.put('stair', x, 2.6 + step, 0, k * 9, [-a.side, 1, 1]);
         if (k) a.put('deck', x, 1.2 + step, 0, k * 9 - 0.05, [0.24, 1, 0.5]);
@@ -178,7 +211,8 @@ export async function buildSkarhold(): Promise<WorldPart> {
         // Only now is the terrain in place to be measured.
         const { items, cloth } = layOut(new Surveyor(object.parent, object));
         village = new Buildings(kit, items, [70, 330]);
-        object.add(village, flags(kit, cloth));
+        const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
+        object.add(village, flags(kit, cloth), smoke(chimneys));
         showShadowCasters(rootOf(object));
       }
       village.update(camera);

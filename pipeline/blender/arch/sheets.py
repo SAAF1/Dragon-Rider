@@ -35,6 +35,8 @@ class Sheet:
 
     def add(self, name, colour, normal=None, rough=0.85, ao=1.0, metal=0.0):
         h = colour.shape[0]
+        if name == "glow":  # Always the bottom strip: the game recognises it by its position.
+            self.row = max(self.row, SIZE - h - PAD)
         if self.row + h + PAD > SIZE:
             raise ValueError(f"{self.name} sheet is full at {name}")
         flat = np.zeros((h, SIZE, 3)) + (0.5, 0.5, 1.0)
@@ -227,16 +229,32 @@ def plain(height, target, seed, slug="rust_coarse_01"):
     return grade(c, target, 0.9, 0.5), n, r, a
 
 
+def planks(image, colour, height, count=4):
+    """Cut the widest boards out of a scan with horizontal boards, each scaled to the same height, gaps left out."""
+    rows = colour.mean((1, 2))
+    dark = rows - ndimage.uniform_filter1d(rows, 61, mode="wrap")
+    gaps = [i for i in ndimage.minimum_filter1d(dark, 41, mode="constant").nonzero()[0] if dark[i] == dark[max(0, i - 20):i + 21].min() and dark[i] < dark.std() * -1.2]
+    boards = sorted(((b - a, a, b) for a, b in zip(gaps[:-1], gaps[1:])), reverse=True)[:count]
+    if len(boards) < count:
+        raise ValueError(f"found only {len(boards)} boards")
+    out = []
+    for size, a, b in boards:
+        trim = max(3, size // 14)
+        take = np.linspace(a + trim, b - trim, height).astype(int)
+        out.append(image[take])
+    return out
+
+
 def timber():
     s = Sheet("timber", 6.0)
     # Four planks from each scan: the band is divided into equal lanes by the mesh builder.
-    for name, slug, tone, contrast, lanes, first in (
-        ("wood", "weathered_planks", "#8c6d4e", 1.3, 9, 1.5), ("deck", "old_planks_02", "#a08a6d", 1.35, 7.5, 0.98),
+    for name, slug, tone, contrast, saturation, height in (
+        ("wood", "wood_planks_grey", "#9c7c5d", 1.35, 1.0, 303), ("deck", "old_planks_02", "#a08a6d", 1.5, 0.45, 364),
     ):
-        c, n, r, a = scan(slug, 2048 // 3, turn=True)
-        lane = c.shape[0] / lanes
-        cut = slice(int(lane * first), int(lane * (first + 4)))
-        s.add(name, grade(c, tone, contrast)[cut], n[cut], r[cut], a[cut])
+        c, n, r, a = scan(slug, 1024 if name == "wood" else 2048 // 3, turn=True)
+        c, n, r, a = (np.concatenate(planks(x, c, height // 4)) for x in (c, n, r, a))
+        warm = c.mean(2, keepdims=True) * np.array([1.18, 0.98, 0.78]) if name == "wood" else c
+        s.add(name, grade(warm, tone, contrast, saturation), n, r, a)
     c, n, r, a = scan("reed_roof_04", 1024, crop=(160, 560))
     # Broad weathering from one roof, individual straws from another.
     straw_c, straw_n = scan("thatch_roof_angled", 512, crop=(0, 400))[:2]
@@ -250,8 +268,8 @@ def timber():
     s.add("fieldstone", grade(c, "#857d6e", 1.15, 0.6), n, r, a)
     knot = knotwork((110, SIZE // 2), 3, 9, 5)
     n, ao = bake(knot * 0.03, 3.0, "carving")
-    wood = scan("weathered_planks", 2048 // 3, turn=True)[0][80:190, :SIZE // 2]
-    worn = 0.6 + 0.55 * np.clip(knot, 0, 1)[..., None]
+    wood = scan("wood_planks_grey", 1024, turn=True)[0][90:200, :SIZE // 2] * np.array([1.18, 0.98, 0.78])
+    worn = 0.72 + 0.5 * np.clip(knot, 0, 1)[..., None]
     s.add("carved", np.tile(grade(wood, "#957552", 1.1) * worn * (0.4 + 0.6 * ao[..., None]), (1, 2, 1)), np.tile(n, (1, 2, 1)), 0.7, np.tile(ao, (1, 2)))
     s.add("cloth", side_by_side(cloth((110, 512), "#7d3427", "#c9a877", 1), cloth((110, 512), "#39505a", "#c4b189", 2)), rough=0.95)
     # Three-ply rope, 0.12 m across the band.
@@ -271,17 +289,17 @@ def timber():
     return s
 
 
-def limestone(shape, seed, tone="#9a8f7a"):
+def limestone(shape, seed, tone="#b5a88e"):
     """Bare weathered stone: fine cracks from one scan, broad lichen stains from another."""
     h, w = shape
     c = np.tile(scan("sandstone_cracks", 1024)[0], (2, 1, 1))[seed * 37 % 700:][:h, :w]
     stain = np.tile(scan("large_sandstone_blocks_01", 1024)[0], (2, 1, 1))[seed * 91 % 700:][:h, :w]
     stain = ndimage.gaussian_filter(stain, (5, 5, 0), mode=("nearest", "wrap", "nearest"))
     fine = c.mean(2, keepdims=True) / c.mean()
-    out = grade(stain, tone, 1.0, 0.55) * (0.35 + 0.65 * fine ** 1.6)
+    out = grade(stain, tone, 1.0, 0.55) * (0.45 + 0.55 * fine ** 1.5)
     spots = np.clip(noise(shape, 9, seed + 20) * 1.4 - 0.75, 0, 1)[..., None]
     pale = np.clip(noise(shape, 5, seed + 21) * 1.5 - 1.0, 0, 1)[..., None]
-    out = out * (1 - 0.45 * spots) + np.array([0.70, 0.69, 0.60]) * 0.35 * pale
+    out = out * (1 - 0.28 * spots) + np.array([0.70, 0.69, 0.60]) * 0.35 * pale
     return np.clip(out, 0, 1)
 
 
@@ -294,18 +312,18 @@ def stone():
     rough_face = noise(shape, 14, 5) * 0.016 + noise(shape, 4, 6) * 0.006 + noise(shape, 1.6, 7) * 0.0025
     chips = np.clip(noise(shape, 11, 8) - 0.62, 0, 1) * 0.12
     n, ao = bake(h + (rough_face - chips) * (h > 0.02), 12.0, "ashlar")
-    tone = np.random.default_rng(4).uniform(0.78, 1.16, ident.max() + 1)[ident]
+    tone = np.random.default_rng(4).uniform(0.84, 1.12, ident.max() + 1)[ident]
     warm = np.random.default_rng(5).uniform(-0.035, 0.035, ident.max() + 1)[ident]
     joint = np.clip(h / 0.07, 0, 1)
-    colour = limestone(shape, 2) * (tone * (0.5 + 0.5 * joint))[..., None] * np.dstack([1 + warm, np.ones(shape), 1 - warm])
+    colour = limestone(shape, 2) * (tone * (0.66 + 0.34 * joint))[..., None] * np.dstack([1 + warm, np.ones(shape), 1 - warm])
     streak = 1 - 0.28 * np.clip(noise(shape, 60, 9, 0.12) * 1.1, 0, 1)
     s.add("ashlar", colour * streak[..., None], n, 0.9, ao)
     knot = knotwork((190, SIZE // 2), 3, 5, 6)
     n, ao = bake(knot * 0.09 + noise(knot.shape, 6, 2) * 0.004, 6.0, "frieze")
-    relief = limestone((190, SIZE // 2), 3) * (0.62 + 0.42 * np.clip(knot, 0, 1))[..., None] * (0.45 + 0.55 * ao[..., None])
+    relief = limestone((190, SIZE // 2), 3) * (0.78 + 0.34 * np.clip(knot, 0, 1))[..., None] * (0.6 + 0.4 * ao[..., None])
     s.add("frieze", np.tile(relief, (1, 2, 1)), np.tile(n, (1, 2, 1)), 0.88, np.tile(ao, (1, 2)))
     s.add("cloth", side_by_side(cloth((150, 600), "#3e4d66", "#d9b978", 3, 0.2), cloth((150, 424), "#75302a", "#d8bd86", 4, 0.2)), rough=0.95)
-    c, n, r, a = plain(48, "#a08455", 4)
+    c, n, r, a = plain(48, "#7d7354", 4)
     s.add("bronze", c, n, 0.5, a, 0.55)
     s.add("glow", np.tile(np.array([1.0, 0.72, 0.34]) * np.ones((24, SIZE, 1)), (1, 1, 1)), rough=1.0)
     return s

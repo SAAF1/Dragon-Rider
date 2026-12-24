@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Buildings, fireMaterial, flags, loadKit, placed, Repeated, showShadowCasters, Surveyor, windTime, type Placed } from './architecture';
+import { Buildings, fireMaterial, flags, loadKit, placed, showShadowCasters, Surveyor, windTime, type Placed } from './architecture';
 import type { WorldPart } from './index';
 import { rootOf } from './skarhold';
 import { ZONES } from './zones';
@@ -17,14 +17,15 @@ const RINGS: { at: [number, number, number]; radius: number; turn: number }[] = 
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-function ringSegments(): THREE.Matrix4[] {
+function ringSegments(): Placed[] {
   return RINGS.flatMap(({ at, radius, turn }, k) => Array.from({ length: SEGMENTS }, (_, i) => {
     const size = radius / MODEL_RADIUS;
-    return new THREE.Matrix4()
+    const matrix = new THREE.Matrix4()
       .compose(v(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), v(size, size, size))
-      // Turning every other segment end for end breaks up the repeat.
       .multiply(new THREE.Matrix4().makeRotationZ(((i + k * 0.31) / SEGMENTS) * Math.PI * 2))
+      // Turning every other segment end for end breaks up the repeat.
       .multiply(new THREE.Matrix4().makeRotationY(i % 2 ? Math.PI : 0));
+    return { piece: i === 0 ? 'ring_gallery' : i % 3 ? 'ring' : 'ring_clasp', matrix };
   }));
 }
 
@@ -108,7 +109,7 @@ function flames(fires: { at: THREE.Vector3; size: number }[]): THREE.InstancedMe
 export async function buildAcademy(): Promise<WorldPart> {
   const kit = await loadKit('arch_stone');
   const object = new THREE.Group();
-  const rings = new Repeated(kit, 'ring', ringSegments(), [170, 620]);
+  const rings = new Buildings(kit, ringSegments(), [170, 620]);
   object.add(rings);
   let citadel: Buildings | undefined;
   return {

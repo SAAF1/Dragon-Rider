@@ -4,7 +4,9 @@ instead of being decimated: fewer planks, no bevels, then flat panels with the s
 Vertex colour carries four masks that the game's material and the review material both read:
 R ambient occlusion (baked), G where moss may grow, B tint of this piece (0.5 is neutral, chamfers are brighter: worn).
 """
+import hashlib
 import math
+import os
 
 import bpy
 import numpy as np
@@ -114,7 +116,7 @@ class Kit:
                 q = (e1 - e0) if "end" in self.bands else s * width
                 uvs.append([((ring[i][0] / width + 0.5) * q, e0 + (ring[i][1] / height + 0.5) * (e1 - e0)) for i in order])
                 tints.append(tint)
-        self.add(verts, faces, uvs, False, moss, tints)
+        self.add(verts, [f[::-1] for f in faces], [q[::-1] for q in uvs], False, moss, tints)
 
     def post(self, x, y, z0, z1, size, r, **more):
         self.beam((x, y, z0), (x, y, z1), size, size, r, up=(0, 1, 0), **more)
@@ -146,12 +148,12 @@ class Kit:
                 q = (k + 1) % sides
                 faces.append((i * sides + k, (i + 1) * sides + k, (i + 1) * sides + q, i * sides + q))
                 uvs.append([(us[i], level(k)), (us[i + 1], level(k)), (us[i + 1], level(k + 1)), (us[i], level(k + 1))])
-        self.add(verts, faces, uvs, True, moss, tint)
+        self.add(verts, [f[::-1] for f in faces], [q[::-1] for q in uvs], True, moss, tint)
         if caps:
             e0, e1 = self.bands.get("end", (v0, v1))
             for i, order in ((0, list(range(sides))), (len(points) - 1, list(range(sides - 1, -1, -1)))):
                 uv = [(0.5 * (e1 - e0) * (1 + math.sin(2 * math.pi * k / sides)), (e0 + e1) / 2 + (e1 - e0) / 2 * math.cos(2 * math.pi * k / sides)) for k in order]
-                self.add(verts[i * sides:(i + 1) * sides], [order], [uv], False, moss, tint)
+                self.add(verts[i * sides:(i + 1) * sides], [order[::-1]], [uv[::-1]], False, moss, tint)
 
     def sheet_grid(self, points, strip, u, v, moss=0.0, tint=0.5, smooth=True, flip=False):
         """A grid of points[row][column] with u per column (metres) and v per row (0 to 1 inside the strip)."""
@@ -202,6 +204,20 @@ class Kit:
         self.add([tuple(v) for v in p], faces, uvs, False, moss, 0.5 + r.uniform(-0.2, 0.2) if tint is None else tint)
 
     # --- finishing -----------------------------------------------------------------------------------------------
+    def occlusion(self, o, *settings):
+        """Baked once per shape: the result is kept in .cache until the geometry or the settings change."""
+        shape = hashlib.sha256(np.array(self.verts, np.float32).tobytes())
+        shape.update(repr((settings, self.faces)).encode())
+        store = common.CACHE.parent / "ao" / f"{shape.hexdigest()[:24]}.npy"
+        if store.exists():
+            return np.load(store)
+        shade = bake_ao(o, *settings)
+        store.parent.mkdir(parents=True, exist_ok=True)
+        part = store.with_suffix(f".{os.getpid()}.npy")
+        np.save(part, shade)
+        part.replace(store)
+        return shade
+
     def build(self, name, ao=4.0, samples=32, ground=None):
         """Turn what was added into a Blender object with baked vertex ambient occlusion."""
         me = bpy.data.meshes.new(name)
@@ -213,7 +229,7 @@ class Kit:
         o = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(o)
         me.materials.append(export_material(self.sheet, self.paths))
-        shade = bake_ao(o, ao, samples, ground) if ao else np.ones(len(me.loops))
+        shade = self.occlusion(o, ao, samples, ground) if ao else np.ones(len(me.loops))
         masks = np.array(self.masks, np.float32)
         colour.data.foreach_set("color", np.stack([shade, masks[:, 0], np.clip(masks[:, 1], 0, 1), np.ones(len(shade))], 1).astype(np.float32).ravel())
         me.color_attributes.active_color = colour
@@ -372,10 +388,45 @@ def review_material(sheet, paths, bands, moss_colour="#5d6130"):
 
     gain = math_node("MULTIPLY", math_node("ADD", 0.25, math_node("MULTIPLY", masks.outputs[2], 1.9)),
                      math_node("MULTIPLY", masks.outputs[0], baked.outputs[0]))
-    gain = math_node("MULTIPLY", gain, math_node("ADD", 0.72, math_node("MULTIPLY", patch.outputs[0], 0.56)))
+    gain = math_node("MULTIPLY", gain, math_node("ADD", 0.6, math_node("MULTIPLY", patch.outputs[0], 0.8)))
+    # Every stone and board has its own tint value; a second use of that number gives it its own hue as well.
+    swing = math_node("SINE", math_node("MULTIPLY", masks.outputs[2], 61.0))
+    hue = nodes.new("ShaderNodeCombineXYZ")
+    amount_ = 0.075 if sheet == "stone" else 0.06
+    for i, sign in enumerate((1, 0.1, -1.3)):
+        links.new(math_node("MULTIPLY_ADD", swing, amount_ * sign, 1.0), hue.inputs[i])
+    varied = nodes.new("ShaderNodeVectorMath")
+    varied.operation = "MULTIPLY"
+    links.new(base.outputs[0], varied.inputs[0])
+    links.new(hue.outputs[0], varied.inputs[1])
+    # Rain streaks: noise that is stretched downwards.
+    squash = nodes.new("ShaderNodeVectorMath")
+    squash.operation = "MULTIPLY"
+    thin = 1.3 if sheet == "timber" else 0.35
+    squash.inputs[1].default_value = (thin, thin, thin * 0.07)
+    links.new(geometry.outputs["Position"], squash.inputs[0])
+    rain = nodes.new("ShaderNodeTexNoise")
+    rain.inputs["Scale"].default_value = 1.0
+    rain.inputs["Detail"].default_value = 3
+    links.new(squash.outputs[0], rain.inputs["Vector"])
+    gain = math_node("MULTIPLY", gain, math_node("ADD", 0.68, math_node("MULTIPLY", rain.outputs[0], 0.64)))
     shaded = nodes.new("ShaderNodeVectorMath")
     shaded.operation = "SCALE"
-    links.new(base.outputs[0], shaded.inputs[0])
+    # Sun and salt bleach exposed timber to silver, in the same downward streaks. AO keeps it out of the corners.
+    silver = nodes.new("ShaderNodeMix")
+    silver.data_type = "RGBA"
+    dull = nodes.new("ShaderNodeRGBToBW")
+    links.new(varied.outputs[0], dull.inputs[0])
+    pale = nodes.new("ShaderNodeCombineXYZ")
+    for i, k in enumerate((1.36, 1.3, 1.18)):
+        links.new(math_node("MULTIPLY", dull.outputs[0], k), pale.inputs[i])
+    worn_by = math_node("MULTIPLY", math_node("MULTIPLY_ADD", rain.outputs[0], 3.2, -1.15), math_node("MULTIPLY", masks.outputs[0], 0.7 if sheet == "timber" else 0.35))
+    clamp = nodes.new("ShaderNodeClamp")
+    links.new(worn_by, clamp.inputs[0])
+    links.new(clamp.outputs[0], silver.inputs[0])
+    links.new(varied.outputs[0], silver.inputs[6])
+    links.new(pale.outputs[0], silver.inputs[7])
+    links.new(silver.outputs[2], shaded.inputs[0])
     links.new(gain, shaded.inputs["Scale"])
     facing = math_node("MULTIPLY_ADD", normal.outputs[2], 0.45, 0.55)
     grow = math_node("ADD", math_node("MULTIPLY", masks.outputs[1], facing), math_node("MULTIPLY_ADD", patch.outputs[0], 1.6, -0.8))
