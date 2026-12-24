@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import type { CopyKey } from '../core/copy';
 import type { FightNotice, Skirmish } from '../combat/skirmish';
+import { STORM } from '../combat/storm';
 import { el } from './dom';
 
-const NOTICES: [keyof FightNotice, CopyKey][] = [['downed', 'combat.defeat_hint'], ['incoming', 'combat.incoming'], ['staggered', 'combat.staggered'], ['cleared', 'combat.victory']];
+const NOTICES: [keyof FightNotice, CopyKey][] = [['downed', 'combat.defeat_hint'], ['incoming', 'combat.incoming'], ['staggered', 'combat.staggered'], ['cleared', 'combat.victory'], ['primed', 'hud.storm_charge_ready']];
 const point = new THREE.Vector3();
 
 /** Shown while wild dragons are about: a mark on each, how Vael holds out, and one line of warning. */
@@ -12,9 +13,11 @@ export class FightHud {
   private readonly line = el('p', 'alarm');
   private readonly vigour = el('i');
   private readonly breath = el('i');
+  private readonly charge = el('i');
+  private readonly storm = el('p', 'storm', undefined, el('span', '', 'hud.storm_gauge_label'), el('span', 'bar storm', undefined, this.charge));
   private readonly bars = el('div', 'bars', undefined,
     el('p', '', undefined, el('span', '', 'hud.health_label'), el('span', 'bar', undefined, this.vigour)),
-    el('p', '', undefined, el('span', '', 'ui.controls.breath'), el('span', 'bar fire', undefined, this.breath)));
+    el('p', '', undefined, el('span', '', 'ui.controls.breath'), el('span', 'bar fire', undefined, this.breath)), this.storm);
   private readonly node = el('div', 'fight', undefined, this.marks, this.line, this.bars);
   private readonly texts = new Map(NOTICES.map(([kind, key]) => [kind, el('span', kind, key)]));
   private shown?: keyof FightNotice | undefined;
@@ -29,12 +32,16 @@ export class FightHud {
   }
 
   show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera): void {
-    const on = !!fight && (hunted || notice.cleared || notice.downed);
+    const on = !!fight && (hunted || notice.cleared || notice.downed || fight.storm.charge > 0.02 || fight.storm.drinking);
     this.node.hidden = !on;
     if (!on) return;
     this.vigour.style.width = `${(fight.vael.vigour * 100).toFixed(0)}%`;
     this.vigour.className = fight.vael.vigour < 0.3 ? 'low' : '';
     this.breath.style.width = `${(fight.vael.breath * 100).toFixed(0)}%`;
+    const { storm } = fight;
+    this.storm.hidden = !storm.awake;
+    this.charge.style.width = `${(storm.charge * 100).toFixed(0)}%`;
+    this.charge.className = storm.drinking ? 'drinks' : storm.charge >= STORM.begins * 2 ? 'ready' : '';
     const next = NOTICES.find(([kind]) => notice[kind])?.[0];
     if (next !== this.shown) this.line.replaceChildren(...(next ? [this.texts.get(next)!] : []));
     this.shown = next;

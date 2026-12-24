@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fight, fighter, nose, RULES, type Fighter, type Ground, type Happening } from '../src/combat/fight';
-import { Mind, type Senses } from '../src/combat/mind';
+import { STORM, StormCharge } from '../src/combat/storm';
+import { Mind, WILD, type Senses } from '../src/combat/mind';
 import { idlePilot, rollOver, startFlight, STEP, stepFlight, takeBlow, type Pilot, type Vec3 } from '../src/physics/flightModel';
 import { rng } from '../src/world/noise';
 
@@ -20,7 +21,7 @@ function play(seconds: number, count: number, fly: (f: Fight, t: number, wish: P
     for (const f of [vael, ...fight.rivals]) {
       const senses: Senses = { quarry: { position: vael.state.position, velocity: vael.state.air }, turn: fight.mayAttack(f), open: () => 1, home: { x: 0, y: 700, z: 300 } };
       const pilot = f.mind ? f.mind.think(f.state, senses, dt) : wish;
-      for (let k = 0; k < 2; k++) stepFlight(f.state, pilot, CALM, f.state.position.y);
+      for (let k = 0; k < 2; k++) stepFlight(f.state, pilot, CALM, f.state.position.y, f.mind ? WILD : undefined);
       Object.assign(f.mouth, f.state.position);
       if (f !== vael) closest = Math.min(closest, between(f.state.position, vael.state.position));
     }
@@ -55,7 +56,7 @@ describe('a fight in the air', () => {
   });
 
   it('can be won by flying after them and shooting, against one and against three', () => {
-    for (const [rivals, seconds] of [[1, 60], [3, 170]] as const) {
+    for (const [rivals, seconds] of [[1, 80], [3, 170]] as const) {
       const p = play(seconds, rivals, chase, 3);
       expect(count(p, 'beaten'), `${rivals} rivals`).toBe(rivals);
       expect(count(p, 'cleared')).toBe(1);
@@ -145,5 +146,115 @@ describe('the rules', () => {
     expect(fight.bolts).toHaveLength(0);
     expect(rival.vigour).toBe(1);
     expect(RULES.bolt.reach).toBeGreaterThan(0);
+  });
+});
+
+describe('a pack', () => {
+  it('shows itself: it spends much of a fight in front of the player, and its back is open after each pass', () => {
+    const vael = fighter(startFlight({ x: 0, y: 600, z: 0 }, 0, 30)), fight = new Fight(vael, open), random = rng(5), dt = 1 / 60;
+    for (let i = 0; i < 3; i++) fight.add(fighter(startFlight({ x: i * 80, y: 640, z: 260 }, Math.PI, 28), new Mind(random)));
+    let seen = 0, all = 0, open_ = 0;
+    const calls: number[] = [];
+    for (let t = 0; t < 90; t += dt) {
+      for (const f of [vael, ...fight.rivals]) {
+        const pilot = f.mind ? f.mind.think(f.state, { quarry: { position: vael.state.position, velocity: vael.state.air }, turn: fight.mayAttack(f), open: () => 1, home: { x: 0, y: 700, z: 0 } }, dt) : { ...idlePilot(), beat: 0.3, roll: Math.sin(t * 0.2) * 0.2 };
+        for (let k = 0; k < 2; k++) stepFlight(f.state, pilot, CALM, f.state.position.y, f.mind ? WILD : undefined);
+        Object.assign(f.mouth, f.state.position);
+      }
+      fight.update(false, dt);
+      if (fight.news.some((n) => n.kind === 'call')) calls.push(t);
+      for (const r of fight.rivals) {
+        const x = r.state.position.x - vael.state.position.x, z = r.state.position.z - vael.state.position.z, h = vael.state.heading;
+        all++;
+        if ((x * Math.sin(h) + z * Math.cos(h)) / Math.hypot(x, z) > 0.55) seen++;
+        if (r.mind!.open) open_++;
+      }
+    }
+    expect(seen / all).toBeGreaterThan(0.38);
+    expect(open_ / all).toBeGreaterThan(0.06);
+    expect(calls.length).toBeGreaterThan(4);
+  });
+
+  it('loses heart: the more have fled, the sooner the next one does', () => {
+    const vael = fighter(startFlight({ x: 0, y: 500, z: 0 }, 0, 26)), fight = new Fight(vael, open);
+    const [a, b] = [0, 1].map((i) => fighter(startFlight({ x: i * 200, y: 500, z: 40 }, 0, 26), new Mind(rng(i + 1)))) as [Fighter, Fighter];
+    fight.add(a); fight.add(b);
+    const hit = (r: Fighter) => { fight.bolts.push({ at: { ...r.state.position, z: r.state.position.z - 1 }, going: { x: 0, y: 0, z: 90 }, by: vael, age: 0 }); fight.update(false, 1 / 60); };
+    a.vigour = 0.1; b.vigour = 0.35;
+    hit(a);
+    expect(a.mind!.plan).toBe('flee');
+    hit(b);
+    expect(b.mind!.plan).toBe('flee');
+  });
+
+  it('goes through a hole in the rock when it is chased', () => {
+    const state = startFlight({ x: 0, y: 500, z: 60 }, 0, 34), mind = new Mind(rng(4)), gate = { x: 25, y: 510, z: 260, heading: 0 };
+    mind.become('evade');
+    let nearest = Infinity;
+    const vael = startFlight({ x: 0, y: 500, z: 0 }, 0, 34);
+    for (let t = 0; t < 7; t += 1 / 60) {
+      const pilot = mind.think(state, { quarry: { position: vael.position, velocity: vael.air }, turn: false, open: () => 1, home: { x: 0, y: 500, z: 0 }, gates: [gate] }, 1 / 60);
+      for (let k = 0; k < 2; k++) { stepFlight(state, pilot, CALM, 500, WILD); stepFlight(vael, { ...idlePilot(), beat: 1 }, CALM, 500); }
+      nearest = Math.min(nearest, between(state.position, gate));
+    }
+    expect(nearest).toBeLessThan(20);
+  });
+});
+
+describe('the storm in the veins', () => {
+  const thunder = { cloud: 1, fierce: 1 };
+  it('fills in a thunderhead, much faster while Vael drinks, and calls lightning down', () => {
+    const glide = new StormCharge(), drink = new StormCharge();
+    glide.awake = drink.awake = true;
+    let struck = 0;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      glide.update(false, 1, thunder, 1 / 60);
+      drink.update(true, 1, thunder, 1 / 60);
+      if (drink.struck) struck++;
+    }
+    expect(glide.charge).toBeGreaterThan(0.05);
+    expect(drink.charge).toBeGreaterThan(glide.charge * 4);
+    expect(struck).toBeGreaterThanOrEqual(1);
+  });
+
+  it('gives nothing in clear air, with folded wings, or before Vael has woken', () => {
+    for (const [awake, spread, sky] of [[true, 1, { cloud: 0, fierce: 1 }], [true, 0, thunder], [false, 1, thunder]] as const) {
+      const storm = new StormCharge();
+      storm.awake = awake;
+      for (let t = 0; t < 1; t += 1 / 60) storm.update(false, spread, sky, 1 / 60);
+      expect(storm.charge).toBe(0);
+    }
+  });
+
+  it('becomes a beam that pierces and throws a drake off its line, until the charge is spent', () => {
+    const vael = fighter(startFlight({ x: 0, y: 500, z: 0 }, 0, 26)), fight = new Fight(vael, open);
+    const near = fighter(startFlight({ x: 0, y: 500, z: 50 }, 0, 26), new Mind(rng(2))), far = fighter(startFlight({ x: 0, y: 500, z: 110 }, 0, 26), new Mind(rng(3)));
+    fight.add(near); fight.add(far);
+    fight.storm.awake = true;
+    fight.storm.charge = 1;
+    let shone = 0;
+    const blows: number[] = [];
+    for (let t = 0; t < 7; t += 1 / 60) {
+      fight.update(true, 1 / 60);
+      if (vael.tempest) shone += 1 / 60;
+      if (t < 0.5) blows.push(...fight.news.filter((n) => n.who === far && n.push).map((n) => Math.hypot(n.push!.x, n.push!.y, n.push!.z)));
+    }
+    expect(shone).toBeCloseTo(1 / STORM.burns, 0);
+    expect(near.vigour).toBeLessThan(0.3);
+    expect(Math.max(...blows)).toBeGreaterThan(12);
+    expect(vael.tempest).toBe(false);
+  });
+
+  it('melts what stands still, as flame does, only faster', () => {
+    const at = { x: 0, y: 500, z: 40 }, melt = (charge: number) => {
+      const vael = fighter(startFlight({ x: 0, y: 500, z: 0 }, 0, 26)), fight = new Fight(vael, open);
+      fight.storm.awake = true;
+      fight.storm.charge = charge;
+      let sum = 0;
+      for (let t = 0; t < 2; t += 1 / 60) { fight.update(true, 1 / 60); sum += fight.heat(at, 6, 1 / 60); }
+      return sum;
+    };
+    expect(melt(0)).toBeGreaterThan(0.8);
+    expect(melt(1)).toBeGreaterThan(melt(0) * 1.8);
   });
 });

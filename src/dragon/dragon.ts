@@ -125,6 +125,11 @@ export class Dragon implements WorldPart {
     });
   }
 
+  /** How brightly the storm shines in the veins of the wings: 0 dark, 1 Storm-Forged, and more while lightning runs through them. */
+  set charge(value: number) {
+    this.storm.value = value;
+  }
+
   /** Hand gear and effects their attachment point, for example 'socket_saddle'. */
   socket(name: string): THREE.Object3D | undefined {
     return this.object.getObjectByName(name);

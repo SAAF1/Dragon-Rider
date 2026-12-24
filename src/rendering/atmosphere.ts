@@ -97,6 +97,7 @@ export class Atmosphere {
     this.cover.value = this.field.cover.value = mood.cover;
     this.field.low.value = mood.low;
     this.field.storm.value = mood.storm;
+    this.field.tempest.value = mood.tempest ?? 0;
     SWELL.value = mood.swell;
     this.light.become(mood, atOnce);
   }

@@ -11,14 +11,17 @@ type Float = THREE.Node<'float'>;
 const PUFFS = 760;
 /** Brightness of the hottest flame, on the scale of the sun's light. */
 const FIERCE = 6.8;
-const AMBER = new THREE.Color(1, 0.4, 0.1);
+export const AMBER = new THREE.Color(1, 0.4, 0.1), AZURE = new THREE.Color(0.2, 0.5, 1);
 
-/** How a puff starts out. heat: 1 white-hot, 0 plain vapour. drag: how soon the air stops it, per second. */
+/** How a puff starts out. heat: 1 white-hot, 0 plain vapour, and 3 more for Tempest-Fire, which burns blue. drag: how soon the air stops it, per second. */
 export interface Puff { size: number; heat: number; life: number; drag: number }
 const JET: Puff = { size: 4.2, heat: 1, life: 1.15, drag: 1.35 };
 const SPARK: Puff = { size: 0.16, heat: 1.2, life: 1.5, drag: 1.1 };
 const TRAIL: Puff = { size: 1.5, heat: 0.95, life: 0.42, drag: 2.2 };
 const BLAST: Puff = { size: 3.6, heat: 1, life: 0.8, drag: 3.2 };
+const BOLT_SPARK: Puff = { size: 0.13, heat: 4.3, life: 0.7, drag: 2.4 };
+const PLASMA: Puff = { size: 2.6, heat: 3.85, life: 0.34, drag: 3 };
+const SEAR: Puff = { size: 4.6, heat: 3.9, life: 0.5, drag: 3.4 };
 const VAPOUR: Puff = { size: 4.4, heat: 0, life: 1.1, drag: 2.6 };
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), tip = new THREE.Vector3();
@@ -36,13 +39,14 @@ export class Flames {
   /** The one light that all this fire shares. */
   private blaze = 0;
   private lit = 0;
+  private readonly tint = AMBER.clone();
 
   constructor() {
     const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
     // Fire adds its light, and hides some of the fire behind it, or a thick flame would be nothing but white
     Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
     const from = instancedBufferAttribute<'vec4'>(this.from, 'vec4'), speed = instancedBufferAttribute<'vec4'>(this.speed, 'vec4'), look = instancedBufferAttribute<'vec4'>(this.look, 'vec4');
-    const [heat, life, drag, seed] = [look.x, look.y, look.z, look.w];
+    const [life, drag, seed] = [look.y, look.z, look.w], cold = smoothstep(1.6, 2.4, look.x), heat = look.x.sub(cold.mul(3));
     const age = this.time.sub(from.w), share = clamp(age.div(life), 0, 1);
     const slowed = age.mul(drag).negate().exp().oneMinus().div(drag), now = age.mul(drag).negate().exp();
     const place = from.xyz.add(speed.xyz.mul(slowed));
@@ -56,21 +60,21 @@ export class Flames {
     const grown = speed.w.mul(mix(float(0.22), float(1), pow(share, 0.6)));
     material.scaleNode = vec2(grown.mul(pace.mul(0.022).min(1.4).add(1)), grown);
 
-    const at = uv().sub(0.5).mul(2), core = varying(share), hot = varying(heat), own = varying(seed);
+    const at = uv().sub(0.5).mul(2), core = varying(share), hot = varying(heat), own = varying(seed), blue = varying(cold);
     const wisps = mx_noise_float(vec3(at.x.mul(1.5).sub(core.mul(2.4)), at.y.mul(2.1), own.mul(3).add(core.mul(1.6)))).add(mx_noise_float(vec3(at.x.mul(3.4).sub(core.mul(4)), at.y.mul(4.6), own.mul(5).add(core.mul(3)))).mul(0.55));
     // The edge is eaten away as it burns out
     const body = float(1).sub(length(at)).add(wisps.mul(0.62)).sub(core.mul(0.35)).toVar() as Float;
     const shape = smoothstep(0, 0.42, body);
     const burn = clamp(hot.mul(float(1.12).sub(pow(core, 0.75).mul(1.25))).mul(smoothstep(0, 1.05, body).mul(1.05).add(0.12)), 0, 1.2).toVar() as Float;
-    const ember = vec3(1, 0.2, 0.025), flame = vec3(1, 0.42, 0.07), white = vec3(1, 0.74, 0.32);
+    const ember = mix(vec3(1, 0.2, 0.025), vec3(0.06, 0.16, 1), blue), flame = mix(vec3(1, 0.42, 0.07), vec3(0.12, 0.46, 1), blue), white = mix(vec3(1, 0.74, 0.32), vec3(0.62, 0.86, 1), blue);
     const fire = mix(mix(ember, flame, smoothstep(0.1, 0.55, burn)), white, smoothstep(0.6, 1.1, burn)).mul(pow(burn, 2.4)).mul(FIERCE);
     const air = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as Node3);
-    const soot = mix(air, air.mul(vec3(0.2, 0.17, 0.15)), smoothstep(0, 0.3, hot)).mul(mix(float(1), smoothstep(0.4, 0.8, core), smoothstep(0, 0.3, hot)));
+    const soot = mix(air, air.mul(mix(vec3(0.2, 0.17, 0.15), vec3(0.55, 0.62, 0.75), blue)), smoothstep(0, 0.3, hot)).mul(mix(float(1), smoothstep(0.4, 0.8, core), smoothstep(0, 0.3, hot)));
     const fade = varying(smoothstep(0, 0.05, share).mul(smoothstep(1, 0.72, share)));
     const veil = shape.mul(mix(float(0.5), mix(float(0.62), float(0.4), smoothstep(0.35, 0.8, core)), smoothstep(0, 0.3, hot))).mul(fade).toVar() as Float;
     // Sparks are too small for wisps
     const small = varying(smoothstep(0.5, 0.2, speed.w)), dot_ = smoothstep(1, 0.2, length(at));
-    const glow = mix(fire.mul(shape), vec3(1, 0.42, 0.1).mul(FIERCE * 1.6).mul(dot_).mul(max(core.oneMinus(), 0)), small);
+    const glow = mix(fire.mul(shape), mix(vec3(1, 0.42, 0.1), vec3(0.3, 0.62, 1), blue).mul(FIERCE * 1.6).mul(dot_).mul(max(core.oneMinus(), 0)), small);
     material.colorNode = glow.mul(fade).add(soot.mul(veil).mul(small.oneMinus()));
     material.opacityNode = veil.mul(small.oneMinus());
     this.object = new THREE.Sprite(material);
@@ -155,9 +159,39 @@ export class Flames {
     }
   }
 
-  private shine(from: THREE.Vector3, to: THREE.Vector3, strength: number, size: number): void {
+  /** Tempest-Fire for one frame: burning air along the beam, and what it tears off where it strikes. */
+  tempest(mouth: Vec3, aim: Vec3, long: number, struck: boolean, carried: Vec3, dt: number): void {
+    const n = this.due(this, 70, dt);
+    for (let k = 0; k < n; k++) {
+      const share = Math.random() ** 2.2, far = share * Math.min(long, 60), spark = Math.random() < 0.45, pace = 70 + Math.random() * 60;
+      v.set(mouth.x + aim.x * far, mouth.y + aim.y * far, mouth.z + aim.z * far);
+      w.set(carried.x + aim.x * pace + off() * (spark ? 16 : 4), carried.y + aim.y * pace + off() * (spark ? 16 : 4), carried.z + aim.z * pace + off() * (spark ? 16 : 4));
+      this.puff(v, w, spark ? BOLT_SPARK : PLASMA);
+    }
+    tip.set(mouth.x + aim.x * long, mouth.y + aim.y * long, mouth.z + aim.z * long);
+    if (struck) for (let k = this.due(this.from, 60, dt); k > 0; k--) this.sear(tip, 1);
+    this.shine(v.set(mouth.x + aim.x * 3, mouth.y + aim.y * 3, mouth.z + aim.z * 3), tip.set(mouth.x + aim.x * long * 0.8, mouth.y + aim.y * long * 0.8, mouth.z + aim.z * long * 0.8), 1.5, 4, AZURE, 30 / Math.max(long, 30));
+  }
+
+  /** Blue fire and sparks that spray off whatever lightning strikes. */
+  sear(at: Vec3, n: number, carried: Vec3 = { x: 0, y: 0, z: 0 }): void {
+    for (let k = 0; k < n; k++) {
+      const spark = Math.random() < 0.6;
+      w.set(off(), off(), off()).normalize().multiplyScalar((spark ? 38 : 13) * (0.4 + Math.random() * 0.8));
+      w.x += carried.x; w.y += carried.y; w.z += carried.z;
+      this.puff(at, w, spark ? BOLT_SPARK : SEAR);
+    }
+  }
+
+  /** A flash that lights everything near for a moment. */
+  flash(at: Vec3, strength: number, size: number, tint = AZURE): void {
+    this.shine(v.copy(at as THREE.Vector3), v, strength, size, tint);
+  }
+
+  private shine(from: THREE.Vector3, to: THREE.Vector3, strength: number, size: number, tint = AMBER, share = 1): void {
     if (strength < this.blaze) return;
     this.blaze = strength;
+    this.tint.copy(tint).multiplyScalar(share);
     FIRES.near.set(from, to, size);
   }
 
@@ -166,6 +200,6 @@ export class Flames {
     // Light comes at once and goes slowly
     this.lit = Math.max(this.blaze, this.lit * Math.exp(-dt * 7));
     const flicker = 1 + 0.12 * Math.sin(this.time.value * 47) + 0.08 * Math.sin(this.time.value * 71 + 1);
-    FIRES.near.glow.value.copy(AMBER).multiplyScalar(this.lit * flicker * 1.1);
+    FIRES.near.glow.value.copy(this.tint).multiplyScalar(this.lit * flicker * 1.1);
   }
 }
