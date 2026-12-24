@@ -120,13 +120,13 @@ class Scales:
         k = dragon.s.k
         x = p[:, 1] / k + dragon.t["side_feet_centre"]  # side-view pixels
         _, up, h, _ = dragon.body_frame(p)
-        tube = np.interp(x, [405, 440, 500, 600, 700, 800, 900], [0.026, 0.036, 0.046, 0.044, 0.038, 0.026, 0.018])
+        tube = np.interp(x, [405, 440, 500, 600, 700, 800, 900], [0.024, 0.031, 0.039, 0.037, 0.034, 0.025, 0.018])
         ridge = np.interp(x, [405, 430, 520, 640, 800, 900], [0.050, 0.075, 0.082, 0.066, 0.036, 0.02])
         tube = tube + (np.maximum(ridge, tube) - tube) * smoothstep(0.55, 0.85, up / h)
         leg = np.interp(p[:, 2], [0.0, 0.18, 0.7, 1.2], [0.016, 0.024, 0.036, 0.062])
         head = np.interp(x, [362, 380, 392, 405], [0.011, 0.015, 0.022, 0.030])
         crown = smoothstep(562, 552, dragon.t["side_ground"] - p[:, 2] / k) * smoothstep(376, 392, x)
-        head = head * (1 - crown) + crown * np.interp(x, [376, 392, 410], [0.026, 0.040, 0.052])
+        head = head * (1 - crown) + crown * np.interp(x, [376, 392, 410], [0.024, 0.036, 0.044])
         return w["tube"] * tube + (w["foreleg"] + w["hindleg"]) * leg + w["arm"] * 0.026 + (w["head"] + w["jaw"]) * head
 
     def lifted(self, dragon, p):
@@ -167,7 +167,7 @@ class Scales:
         r = self.r[near]
         along = (d * self.back[near]).sum(-1)
         # Shifting the cell towards the tail and stretching it turns round cells into pointed lozenges
-        reach = np.sqrt(np.maximum((d * d).sum(-1) - 0.45 * along * along, 1e-12)) / r - 0.10 * along / r
+        reach = np.sqrt(np.maximum((d * d).sum(-1) - 0.58 * along * along, 1e-12)) / r - 0.12 * along / r
         order = np.argpartition(reach, 1, axis=1)[:, :2]
         rows = np.arange(len(p))
         swap = reach[rows, order[:, 0]] > reach[rows, order[:, 1]]
@@ -186,7 +186,7 @@ class SkinPainter:
     """Paints the solid parts: one 4K map set shared by both halves of the body."""
 
     COLOURS = {k: lin(v) for k, v in {
-        "scale": "#3f4042", "dark": "#262424", "worn": "#6a5746", "belly": "#77654c", "belly_dark": "#3f3428", "crevice": "#171413",
+        "scale": "#3d4047", "dark": "#25252a", "worn": "#6a5746", "belly": "#77654c", "belly_dark": "#3f3428", "crevice": "#171413",
         "leather": "#39322e", "horn_base": "#37322e", "horn_tip": "#b9ae96", "claw_base": "#3b352f", "claw_tip": "#14110f",
         "tooth": "#cabf9f", "mouth": "#4a1c18", "blue": "#3c4350",
     }.items()}
@@ -214,6 +214,7 @@ class SkinPainter:
             out = h * (1 - scute_w) * (1 - leather_w) + leather * leather_w * (1 - scute_w) + plate * scute_w + fine
             return out, edge, which, keel, f
 
+        lip = extra["lip"]  # quiet, fine skin along the lips
         h, edge, which, keel, f = height(p, arc)
         e = 0.0012
         side = np.sign(p[:, 0]) * 0.42
@@ -222,7 +223,7 @@ class SkinPainter:
         dt = (height(p + tangent * e, arc + t_arc)[0] - h) / e
         db = (height(p + bitangent * e, arc + b_arc)[0] - h) / e
         limit = 1.6
-        dt, db = np.clip(dt, -limit, limit), np.clip(db, -limit, limit)
+        dt, db = np.clip(dt, -limit, limit) * (1 - 0.85 * lip), np.clip(db, -limit, limit) * (1 - 0.85 * lip)
 
         broad, mottled = noise(p, 2.3, 3), noise(p, 11, 3)
         tint = scales.tint[which]
@@ -234,6 +235,7 @@ class SkinPainter:
         belly = mix(c["belly_dark"], c["belly"], smoothstep(0.0, 0.25, f) * (0.55 + 0.45 * mottled))
         belly = mix(belly, c["crevice"], smoothstep(0.93, 0.99, f))
         colour = mix(mix(scale, leather, leather_w * 0.8), belly, scute_w)
+        colour = mix(colour, c["leather"], 0.6 * lip)
         colour = mix(colour, c["mouth"], extra["mouth"])
         rough = 0.72 - 0.30 * edge * (0.6 + 0.4 * keel) + 0.14 * (mottled - 0.5)
         rough = rough * (1 - leather_w) + leather_w * (0.60 - 0.12 * mottled)
@@ -249,7 +251,7 @@ class SkinPainter:
         streak, spot = noise(p * np.array([1, 0.35, 0.35], np.float32), 60, 3), noise(p, 18, 3)
         horn = mix(c["horn_base"], c["horn_tip"], smoothstep(0.25, 0.95, along + 0.35 * (streak - 0.5)))
         claw = mix(c["claw_base"], c["claw_tip"], smoothstep(0.0, 0.7, along + 0.4 * (streak - 0.5)))
-        bone = mix(mix(c["scale"], c["dark"], 0.35 + 0.65 * spot), c["worn"], smoothstep(0.55, 1.0, along) * smoothstep(0.4, 0.7, streak) * 0.6)  # raised scales
+        bone = mix(mix(c["scale"], c["dark"], 0.35 + 0.65 * spot), c["worn"], smoothstep(0.45, 1.0, along) * smoothstep(0.3, 0.6, streak) * 0.8)  # raised scales
         colour = np.where((kind == 1)[:, None], horn, np.where((kind == 2)[:, None], claw, np.where((kind == 3)[:, None], c["tooth"] * (0.8 + 0.4 * streak[:, None]), bone)))
         rough = np.select([kind == 1, kind == 2, kind == 3], [0.62 - 0.22 * along, 0.42 - 0.12 * along, 0.28], 0.55) + 0.16 * (spot - 0.5)
         return colour, rough
@@ -290,7 +292,7 @@ class SkinPainter:
             nm = np.tile(np.array([0, 0, 1], np.float32), (len(tri), 1))
             soft = np.flatnonzero((kind == 0) | (kind == 4) | (kind == 5))
             if len(soft):
-                extra = {k: at(k)[soft] for k in ("head", "arm", "scute", "arc", "arc_way", "mouth")}
+                extra = {k: at(k)[soft] for k in ("head", "arm", "scute", "arc", "arc_way", "mouth", "lip")}
                 c2, r2, dt, db, shade = self.skin(p[soft], n[soft], t[soft], bt[soft], extra)
                 col[soft], rough[soft] = c2, r2
                 ao[soft] *= shade
@@ -346,7 +348,7 @@ def grow_veins(points, roots, scale=1.0, rounds=160):
 
 
 def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, seed=5):
-    """Wing skin over a grid of flat positions: colour, normal, and occlusion-roughness-thickness.
+    """Wing skin over a grid of flat positions: colour, normal, and veins-roughness-thickness.
 
     xy is (H, W, 2) in metres. bones is an array of points on the fingers and arm, rim one
     along the free edge. The upper side of the wings is charcoal with patches of rust; everything else is red-orange.
@@ -359,7 +361,7 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     scale = min(1.0, float(np.ptp(sheets_xy, axis=0).max()) / 3)
     targets = sheets_xy[rng.choice(len(sheets_xy), 2600)] + rng.normal(size=(2600, 2)) * 0.05 * scale
     line, load = grow_veins(targets, bones[::14], scale)
-    radius = 0.0021 * load ** 0.38 * scale ** 0.5
+    radius = 0.0025 * load ** 0.40 * scale ** 0.8
     to_rim = cKDTree(rim).query(flat, workers=-1)[0].astype(np.float32)
     veins = cKDTree(line)
     d, i = veins.query(flat, k=3, workers=-1)
@@ -376,13 +378,13 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     # Tension folds that fan out from the bones
     fold = noise(np.stack([rho * 3.2, theta * 34, 0 * rho], 1).astype(np.float32), 1.0, 2)
     thick = np.clip(0.16 + 0.75 * near + 0.45 * vein + 0.10 * (streak - 0.5) + 0.12 * (blotch - 0.5), 0.03, 1)
-    height = 0.006 * vein + 0.007 * streak * (1 - near) + 0.012 * fold * (1 - near) + 0.0012 * fine
+    height = 0.010 * vein + 0.003 * streak * (1 - near) + 0.006 * fold * (1 - near) + 0.0012 * fine
     amber, brown, grey, red = lin("#8f4f2c"), lin("#6b3420"), lin("#2c2624"), lin("#34100b")
     if upper:
         rust = smoothstep(0.52, 0.72, blotch + 0.35 * (streak - 0.5) + 0.12 * border)
         colour = mix(mix(lin("#3b3839"), lin("#4a4645"), fine), lin("#6b412e"), 0.75 * rust)
         colour = mix(colour, lin("#1f1c1d"), np.clip(near + 0.7 * border + 0.45 * smoothstep(0.55, 0.8, streak), 0, 1))
-        colour = mix(colour, lin("#1d1414"), 0.6 * vein + 0.10 * glow)
+        colour = mix(colour, lin("#120d0e"), 0.85 * vein + 0.15 * glow)
     else:
         colour = mix(brown, amber, smoothstep(0.35, 0.65, blotch + 0.25 * (streak - 0.5)))
         colour = mix(colour, grey, np.clip(near * 1.15 + 0.75 * border + 0.30 * smoothstep(0.5, 0.75, streak), 0, 1))
@@ -393,7 +395,8 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     gy, gx = np.gradient(height.reshape(shape), step)
     n = np.stack([-gx, -gy, np.ones(shape, np.float32)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    orm = np.stack([1 - 0.35 * near, rough, thick], -1).reshape(*shape, 3)
+    # Red holds the vein pattern, which the game lights up in blue for the storm stage
+    orm = np.stack([vein, rough, thick], -1).reshape(*shape, 3)
     return to_srgb(colour).reshape(*shape, 3), n * 0.5 + 0.5, orm
 
 

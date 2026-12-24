@@ -6,6 +6,7 @@ import {
 import { getLook, type LookName } from './looks';
 import { makeCloudDeck } from '../world/greybox';
 import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '../world/zones';
+import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
 const SHADOW_RANGE = 1100;
@@ -23,7 +24,7 @@ export class Atmosphere {
     glow: uniform(new THREE.Color()),
     sea: uniform(new THREE.Color()),
     cloud: uniform(new THREE.Color()),
-    sunDir: uniform(new THREE.Vector3(0, 1, 0)),
+    sunDir: SUN.direction,
     cover: uniform(0.5),
     fogDensity: uniform(0.0002),
     time: uniform(0),
@@ -33,9 +34,14 @@ export class Atmosphere {
   private readonly dome: THREE.Mesh;
   private readonly decks: THREE.Mesh[];
   private readonly renderer: THREE.WebGPURenderer;
+  private readonly scene: THREE.Scene;
+  private readonly pmrem: THREE.PMREMGenerator;
+  private skyLight?: THREE.RenderTarget;
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene) {
     this.renderer = renderer;
+    this.scene = scene;
+    this.pmrem = new THREE.PMREMGenerator(renderer);
     this.dome = this.makeDome();
     this.decks = this.makeDecks();
     this.sun.castShadow = true;
@@ -84,10 +90,24 @@ export class Atmosphere {
 
     this.sun.color.set(look.glow);
     this.sun.intensity = look.sun_intensity;
+    SUN.colour.value.set(look.glow).multiplyScalar(look.sun_intensity);
     this.ambient.color.set(look.zenith);
     this.ambient.groundColor.set(look.horizon).multiplyScalar(0.45);
-    this.ambient.intensity = look.ambient_intensity;
+    // Most fill light now comes from the painted sky itself, so shiny and curved surfaces pick up its colours.
+    this.ambient.intensity = look.ambient_intensity * 0.55;
+    this.lightFromSky(look.ambient_intensity);
     this.renderer.toneMappingExposure = look.exposure;
+  }
+
+  private lightFromSky(intensity: number): void {
+    const sky = new THREE.Scene();
+    this.dome.position.set(0, 0, 0);
+    sky.add(this.dome);
+    this.skyLight?.dispose();
+    this.skyLight = this.pmrem.fromScene(sky, 0, 1, DOME_RADIUS * 2);
+    this.group.add(this.dome);
+    this.scene.environment = this.skyLight.texture;
+    this.scene.environmentIntensity = intensity * 0.6;
   }
 
   update(camera: THREE.PerspectiveCamera, time: number): void {

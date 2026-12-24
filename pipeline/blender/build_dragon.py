@@ -2,23 +2,27 @@
 
     /opt/bvenv/bin/python pipeline/blender/build_dragon.py vael [--preview] [--render-only]
 """
+import json
 import sys
 import time
 from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 from PIL import Image
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import common
 import dragon_skin as skin
+from dragon_rig import STAGES, Rig
 from dragon_shape import Dragon
 from dragon_traces import VAEL
 
 SKIN, HORN, CLAW, TOOTH, FINGER, LID, BLADE = range(7)
-KINDS = {"horn": HORN, "claw": CLAW, "tooth": TOOTH, "finger": FINGER, "lid_upper": LID, "lid_lower": LID, "blade": BLADE}
+KINDS = {"horn": HORN, "claw": CLAW, "tooth": TOOTH, "finger": FINGER, "lid_upper": LID, "lid_lower": LID, "blade": BLADE, "spine": BLADE, "rib": FINGER,
+         **{f"finger{i}": FINGER for i in range(1, 6)}}
 started = time.time()
 
 
@@ -75,22 +79,43 @@ def solid_half(dragon, high, scales, target):
     verts, faces = high
     v, f = decimated_half(verts, faces, target)
     normals = vertex_normals(verts, faces)[cKDTree(verts).query(v)[1]]
-    V, F, N, K, A, Name = [v], [f], [normals], [np.zeros(len(f), int)], [np.zeros(len(v))], [np.full(len(v), "skin", object)]
-    start = len(v)
+    count = len(v)
+    V, F, N, K, A, Name, Root = [v], [f], [normals], [np.zeros(len(f), int)], [np.zeros(count)], [np.full(count, "skin", object)], [np.full((count, 3), np.nan)]
+    start = count
     centre = [(a, b[(a[b][:, :, 0] >= -1e-6).all(1)], c) for a, b, c in dragon.back_spines()]
-    for pv, pf, kind in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids() + dragon.blades(scales):
-        far = np.linalg.norm(pv - pv[:6].mean(0), axis=1)
+    for pv, pf, part in centre + dragon.spikes() + dragon.teeth() + dragon.finger_tubes() + dragon.tail_ribs() + dragon.eyelids() + dragon.blades(scales):
+        root = pv.mean(0) if part == "blade" else pv[:6].mean(0)
+        far = np.linalg.norm(pv - (pv[0] if part == "blade" else root), axis=1)
         V.append(pv)
         F.append(pf + start)
         N.append(vertex_normals(pv, pf))
-        K.append(np.full(len(pf), KINDS[kind]))
+        K.append(np.full(len(pf), KINDS[part]))
         A.append(far / far.max())
-        Name.append(np.full(len(pv), kind, object))
+        Name.append(np.full(len(pv), part, object))
+        Root.append(np.tile(root, (len(pv), 1)))
         start += len(pv)
     v, f = np.concatenate(V), np.concatenate(F)
     used, index = np.unique(f, return_inverse=True)
     pick = lambda x: np.concatenate(x)[used]
-    return {"v": v[used], "f": index.reshape(-1, 3), "n": pick(N), "kind": np.concatenate(K), "along": pick(A), "part": pick(Name)}
+    half = {"v": v[used], "f": index.reshape(-1, 3), "n": pick(N), "kind": np.concatenate(K), "along": pick(A), "part": pick(Name), "root": pick(Root)}
+    half["kind_v"] = np.array([KINDS.get(q, SKIN) for q in half["part"]])
+    return half
+
+
+def half_weights(rig, half):
+    """Skin bends smoothly. Horns, teeth, claws and raised scales move stiffly with the skin at their root."""
+    at = np.where(np.isfinite(half["root"]), half["root"], half["v"])
+    at[:, 0] = np.maximum(at[:, 0], 0)
+    w = rig.body(at)
+    for part in np.unique(half["part"].astype(str)):
+        mine = half["part"] == part
+        if part.startswith("finger"):
+            w[mine] = rig.only(at[mine], f"wing_finger_{part[-1]}_L")
+        elif part == "rib":
+            w[mine] = rig.tube(at[mine])
+        elif part in ("lid_upper", "lid_lower"):
+            w[mine] = rig.only(at[mine], "eyelid_L" if part == "lid_upper" else "head")
+    return rig.trimmed(w)
 
 
 def unwrap(half):
@@ -137,13 +162,16 @@ def surface_fields(dragon, half):
     _, i = dragon.tree.query(v[:, 1:3])
     m = dragon.mouth
     line = np.interp(v[:, 1], m[:, 1], m[:, 2])
-    slit = (np.abs(v[:, 2] - line) < 0.012) & (v[:, 1] < m[-1, 1]) & (np.abs(half["n"][:, 2]) > 0.7)
-    bone = np.isin(half["part"], ["finger"]).astype(float)  # wing fingers get the same leathery skin as the arm
+    shoulder, elbow, _ = dragon.wing_joints()
+    leathery = skin.smoothstep(shoulder[0] + 0.15, elbow[0], v[:, 0])  # body scales run on over the upper arm
+    bone = np.array([str(q).startswith(("finger", "rib")) for q in half["part"]], float)  # wing fingers get the same leathery skin as the arm
     return {
-        "head": w["head"] + w["jaw"], "arm": np.maximum(w["arm"], bone), "arc": dragon.arc_at(v),
+        "head": w["head"] + w["jaw"], "arm": np.maximum(w["arm"] * leathery, bone), "arc": dragon.arc_at(v),
         "arc_way": np.c_[np.zeros(len(v)), dragon.tangent[i]],
         "scute": skin.smoothstep(-0.52, -0.70, up / h) * skin.smoothstep(0.45, 0.75, w["tube"] + 0.6 * w["jaw"]) * (1 - bone),
-        "mouth": slit.astype(float), "ao": occlusion(dragon, v, half["n"]),
+        "mouth": skin.smoothstep(-0.008, -0.022, dragon.blended(v)) * (half["kind_v"] == SKIN) * (v[:, 1] < m[-1, 1] + 0.02),
+        "lip": np.exp(-(((np.abs(v[:, 2] - line) - 0.012) / 0.016) ** 2)) * skin.smoothstep(m[-1, 1] + 0.04, m[-1, 1] - 0.02, v[:, 1]) * (w["head"] + w["jaw"]),
+        "ao": occlusion(dragon, v, half["n"]),
     }
 
 
@@ -174,7 +202,7 @@ def lay_out_sheets(dragon):
         facing = n[:, 2].mean() if name in ("wing", "fin") else n[:, 0].mean()
         if facing < 0:
             f, n = f[:, ::-1], -n
-        sheets.append({"v": v, "f": f, "n": n, "across": across, "name": name, "a": a, "b": b, "rim": v[-len(np.unique(across)):]})
+        sheets.append({"v": v, "f": f, "n": n, "across": across, "name": name, "a": a, "b": b, "root": np.tile(v[:len(np.unique(across))], (len(v) // len(np.unique(across)), 1)), "rim": v[-len(np.unique(across)):]})
         if name != "sail":  # the sail's other side comes from mirroring
             sheets.append({**sheets[-1], "v": v - n * 0.004, "f": f[:, ::-1], "n": -n, "name": "wing_under" if name == "wing" else name})
     # Axes that become u and v, lower-left corner on the map, and width on the map
@@ -278,58 +306,201 @@ def mirrored(v, f, uv, n):
     return (np.r_[v, v[~middle] * [-1, 1, 1]], np.r_[f, other[f][:, ::-1]], np.r_[uv, uv[:, ::-1]], np.r_[n, n[~middle] * [-1, 1, 1]], middle)
 
 
-def assemble(name, dragon, half, uv, sheets, groups, mats):
-    """One mesh with three materials: solid skin, thin skin, eyes."""
+def assemble(dragon, rig, half, uv, sheets):
+    """All vertex data for both sides: solid skin, thin skin and eyes, each with its own material slot."""
     eye_v, eye_f, way = dragon.shell(1.0, (-np.pi, np.pi), (0.02, np.pi - 0.02), 21, 13)
     _, corner, up = dragon.eye_axes()
     eye_uv = 0.5 + 0.5 * np.c_[way @ corner, way @ up]
     starts = np.cumsum([0] + [len(s["v"]) for s in sheets])
-    sv, sn, suv = (np.concatenate([s[k] for s in sheets]) for k in ("v", "n", "uv"))
+    sv, sn, suv, sroot = (np.concatenate([s[k] for s in sheets]) for k in ("v", "n", "uv", "root"))
     sf = np.concatenate([s["f"] + o for s, o in zip(sheets, starts)])
-    parts = [(half["v"], half["f"], uv, half["n"]), (sv, sf, suv[sf], sn), (eye_v, eye_f, eye_uv[eye_f], way)]
-    V, F, UV, N, M, start = [], [], [], [], [], 0
-    for slot, part in enumerate(parts):
-        v, f, u, n, _ = mirrored(*part)
-        V.append(v), F.append(f + start), UV.append(u), N.append(n), M.append(np.full(len(f), slot))
+    label = {"sail": "spine", "frill": "horn", "fin": "fin"}
+    spart = np.concatenate([np.full(len(s["v"]), label.get(s["name"], "wing"), object) for s in sheets])
+    sroot[np.isin(spart, ["wing", "fin"])] = np.nan
+    parts = [
+        (half["v"], half["f"], uv, half["n"], half_weights(rig, half), half["root"], half["part"]),
+        (sv, sf, suv[sf], sn, rig.trimmed(np.concatenate([rig.sheet(s) for s in sheets])), sroot, spart),
+        (eye_v, eye_f, eye_uv[eye_f], way, rig.only(eye_v, "head"), np.full_like(eye_v, np.nan), np.full(len(eye_v), "eye", object)),
+    ]
+    out = {k: [] for k in ("v", "f", "uv", "n", "w", "slot", "slot_v", *STAGES)}
+    start = 0
+    for slot, (pv, pf, puv, pn, pw, root, part) in enumerate(parts):
+        v, f, u, n, middle = mirrored(pv, pf, puv, pn)
+        for k, x in (("v", v), ("f", f + start), ("uv", u), ("n", n), ("w", np.r_[pw, pw[~middle][:, rig.mirror]]), ("slot", np.full(len(f), slot)), ("slot_v", np.full(len(v), slot))):
+            out[k].append(x)
+        for stage in STAGES:
+            moved = pv if stage == "tier_1_scout" else rig.growth(stage, pv, root, part, pw)
+            moved = moved.copy()
+            moved[middle, 0] = 0
+            out[stage].append(np.r_[moved, moved[~middle] * [-1, 1, 1]] - v)
         start += len(v)
-    obj = new_object(name, np.concatenate(V), np.concatenate(F))
+    return {k: np.concatenate(x) for k, x in out.items()}
+
+
+def mesh_object(name, data, mats):
+    obj = new_object(name, data["v"], data["f"])
     mesh = obj.data
-    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", np.concatenate(UV).ravel())
+    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", data["uv"].ravel())
     for m in mats:
         mesh.materials.append(m)
-    mesh.polygons.foreach_set("material_index", np.concatenate(M))
+    mesh.polygons.foreach_set("material_index", data["slot"])
     mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), bool))
-    mesh.normals_split_custom_set_from_vertices(np.concatenate(N).tolist())
+    mesh.validate()
     return obj
+
+
+def lower_detail(obj, data, name, ratio):
+    """A decimated copy. Weights, growth and normals come from the nearest points of the full model."""
+    small = obj.copy()
+    small.data = obj.data.copy()
+    small.name = name
+    bpy.context.collection.objects.link(small)
+    mod = small.modifiers.new("lod", "DECIMATE")
+    mod.ratio = ratio
+    bpy.context.view_layer.objects.active = small
+    bpy.ops.object.modifier_apply(modifier="lod")
+    v, f = arrays(small)
+    slot = np.empty(len(small.data.polygons), int)
+    small.data.polygons.foreach_get("material_index", slot)
+    slot_v = np.zeros(len(v), int)
+    slot_v[f.ravel()] = np.repeat(slot, 3)
+    pick = np.zeros(len(v), int)
+    for s in range(3):
+        rows, mine = np.flatnonzero(data["slot_v"] == s), slot_v == s
+        pick[mine] = rows[cKDTree(data["v"][rows]).query(v[mine])[1]]
+    return small, {k: data[k][pick] for k in ("n", "w", *STAGES)} | {"v": v}
+
+
+def armature(rig, name):
+    arm = bpy.data.objects.new(f"{name}_rig", bpy.data.armatures.new(f"{name}_rig"))
+    bpy.context.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    for bone, (a, b, parent) in rig.bones.items():
+        e = arm.data.edit_bones.new(bone)
+        e.head, e.tail = Vector(a), Vector(b)
+        if parent:
+            e.parent = arm.data.edit_bones[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    arm["stages"] = json.dumps(STAGES)
+    return arm
+
+
+def attach(obj, data, rig, arm, growth=True):
+    """Bind to the skeleton, add the growth shape keys, then restore the sculpt's smooth normals."""
+    for i, bone in enumerate(rig.names):
+        group = obj.vertex_groups.new(name=bone)
+        rows = np.flatnonzero(data["w"][:, i])
+        for value in np.unique(weights := np.round(data["w"][rows, i], 2)):
+            if value:
+                group.add(rows[weights == value].tolist(), float(value), "REPLACE")
+    obj.data.normals_split_custom_set_from_vertices(data["n"].tolist())
+    obj.parent = arm
+    obj.modifiers.new("rig", "ARMATURE").object = arm
+    if growth:
+        obj.shape_key_add(name="Basis")
+        for stage in STAGES:
+            key = obj.shape_key_add(name=stage, from_mix=False)
+            key.data.foreach_set("co", (data["v"] + data[stage]).ravel())
+
+
+def add_sockets(rig, arm):
+    out = []
+    for name, (bone, at) in rig.sockets().items():
+        empty = bpy.data.objects.new(name, None)
+        bpy.context.collection.objects.link(empty)
+        empty.empty_display_size = 0.1
+        empty.parent, empty.parent_type, empty.parent_bone = arm, "BONE", bone
+        bpy.context.view_layer.update()
+        empty.matrix_world = Matrix.Translation(Vector(at))
+        out.append(empty)
+    return out
+
+
+def pose(arm, turns, scales=None):
+    """Turn bones about world axes from the rest pose. turns: {bone: (axis, degrees)}, applied from the root outwards."""
+    for b in arm.pose.bones:
+        b.matrix_basis = Matrix()
+    bpy.context.view_layer.update()
+    for bone in arm.data.bones:
+        b = arm.pose.bones[bone.name]
+        for axis, degrees in turns.get(bone.name, []):
+            pivot = Matrix.Translation(b.matrix.to_translation())
+            b.matrix = pivot @ Matrix.Rotation(np.radians(degrees), 4, Vector(axis)) @ pivot.inverted() @ b.matrix
+            bpy.context.view_layer.update()
+        if scales and bone.name in scales:
+            b.scale = (scales[bone.name],) * 3
+            bpy.context.view_layer.update()
+
+
+def both(name, axis, degrees):
+    """The same turn on the left and right."""
+    x, y, z = axis
+    return {f"{name}_L": [(axis, degrees)], f"{name}_R": [((x, -y, -z), degrees)]}
+
+
+# Wings raised in a V and mouth shut, like the three-quarter plate
+STANDING = {**both("wing_shoulder", (0, 1, 0), -34), **both("wing_elbow", (0, 1, 0), 6), "jaw": [((1, 0, 0), -3.5)]}
+ROAR = {**both("wing_shoulder", (0, 1, 0), 26), **both("wing_elbow", (0, 1, 0), 12), "jaw": [((1, 0, 0), 24)], "neck_03": [((1, 0, 0), 14)], "head": [((1, 0, 0), 6)],
+        "tail_02": [((0, 0, 1), 12)], "tail_04": [((0, 0, 1), 16)], **both("leg_front", (1, 0, 0), 18)}
 
 
 def main():
     traces = {"vael": VAEL}[sys.argv[1]]
-    preview = "--preview" in sys.argv
-    folder = common.ROOT / ".cache" / traces["name"]
+    name = traces["name"]
+    size = 4096 if "--4k" in sys.argv else 2048
+    folder = common.ROOT / ".cache" / name
     folder.mkdir(parents=True, exist_ok=True)
     common.fresh()
     dragon = Dragon(traces)
-    high = dragon.body(0.012)
+    high = dragon.body()
     log("sculpted", len(high[1]), "triangles")
     scales = skin.Scales(dragon, *high)
     log(len(scales.r), "scales,", int((scales.raised > 0).sum()), "raised")
-    half = solid_half(dragon, high, scales, 14000)
+    half = solid_half(dragon, high, scales, 13100)
     uv = unwrap(half)
     log("unwrapped", len(half["f"]), "triangles for one side")
     sheets, groups = lay_out_sheets(dragon)
-    size = 2048 if preview else 4096
     solid = paint_solid(dragon, scales, half, uv, size, folder)
     thin = paint_sheets(dragon, sheets, groups, 2048, folder)
     eye = save(folder, "eye", skin.paint_eye())
-    mats = [material(f"{traces['name']}_skin", solid), material(f"{traces['name']}_membrane", thin, True), material(f"{traces['name']}_eye", [eye])]
-    obj = assemble(f"{traces['name']}_LOD0", dragon, half, uv, sheets, groups, mats)
-    log("LOD0 has", common.triangles(obj), "triangles")
-    small = (960, 600)
-    common.turntable([obj], traces["name"], {"front34": (35, 14), "back34": (150, 28)}, 20, small, target=(0, 0.6, 1.4), distance=23)
-    common.turntable([obj], traces["name"], {"side": (90, 4)}, 20, small, target=(0, 0.6, 1.2), distance=17)
-    common.turntable([obj], traces["name"], {"head": (50, 6)}, 28, small, target=(0, -1.95, 2.3), distance=4.4)
-    log("rendered")
+    mats = [material(f"{name}_skin", solid), material(f"{name}_membrane", thin, True), material(f"{name}_eye", [eye])]
+
+    rig = Rig(dragon)
+    data = assemble(dragon, rig, half, uv, sheets)
+    lods = [(mesh_object(f"{name}_LOD0", data, mats), data)]
+    lods += [lower_detail(lods[0][0], data, f"{name}_LOD{i}", ratio) for i, ratio in ((1, 0.35), (2, 0.09))]
+    arm = armature(rig, name)
+    for i, (obj, d) in enumerate(lods):
+        attach(obj, d, rig, arm, growth=i < 2)
+        log(obj.name, "has", common.triangles(obj), "triangles")
+    sockets = add_sockets(rig, arm)
+
+    if "--no-render" not in sys.argv:
+        hero = lods[0][0]
+        small = (960, 600)
+        pose(arm, STANDING)
+        common.turntable([hero], name, {"front34": (35, 14), "back34": (150, 28)}, 20, small, target=(0, 0.6, 1.9), distance=22)
+        common.turntable([hero], name, {"side": (90, 4)}, 20, small, target=(0, 0.6, 1.5), distance=17)
+        common.turntable([hero], name, {"head": (50, 6)}, 28, small, target=(0, -1.95, 2.3), distance=4.4)
+        pose(arm, ROAR)
+        common.turntable([hero], f"{name}_poses", {"roar": (55, 12)}, 16, small, target=(0, 0.2, 1.6), distance=18)
+        for stage in ("stage_0_hatchling", "tier_3_storm_apex"):
+            hero.data.shape_keys.key_blocks[stage].value = 1
+            pose(arm, STANDING, STAGES[stage]["bones"])
+            common.turntable([hero], f"{name}_poses", {stage: (40, 12)}, 16, small, target=(0, 0.2, 1.7), distance=22 if stage[0] == "t" else 14)
+            hero.data.shape_keys.key_blocks[stage].value = 0
+        log("rendered")
+    pose(arm, {})
+    for mat in mats:  # the export only understands the plain shader
+        nodes = mat.node_tree.nodes
+        mat.node_tree.links.new(nodes["Principled BSDF"].outputs[0], nodes["Material Output"].inputs[0])
+        split = nodes.get("Separate Color")
+        if split and mat.name.endswith("_membrane"):
+            mat.node_tree.links.new(split.outputs[2], nodes["Principled BSDF"].inputs["Metallic"])
+    if "--no-export" not in sys.argv:
+        common.export([*(o for o, _ in lods), arm, *sockets], name)
+        log("exported")
 
 
 main()

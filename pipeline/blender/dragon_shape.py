@@ -191,12 +191,12 @@ class Dragon:
         t, k = self.t, self.s.k
         d = self.blended(p)
 
-        # Mouth slit, deeper inside so the jaw can open, then the nostrils and eye sockets
+        # The mouth is sculpted a little open so that both lips come out clean, and poses close it. Then nostrils and eyes.
         m = self.mouth
         line = np.interp(p[:, 1], m[:, 1], m[:, 2])
         inside = np.clip((m[-1, 1] - p[:, 1]) / 0.05, 0, 1)
-        slit = np.maximum(np.abs(p[:, 2] - line) - 0.004 * inside, p[:, 1] - m[-1, 1])
-        d = np.maximum(d, -np.where(d > -0.09, slit, 1))
+        slit = np.maximum(np.abs(p[:, 2] - line) - 0.004 - 0.012 * inside ** 0.5, p[:, 1] - m[-1, 1])
+        d = -smooth_min(-d, np.where(d > -0.10, slit, 1), 0.012)
         x, y, off, r = t["nostril"]
         d = -smooth_min(-d, np.linalg.norm(p - self.s.side(x, y, off), axis=1) - r * k, 0.012)
         centre, r = self.eyeball
@@ -227,7 +227,7 @@ class Dragon:
         out.append(np.array([base + back * f + [0, 0, lift * k] for f, lift in ((0, 1), (0.36, 1.6), (0.64, 0.4), (0.86, -0.6), (1.1, -2.4))]))
         return out
 
-    def body(self, voxel=0.012):
+    def body(self, voxel=0.009):
         """Marching-cubes mesh of the whole body: vertices, triangles. Only cells near the surface are computed finely."""
         wrist = self.wing_joints()[2]
         lo = np.array([0, self.spine[:, 1].min() - 0.75, -0.06])
@@ -319,7 +319,7 @@ class Dragon:
             mid = (root + tip) / 2 + n2 * height * 0.14
             path = [np.array([0, *root]), np.array([0, *mid]), np.array([0, *tip])]
             self.spine_lines.append(np.array([path[0], path[2]]))
-            out.append((*self.spike(path, min(height * 0.52, 0.062), 8, 7, flatten=0.34), "horn"))
+            out.append((*self.spike(path, min(height * 0.52, 0.062), 8, 7, flatten=0.34), "spine"))
         return out
 
     def teeth(self):
@@ -327,10 +327,11 @@ class Dragon:
         m = self.t["mouth"]
         for n, x in enumerate(np.linspace(m[0][0] + 4, m[-1][0] - 7, 13)):
             y = np.interp(x, [q[0] for q in m], [q[1] for q in m])
+            y_up, y_down = y - 1.2, y + 1.2
             off = np.interp(x, [362, 368, 380, 402], [2.5, 6.5, 9.5, 13]) * self.t["head_width"]
             size = 3.0 if n in (1, 2) else 1.6
-            out.append((*self.spike([self.s.side(x, y - 1.2, off - 1.4), self.s.side(x + 0.4, y + size, off - 1.0)], 0.75 * k, 6, 4), "tooth"))
-            out.append((*self.spike([self.s.side(x + 2, y + 1.4, off - 2.4), self.s.side(x + 2.4, y - size * 0.8, off - 2.2)], 0.7 * k, 6, 4), "tooth"))
+            out.append((*self.spike([self.s.side(x, y_up - 0.8, off - 1.5), self.s.side(x + 0.4, y_up + size, off - 1.2)], 0.75 * k, 6, 4), "tooth"))
+            out.append((*self.spike([self.s.side(x + 1.6, y_down + 0.8, off - 2.2), self.s.side(x + 2.0, y_down - size * 0.8, off - 2.1)], 0.7 * k, 6, 4), "tooth"))
         return out
 
     def blades(self, scales):
@@ -347,16 +348,20 @@ class Dragon:
         out = []
         for c, ri, t, s_, n_, u in zip(p, r, back, side, n, up):
             c = c - n_ * 0.10 * ri
-            front, left, right = c - t * 0.80 * ri, c + s_ * 0.80 * ri, c - s_ * 0.80 * ri
-            ridge, tip = c + t * 0.15 * ri + n_ * (0.24 + 0.06 * u) * ri, c + t * 1.35 * ri + n_ * (0.10 + 0.20 * u) * ri
-            quads = [(front, ridge, left), (left, ridge, tip), (tip, ridge, right), (right, ridge, front), (left, tip, right)]
-            verts = np.array([q for tri in quads for q in tri])
+            grid = {  # smooth pointed leaf, arched across its keel and rising to the tip
+                "front": c - t * 0.85 * ri, "l1": c - t * 0.15 * ri + s_ * 0.80 * ri, "r1": c - t * 0.15 * ri - s_ * 0.80 * ri,
+                "k1": c - t * 0.10 * ri + n_ * 0.20 * ri, "l2": c + t * 0.65 * ri + s_ * 0.50 * ri + n_ * 0.10 * u * ri,
+                "r2": c + t * 0.65 * ri - s_ * 0.50 * ri + n_ * 0.10 * u * ri, "k2": c + t * 0.65 * ri + n_ * (0.19 + 0.05 * u) * ri,
+                "tip": c + t * 1.40 * ri + n_ * (0.04 + 0.15 * u) * ri,
+            }
+            order = list(grid)
+            verts = np.array([grid[g] for g in order])
+            tris = "front k1 l1, front r1 k1, l1 k1 k2, l1 k2 l2, k1 r1 r2, k1 r2 k2, l2 k2 tip, k2 r2 tip"
+            faces = np.array([[order.index(g) for g in tri.split()] for tri in tris.split(", ")])
             if abs(c[0]) < 1e-6:  # on the middle plane only one half is needed
-                keep_tri = [i for i in range(0, len(verts), 3) if verts[i:i + 3, 0].min() >= -1e-9]
-                if not keep_tri:
+                faces = faces[(verts[faces][:, :, 0] >= -1e-6).all(1)]
+                if not len(faces):
                     continue
-                verts = np.concatenate([verts[i:i + 3] for i in keep_tri])
-            faces = np.arange(len(verts)).reshape(-1, 3)
             out.append((verts, faces, "blade"))
         return out
 
@@ -383,7 +388,7 @@ class Dragon:
                 for j in range(sides):
                     a, b = i * sides + j, i * sides + (j + 1) % sides
                     faces += [(a, b, b + sides), (a, b + sides, a + sides)]
-            out.append((np.array(verts), np.array(faces), "finger"))
+            out.append((np.array(verts), np.array(faces), f"finger{len(out) + 1}"))
         return out
 
     # Thin skin ------------------------------------------------------------------------------------------------------
@@ -399,7 +404,7 @@ class Dragon:
         reach = 1 - scallop * np.sin(np.pi * v) ** 0.8
         if scallop and across > 7:  # small tears along the edge
             rng = np.random.default_rng(int(abs(a[-1, 0]) * 1e4))
-            reach[1:-1] -= rng.random(across - 1) ** 4 * 0.07
+            reach[1:-1] -= rng.random(across - 1) ** 14 * 0.10
         verts = np.empty((n, across + 1, 3))
         rows = np.arange(n)
         for j, (vj, r) in enumerate(zip(v, reach)):
@@ -477,7 +482,7 @@ class Dragon:
         k, out = self.s.k, []
         for a, b in self.t["tail_ribs"]:
             a, b = self.tail_top(*a), self.tail_top(*b)
-            out.append((*self.spike([a, (a + b) / 2, b + (b - a) * 0.04], 1.7 * k, 6, 6), "finger"))
+            out.append((*self.spike([a, (a + b) / 2, b + (b - a) * 0.04], 1.7 * k, 6, 6), "rib"))
         return out
 
     # Eyes -----------------------------------------------------------------------------------------------------------
