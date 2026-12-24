@@ -4,7 +4,7 @@ import numpy as np
 
 import common
 from . import beast, build
-from .beast import CLAW, HAIR, IRIS, Extras
+from .beast import HAIR, HORN, IRIS, Extras
 from .gaits import ram_clips
 from .paint import Noise, hex_rgb, mix, smooth
 from .ram_body import EYE, EYE_R, H0, M, P, S0, horn, sculpt
@@ -53,8 +53,8 @@ def bake_coat(coat):
 
         ell = lambda ds, dh, dw: np.sqrt(ds ** 2 + dh ** 2 + dw ** 2)
         patch(1 - smooth(0.75, 1.05, ell((s - 94) / 11, (h - 476) / 12, w / 21)), hex_rgb("#231d1b") * (1 + 0.35 * grain(p, 0.003, 2))[:, None], 0.42)
-        slit = np.interp(s, [90, 100, 118, 136], [489.5, 489.5, 486.5, 479])
-        patch((1 - smooth(1.6, 3.4, np.abs(h - slit))) * (s < 138), hex_rgb("#120e0d"), 0.45)
+        slit = np.interp(s, [90, 100, 118], [489.5, 489.5, 487.5])
+        patch((1 - smooth(1.6, 3.4, np.abs(h - slit))) * (1 - smooth(108, 119, s)), hex_rgb("#1a1412"), 0.45)
         patch(1 - smooth(0.72, 1.0, ell((s - EYE[0]) / 17, (h - EYE[1]) / 10.5, (w - EYE[2]) / 14)), hex_rgb("#15100e"), 0.35)
         # Hooves: grown in rings, scuffed towards the ground.
         rings = np.sin((h + 0.12 * s + 0.8 * grain(p, 0.012, 2)) * 2.1)
@@ -83,6 +83,9 @@ def guides():
     return [(P(s, h, w), (dw, ds, -dh), r * M) for s, h, w, ds, dh, dw, r in rows]
 
 
+JOINTS = np.linspace(0, 1, 16) ** 1.12
+
+
 def horns(extras, detail):
     """A stack of hexagonal basalt drums: each ring steps out from the last, so the outline is notched like a column."""
     path, radius, t = horn((44, 24, 12)[detail])
@@ -96,7 +99,8 @@ def horns(extras, detail):
     corner = rng.uniform(0.94, 1.07, (drums + 2, sides))
     rows, where_t = [], []
     if drums:
-        cuts = np.linspace(0, 1, drums + 1) ** 1.12
+        cuts = JOINTS if drums == len(JOINTS) - 1 else np.linspace(0, 1, drums + 1) ** 1.12
+        rows.append((0.0, 0.25, 0))  # closed root, sunk in the skull
         for i in range(drums):
             for end, swell in ((0.03, 1.07), (0.5, 1.02) if detail == 0 else (None, 0), (0.95, 0.955)):
                 if end is not None:
@@ -131,7 +135,7 @@ def horns(extras, detail):
         n += len(strip)
     start = len(extras.rows)
     for v, tex, f in zip(verts, uv, faces):
-        extras.add(v, f - f.min(), beast.cell(tex[:, 0], tex[:, 1], *CLAW), (0.86, 0.86, 0.88), path[0], bone="head")
+        extras.add(v, f - f.min(), beast.cell(tex[:, 1], tex[:, 0], *HORN), (0.95, 0.94, 0.93), path[0], bone="head")
     extras.mirror(start)
 
 
@@ -139,7 +143,7 @@ def eye_paint(r, ang, u, v, noise):
     """Amber eye with the wide, flat pupil of a grazing animal."""
     q = np.stack([np.cos(ang) * 10, np.sin(ang) * 10, r * 2], -1).reshape(-1, 3)
     fibre = noise(q, 0.6, 3).reshape(r.shape)
-    c = mix(hex_rgb("#6b4413"), hex_rgb("#c98f3a"), np.clip(0.5 + 0.8 * fibre, 0, 1))
+    c = mix(hex_rgb("#4f3512"), hex_rgb("#9c7434"), np.clip(0.5 + 0.8 * fibre, 0, 1))
     slot = (np.abs(u - 0.5) / 0.155) ** 4 + (np.abs(v - 0.5) / 0.062) ** 4
     c = mix(c, np.array([0.003, 0.003, 0.004]), 1 - smooth(0.8, 1.2, slot))
     c = mix(c, hex_rgb("#120d09"), smooth(0.48, 0.58, r))
@@ -149,21 +153,23 @@ def eye_paint(r, ang, u, v, noise):
 def fur_cards(extras, field, coat, flow, density):
     rng = np.random.default_rng(22)
 
-    def patch(count, seed, accept, length, width, lift, segments=2, dull=1.0, kinds=HAIR[:3]):
+    def patch(count, seed, accept, length, width, lift, segments=1, gain=1.22):
         count = int(count * density)
         if not count:
             return
         p = beast.scatter(field, count, seed, lambda q, n: accept(*where(q), n) * 1.0)
         n = field.normal(p, 0.01)
-        beast.cards(extras, field, p, flow(p, n), length * M / density ** 0.25, width * M / density ** 0.4, lift, np.clip(coat(p, n) * 1.9 * dull, 0, 1), rng, kinds, segments=segments)
+        beast.cards(extras, field, p, flow(p, n), length * M / density ** 0.25, width * M / density ** 0.4, lift, beast.tint_of(coat, field, p, n, gain), rng, HAIR[:3], segments=segments)
 
-    # A shaggy bib and mane, belly fringe, breeches, then a scatter over the flanks.
-    patch(190, 1, lambda s, h, w, n: (s > 205) * (s < 345) * (h > 470) * (h < 750) * (n[:, 1] < 0.35), 46, 20, 0.26)
-    patch(70, 2, lambda s, h, w, n: (s > 215) * (s < 400) * (n[:, 2] > 0.35) * (w < 60), 36, 18, 0.30)
-    patch(130, 3, lambda s, h, w, n: (s > 380) * (s < 620) * (n[:, 2] < -0.1) * (h > 700) * (h < 780), 36, 20, 0.24)
-    patch(80, 4, lambda s, h, w, n: (s > 610) * (s < 725) * (h > 520) * (h < 740) * (n[:, 1] > 0.3), 30, 18, 0.24, 1)
-    patch(230, 5, lambda s, h, w, n: (s > 300) * (s < 700) * (h < 740) * (w > 30) * (h > 470), 32, 20, 0.15, 1)
-    patch(24, 6, lambda s, h, w, n: (s > 706) * (h > 520), 26, 13, 0.25, 1)
+    # A shaggy bib and mane, belly fringe, breeches, then a close layer over the flanks.
+    patch(330, 1, lambda s, h, w, n: (s > 200) * (s < 345) * (h > 455) * (h < 750) * (n[:, 1] < 0.4), 46, 14, 0.20)
+    patch(100, 2, lambda s, h, w, n: (s > 205) * (s < 400) * (n[:, 2] > 0.35) * (w < 60) * (h < 560), 36, 13, 0.24)
+    patch(230, 3, lambda s, h, w, n: (s > 380) * (s < 620) * (n[:, 2] < -0.1) * (h > 700) * (h < 780), 36, 13, 0.20)
+    patch(140, 4, lambda s, h, w, n: (s > 610) * (s < 712) * (h > 520) * (h < 745) * (n[:, 1] > 0.3), 30, 12, 0.18)
+    patch(480, 5, lambda s, h, w, n: (s > 300) * (s < 700) * (h < 745) * (w > 30) * (h > 470), 31, 13, 0.09)
+    patch(40, 6, lambda s, h, w, n: (s > 708) * (h > 520) * (h < 610), 24, 9, 0.18)
+    # Poll and horn bases, so the horns grow out of hair.
+    patch(60, 7, lambda s, h, w, n: (s > 158) * (s < 232) * (h < 420) * (n[:, 2] > 0.1) * (w < 44), 20, 8, 0.32)
 
 
 BONES = {
@@ -219,14 +225,14 @@ def build_ram(render=True):
     common.fresh()
     field = sculpt(0.0045)
     coat, flow = Coat(), beast.flow_field(guides())
-    body = beast.lowpoly(field, "skin", 5600, keep, lambda c: 1 + 0.7 * (1 - smooth(170, 240, where(c)[0])) + 0.25 * smooth(850, 880, where(c)[1]))
+    body = beast.lowpoly(field, "skin", 5200, keep, lambda c: 1 + 0.7 * (1 - smooth(170, 240, where(c)[0])) + 0.25 * smooth(850, 880, where(c)[1]))
     maps, normals = beast.bake_skin("crag_ram", beast.TEXTURE, field, body, bake_coat(coat), strands, flow, 1.15)
     skin = build.material("crag_ram_skin", maps)
-    parts = build.material("crag_ram_parts", beast.atlas("crag_ram", 181, eye_paint, horn="#55565a", ribbed_horn=True), alpha="MASK", tinted=True, double=True)
+    parts = build.material("crag_ram_parts", beast.atlas("crag_ram", 181, eye_paint, horn_joints=JOINTS), alpha="MASK", tinted=True, double=True)
     rig = build.armature("crag_ram_rig", BONES)
     names, rows = weigh()
     objects = []
-    for level, (tris, density) in enumerate(((5600, 1.0), (2300, 0.34), (800, 0.0))):
+    for level, (tris, density) in enumerate(((5200, 1.0), (2300, 0.30), (800, 0.0))):
         if level:
             build.reduce(body, tris)
             normals = field.normal(build.read_mesh(body)[0], 0.007)
@@ -246,5 +252,5 @@ def build_ram(render=True):
         look = dict(samples=48, size=(1200, 900))
         common.turntable(objects[:1], "crag_ram", angles={"side": (-90, 2), "front34": (-38, 10), "back34": (145, 20)}, target=(0, -0.2, 0.62), distance=4.9, **look)
         common.turntable(objects[:1], "crag_ram", angles={"head": (-48, 6)}, target=(0, -0.76, 1.12), distance=2.0, **look)
-        common.turntable(objects[:1], "crag_ram", angles={"front": (0.01, 3)}, target=(0, 0, 0.66), distance=3.9, **look)
+        common.turntable(objects[:1], "crag_ram", angles={"front": (0.01, 3)}, target=(0, 0, 0.72), distance=4.9, **look)
     common.export([rig, *objects], "crag_ram", animations=True)

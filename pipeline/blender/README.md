@@ -47,3 +47,18 @@ About 15 minutes on 4 CPUs. `--only stack_mesa --review` builds one formation an
 * `terrain/review.py`: turntables dressed as in the game.
 
 Terrain textures are separate `.ktx2` files, compressed for the GPU by `ktx2.mjs`, not inside the `.glb`: every formation shares the tiling set, and the baked normals are in model space, which glTF has no slot for. Placement is in `src/world/terrainLayout.ts`.
+
+## Wildlife
+
+```bash
+.venv/bin/python pipeline/blender/build_creatures.py crag_lynx --no-render
+```
+
+Leave out the name to build all four. Set `CREATURE_TEXTURE=1024` for quicker trial builds of the lynx and ram.
+
+* `creatures/sdf.py`: sculpting. A body is a set of blended distance fields on a grid, meshed as one skin.
+* `creatures/paint.py`: paints textures per texel from the 3D position, so patterns have no seams or stretching.
+* `creatures/beast.py`: armour plates, claws, eyes, hair cards and the coat bake shared by the lynx and ram.
+* `creatures/build.py`: meshes, materials, UVs, rigs and clips in Blender.
+* `creatures/gaits.py`: the clips. Feet are placed first and the legs solved from them. Clips play in place.
+* `creatures/ray.py`, `silverfin.py`, `lynx.py`, `ram.py`: the animals. The ray and lynx are traced from plates 19 and 18.

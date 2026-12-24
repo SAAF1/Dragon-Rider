@@ -36,16 +36,16 @@ def sculpt(step=0.0045):
     blob(f, 372, 492, 0, 60, 30, 34, None, 30)
     f.chain(row([(330, 575, 0, 88), (278, 520, 0, 70), (232, 460, 0, 54), (208, 428, 0, 45)]), k(34))
     blob(f, 292, 660, 0, 46, 70, 46, rot_x(-16), 34)
-    f.chain(row([(700, 512, 0, 22), (722, 540, 0, 16), (732, 574, 0, 11), (733, 596, 0, 5)]), k(20))
+    f.chain(row([(700, 512, 0, 22), (718, 538, 0, 13), (725, 566, 0, 9), (727, 588, 0, 4)]), k(20))
 
     leg = f.blank()
     blob(leg, 352, 560, 62, 40, 84, 26, rot_x(-16), 10)
     blob(leg, 324, 628, 70, 38, 48, 29, rot_x(-26), 20)
     blob(leg, 372, 652, 72, 42, 52, 26, rot_x(24), 22)
     cone(leg, (326, 640, 70), (374, 700, 70), 34, 29, 20)
-    leg.chain(row([(374, 698, 70, 30), (362, 732, 68, 24), (350, 766, 66, 18.5)]), k(14))
-    blob(leg, 344, 784, 64, 18, 21, 16.5, None, 9)
-    leg.chain(row([(346, 796, 64, 14.5), (347, 822, 63, 12.5), (346, 846, 62, 14)]), k(8))
+    leg.chain(row([(374, 698, 70, 34), (362, 732, 68, 28), (350, 766, 66, 21.5)]), k(14))
+    blob(leg, 344, 784, 64, 20, 22, 18.5, None, 9)
+    leg.chain(row([(346, 796, 64, 17), (347, 822, 63, 14.8), (346, 846, 62, 15.8)]), k(8))
     blob(leg, 345, 856, FORE_W, 16.5, 14, 17, None, 8)
     cone(leg, (343, 858, FORE_W), (331, 874, FORE_W), 13.5, 13.5, 8)
     hoof(leg, 333, FORE_W, k)
@@ -59,7 +59,7 @@ def sculpt(step=0.0045):
     leg.chain(row([(634, 716, 64, 31), (662, 745, 62, 23), (684, 768, 60, 17)]), k(16))
     cone(leg, (678, 716, 58), (701, 768, 59), 14, 10, 16)
     blob(leg, 694, 778, 59, 17, 18, 14, rot_x(-20), 8)
-    leg.chain(row([(692, 788, 59, 15.5), (684, 820, 58, 13.5), (677, 846, 58, 14.5)]), k(8))
+    leg.chain(row([(692, 788, 59, 18), (684, 820, 58, 15.5), (677, 846, 58, 16)]), k(8))
     blob(leg, 676, 856, HIND_W, 16, 14, 16.5, None, 8)
     cone(leg, (674, 858, HIND_W), (661, 874, HIND_W), 13, 13, 8)
     hoof(leg, 663, HIND_W, k)
@@ -74,8 +74,8 @@ def sculpt(step=0.0045):
 def hoof(field, s, w, k):
     """Cloven hoof: two hard wedges with a gap, and small dewclaws behind."""
     for side in (-1, 1):
-        q = w + side * 8.4
-        field.chain([(*P(a, b, c), r * M) for a, b, c, r in ((s + 1, 878, q, 10.2), (s - 6, 887, q + side * .8, 11.4), (s - 14, 895, q + side * .4, 9.5))], k(1.5))
+        q = w + side * 9.6
+        field.chain([(*P(a, b, c), r * M) for a, b, c, r in ((s + 1, 878, q, 11.5), (s - 6, 887, q + side * 1.2, 12.8), (s - 14, 895, q + side * .8, 10.5))], k(1.5))
         field.cone(P(s + 6, 890, q), P(s - 12, 897, q), 9.5 * M, 9 * M, k(1.5))
         field.cone(P(s + 25, 862, w + side * 7), P(s + 25, 870, w + side * 7), 5 * M, 3.4 * M, k(3))
 
@@ -92,7 +92,7 @@ def head(like):
 
     blob(188, 412, 0, 40, 40, 37)
     # Horn bosses, forehead, arched nose, square muzzle.
-    blob(176, 385, 17, 24, 20, 19, None, 10)
+    blob(178, 392, 15, 26, 18, 18, None, 16)
     chain([(172, 418, 0, 33), (145, 436, 0, 27.5), (118, 461, 0, 21.5), (104, 476, 0, 18.5)], 12)
     blob(103, 480, 8, 13, 13.5, 11, None, 7)
     blob(152, 440, 21, 30, 12, 9, rot_x(38), 12)
@@ -102,7 +102,7 @@ def head(like):
     chain([(196, 456, 16, 18), (158, 466, 13, 18), (128, 482, 9, 14), (110, 493, 4, 10)], 9)
     blob(112, 498, 0, 11, 7, 10, None, 6)
     # Mouth slit and nostrils.
-    chain([(90, 489.5, 0, 1.6), (100, 489.5, 14, 1.6), (114, 487, 20, 1.3), (124, 484, 23, 0.8)], 2.2, True)
+    chain([(90, 489.5, 0, 1.6), (100, 489.5, 14, 1.3), (108, 489, 18.5, 1.0), (115, 488, 21, 0.6)], 2.2, True)
     chain([(91, 489.5, 0, 1.6), (99, 489.5, 7, 1.7)], 2, True)
     chain([(92, 473, 11, 1.6), (97, 470, 14.5, 3.0), (103, 471, 17.5, 2.0)], 2.5, True)
     chain([(89, 477, 0, 1.0), (92, 486, 0, 1.3)], 2, True)
@@ -136,9 +136,9 @@ def muscle(p):
 def horn(rows=46):
     """Centre line and radius of the left horn: up from the brow, back, down past the ear and forward again."""
     t = np.linspace(0, 1, rows)
-    turn = np.radians(-128 + 385 * t ** 0.94)
+    turn = np.radians(-158 + 412 * t ** 0.94)
     radius = 62 - 25 * t
     s = 210 + 4 * t + radius * np.cos(turn) * 1.0
     h = 424 + 8 * t + radius * np.sin(turn) * 1.06
-    w = 17 + 80 * np.sin(np.pi / 2 * np.clip(t * 1.12, 0, 1)) ** 1.25 + 14 * t
+    w = 15 + 82 * np.sin(np.pi / 2 * np.clip(t * 1.12, 0, 1)) ** 1.25 + 14 * t
     return np.array([P(a, b, c) for a, b, c in zip(s, h, w)]), (31 * (1 - t) ** 0.62 + 2.0) * M, t

@@ -79,12 +79,12 @@ def assemble(rings, around, fin_grid, eye_ring):
         x = unit(np.cross([0, 0, 1.0], out))
         y = np.cross(out, x)
         c = c - out * 0.0075
-        v, w = [c + out * 0.0135], [[0, 0]]
+        v, w = [c + out * 0.0112], [[0, 0]]
         for i in (1, 2):
             for j in range(eye_ring):
                 ph = 2 * np.pi * j / eye_ring
                 r = i / 2
-                v.append(c + out * 0.0135 * (1 - r ** 2 * 0.75) + (x * np.cos(ph) + y * np.sin(ph)) * 0.0235 * r)
+                v.append(c + out * 0.0112 * (1 - r ** 2 * 0.75) + (x * np.cos(ph) + y * np.sin(ph)) * 0.0215 * r)
                 w.append([np.cos(ph) * r, np.sin(ph) * r])
         f = [[0, 1 + j, 1 + (j + 1) % eye_ring] for j in range(eye_ring)]
         for j in range(eye_ring):
@@ -141,14 +141,14 @@ def textures():
             best = np.where(cover, ci, best)
             shade = np.where(cover, np.sin(i * 12.99 + j * 78.23) * 43758.5453 % 1, shade)
             lift = np.where(cover, d, lift)
-    scaly = smooth(0.224, 0.238, np.where(a < 0.24, s + 0.012, s + 0.040 * np.cos((a - 0.55) * 3.8))) * (1 - smooth(0.80, 0.845, s + 0.012 * noise(p, 1.2, 1, 3)))
+    scaly = smooth(0.224, 0.238, np.where(a < 0.30, s + 0.035 - 0.10 * (0.30 - a) + 0.010 * noise(p, 2.5, 2, 13), 0.150 + np.hypot(s - 0.150, (body_point(s, a * np.pi)[..., 2] + 0.004) * 0.92) * (s > 0.15))) * (1 - smooth(0.80, 0.845, s + 0.012 * noise(p, 1.2, 1, 3)))
     rim = smooth(0.72, 0.98, lift) * scaly
     back = 1 - smooth(0.12, 0.40, a + 0.03 * noise(p, 6, 2))
     belly = smooth(0.62, 0.92, a)
     silver = mix(hex_rgb("#d3dcde"), hex_rgb("#f4f3ea"), belly)
     c = mix(silver, hex_rgb("#6f8d97"), 0.55 * (1 - smooth(0.25, 0.52, a)))
     c = mix(c, hex_rgb("#1f3138"), back * 0.92)
-    c = c * (1 + scaly * (0.22 * (shade - 0.5) + 0.22 * smooth(0.85, 0.97, shade)) + 0.08 * fine(p, 0.5, 2))[:, None]
+    c = c * (1 + scaly * (0.22 * (shade - 0.5)) + 0.08 * fine(p, 0.5, 2))[:, None]
     c = mix(c, hex_rgb("#24343a"), rim * (0.40 - 0.32 * belly))
     # Dark specks on the upper flank, warm blush low on the belly and gill, and the thin lateral line.
     c = mix(c, hex_rgb("#1a262a"), smooth(0.55, 0.9, noise(p, 1.4, 1, 5)) * (1 - smooth(0.25, 0.5, a)) * scaly * 0.55)
@@ -157,27 +157,33 @@ def textures():
     c = mix(c, hex_rgb("#2a3335"), line * 0.30)
     h = 0.55 * scaly * (1 - lift) - 0.35 * rim - 0.15 * line + 0.05 * fine(p, 0.6, 2)
     r = mix(0.30, 0.20, scaly) + 0.12 * (shade - 0.5) * scaly + 0.05 * back + 0.10 * rim
-    m = 0.55 * (1 - 0.6 * back) * (1 - 0.45 * rim)
+    m = 0.68 * (1 - 0.6 * back) * (1 - 0.45 * rim)
     # Head: cheek plates, gill opening, jaw and nostril.
     head = 1 - scaly
     rel = lambda sc, ac, w: np.exp(-(((s - sc) / w) ** 2 + ((a - ac) / (w * 4)) ** 2))
-    gill = s + 0.040 * np.cos((a - 0.55) * 3.8)
-    slit = np.exp(-((gill - 0.232) / 0.0035) ** 2) * smooth(0.22, 0.34, a) * (1 - smooth(0.90, 1.0, a))
-    pre = np.exp(-((s + 0.045 * np.cos((a - 0.52) * 4) - 0.178) / 0.0028) ** 2) * smooth(0.34, 0.44, a) * (1 - smooth(0.76, 0.84, a))
-    seam = np.exp(-((a - 0.70 - (s - 0.16) * 0.7) / 0.010) ** 2) * smooth(0.135, 0.15, s) * (1 - smooth(0.195, 0.205, s))
-    jaw = np.exp(-((a - (0.17 + s * 7.2)) / 0.020) ** 2) * (1 - smooth(0.046, 0.058, s))
+    z = body_point(s, a * np.pi)[..., 2]
+    gill = 0.150 + np.hypot(s - 0.150, (z + 0.004) * 0.92) + 0.004 * np.sin(a * 11)
+    slit = np.exp(-((gill - 0.232) / 0.0026) ** 2) * (s > 0.15) * smooth(0.2, 0.34, a) * (1 - smooth(0.86, 0.97, a))
+    inner = np.hypot((s - 0.118) * 1.0, z - 0.012)
+    pre = np.exp(-((inner - 0.062) / 0.0022) ** 2) * (s > 0.112) * (z < 0.03) * smooth(-0.085, -0.055, z)
+    seam = np.exp(-((z + 0.044 - (s - 0.17) * 0.45) / 0.0018) ** 2) * smooth(0.165, 0.178, s) * (gill < 0.230)
+    # Mouth: a straight oblique cut that rises to the tip of the snout.
+    t = np.clip(((s - 0.001) * 0.052 + (z - 0.013) * -0.026) / (0.052 ** 2 + 0.026 ** 2), 0, 1)
+    jaw = np.exp(-(np.hypot(s - 0.001 - 0.052 * t, z - 0.013 + 0.026 * t) / 0.0019) ** 2)
     c = mix(c, mix(hex_rgb("#d5d8d2"), hex_rgb("#2c3d44"), 1 - smooth(0.16, 0.36, a + 0.02 * noise(p, 4, 2, 3))) * (1 + 0.22 * noise(p, 2.2, 4, 9) + 0.25 * smooth(0.5, 0.9, fine(p, 0.35, 1)))[:, None], head * (s < 0.4) * 0.8)
     c = mix(c, hex_rgb("#c9998d"), 0.45 * np.exp(-((s - 0.05) / 0.04) ** 2) * smooth(0.45, 0.62, a) * (1 - smooth(0.8, 0.95, a)))
     c = mix(c, hex_rgb("#b98f3c"), 0.30 * rel(0.19, 0.38, 0.018))
     for cut, depth in ((slit, 0.95), (pre, 0.55), (seam, 0.45), (jaw, 0.9)):
         c = mix(c, hex_rgb("#1c1a1a"), cut * depth)
         h = h - 1.6 * cut * depth
-    # Maxilla: a paler, pinkish plate hanging under the mouth line.
-    maxilla = np.exp(-((a - (0.27 + s * 7.0)) / 0.055) ** 2) * (1 - smooth(0.05, 0.066, s))
-    c = mix(c, hex_rgb("#caa79a"), 0.55 * maxilla)
-    h = h + 0.7 * maxilla
+    # Maxilla: a pale, pinkish plate that overlaps the corner of the mouth.
+    maxilla = 1 - smooth(0.75, 1.1, np.hypot((s - 0.044 + (z + 0.008) * 0.5) / 0.012, (z + 0.012) / 0.017))
+    c = mix(c, hex_rgb("#c9aaa0"), 0.5 * maxilla)
+    h = h + 0.8 * maxilla
     # Shadow under the free edge of the gill cover, and dark flesh running into the tail rays.
     c = mix(c, hex_rgb("#39464a"), 0.45 * np.exp(-np.maximum(gill - 0.234, 0) / 0.010) * (gill > 0.234) * smooth(0.22, 0.4, a))
+    iris = np.sin(np.stack([a * 9 + s * 5, a * 9 + s * 5 + 2.1, a * 9 + s * 5 + 4.2], -1) + noise(p, 7, 2, 30)[:, None])
+    c = c * (1 + 0.07 * iris * (scaly * (1 - back))[:, None])
     c = mix(c, hex_rgb("#5d6b70"), 0.75 * smooth(0.775, 0.835, s))
     c = mix(c, hex_rgb("#101314"), rel(0.022, 0.24, 0.005) * 0.9)
     h = h + (0.35 * noise(p, 1.6, 3, 21) + 0.25 * np.sin((a - 0.4) * 60 + s * 30) * smooth(0.18, 0.2, gill)) * head * (s > 0.06)
@@ -205,9 +211,9 @@ def textures():
     r = np.hypot(x[eye] - 640, y[eye] - 900) / 100
     ang = np.arctan2(y[eye] - 900, x[eye] - 640)
     f = noise(np.stack([np.cos(ang) * 7, np.sin(ang) * 7, r], -1), 0.6, 2)
-    c = mix(np.array([0.003, 0.004, 0.006]), mix(hex_rgb("#b9b190"), hex_rgb("#dcdac8"), 0.5 + 0.25 * f), smooth(0.46, 0.50, r))
+    c = mix(np.array([0.003, 0.004, 0.006]), mix(hex_rgb("#7f7a62"), hex_rgb("#c9c6b4"), np.clip(0.45 + 0.35 * f + 0.5 * np.sin(ang), 0, 1)), smooth(0.46, 0.50, r))
     c = mix(c, hex_rgb("#5d6460"), smooth(0.70, 0.78, r))
-    c = mix(c, hex_rgb("#cfd3cd"), smooth(0.84, 0.92, r))
+    c = mix(c, hex_rgb("#59676b"), smooth(0.84, 0.92, r))
     colour[eye], height[eye], alpha[eye] = c, 0, 1
     rough[eye], metal[eye] = 0.06, np.where((r > 0.42) & (r < 0.75), 0.5, 0)
 

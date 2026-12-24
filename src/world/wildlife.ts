@@ -5,13 +5,15 @@ import {
 } from 'three/tsl';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAsset, pickLod } from './assets';
+import { GroundPatch, type Spot } from './ground';
 import type { WorldPart } from './index';
+import { Instinct, type Act, type Habits } from './instinct';
 import { rng } from './noise';
 import { ZONES } from './zones';
 
 /**
- * Ambient life. Every pose is a pure function of the time argument, so captures repeat exactly.
- * Hunting, fleeing and combat arrive in Milestone 3.
+ * Wild animals. Every pose follows from the time argument and the dragon's place, so captures repeat exactly.
+ * Prey gives way when the dragon passes close and the lynx pack crouches; hunting and combat arrive in Milestone 3.
  */
 
 type Vec3 = [number, number, number];
@@ -145,44 +147,58 @@ const TAU = Math.PI * 2;
 const [ARCH_X, ARCH_Z] = ZONES.arches.centre;
 export const RAY_SCHOOL = { count: 9, centre: [ARCH_X - 20, 984, ARCH_Z + 440] as Vec3, radius: [170, 500] as const, lap: 420 };
 
+/** How strongly something at a distance is felt: 1 at the dragon, 0 from reach outwards. */
+const alarm = (distance: number, reach: number) => (1 - THREE.MathUtils.smoothstep(distance, 0, reach));
+const RAY_FEAR = 60, FISH_FEAR = 34;
+
 /** A slow school that loops out through the hero arch and back over the clouds. */
-export function rayPose(i: number, time: number): Pose {
+export function rayPose(i: number, time: number, dragon: THREE.Vector3 | null = null): Pose {
   const random = rng(900 + i * 17);
   const place = { back: (i * 0.62 + random() * 0.5) * 0.045, wide: (random() - 0.5) * 90, high: (random() - 0.5) * 46, beat: random() * TAU, size: 1.05 + random() * 0.75 };
   const { centre, radius, lap } = RAY_SCHOOL;
+  let fear = 0;
   const at = (t: number) => {
     const a = (t / lap) * TAU - 0.36 - place.back;
-    return new THREE.Vector3(
+    const p = new THREE.Vector3(
       centre[0] + Math.sin(a) * (radius[0] + place.wide) + Math.sin(a * 5 + i) * 6,
       centre[1] + place.high + Math.sin(a * 3 + i * 1.7) * 9,
       centre[2] + Math.cos(a) * (radius[1] + place.wide * 0.5),
     );
+    if (!dragon) return p;
+    // The school parts around the dragon and closes again behind it.
+    const away = p.clone().sub(dragon);
+    fear = alarm(away.length(), RAY_FEAR);
+    return p.addScaledVector(away.normalize(), fear * RAY_FEAR * 0.6);
   };
   // Beats come in slow bursts with long glides between them.
   const effort = 0.5 + 0.5 * Math.sin(time * 0.23 + place.beat * 2.1);
   const phase = time * (1.5 / place.size ** 0.5) + place.beat;
+  const next = at(time + 1.5);
   const position = at(time);
-  const matrix = facing(position, at(time + 1.5), 0.2 + 0.05 * Math.sin(time * 0.3 + place.beat), place.size);
+  const matrix = facing(position, next, 0.2 + 0.05 * Math.sin(time * 0.3 + place.beat), place.size);
   position.y -= Math.sin(phase) * 0.16 * effort * place.size;
-  return { matrix: matrix.setPosition(position), swing: phase, sway: 0.22 + 0.5 * effort };
+  return { matrix: matrix.setPosition(position), swing: phase, sway: 0.22 + 0.5 * Math.max(effort, fear) + 0.25 * fear };
 }
 
 const [SEA_X, SEA_Z] = ZONES.cloudsea.centre;
-export const FISH_SHOAL = { count: 150, centre: [SEA_X - 58, 0, SEA_Z + 577] as Vec3, radius: [26, 126] as const, lap: 160 };
+export const FISH_SHOAL = { count: 110, centre: [SEA_X - 58, 0, SEA_Z + 577] as Vec3, radius: [26, 126] as const, lap: 160 };
 const GRAVITY = 9.81;
 
 /** One fish of a shoal that skims the swell in waves of short leaps. Returns null while it is under water. */
-export function fishPose(i: number, time: number): Pose | null {
+export function fishPose(i: number, time: number, dragon: THREE.Vector3 | null = null): Pose | null {
   const random = rng(4000 + i * 31);
-  const back = random() * 0.09, wide = (random() - 0.5) * 17, wait = 3.4 + random() * 2.2, speed = 3.6 + random() * 1.1, size = 1.25 + random() * 0.75;
+  const back = random() * 0.09, wide = (random() - 0.5) * 17, wait = 3.4 + random() * 2.2, speed = 5.2 + random() * 1.3, size = 2.0 + random() * 0.8;
   const { centre, radius, lap } = FISH_SHOAL;
   const track = (t: number): [number, number] => {
     const a = (t / lap) * TAU - 0.72 - back;
     return [centre[0] + Math.sin(a) * (radius[0] + wide), centre[2] + Math.cos(a) * (radius[1] + wide)];
   };
-  // Leaps sweep from the front of the shoal to the back, a little out of step.
-  const clock = time / wait + back * 14 + random() * 0.35;
-  const started = (clock - Math.floor(clock)) * wait;
+  // Leaps sweep from the front of the shoal to the back, a little out of step. A dragon overhead makes nearly all of them leap.
+  const [sx, sz] = track(time);
+  const fear = dragon ? alarm(Math.hypot(sx - dragon.x, dragon.y, sz - dragon.z), FISH_FEAR) : 0;
+  const pause = fear > 0.15 ? wait * 0.42 : wait;
+  const clock = time / pause + back * 14 + random() * 0.35;
+  const started = (clock - Math.floor(clock)) * pause;
   const flight = (2 * speed) / GRAVITY;
   if (started > flight + 0.1) return null;
   const height = (s: number) => speed * s - (GRAVITY / 2) * s * s - 0.12;
@@ -190,8 +206,10 @@ export function fishPose(i: number, time: number): Pose | null {
   const launch = time - started;
   const [x, z] = track(launch);
   const [nx, nz] = track(launch + 1);
-  const pace = 3.4 / Math.max(Math.hypot(nx - x, nz - z), 1e-6);
-  const at = (s: number) => new THREE.Vector3(x + (nx - x) * pace * s, height(s), z + (nz - z) * pace * s);
+  const pace = 3.8 / Math.max(Math.hypot(nx - x, nz - z), 1e-6);
+  // Startled fish fan out, away from the shadow.
+  const flee = dragon ? new THREE.Vector2(x - dragon.x, z - dragon.z).normalize().multiplyScalar(fear * 5) : new THREE.Vector2();
+  const at = (s: number) => new THREE.Vector3(x + ((nx - x) * pace + flee.x) * s, height(s), z + ((nz - z) * pace + flee.y) * s);
   const roll = (random() - 0.5) * 1.1 * Math.sin((started / flight) * Math.PI);
   return { matrix: facing(at(started), at(started + 0.03), roll, size), swing: time * 21 + i, sway: (random() - 0.5) * 2 };
 }
@@ -201,14 +219,16 @@ export interface ClipNames {
   crag_ram: 'idle' | 'walk' | 'leap';
 }
 
-/** One rigged animal. Not placed in the world yet: Milestone 3 decides where they go and what they do. */
+/** One clip in a mix: how far into it, in seconds, and how strongly it shows. */
+export type Layer<K extends keyof ClipNames> = readonly [clip: ClipNames[K], time: number, weight: number];
+
+/** One rigged animal. Its pose is set outright each frame, never stepped, so a frame at any time is repeatable. */
 export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE.Group {
   private readonly mixer: THREE.AnimationMixer;
   private readonly clips: THREE.AnimationClip[];
   private readonly levels: THREE.Object3D[];
-  private current = '';
 
-  constructor(gltf: GLTF, readonly kind: K, private readonly switchAt: readonly number[] = [14, 45]) {
+  constructor(gltf: GLTF, readonly kind: K, private readonly switchAt: readonly number[] = [10, 42]) {
     super();
     const body = clone(gltf.scene);
     this.add(body);
@@ -219,7 +239,11 @@ export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE
       if (!node) throw new Error(`${kind}_LOD${level} is missing`);
       node.visible = level === 0;
       node.traverse((child) => {
-        child.castShadow = child.receiveShadow = true;
+        child.receiveShadow = true;
+        child.frustumCulled = false; // Its bounds do not follow the bones. Pack culls whole animals.
+        // Hair is thinner than a pixel from a few metres away: a low cut-off keeps it whole. (Alpha to coverage sparkles.)
+        const material = (child as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (material?.alphaTest) material.alphaTest = 0.22;
       });
       return node;
     });
@@ -229,19 +253,23 @@ export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE
     return this.find(clip).duration;
   }
 
-  /** Strike the pose of a clip at a time in seconds. Looping clips wrap; the rest hold their last frame. */
-  pose(clip: ClipNames[K], time: number, loop = true): void {
-    if (clip !== this.current) {
-      this.mixer.stopAllAction();
-      this.mixer.clipAction(this.find(clip)).reset().play();
-      this.current = clip;
+  /** Strike a mix of clips. Times wrap round, so looping clips can be given any time. */
+  pose(...layers: Layer<K>[]): void {
+    this.mixer.stopAllAction();
+    const total = layers.reduce((sum, [, , weight]) => sum + weight, 0);
+    for (const [name, time, weight] of layers) {
+      if (!weight) continue;
+      const clip = this.find(name);
+      const action = this.mixer.clipAction(clip).reset().play();
+      action.setEffectiveWeight(weight / total);
+      action.time = ((time % clip.duration) + clip.duration) % clip.duration;
     }
-    const length = this.duration(clip);
-    this.mixer.setTime(loop ? ((time % length) + length) % length : Math.min(Math.max(time, 0), length - 1e-4));
+    this.mixer.update(0);
   }
 
-  chooseLevel(camera: THREE.Camera): void {
-    const chosen = pickLod(this.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position), this.switchAt);
+  /** finest: the best level this animal may use, so that only one of a pack is drawn in full. */
+  chooseLevel(camera: THREE.Camera, finest = 0): void {
+    const chosen = Math.max(pickLod(this.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position), this.switchAt), finest);
     this.levels.forEach((node, level) => {
       node.visible = level === chosen;
     });
@@ -258,8 +286,144 @@ export async function loadCreature<K extends keyof ClipNames>(kind: K): Promise<
   return new Creature(await loadAsset(kind), kind);
 }
 
+interface Territory<K extends keyof ClipNames> {
+  kind: K;
+  /** Corners of the ground they use, and the heights it lies between. */
+  low: Spot;
+  high: Spot;
+  floor: number;
+  ceiling: number;
+  size: readonly number[];
+  habits: Habits;
+  /** Which clips show an act. */
+  act: (act: Act, seconds: Record<ClipNames[K], number>, clock: number) => Layer<K>[];
+  /** Metres to add along the heading, for gaits that do not move evenly. */
+  surge?: (act: Act) => number;
+}
+
+/** Crag-Lynx, Act I: a pack that prowls a mossy shelf of the hero arch. */
+export const LYNX_PACK: Territory<'crag_lynx'> = {
+  kind: 'crag_lynx',
+  low: [496, -146], high: [554, -104], floor: 1038, ceiling: 1052,
+  size: [1, 0.92, 1.06],
+  habits: {
+    route: [[512, -131], [528, -134], [542, -132], [539, -126], [525, -130]],
+    rest: 7, pace: 0.4, watchAt: 130, fleeAt: 45, fleePace: 4.9, cover: [[543, -133], [511, -113]],
+  },
+  act: ({ mood, progress, settled }, seconds, clock) => {
+    // Hunters: they sink into a crouch and stare, and only give way when the dragon is on top of them.
+    const crouch: Layer<'crag_lynx'> = ['stalk', seconds.stalk * 0.02, 0.8 * settled];
+    if (mood === 'walk') return [['stalk', progress / 0.397, settled], ['idle', clock, 1 - settled]];
+    if (mood === 'flee') return [['run', progress / 4.9, settled], ['stalk', 0, 1 - settled]];
+    if (mood === 'rest') return [['idle', clock, settled], ['stalk', 0, 1 - settled]];
+    return [crouch, ['idle', clock, 1 - 0.8 * settled]];
+  },
+};
+
+const LEAP = 3.6;
+
+/** The length of each bound, so that the last one ends exactly on the goal. */
+const bound = (leg: number) => leg / Math.max(Math.round(leg / LEAP), 1);
+
+/** Basalt Crag-Rams, Act II prey: a small herd on a ledge of Skarhold's tallest spire. */
+export const RAM_HERD: Territory<'crag_ram'> = {
+  kind: 'crag_ram',
+  low: [-1642, 420], high: [-1588, 476], floor: 366, ceiling: 386,
+  size: [1.05, 0.9, 0.96],
+  habits: {
+    route: [[-1630, 455], [-1614, 440], [-1600, 436], [-1599, 448], [-1614, 458]],
+    rest: 9, pace: 0.65, watchAt: 150, fleeAt: 70, fleePace: 3.2, cover: [[-1633, 457], [-1599, 434]],
+  },
+  act: ({ mood, progress, leg, settled }, seconds, clock) => {
+    if (mood === 'walk') return [['walk', progress / 0.651, settled], ['idle', clock, 1 - settled]];
+    if (mood === 'flee') return [['leap', (progress / bound(leg)) * seconds.leap, 1]];
+    if (mood === 'watch') return [['idle', 0.4 + 0.04 * Math.sin(clock * 2), 1]]; // Head up and still
+    return [['idle', clock, 1]];
+  },
+  // Feet push off and land in place; all the ground is covered in the air.
+  surge: ({ mood, progress, leg }) => {
+    if (mood !== 'flee' || !leg) return 0;
+    const step = bound(leg), u = (progress / step) % 1;
+    return step * (THREE.MathUtils.smoothstep(u, 0.34, 0.8) - u);
+  },
+};
+
+const PACK_RANGE = 320;
+const frustum = new THREE.Frustum();
+const projection = new THREE.Matrix4();
+
+/** A few rigged animals that share a territory, each at its own point of the round. */
+class Pack<K extends keyof ClipNames> extends THREE.Group {
+  private readonly ground: GroundPatch;
+  private readonly middle: THREE.Vector3;
+  private readonly members: { body: Creature<K>; instinct: Instinct; clock: number }[];
+  private readonly seconds: Record<ClipNames[K], number>;
+  private surveyed = false;
+
+  constructor(gltf: GLTF, private readonly territory: Territory<K>) {
+    super();
+    const { low, high, floor, ceiling, habits, kind, size } = territory;
+    this.name = `${kind}_pack`;
+    this.ground = new GroundPatch(low, high);
+    this.middle = new THREE.Vector3((low[0] + high[0]) / 2, (floor + ceiling) / 2, (low[1] + high[1]) / 2);
+    this.seconds = Object.fromEntries(gltf.animations.map((a) => [a.name, a.duration])) as Record<ClipNames[K], number>;
+    this.members = size.map((s, i) => {
+      const body = new Creature(gltf, kind);
+      body.scale.setScalar(s);
+      this.add(body);
+      // Each starts a place further round, and keeps its own side of the shared path and of the cover.
+      const n = habits.route.length;
+      const shift = (p: Spot): Spot => [p[0] + (i - 1) * 1.7, p[1] + (i - 1) * 1.9];
+      const route = habits.route.map((_, k) => shift(habits.route[(k + i * 2) % n]!));
+      return { body, clock: i * 37.7, instinct: new Instinct({ ...habits, route, cover: habits.cover.map(shift) }) };
+    });
+  }
+
+  update(camera: THREE.Camera, time: number, dragon: THREE.Vector3 | null, world: THREE.Object3D): void {
+    this.visible = camera.position.distanceTo(this.middle) < PACK_RANGE;
+    if (!this.visible) return;
+    if (!this.surveyed) {
+      this.ground.addRocks(world, this.territory.floor, this.territory.ceiling);
+      this.surveyed = true;
+    }
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const { act: show, surge } = this.territory;
+    for (const { body, instinct, clock } of this.members) {
+      const act = instinct.act(time, dragon, this.middle.y);
+      const ahead = surge?.(act) ?? 0;
+      const [sin, cos] = [Math.sin(act.heading), Math.cos(act.heading)];
+      const x = act.x + sin * ahead, z = act.z + cos * ahead;
+      const front = this.ground.height(x + sin * 0.5, z + cos * 0.5), back = this.ground.height(x - sin * 0.5, z - cos * 0.5);
+      const y = (front + back) / 2;
+      // No rock underfoot means the terrain has changed: better no animal than one in the air.
+      body.visible = Number.isFinite(y) && frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(x, y + 0.8, z), 2));
+      if (!body.visible) continue;
+      body.position.set(x, y, z);
+      body.rotation.set(-Math.atan2(front - back, 1), act.heading, 0, 'YXZ');
+      body.pose(...show(act, this.seconds, time + clock));
+    }
+    const near = this.members.map((m) => m.body).filter((b) => b.visible).sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
+    near.forEach((body, i) => body.chooseLevel(camera, i ? 1 : 0));
+  }
+}
+
+/** Where the dragon is, or null when this view has none. */
+function dragonFinder(from: THREE.Object3D): () => THREE.Vector3 | null {
+  let rig: THREE.Object3D | undefined;
+  const at = new THREE.Vector3();
+  return () => {
+    if (!rig) {
+      let root = from;
+      while (root.parent) root = root.parent;
+      rig = root.getObjectByName('vael_rig');
+    }
+    for (let o: THREE.Object3D | null | undefined = rig; o; o = o.parent) if (!o.visible) return null;
+    return rig ? rig.getWorldPosition(at) : null;
+  };
+}
+
 export async function buildWildlife(): Promise<WorldPart> {
-  const [ray, fish] = await Promise.all([loadAsset('glimmer_ray'), loadAsset('silverfin')]);
+  const [ray, fish, lynx, ram] = await Promise.all(['glimmer_ray', 'silverfin', 'crag_lynx', 'crag_ram'].map(loadAsset)) as [GLTF, GLTF, GLTF, GLTF];
   const object = new THREE.Group();
   object.name = 'wildlife';
 
@@ -270,23 +434,29 @@ export async function buildWildlife(): Promise<WorldPart> {
   const paint = texture(raySkin.map!);
   raySkin.emissiveNode = texture(raySkin.emissiveMap!).rgb.mul(raySkin.emissiveIntensity * 1.4)
     .add(paint.rgb.mul(paint.a.oneMinus()).mul(0.5));
-  const school = new Herd(ray, 'glimmer_ray', RAY_SCHOOL.count, [45, 260], wingbeat, raySkin);
+  const school = new Herd(ray, 'glimmer_ray', RAY_SCHOOL.count, [30, 170], wingbeat, raySkin);
 
   const fishSkin = nodeMaterial(fish, 'silverfin');
   // There is no reflection map to mirror yet, so silver has to come mostly from its own paint.
   fishSkin.metalness = 0.3;
   fishSkin.emissiveNode = texture(fishSkin.map!).rgb.mul(0.22);
-  const shoal = new Herd(fish, 'silverfin', FISH_SHOAL.count, [9, 34], swimming, fishSkin);
-  object.add(school, shoal);
+  const shoal = new Herd(fish, 'silverfin', FISH_SHOAL.count, [6, 22], swimming, fishSkin);
+  const pack = new Pack(lynx, LYNX_PACK), herd = new Pack(ram, RAM_HERD);
+  object.add(school, shoal, pack, herd);
 
   const rayHome = new THREE.Vector3(...RAY_SCHOOL.centre), fishHome = new THREE.Vector3(...FISH_SHOAL.centre);
+  const findDragon = dragonFinder(object);
   return {
     object,
     update: (camera, time) => {
+      const dragon = findDragon();
       school.visible = camera.position.distanceTo(rayHome) < 2200;
-      if (school.visible) school.update(camera, (i) => rayPose(i, time));
+      if (school.visible) school.update(camera, (i) => rayPose(i, time, dragon));
       shoal.visible = camera.position.distanceTo(fishHome) < 420;
-      if (shoal.visible) shoal.update(camera, (i) => fishPose(i, time));
+      if (shoal.visible) shoal.update(camera, (i) => fishPose(i, time, dragon));
+      const world = object.parent ?? object;
+      pack.update(camera, time, dragon, world);
+      herd.update(camera, time, dragon, world);
     },
   };
 }

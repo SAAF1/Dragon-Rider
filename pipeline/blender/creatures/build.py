@@ -7,6 +7,8 @@ import common
 from .paint import save
 
 WORK = common.ROOT / ".cache" / "creatures"
+# Texture widths in the game; anything not listed ships at 512. All wildlife in one view must fit in 40 MB.
+SHIP = {"glimmer_ray": 1024, "crag_lynx": 1024, "crag_ram": 1024}
 
 
 def make_mesh(name, verts, faces, uvs=None, normals=None, colours=None, material_ids=None, materials=()):
@@ -179,13 +181,14 @@ def material(name, maps, alpha=None, emission=0.0, normal=1.0, tinted=False, coa
 def write_maps(name, colour, normal, orm, alpha=None, glow=None):
     """Save the texture set as PNG in the cache and return the paths for material(). Colour is linear."""
     from .paint import to_srgb
+    size = SHIP.get(name, 512)
     maps = {
-        "colour": save(WORK / f"{name}_colour.png", to_srgb(colour), alpha),
-        "normal": save(WORK / f"{name}_normal.png", normal),
-        "orm": save(WORK / f"{name}_orm.png", orm),
+        "colour": save(WORK / f"{name}_colour.png", to_srgb(colour), alpha, limit=size),
+        "normal": save(WORK / f"{name}_normal.png", normal, limit=size),
+        "orm": save(WORK / f"{name}_orm.png", orm, limit=size),
     }
     if glow is not None:
-        maps["glow"] = save(WORK / f"{name}_glow.png", to_srgb(glow))
+        maps["glow"] = save(WORK / f"{name}_glow.png", to_srgb(glow), limit=512)
     return maps
 
 

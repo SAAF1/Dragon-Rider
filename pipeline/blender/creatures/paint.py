@@ -130,12 +130,16 @@ def blur(img, sigma):
     return gaussian_filter(img, (sigma, sigma, 0) if img.ndim == 3 else sigma)
 
 
-def save(path, img, alpha=None):
+def save(path, img, alpha=None, limit=None):
+    """limit: largest width to ship. Maps are painted larger, so shrinking them keeps edges clean."""
     path.parent.mkdir(parents=True, exist_ok=True)
     img = np.asarray(img)
     if alpha is not None:
         img = np.dstack([img, alpha])
-    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
+    out = Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8))
+    if limit and out.width > limit:
+        out = out.resize((limit, limit * out.height // out.width), Image.LANCZOS)
+    out.save(path)
     return path
 
 

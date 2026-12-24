@@ -49,7 +49,7 @@ class Coat:
         a = nx ** 3 + 0.04
         face = 1 - smooth(182, 214, s)
         b = np.clip(ny, 0, 1) ** 2 * (2.6 * face + (1 - face) * np.maximum(0.7 * (1 - smooth(300, 345, s)) * (h < 700), 1.6 * (1 - smooth(385, 400, s)) * (h > 700) * (w > 40)))
-        c = np.clip(nz, 0, 1) ** 4 * 0.8 * smooth(195, 250, s) * (s < 690) * 0
+        c = np.clip(nz, 0, 1) ** 4 * 0.8 * (1 - smooth(214, 232, s)) * 1.6
         c = (side * a[:, None] + front * b[:, None] + top * c[:, None]) / (a + b + c)[:, None]
         # Painted armour would double up with the modelled plates, so fur replaces it there.
         fur = mix(hex_rgb("#54483b"), hex_rgb("#857663"), np.clip(0.5 + 0.55 * self.noise(p, 0.045, 3), 0, 1))
@@ -62,7 +62,7 @@ class Coat:
         c = mix(c, fur * 0.95, np.clip(hidden, 0, 1) * 0.8 * (s > 215))
         # The plate's mottling, carried a little further.
         c = c * (1 + 0.16 * self.noise(p, 0.03, 3, 5) + 0.12 * self.noise(p, 0.12, 2, 9))[:, None]
-        return np.clip(mix(c.mean(1, keepdims=True), c, 1.12), 0.004, 0.7)
+        return np.clip(mix(c.mean(1, keepdims=True), c, 1.08) * 1.16, 0.004, 0.7)
 
 
 def bake_coat(coat):
@@ -136,7 +136,7 @@ def guides():
 def armour(extras, field, detail):
     """Plates where the sheet shows them: spine to tail tip, neck, withers, shoulders and forearms."""
     rng = np.random.default_rng(5)
-    dark = np.array([0.30, 0.297, 0.29])
+    dark = np.array([0.25, 0.247, 0.242])
     # The spine line, found on the sculpt itself.
     stations = [(s, t) for s, t, *_ in TRUNK if s < 690] + [(s, h - r) for s, h, _, r in TAIL]
     line = catmull(np.array(stations, float), 24)
@@ -157,7 +157,7 @@ def armour(extras, field, detail):
     tip = np.column_stack([0 * s, ds, -dh])
     size = np.interp(rows, [0, 120, 180, 460, 600, along[-1]], [34, 40, 44, 38, 33, 20])
     wide = np.interp(rows, [0, 120, 180, 460, 600, along[-1]], [34, 40, 46, 46, 36, 15])
-    beast.plates(extras, field, hit, tip, size * 1.12 * M, wide * 1.12 * M, 8.5 * M * np.interp(rows, [0, 150, along[-1]], [.8, 1.15, .75]), 6 * M, dark, rng, detail=detail)
+    beast.plates(extras, field, hit, tip, size * 1.12 * M, wide * 1.12 * M, 7.5 * M * np.interp(rows, [0, 150, along[-1]], [.8, 1.15, .75]), 6 * M, dark, rng, detail=detail)
 
     def cluster(points, length, width, lift, keel):
         """points: (s, h, w direction hint, ds, dh). They are found by looking in from the side and above."""
@@ -166,6 +166,9 @@ def armour(extras, field, detail):
         aim = np.column_stack([-np.cos(np.radians(pts[:, 2])), 0 * pts[:, 0], -np.sin(np.radians(pts[:, 2]))])
         target = np.array([P(q[0], q[1]) for q in pts])
         hit = field.cast(target - aim * 0.36 * [1, 1, 1], aim)
+        # Leave out any that would land round the corner, alone on the chest.
+        fit = field.normal(hit, 0.012)[:, 0] > (0.55 if pts[0, 2] == 0 else -1)
+        pts, hit, length, width = pts[fit], hit[fit], np.array(length)[fit], np.array(width)[fit]
         beast.plates(extras, field, hit, np.column_stack([0.12 + 0 * pts[:, 0], pts[:, 3], -pts[:, 4]]), np.array(length) * 1.18 * M, np.array(width) * 1.32 * M, lift * M, keel * M, dark, rng, detail=detail)
         extras.mirror(start)
 
@@ -176,13 +179,29 @@ def armour(extras, field, detail):
     row3 = [(q, spine_at(q) + 30, 28, 1, .35) for q in np.arange(258, 330, 22)] + [(q, spine_at(q) + 27, 32, 1, .15) for q in np.arange(420, 505, 24)]
     cluster(row3, [27] * len(row3), [20] * len(row3), 5, 3)
     withers = [(330, 548, 38, 1, -.35), (362, 545, 45, 1, -.15), (392, 554, 38, 1, .05), (318, 565, 20, .8, -.7), (352, 570, 24, .9, -.35), (384, 574, 20, 1, -.1)]
-    cluster(withers, [44, 48, 44, 34, 40, 34], [32, 36, 34, 25, 29, 26], 9, 5)
-    shoulder = [(334, 590, 0, .55, -.85), (362, 594, 0, .8, -.6), (314, 606, 0, .4, -.95), (339, 616, 0, .5, -.85), (300, 628, 0, .25, -1), (322, 636, 0, .4, -.95),
-                (347, 640, 0, .6, -.8), (296, 652, 0, .2, -1), (312, 662, 0, .3, -1), (333, 662, 0, .5, -.9), (302, 680, 0, .2, -1), (322, 686, 0, .4, -.95)]
-    cluster(shoulder, [34, 32, 32, 32, 28, 32, 26, 27, 30, 27, 24, 25], [23, 22, 21, 23, 18, 22, 18, 17, 20, 18, 16, 17], 6, 4)
-    forearm = [(372, 742, 0, .55, -.85), (394, 748, 0, .75, -.7), (356, 756, 0, .4, -.95), (378, 766, 0, .6, -.8), (396, 772, 0, .8, -.65), (350, 778, 0, .3, -1), (366, 786, 0, .5, -.9),
-               (384, 792, 0, .7, -.75), (346, 800, 0, .25, -1), (360, 808, 0, .4, -.95), (374, 814, 0, .6, -.85), (344, 822, 0, .2, -1), (357, 830, 0, .4, -.95)]
-    cluster(forearm, [38, 38, 32, 34, 32, 28, 30, 27, 25, 26, 23, 21, 21], [18, 17, 16, 17, 15, 14, 15, 14, 13, 13, 12, 12, 12], 8, 3.5)
+    cluster(withers, [38, 42, 38, 31, 35, 31], [30, 34, 31, 24, 27, 24], 6, 4.5)
+
+    def patch(centre, axes, lean, step, size, direction, thin):
+        """Rows of small scales that fill a leaning ellipse, shrinking towards its edge."""
+        rows, big = [], []
+        for i, b in enumerate(np.arange(axes[1], -axes[1] - 1, -step[1])):
+            for a in np.arange(-axes[0], axes[0] + 1, step[0]) + (i % 2) * step[0] / 2:
+                r = np.hypot(a / axes[0], b / axes[1])
+                if r < 1.02 and not (thin and r > 0.8 and rng.uniform() < 0.3):
+                    rows.append((centre[0] + a + b * lean, centre[1] + b, 0, direction[0] + a * 0.006, direction[1]))
+                    big.append(1.12 - 0.42 * r ** 2)
+        big = np.array(big)
+        nonlocal detail
+        keep, detail = detail, min(detail, 1)
+        cluster(rows, size[0] * big, size[1] * big, 4.2, 3.2)
+        detail = keep
+
+    if detail == 2:
+        patch((326, 632), (36, 62), -0.24, (17, 13.5), (27, 17), (0.42, -0.90), True)
+        patch((369, 780), (25, 56), -0.42, (13.5, 13.5), (28, 13.5), (0.52, -0.86), True)
+    else:
+        patch((326, 632), (34, 58), -0.24, (24, 22), (36, 22), (0.42, -0.90), False)
+        patch((369, 780), (22, 52), -0.42, (19, 22), (36, 17), (0.52, -0.86), False)
 
 
 def claws_and_teeth(extras, detail):
@@ -197,7 +216,7 @@ def claws_and_teeth(extras, detail):
             t = np.linspace(0, 1, len(path))
             beast.spike(extras, path, np.interp(t, [0, 0.5, 1], [5.6, 4.0, 0.25]) * M, sides, CLAW, dark, bone=bone, flat=0.62)
     if detail < 2:
-        for (s, h, w), (ds, dh, dw), r in (((119, 603, 17), (5, 22, -1), 4.8), ((133, 618, 14.5), (-6, -17, 2), 3.7)):
+        for (s, h, w), (ds, dh, dw), r in (((119, 603, 17), (4, 15.5, -1), 4.2), ((133, 618, 14.5), (-4, -12.5, 1.5), 3.4)):
             lower = dh < 0
             path = catmull(np.array([P(s, h, w), P(s + ds * .45 - 1.5, h + dh * .55, w + dw * .5), P(s + ds, h + dh, w + dw)]), 2)
             t = np.linspace(0, 1, len(path))
@@ -210,7 +229,7 @@ def claws_and_teeth(extras, detail):
             for h, dh, dw, bone in ((602, 6 - i, 0, "head"), (615 - i * 3, -5 + i, -2, "jaw")):
                 w = 22 + i * 3.4 + dw
                 beast.spike(extras, [P(s, h, w), P(s, h + dh, w)], [3.2 * M, 0.3 * M], 4, TOOTH, ivory * 0.85, bone=bone, flat=0.6)
-    beast.eyeball(extras, P(EYE[0] + 0.8, EYE[1] + 0.2, EYE[2] - 1.2), EYE_R * M, (0.52, -0.85, 0.02), IRIS, (5, 3, 2)[detail], (16, 10, 6)[detail], bone="head")
+    beast.eyeball(extras, P(EYE[0] + 0.8, EYE[1] + 0.2, EYE[2] - 1.9), EYE_R * M, (0.52, -0.85, 0.02), IRIS, (5, 3, 2)[detail], (16, 10, 6)[detail], bone="head")
     extras.mirror(start)
 
 
@@ -218,7 +237,7 @@ def eye_paint(r, ang, u, v, noise):
     """Yellow-green iris with a small round pupil."""
     q = np.stack([np.cos(ang) * 11, np.sin(ang) * 11, r * 2.2], -1).reshape(-1, 3)
     fibre = noise(q, 0.6, 3).reshape(r.shape)
-    c = mix(hex_rgb("#8d7f22"), hex_rgb("#e3d870"), np.clip(0.5 + 0.8 * fibre + 0.6 * (r - 0.3), 0, 1))
+    c = mix(hex_rgb("#756a24"), hex_rgb("#c9bd66"), np.clip(0.5 + 0.8 * fibre + 0.6 * (r - 0.3), 0, 1))
     c = mix(c, hex_rgb("#5a3f12"), 1 - smooth(0.17, 0.27, r))
     c = mix(c, np.array([0.003, 0.003, 0.003]), 1 - smooth(0.145, 0.170, r))
     c = mix(c, hex_rgb("#15120a"), smooth(0.44, 0.53, r))
@@ -228,34 +247,45 @@ def eye_paint(r, ang, u, v, noise):
 def fur_cards(extras, field, coat, flow, density):
     rng = np.random.default_rng(12)
 
-    def tint(p):
-        n = field.normal(p, 0.01)
-        return np.clip(coat(p, n) * 1.95, 0, 1)
-
-    def patch(count, seed, accept, length, width, lift, kinds=HAIR[:3], segments=2, dull=1.0, dirs=None):
+    def patch(count, seed, accept, length, width, lift, segments=1, gain=1.22, kinds=HAIR[:3]):
         count = int(count * density)
         if not count:
             return
         p = beast.scatter(field, count, seed, lambda q, n: accept(*plate_xy(q), n) * 1.0)
-        beast.cards(extras, field, p, flow(p, field.normal(p, 0.01)) if dirs is None else dirs, length * M / density ** 0.25, width * M / density ** 0.4, lift, tint(p) * dull, rng, kinds, segments=segments)
+        n = field.normal(p, 0.01)
+        beast.cards(extras, field, p, flow(p, n), length * M / density ** 0.25, width * M / density ** 0.4, lift, beast.tint_of(coat, field, p, n, gain), rng, kinds, segments=segments)
 
     # Swept cheek ruff and throat.
-    patch(150, 1, lambda s, h, w, n: (s > 170) * (s < 222) * (h > 556) * (h < 640) * (w > 24), 42, 17, 0.55, dull=1.12)
-    patch(110, 2, lambda s, h, w, n: (s > 222) * (s < 330) * (h > 590) * (h < 735) * (w < 62) * (n[:, 1] < 0.2), 34, 17, 0.30)
-    patch(30, 3, lambda s, h, w, n: (s > 134) * (s < 172) * (h > 629) * (n[:, 2] < -0.3) * (w < 20), 12, 8, 0.30, segments=1, dull=1.1)
+    patch(230, 1, lambda s, h, w, n: (s > 172) * (s < 224) * (h > 552) * (h < 640) * (w > 22), 38, 11, 0.42, gain=1.35)
+    patch(230, 2, lambda s, h, w, n: (s > 222) * (s < 335) * (h > 590) * (h < 740) * (w < 64) * (n[:, 1] < 0.2), 30, 11, 0.26)
+    patch(30, 3, lambda s, h, w, n: (s > 146) * (s < 176) * (h > 628) * (n[:, 2] < -0.3) * (w < 20), 13, 6, 0.30)
     # Belly fringe, breeches, tail underside.
-    patch(110, 4, lambda s, h, w, n: (s > 395) * (s < 600) * (n[:, 2] < -0.25) * (h > 660) * (h < 745), 25, 17, 0.30)
-    patch(80, 5, lambda s, h, w, n: (s > 640) * (s < 712) * (h > 600) * (h < 790) * (n[:, 1] > 0.3), 22, 14, 0.30, segments=1)
-    patch(70, 6, lambda s, h, w, n: (s > 706) * (n[:, 1] < 0.1) * (n[:, 2] < 0.2) * (s < 925), 20, 12, 0.30, segments=1)
-    # Short coat over the flanks breaks up the outline and catches rim light.
-    patch(190, 7, lambda s, h, w, n: (s > 225) * (s < 700) * (h < 760) * (w > 26) * (np.abs(n[:, 2]) < 0.85) * 0.8, 21, 15, 0.16, segments=1)
-    patch(50, 8, lambda s, h, w, n: (h > 740) * (h < 860) * (n[:, 1] > 0.3), 13, 9, 0.28, segments=1)
+    patch(210, 4, lambda s, h, w, n: (s > 395) * (s < 600) * (n[:, 2] < -0.25) * (h > 660) * (h < 745), 22, 11, 0.26)
+    patch(130, 5, lambda s, h, w, n: (s > 640) * (s < 712) * (h > 600) * (h < 790) * (n[:, 1] > 0.3), 20, 10, 0.24)
+    patch(130, 6, lambda s, h, w, n: (s > 706) * (n[:, 1] < 0.1) * (n[:, 2] < 0.2) * (s < 925), 18, 9, 0.24)
+    # A close layer over the flanks and limbs breaks up the outline and catches rim light.
+    patch(420, 7, lambda s, h, w, n: (s > 225) * (s < 705) * (h < 770) * (w > 24) * (np.abs(n[:, 2]) < 0.9), 20, 10, 0.10)
+    patch(90, 8, lambda s, h, w, n: (h > 740) * (h < 862) * (n[:, 1] > 0.0), 13, 7, 0.20)
+    # Crown, brow and cheeks, lengthening towards the ruff.
+    patch(210, 9, lambda s, h, w, n: (s > 148) * (s < 235) * (h < 545) * (h > 492) * (n[:, 2] > 0.1) * (w < 46), 16, 7, 0.22)
+    patch(110, 10, lambda s, h, w, n: (s > 158) * (s < 200) * (h > 556) * (h < 606) * (w > 30), 18, 7.5, 0.20)
+    start = len(extras.rows)
+    if density == 1:  # Whiskers: hair-thin blades from the pads.
+        for i in range(6):
+            root = field.snap(np.array([P(116 + 4.2 * (i % 3), 586 + 4 * (i // 2), 25)]))[0]
+            out = unit(np.array([1.0, 0.75 + 0.16 * (i % 3), 0.10 - 0.16 * (i // 2)]))
+            t = np.array([0, 0.5, 1.0])[:, None] * 46 * M
+            mid = root + out * t + np.array([0, 0.1, -0.35]) * t * t / (46 * M)
+            thin = np.array([0, 0, 1.0]) * np.array([0.42, 0.32, 0.05])[:, None] * M
+            v = np.stack([mid - thin, mid + thin], 1).reshape(-1, 3)
+            extras.add(v, beast.ribbon_faces(3, 2), beast.cell(np.full(6, 0.5), np.full(6, 0.5), *beast.FLAT), (1, 0.98, 0.92), root, np.tile([0.3, -0.5, 0.8], (6, 1)), "head")
+    extras.mirror(start)
 
     # Ear tufts, ear rims and the down inside the ear.
     start = len(extras.rows)
     count = max(2, int(7 * density))
     root = field.snap(np.array([P(212 + rng.normal(0, .8), 474 + rng.uniform(-2, 7), 67 + rng.normal(0, 1.0)) for _ in range(count)]))
-    beast.cards(extras, field, root, np.tile([0.12, 0.10, 1.0], (count, 1)), 38 * M, 7 * M, 0.03, (0.045, 0.04, 0.035), rng, HAIR[3:], bend=0.1)
+    beast.cards(extras, field, root, unit(np.array([0.16, 0.12, 1.0]) + rng.normal(0, 0.09, (count, 3))), 38 * M, 7 * M, 0.03, (0.045, 0.04, 0.035), rng, HAIR[3:], bend=0.1, free=True)
     count = int(16 * density)
     if count:
         t = rng.uniform(0, 1, count)
@@ -333,14 +363,14 @@ def build_lynx(render=True):
     field = sculpt(0.0042)
     coat = Coat()
     flow = beast.flow_field(guides())
-    body = beast.lowpoly(field, "skin", 8200, keep, texture_weight)
+    body = beast.lowpoly(field, "skin", 7600, keep, texture_weight)
     maps, normals = beast.bake_skin("crag_lynx", beast.TEXTURE, field, body, bake_coat(coat), strands, flow)
     skin = build.material("crag_lynx_skin", maps)
     parts = build.material("crag_lynx_parts", beast.atlas("crag_lynx", 81, eye_paint), alpha="MASK", tinted=True, double=True)
     rig = build.armature("crag_lynx_rig", BONES)
     names, rows = weigh()
     objects = []
-    for level, (tris, density) in enumerate(((8200, 1.0), (3400, 0.34), (1000, 0.0))):
+    for level, (tris, density) in enumerate(((7600, 1.0), (3200, 0.30), (1000, 0.0))):
         if level:
             build.reduce(body, tris)
             normals = field.normal(build.read_mesh(body)[0], 0.007)

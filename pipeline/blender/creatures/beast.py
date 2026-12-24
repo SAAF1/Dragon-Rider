@@ -2,6 +2,7 @@
 import os
 
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
 import common
@@ -91,8 +92,6 @@ def plates(extras, field, points, dirs, length, width, lift, keel, tint, rng, si
         for (q, a, b, half), g in zip(flat, ground):
             rise = lift[i] * b ** 1.6 + (keel[i] * (0.55 + 0.45 * b) if a == 0 else 0) + 0.0028
             tip = g + z * rise
-            if b == 1:  # Tips stand clear of a surface that curves away.
-                tip = q * 0.55 + g * 0.45 + z * rise
             top.append(tip)
             uv.append((0.5 + a * half * 0.46, 0.03 + 0.94 * b))
             low.append(g - z * sink if b < 1 else tip - z * 0.004 - y * 0.006)
@@ -168,12 +167,15 @@ def eyeball(extras, centre, radius, look, box, rings=5, sides=14, reach=80, bone
     extras.add(np.asarray(centre) + v * radius, f, cell(uv[:, 0], uv[:, 1], *box), (1, 1, 1), centre, v, bone)
 
 
-def cards(extras, field, roots, dirs, length, width, lift, tints, rng, kinds, bend=0.35, segments=2, bone=None):
+def cards(extras, field, roots, dirs, length, width, lift, tints, rng, kinds, bend=0.35, segments=2, bone=None, free=False):
     """Hair cards that follow the coat. Lighting uses the skin's own normals, so they melt into the body."""
     roots = np.asarray(roots, float)
     normals = field.normal(roots, 0.012)
-    dirs = np.asarray(dirs, float)
-    dirs = unit(dirs - normals * (dirs * normals).sum(1, keepdims=True))
+    dirs = unit(np.asarray(dirs, float))
+    if free:  # Tufts stand on a tip, so they keep their own direction.
+        normals = unit(np.cross(dirs, np.cross(np.random.default_rng(3).normal(size=dirs.shape), dirs)))
+    else:
+        dirs = unit(dirs - normals * (dirs * normals).sum(1, keepdims=True))
     count = len(roots)
     length, width, lift = (np.broadcast_to(np.asarray(q, float), count) for q in (length, width, lift))
     tints = np.broadcast_to(tints, (count, 3))
@@ -184,7 +186,7 @@ def cards(extras, field, roots, dirs, length, width, lift, tints, rng, kinds, be
         y = unit(y + x * yaw)
         x = np.cross(y, z)
         ln, wd, rise = length[i] * rng.uniform(0.8, 1.2), width[i] * rng.uniform(0.85, 1.2), lift[i]
-        roll = rng.normal(0, 0.35)
+        roll = rng.normal(0, 0.22)
         x = x * np.cos(roll) + z * np.sin(roll)
         v, uv, n = [], [], []
         for s in np.linspace(0, 1, segments + 1):
@@ -200,10 +202,11 @@ def cards(extras, field, roots, dirs, length, width, lift, tints, rng, kinds, be
 # --- Atlas ---------------------------------------------------------------------------------------------------------
 
 HAIR = [(0, 256, 256, 384), (256, 256, 256, 384), (512, 256, 256, 384), (768, 256, 256, 384)]
+HORN = (0, 0, 1024, 256)
 CLAW, TOOTH, IRIS, FLAT = (0, 640, 256, 384), (256, 640, 256, 384), (512, 640, 256, 256), (768, 640, 256, 256)
 
 
-def atlas(name, seed, eye, horn="#6b655c", ribbed_horn=False):
+def atlas(name, seed, eye, horn="#6b655c", horn_joints=None):
     """Paint the extras texture. Hair, plates and horn are near-neutral, because the vertex tint colours them."""
     size = ATLAS
     rng = np.random.default_rng(seed)
@@ -235,44 +238,37 @@ def atlas(name, seed, eye, horn="#6b655c", ribbed_horn=False):
         c = mix(c, hex_rgb("#d6cdbf"), np.clip(0.62 * chip * smooth(0.25, 0.6, v) + 0.42 * ridge * smooth(0.2, 0.9, v) * (0.6 + 0.4 * grow), 0, 1))
         colour[at] = c
         height[at] = 2.6 * ridge + 1.3 * grow + 0.8 * pit + 0.55 * crease + 3.0 * smooth(0, 0.12, edge)
-        rough[at] = 0.56 + 0.12 * stain - 0.14 * chip - 0.10 * ridge + 0.1 * (1 - v)
+        rough[at] = 0.76 + 0.12 * stain - 0.14 * chip - 0.10 * ridge + 0.1 * (1 - v)
 
-    for k, b in enumerate(HAIR):  # Strands drawn one by one, thin and curved, in tapering clumps.
+    for k, b in enumerate(HAIR):  # One lock each: strands start at staggered heights and gather to a point, so no edge is square.
         at, u, v = box(b)
         cover, shade, relief = np.zeros(u.shape), np.zeros(u.shape), np.zeros(u.shape)
-        clumps = 5 if k < 3 else 3
-        centres = np.linspace(0.16, 0.84, clumps) + rng.normal(0, 0.03, clumps)
-        for s in range((260, 200, 150, 60)[k]):
-            j = int(rng.integers(clumps))
-            root = np.clip(centres[j] + rng.normal(0, 0.085 if k < 3 else 0.05), 0.03, 0.97)
-            tip = np.clip(centres[j] + rng.normal(0, 0.055 if k < 3 else 0.035), 0.03, 0.97)
-            end = rng.uniform(0.55, 0.99) if s % 3 else rng.uniform(0.30, 0.7)
-            wave = rng.normal(0, 0.016)
-            line = root + (tip - root) * v ** 1.3 + wave * np.sin(v * rng.uniform(3, 7))
-            thick = (0.0085 if k < 3 else 0.010) * np.clip(1 - (v / end) ** 2.2, 0, 1) ** 0.6 + 0.0022
+        count, spread, gather, thick0 = ((46, 0.20, 0.10, 0.021), (38, 0.23, 0.13, 0.020), (30, 0.21, 0.08, 0.020), (34, 0.16, 0.16, 0.013))[k]
+        for s in range(count):
+            side = np.clip(rng.normal(0, 1), -2, 2)
+            root, tip = 0.5 + side * spread, 0.5 + side * gather + rng.normal(0, 0.03)
+            begin = (0.02 + 0.16 * abs(side) + rng.uniform(0, 0.10)) if k < 3 else 0.0
+            end = np.clip(rng.uniform(0.70, 1.0) - 0.13 * abs(side), 0.3, 0.99)
+            line = root + (tip - root) * v ** 1.2 + rng.normal(0, 0.018) * np.sin(v * rng.uniform(3, 6)) + 0.05 * v * v
+            grow = np.clip((v - begin) / 0.10, 0, 1) * (v > begin)
+            thick = thick0 * np.clip(1 - np.clip(v / end, 0, 1) ** 2.6, 0, 1) ** 0.7 * np.clip(grow, 0.05, 1) + 0.001
             d = np.abs(u - line) / thick
-            on = np.clip(1.35 - d, 0, 1) * (v < end)
-            tone = rng.uniform(0.74, 1.12)
-            shade = np.where(on > 0.35, tone, shade)
-            relief = np.where(on > 0.35, 1 - d ** 2, relief)
+            on = np.clip(1.4 - d, 0, 1) * (v < end) * (v > begin)
+            tone = rng.uniform(0.78, 1.14)
+            hit = on > 0.35
+            shade, relief = np.where(hit, tone, shade), np.where(hit, 1 - d ** 2, relief)
             cover = np.maximum(cover, on)
-        root_fill = (1 - smooth(0.02, 0.14, v)) * (np.abs(u - 0.5) < 0.46)
-        cover = np.maximum(cover, root_fill)
-        shade = np.where(shade == 0, 0.7, shade)
-        c = shade * mix(0.82, 1.12, smooth(0.0, 0.75, v))
-        colour[at] = np.clip(c, 0, 1)[..., None] * np.array([1.0, 0.985, 0.96])
-        height[at], rough[at], alpha[at] = 1.6 * relief, 0.78, cover
+        # Transparent texels take the colour of nearby hair, so filtering never pulls in a dark fringe.
+        _, near = distance_transform_edt(shade == 0, return_indices=True)
+        shade = shade[tuple(near)]
+        colour[at] = np.clip(shade * mix(0.86, 1.10, smooth(0.0, 0.8, v)) * 0.88, 0, 1)[..., None] * np.array([1.0, 0.985, 0.96])
+        height[at], rough[at], alpha[at] = 1.2 * relief, 0.82, cover
 
     at, u, v = box(CLAW)
-    q = np.stack([np.cos(u * 6.283) * 3, np.sin(u * 6.283) * 3, v * (26 if ribbed_horn else 5)], -1).reshape(-1, 3)
+    q = np.stack([np.cos(u * 6.283) * 3, np.sin(u * 6.283) * 3, v * 5], -1).reshape(-1, 3)
     g, p2 = noise(q, 1.0, 3).reshape(u.shape), fine(q * 2.2, 1.0, 3).reshape(u.shape)
-    c = mix(hex_rgb(horn), hex_rgb("#2b2825"), smooth(0.05, 0.55, v)) if not ribbed_horn else np.broadcast_to(hex_rgb(horn), (*u.shape, 3))
-    ring = 0
-    if ribbed_horn:
-        ring = np.abs(np.sin((v * 15 + 0.10 * g) * np.pi)) ** 0.6
-        c = c * (0.55 + 0.6 * ring + 0.20 * g)[..., None]
-    colour[at] = c * (1 + 0.25 * g + 0.15 * p2)[..., None]
-    height[at], rough[at] = 1.2 * g + 0.6 * p2 + 6 * ring, 0.32 + 0.10 * g + (0.32 if ribbed_horn else 0)
+    colour[at] = mix(hex_rgb(horn), hex_rgb("#2b2825"), smooth(0.05, 0.55, v)) * (1 + 0.25 * g + 0.15 * p2)[..., None]
+    height[at], rough[at] = 1.2 * g + 0.6 * p2, 0.32 + 0.10 * g
 
     at, u, v = box(TOOTH)
     q = np.stack([u * 12, v * 4, 0 * u], -1).reshape(-1, 3)
@@ -285,8 +281,36 @@ def atlas(name, seed, eye, horn="#6b655c", ribbed_horn=False):
     colour[at], rough[at] = eye(r, ang, u, v, noise), np.where(r < 0.62, 0.035, 0.18)
     at, u, v = box(FLAT)
     colour[at], rough[at] = 0.85, 0.6
+    if horn_joints is not None:  # The ram has no armour, so its horns take that space.
+        at, u, v = box(HORN)
+        paint_basalt(at, u, v, horn_joints, colour, height, rough, noise, fine)
 
     return finish_maps(f"{name}_parts", colour, height, rough, alpha, 0.55)
+
+
+def paint_basalt(at, along, around, joints, colour, height, rough, noise, fine):
+    """Six column faces side by side, split by joints: pitted dark stone with worn arrises, lichen and dirt in the cracks."""
+    face = np.floor(around * 6)
+    across = around * 6 - face
+    drum = np.searchsorted(joints, along) - 1
+    # Joints wander a little from face to face.
+    q = np.stack([along * 60, around * 14, 0 * along], -1).reshape(-1, 3)
+    rough_noise, grain = noise(q, 1.0, 4).reshape(along.shape), fine(q * 3.5, 1.0, 3).reshape(along.shape)
+    broad = noise(q, 6.0, 2, 5).reshape(along.shape)
+    gap = np.min(np.abs(along[..., None] - np.asarray(joints)), axis=-1) + 0.0010 * rough_noise
+    crack = 1 - smooth(0.0010, 0.0036, gap)
+    lip = np.exp(-((gap - 0.0065) / 0.0028) ** 2)
+    arris = np.exp(-(np.minimum(across, 1 - across) / 0.07) ** 2)
+    tone = np.sin(face * 12.9 + drum * 78.2) * 43758.5 % 1
+    fissure = 1 - smooth(0.02, 0.10, np.abs(noise(q * [1.0, 0.35, 1], 2.2, 3, 21).reshape(along.shape)))
+    c = mix(hex_rgb("#33322f"), hex_rgb("#66625b"), np.clip(0.36 + 0.30 * tone + 0.26 * rough_noise + 0.18 * broad, 0, 1))
+    c = c * (1 + 0.28 * grain)[..., None]
+    c = mix(c, hex_rgb("#a09a8e"), np.clip((0.42 * arris + 0.30 * lip) * (0.55 + 0.6 * rough_noise), 0, 0.75))
+    c = mix(c, hex_rgb("#7d7f63"), 0.55 * smooth(0.45, 0.9, broad + 0.4 * rough_noise) * (1 - crack))
+    c = mix(c, hex_rgb("#12100f"), np.clip(0.92 * crack + 0.55 * fissure * (1 - arris), 0, 1))
+    colour[at] = np.clip(c, 0.003, 1)
+    height[at] = 5.0 * (1 - crack) + 1.5 * rough_noise + 1.1 * grain - 1.6 * fissure - 1.2 * arris
+    rough[at] = 0.74 + 0.12 * rough_noise - 0.16 * arris
 
 
 def finish_maps(name, colour, height, rough, alpha, strength):
@@ -371,6 +395,12 @@ def bake_skin(name, size, field, obj, coat, strands, flow, scale=1.0):
     orm = np.dstack([canvas.spread(np.clip(occ, 0, 1)), canvas.spread(rough), np.zeros((size, size))])
     maps = build.write_maps(name, np.clip(canvas.spread(colour), 0.002, 0.95), canvas.normal_map(normal), orm)
     return maps, vn
+
+
+def tint_of(coat, field, p, n, gain=1.22):
+    """Card colour that matches the baked skin at the root."""
+    occ = 0.45 * field.occlusion(p, n, 0.16) + 0.55 * field.occlusion(p, n, 0.045, 2)
+    return np.clip(coat(p, n) * mix(0.62, 1.0, occ ** 0.8)[:, None] * gain, 0, 1)
 
 
 def scatter(field, n, seed, accept):
