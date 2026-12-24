@@ -81,3 +81,15 @@ VILLAGER = {
     "haul": (1.4, True, haul(), {}),
     "hammer": (0.70, True, hammer(), {"at": 0.0}),
 }
+
+
+def horn():
+    """The great horn, held in both hands and blown towards the sky."""
+    hold = {**IDLE, "handR": (-0.02, 0.27, -0.20), "handL": (0.0, 0.40, -0.17), **both(elbow=(0.7, -0.6, -0.7), aim=(1,), grip=(0.9,), palm=(-0.6, -0.3, -0.7), point=(-0.75, 0.6, 0.2))}
+    breath = {**hold, "handR": (-0.10, 0.20, 0.12), "handL": (-0.04, 0.42, 0.17), "spine": (-10, 0, 0), "head": (-10, 0, 0), "pos": (0, -0.01, 0.0), **both(shrug=(10, 4), elbow=(0.9, -0.2, -0.5))}
+    blow = {**breath, "handR": (-0.10, 0.19, 0.145), "handL": (-0.04, 0.40, 0.24), "spine": (-13, 0, 0), "head": (-20, 0, 0), "pos": (0, -0.015, -0.01), **both(shrug=(4, 4), elbow=(0.9, -0.2, -0.5))}
+    return curve([(0, IDLE), (0.6, hold), (1.2, breath), (1.55, blow), (3.8, {**blow, "spine": (-7, 0, 0), "head": (-16, 0, 0)}), (4.4, hold), (5.2, IDLE)], False, 5.2, lag={"head": 0.03})
+
+
+RIDER = {**EVERYDAY, **{k: VILLAGER[k] for k in ("talk", "listen", "wave")}, **{k: KAEL[k] for k in ("stagger", "ride", "ride_lean_left", "ride_lean_right", "ride_crouch")}}
+ELDER = {**EVERYDAY, **{k: VILLAGER[k] for k in ("talk", "listen", "wave", "cower")}, "horn": (5.2, False, horn(), {"at": 1.55})}

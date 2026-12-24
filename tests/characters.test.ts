@@ -33,6 +33,11 @@ const VILLAGER = {
 };
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
 CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
+/** Seen up close in the story, so their first level is richer. Astrid's counts her separate head, brows and lashes. */
+const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger'] };
+CAST.astrid = { ...RIDER, triangles: [51_000, 11_100, 1200], megabytes: 6, tall: ['head', 1.47, 1.58] };
+CAST.soren = { ...RIDER, triangles: [32_000, 10_100, 1200], tall: ['head', 1.55, 1.68] };
+CAST.halvard = { ...VILLAGER, triangles: [34_000, 11_100, 1200], clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {

@@ -5,7 +5,7 @@ Turns the generated sculpts in `assets/raw` into rigged, animated game models.
 ```bash
 .venv/bin/python pipeline/blender/characters/kael.py --model      # about 4 minutes on 4 CPUs
 .venv/bin/python pipeline/blender/characters/animal.py crag_lynx crag_ram --model
-.venv/bin/python pipeline/blender/characters/people.py villager_a villager_b --model   # about 2 minutes each
+.venv/bin/python pipeline/blender/characters/people.py villager_a villager_b astrid soren halvard --model   # about 2 minutes each
 ```
 
 Without `--model` only the clips are keyed again on the model kept in `.cache/characters`, which takes under a minute. Delete `.cache/characters/<sculpt>.blend` after changing `outer_skin()`.
@@ -15,7 +15,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `sculpt.py` | Removes hidden inner walls, reduces, unwraps, bakes, makes levels of detail |
 | `photo.py` | Finds where the reference picture was taken from and lays its detail on the model |
 | `weights.py` | Skin weights measured through the inside of the body |
-| `hair.py` | Kael's brows, lashes and stray hairs as strands, and her irises |
+| `hair.py` | Brows, lashes and stray hairs as strands, and irises, for Kael and Astrid; moist eyes for Soren and Halvard |
 | `motion.py`, `kael_clips.py` | Poses from hand, foot and gaze targets; Kael's clips |
 | `people.py`, `people_clips.py` | Everybody else, on Kael's skeleton. `photo.fitted()` finds the camera of a new picture by itself |
 | `animal_clips.py` | Clips of the lynx and ram, on top of `../creatures/gaits.py` |
@@ -23,13 +23,15 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `finish.py` | Keys clips, adds sockets and clip facts |
 | `look.mjs` | Pictures from the game's renderer: `node .../look.mjs kael face`, `portrait`, `levels`, or `clips walk,run front` |
 
+Soren has no use for `soren_head_base` (its beard is open underneath) and Halvard's never came out of the generator. Both get their portrait laid straight onto the body sculpt's own head.
+
 In the game, `src/characters/figure.ts` loads and plays them, and `src/characters/skin.ts` holds the skin and leather shader. `src/characters/rider.ts` puts Kael and the gear on Vael.
 
 ## Sources
 
 | What | From | Licence |
 |---|---|---|
-| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
+| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 

@@ -81,6 +81,7 @@ class Camera:
         data.sensor_width, data.lens, data.clip_end = 36, 36 * self.focal * times, 100
         data.shift_x, data.shift_y = (x - 512) * times / 1024, (512 - y) * times / 1024
         scene.camera, scene.render.engine = cam, "CYCLES"
+        world, scene.world = scene.world, None  # black behind the figure
         scene.cycles.samples, scene.cycles.use_denoising = 8, False
         scene.render.resolution_x = scene.render.resolution_y = size
         scene.view_settings.view_transform = "Standard"
@@ -91,6 +92,7 @@ class Camera:
         bpy.ops.render.render(write_still=True)
         for o, was in shown:
             o.hide_render = was
+        scene.world = world
         bpy.data.objects.remove(cam)
         for mat in obj.data.materials:
             tree = mat.node_tree
@@ -149,13 +151,14 @@ def registered(a, b, in_a, in_b, hold=0.14, windows=((18, 4), (13, 3), (9, 2), (
 
 
 class Projection:
-    def __init__(self, name, obj, camera, picture, mirror, grey=False):
-        """obj: the sculpt in the space the camera was found in. grey: the backdrop has no tint, so go by smoothness from the edges inwards."""
+    def __init__(self, name, obj, camera, picture, mirror, grey=False, margin=None, hold=0.14, leave=None):
+        """obj: the sculpt in the space the camera was found in. grey: the backdrop has no tint, so go by smoothness from the edges inwards.
+        margin: pixels to stay away from the outline. hold: see registered(). leave: a part (left, right, top, bottom) not to use."""
         size = 1024
         raw = camera.picture(picture)
         v, f = build.arrays(obj)
         self.tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
-        self.views = []
+        self.views, self.whole = [], []
         for flip in ([False, True] if mirror else [False]):
             cam = camera.mirrored() if flip else camera
             photo = raw[:, ::-1] if flip else raw
@@ -172,18 +175,22 @@ class Projection:
             top = size * 3 // 10
             figure[:top] = ndimage.binary_fill_holes(figure)[:top]
             grey = lambda im: (im @ np.float32([0.3, 0.59, 0.11]))[::2, ::2]
-            half = registered(grey(seen), grey(photo), (seen.max(2) > 0.01)[::2, ::2], figure[::2, ::2])
+            half = registered(grey(seen), grey(photo), (seen.max(2) > 0.01)[::2, ::2], figure[::2, ::2], hold)
             flow = np.stack([ndimage.zoom(k, 2, order=1) * 2 for k in half])
             print(f"{name}: features moved {np.median(np.hypot(*flow)[figure]):.1f} pixels")
-            solid = ndimage.binary_erosion(figure, iterations=round(5 * max(1, camera.crop[2] * 0.8)))  # enlarged pictures have wider soft edges
+            solid = ndimage.binary_erosion(figure, iterations=margin or round(5 * max(1, camera.crop[2] * 0.8)))  # enlarged pictures have wider soft edges
+            if leave:
+                left, right, top_, bottom = leave
+                solid[top_:bottom, slice(size - right, size - left) if flip else slice(left, right)] = False
             self.views.append((cam, evened(photo, figure), solid, flow))
+            self.whole.append(ndimage.binary_erosion(figure, iterations=4) & (solid if leave else True))
 
-    def look(self, p, n, clear=0.006):
+    def look(self, p, n, clear=0.006, loose=False):
         """For points p facing n: [(colour, trust 0..1, (down, right) in the picture)] of each view.
 
-        clear: how far in front of a point something must be to hide it."""
+        clear: how far in front of a point something must be to hide it. loose: also trust slanting surfaces and the outline."""
         out, clear = [], np.broadcast_to(clear, len(p))
-        for cam, photo, solid, flow in self.views:
+        for (cam, photo, solid, flow), whole in zip(self.views, self.whole):
             to = cam.at - p
             far = np.linalg.norm(to, axis=1)
             to /= far[:, None]
@@ -192,7 +199,7 @@ class Projection:
             dy, dx = (ndimage.map_coordinates(k, [y, x], order=1, mode="nearest") for k in flow)
             at = [y + dy, x + dx]
             colour = np.stack([ndimage.map_coordinates(photo[..., k], at, order=3, mode="nearest", prefilter=True) for k in range(3)], 1)
-            trust = np.clip((facing - 0.18) / 0.45, 0, 1) * (ndimage.map_coordinates(solid.astype(np.float32), at, order=1) > 0.9)
+            trust = np.clip((facing - 0.02) / 0.15 if loose else (facing - 0.18) / 0.45, 0, 1) * (ndimage.map_coordinates((whole if loose else solid).astype(np.float32), at, order=1) > 0.9)
             for i in np.flatnonzero(trust > 0):
                 if self.tree.ray_cast(Vector(p[i] + n[i] * 0.006 + to[i] * (clear[i] - 0.006)), Vector(to[i]), far[i] - 0.01)[0] is not None:
                     trust[i] = 0
@@ -243,8 +250,10 @@ def canvas_blur(canvas, values, sigma):
     return ndimage.gaussian_filter(canvas.spread(values), sigma)[canvas.mask]
 
 
-def matched(base, photo, trust, p, skinny, near=250):
-    """The generator's colours, shifted to the picture's. Each place follows the nearest places of a like colour that the camera saw."""
+def matched(base, photo, trust, p, skinny, near=250, tint=9.0):
+    """The generator's colours, shifted to the picture's. Each place follows the nearest places of a like colour that the camera saw.
+
+    tint: how far the colours may drift apart from each other, which matters where they are carried far."""
     known = np.flatnonzero(trust > 0.6)
     known = np.random.default_rng(0).choice(known, min(len(known), 60000), replace=False)
     key = np.c_[p, base * 0.12, skinny * 0.3]
@@ -253,4 +262,5 @@ def matched(base, photo, trust, p, skinny, near=250):
     level = lambda c: np.log(c + 0.05)  # the offset keeps near-black from turning into a colour
     shift = (level(photo[known]) - level(base[known]))[near].mean(1)
     shift = shift[cKDTree(key[some]).query(key, k=6, workers=-1)[1]].mean(1)
+    shift = shift.mean(1, keepdims=True) + np.clip(shift - shift.mean(1, keepdims=True), -tint, tint)
     return np.clip(np.exp(level(base) + np.clip(shift, -0.6, 0.9)) - 0.05, 0.02, 1)
