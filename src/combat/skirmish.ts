@@ -48,6 +48,8 @@ export class Skirmish implements WorldPart {
   fight?: Fight | undefined;
   private readonly flames = new Flames();
   private readonly rivals: Rival[] = [];
+  /** Everyone who fights against Vael, in the air. */
+  get flyers(): Flyer[] { return this.rivals.map((r) => r.flyer); }
   private session?: FlightSession;
   private rocks?: Collider;
   private readonly air = stillAir();

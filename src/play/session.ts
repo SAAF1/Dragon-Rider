@@ -90,7 +90,7 @@ const facing = new THREE.Quaternion(), angles = new THREE.Euler();
 export class FlightSession {
   readonly state: FlightState;
   readonly notice: FlightNotice = { stall: false, edge: false, crash: false, thermal: false, jet: false };
-  private readonly flyer: Flyer;
+  readonly flyer: Flyer;
   private chase: ChaseCamera;
   /** Lets Kael jump off and be caught. Flights without one have no vault. */
   leap?: Leap | undefined;
