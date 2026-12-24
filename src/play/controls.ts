@@ -10,6 +10,8 @@ export const KEYS = {
   tuck: ['ShiftLeft', 'ShiftRight'],
   flare: ['KeyE'],
   gust: ['KeyQ'],
+  breath: ['KeyR'],
+  lock: ['KeyC'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -24,6 +26,8 @@ export const FOOT_KEYS = {
 } as const;
 /** The four direction keys in the order they lie under the hand. */
 export const STEER_KEYS = [FOOT_KEYS.up[0], FOOT_KEYS.left[0], FOOT_KEYS.down[0], FOOT_KEYS.right[0]] as const;
+/** Both hands of the foot keys that strike also make Vael spit. */
+const SPIT = ['KeyF', 'KeyR'] as const;
 type FootAction = keyof typeof FOOT_KEYS;
 const KNOWN = new Set<string>([...Object.values(KEYS), ...Object.values(FOOT_KEYS)].flat());
 const PAUSE: readonly string[] = KEYS.pause;
@@ -37,7 +41,7 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], pause: 9 } as const;
+const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], pause: 9 } as const;
 const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
 const LOOK = { mouse: 0.0024, stick: 2.8 };
@@ -64,6 +68,11 @@ export class Controls {
   private readonly pilot = idlePilot();
   /** The hook was thrown since the last read() in flight. */
   hooked = false;
+  /** Breath is held in flight, and the target key went down since the last read(). */
+  fire = false;
+  aimed = false;
+  /** Vael should spit embers, for as long as the key is down. */
+  spitting = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
@@ -182,8 +191,14 @@ export class Controls {
     const pad = this.poll();
     const pressed = !!pad?.buttons[2]?.pressed;
     this.hooked = FOOT_KEYS.tool.some((code) => this.tapped.has(code)) || (pressed && !this.padHeld.has('hook'));
+    this.spitting = this.active && (SPIT.some((code) => this.held.has(code) || this.tapped.has(code)) || !!pad?.buttons[3]?.pressed);
     if (pressed) this.padHeld.add('hook');
     else this.padHeld.delete('hook');
+    const locks = PAD.lock.some((i) => pad?.buttons[i]?.pressed);
+    this.aimed = this.active && (KEYS.lock.some((code) => this.tapped.has(code)) || (locks && !this.padHeld.has('lock')));
+    if (locks) this.padHeld.add('lock');
+    else this.padHeld.delete('lock');
+    this.fire = this.active && (KEYS.breath.some((code) => this.held.has(code) || this.tapped.has(code)) || PAD.breath.some((i) => !!pad?.buttons[i]?.pressed));
     this.tapped.clear();
     this.look.x = this.look.y = 0;
     if (!this.active) return Object.assign(pilot, idlePilot());

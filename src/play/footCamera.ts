@@ -8,6 +8,10 @@ const RADIUS = 0.42;
 const DISTANCE = 4.3;
 const HEIGHT = 1.55;
 const FOV = 60;
+/** Metres kept from rough rock, unless that would bring the camera closer than this to the walker. */
+const BERTH = 1.35, CLOSE = 1.9;
+/** Metres of open air wanted above the line of sight, and the tilt from which the camera looks where there is less. */
+const ROOF = 1, STOOP = 0.06;
 /** Seconds without a hand on the camera until it drifts back behind the walker. */
 const PATIENCE = 1.4;
 
@@ -38,7 +42,11 @@ export class FootCamera {
 
   /** A heading worth watching, for example in a fight. The camera turns to it sooner and stands further back. */
   attend?: number;
+  /** Among natural rock, which is drawn up to a metre and a half rougher than it is felt: keep well away from it. */
+  wary = false;
   private back = 1;
+  /** 0..1: how far the camera stoops under a low roof. */
+  private stoop = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly solids: Collider) {}
 
@@ -47,7 +55,7 @@ export class FootCamera {
     this.yaw = yaw;
     this.tilt = tilt;
     this.reach = DISTANCE;
-    this.lift = this.shotShare = 0;
+    this.lift = this.shotShare = this.stoop = 0;
     this.shot = undefined;
     this.fresh = true;
     this.age = Infinity;
@@ -86,9 +94,14 @@ export class FootCamera {
     body.set(feet.x, height + 0.85, feet.z);
     pivot.set(feet.x, height + HEIGHT, feet.z);
     pivot.lerpVectors(body, pivot, this.solids.sweep(body, pivot, 0.25));
-    const level = Math.cos(this.tilt);
-    goal.set(-Math.sin(this.yaw) * level, -Math.sin(this.tilt), -Math.cos(this.yaw) * level).multiplyScalar(distance).add(pivot);
-    const free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * distance);
+    const aim = (tilt: number) => goal.set(-Math.sin(this.yaw) * Math.cos(tilt), -Math.sin(tilt), -Math.cos(this.yaw) * Math.cos(tilt)).multiplyScalar(distance).add(pivot);
+    // Rock is drawn rougher than it is felt, so a roof just above the line of sight can hang into the picture. Look from lower down
+    aim(this.tilt).y += ROOF;
+    const low = this.solids.sweep(body.copy(pivot).setY(pivot.y + ROOF), goal, RADIUS) < 1;
+    this.stoop += ((low ? 1 : 0) - this.stoop) * follow(low ? 5 : 1.5);
+    aim(this.tilt + Math.max(STOOP - this.tilt, 0) * this.stoop);
+    let free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * distance);
+    if (this.wary) free = Math.max(Math.min(free, CLOSE), this.solids.sweep(pivot, goal, BERTH) * distance);
     this.reach = Math.min(free, this.reach + (distance - this.reach) * follow(3));
     eye.copy(pivot).lerp(goal, this.reach / distance);
     look.copy(pivot).lerp(goal, -1);

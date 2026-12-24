@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Collider } from '../physics/collider';
 import { Bumper } from '../physics/contact';
-import { GLIDER, idlePilot, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot } from '../physics/flightModel';
+import { GLIDER, idlePilot, setGroundVelocity, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot } from '../physics/flightModel';
 import { stillAir, windAt, type Thermal } from '../physics/wind';
 import { WALK, Walker } from '../physics/walker';
 import { ChaseCamera } from '../play/chaseCamera';
@@ -18,6 +18,8 @@ const LAUNCH = 11;
 const ROOM = 3.5;
 const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
+/** How a held flare brings the glider down onto a landing place: from how far, how high above it, and how firmly. */
+const PERCH = { reach: 48, above: 26, grip: 2.2 };
 
 export interface Hold { /** Where the hook bites. */ at: THREE.Vector3; /** Where Kael lands. */ to: THREE.Vector3; /** Metres from which it can be thrown. */ reach: number }
 
@@ -40,6 +42,8 @@ export class Hero {
   /** What the scene allows. */
   mayGlide = false;
   hold?: Hold;
+  /** Where a flaring glider means to land. */
+  perch?: THREE.Vector3;
   /** Scenes may stop Kael and choose a pose. */
   still?: Act;
   armed = false;
@@ -87,7 +91,7 @@ export class Hero {
   put(at: THREE.Vector3, heading: number): void {
     this.mode = 'walk';
     this.flight = undefined;
-    this.hold = this.still = undefined;
+    this.hold = this.still = this.perch = undefined;
     this.armed = this.mayGlide = false;
     this.stunned = 0;
     this.lift = 0;
@@ -96,6 +100,7 @@ export class Hero {
     this.heading = heading;
     this.position.set(this.walker.position.x, this.walker.position.y, this.walker.position.z);
     this.camera.cut(heading);
+    this.camera.wary = false;
   }
 
   knock(from: { x: number; z: number }): void {
@@ -186,6 +191,7 @@ export class Hero {
       windAt(s.position, air, this.thermals, []);
       const water = swellHeight(s.position.x, s.position.z, time);
       stepFlight(s, pilot ?? idlePilot(), air.wind, s.position.y - water, GLIDER);
+      if (pilot && pilot.flare > 0.5) this.settle(s);
       const speed = Math.hypot(s.air.x + s.wind.x, s.air.z + s.wind.z);
       bumper.resolve(s, water);
       impact = Math.max(impact, bumper.impact);
@@ -196,6 +202,17 @@ export class Hero {
     this.heading = s.heading;
     this.position.set(before.x + (s.position.x - before.x) * k, before.y + (s.position.y - before.y) * k, before.z + (s.position.z - before.z) * k);
     chase.update({ x: this.position.x, y: this.position.y, z: this.position.z, heading: s.heading, pitch: s.pitch, bank: s.bank }, s, impact, (x, z) => swellHeight(x, z, time), time, dt);
+  }
+
+  /** A held flare near the landing place lets the glider down onto it, instead of floating over and past. */
+  private settle(s: FlightState): void {
+    const { perch } = this;
+    if (!perch) return;
+    const dx = perch.x - s.position.x, dz = perch.z - s.position.z, above = s.position.y - perch.y, far = Math.hypot(dx, dz);
+    if (far > PERCH.reach || above < -1 || above > PERCH.above) return;
+    const share = 1 - Math.exp(-PERCH.grip * STEP), pace = THREE.MathUtils.clamp(far * 0.55, 3, 13), left = Math.max(far / pace, 1);
+    const to = (now: number, goal: number) => now + (goal - now) * share;
+    setGroundVelocity(s, to(s.air.x + s.wind.x, (dx / Math.max(far, 1)) * pace), to(s.air.y + s.wind.y, -Math.max(above, 0) / left - 1.2), to(s.air.z + s.wind.z, (dz / Math.max(far, 1)) * pace));
   }
 
   private touchDown(speed: number): void {

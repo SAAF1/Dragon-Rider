@@ -2,12 +2,10 @@ import * as THREE from 'three/webgpu';
 import { AIR } from '../light/worldField';
 import { audio } from '../audio';
 import type { Rider } from '../characters/rider';
-import type { Dragon, FlightAttitude } from '../dragon/dragon';
+import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
-import { steadyMotion } from '../dragon/flight';
 import { Collider, type Solid } from '../physics/collider';
-import { Bumper } from '../physics/contact';
-import { idlePilot, rollOver, startFlight, STEP, stepFlight, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
+import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt, type Jet } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
@@ -15,6 +13,7 @@ import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
 import type { FlightEffects } from './flightEffects';
+import { Flyer } from './flyer';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
 const LONGEST_FRAME = 0.1;
@@ -80,24 +79,13 @@ const facing = new THREE.Quaternion(), angles = new THREE.Euler();
 export class FlightSession {
   readonly state: FlightState;
   readonly notice: FlightNotice = { stall: false, edge: false, crash: false, thermal: false, jet: false };
-  private readonly bumper: Bumper;
+  private readonly flyer: Flyer;
   private readonly chase: ChaseCamera;
   private readonly air = stillAir();
   private readonly jets: readonly Jet[];
   private readonly wish = idlePilot();
-  /** The dragon one step ago, to draw it between steps. */
-  private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
-  private readonly drawn: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
-  private readonly motion = steadyMotion();
-  /** The full roll one step ago, and as last drawn. */
-  private spun = 0;
-  private lastSpin = 0;
   private gusting = false;
-  /** The hardest knock since the last frame, as the change of velocity that it gave. */
-  private readonly knock = new THREE.Vector3();
   private sore = 0;
-  private left = 0;
-  private flown = 0;
   private crashed = -Infinity;
   private impact = 0;
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
@@ -113,78 +101,41 @@ export class FlightSession {
     if (from) start.set(from.at.x, from.at.y, from.at.z);
     const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.jets = [...JETS, ...(from?.jets ?? [])];
-    this.state = startFlight(start, heading, START_SPEED);
-    this.remember();
-    this.bumper = new Bumper(rocks, start);
+    this.flyer = new Flyer(rocks, start, heading, START_SPEED);
+    this.state = this.flyer.state;
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
 
   /** time is the world's clock, which also moves the sea. dt is the time since the last frame. */
   update(pilot: Pilot, time: number, dt: number): void {
-    const { state: s, air, notice, drawn, before, motion } = this;
+    const { state: s, air, notice, flyer } = this, { bumper, drawn, motion } = flyer;
     const passed = Math.min(dt, LONGEST_FRAME);
-    this.left += passed;
-    this.knock.set(0, 0, 0);
+    flyer.begin(passed);
     this.guide(pilot);
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
-    while (this.left >= STEP) {
-      this.left -= STEP;
-      this.flown += STEP;
-      this.remember();
-      const water = swellHeight(s.position.x, s.position.z, time);
-      windAt(s.position, air, THERMALS, this.jets);
-      stepFlight(s, this.wish, air.wind, s.position.y - water);
-      const { x, y, z } = s.air;
-      this.bumper.resolve(s, water);
-      jolt.set(s.air.x - x, s.air.y - y, s.air.z - z);
-      if (jolt.lengthSq() > this.knock.lengthSq()) this.knock.copy(jolt);
-      this.impact = Math.max(this.impact, this.bumper.impact);
-      if (this.bumper.impact > CRASH && !this.bumper.wet) this.crashed = this.flown;
-      if (this.bumper.impact > 3) this.log[this.bumper.wet ? 'wet' : 'hits']++;
+    while (flyer.step(wish, (at) => windAt(at, air, THERMALS, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+      this.impact = Math.max(this.impact, bumper.impact);
+      if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
+      if (bumper.impact > 3) this.log[bumper.wet ? 'wet' : 'hits']++;
     }
     // Sliding along rock knocks on every step, so only the first and the harder ones shake the dragon
     this.sore = Math.max(0, this.sore - passed * 1.5);
-    const strength = Math.min(1, this.knock.length() / 24) * (this.bumper.wet ? 0.5 : 1);
+    const strength = Math.min(1, flyer.knock.length() / 24) * (bumper.wet ? 0.5 : 1);
     if (strength > 0.12 && strength > this.sore + 0.1) {
       this.sore = strength;
       s.stagger = Math.max(s.stagger, strength * 0.7);
-      this.shaken(this.knock, strength);
+      this.shaken(flyer.knock, strength);
     }
     // Braking on purpose is no reason to warn
     notice.stall = pilot.flare < 0.5 && s.stall > (notice.stall ? 0.08 : 0.25);
-    notice.crash = this.flown - this.crashed < CRASH_SHOWN;
+    notice.crash = flyer.flown - this.crashed < CRASH_SHOWN;
     notice.thermal = air.thermal > (notice.thermal ? 0.25 : 0.4);
     notice.jet = air.jet > (notice.jet ? 0.3 : 0.5);
 
-    const k = this.left / STEP;
-    const mix = (a: number, b: number) => a + (b - a) * k;
-    const [oldHeading, oldPitch] = [drawn.heading, drawn.pitch];
-    drawn.x = mix(before.x, s.position.x);
-    drawn.y = mix(before.y, s.position.y);
-    drawn.z = mix(before.z, s.position.z);
-    drawn.heading = before.heading + wrap(s.heading - before.heading) * k;
-    drawn.pitch = mix(before.pitch, s.pitch);
-    drawn.bank = mix(before.bank, s.bank);
-
-    const degrees = THREE.MathUtils.RAD2DEG;
-    motion.beat = s.beat;
-    motion.effort = s.effort;
-    motion.time = time;
-    motion.tuck = s.tuck;
-    motion.flare = s.flare;
-    motion.load = s.load;
-    motion.speed = s.airspeed;
-    const spin = this.spun + wrap(s.spin - this.spun) * k;
-    motion.bank = drawn.bank * degrees;
-    motion.roll = (s.bankRate + (passed > 0 ? wrap(spin - this.lastSpin) / passed : 0)) * degrees;
-    this.lastSpin = spin;
-    motion.warp = THREE.MathUtils.clamp((s.bankAim - s.bank) / 0.7, -1, 1);
-    motion.wishRoll = wish.roll;
-    motion.wishPitch = wish.pitch;
-    motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
-    motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
+    flyer.settle(wish, time, passed);
+    const { spin } = flyer;
     this.dragon.fly(drawn, motion, passed, spin);
     this.rider?.fly(drawn, motion, passed, spin);
     audio.flight(s);
@@ -200,7 +151,7 @@ export class FlightSession {
   private guide(pilot: Pilot): void {
     const { wish, state: s } = this;
     Object.assign(wish, pilot);
-    if (this.flown < 1.2) wish.beat = 1;
+    if (this.flyer.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);
     this.notice.edge = away > EDGE;
@@ -210,18 +161,16 @@ export class FlightSession {
     wish.roll = wish.roll * (1 - pull) - Math.sign(off) * pull;
   }
 
-  private remember(): void {
-    const { before, state: s } = this;
-    before.x = s.position.x; before.y = s.position.y; before.z = s.position.z;
-    before.heading = s.heading; before.pitch = s.pitch; before.bank = s.bank;
-    this.spun = s.spin;
-  }
-
   /** Something strikes the dragon and pushes it by x, y, z in m/s. strength, 0..1, is how much it is shaken. */
   strike(x: number, y: number, z: number, strength: number): void {
     takeBlow(this.state, x, y, z, strength);
     this.impact = Math.max(this.impact, strength * 20);
     this.shaken(jolt.set(x, y, z), strength);
+  }
+
+  /** Keep something else in view as well. */
+  watch(at: Vec3 | undefined): void {
+    this.chase.interest = at;
   }
 
   /** Begin a move, such as an attack. */
@@ -230,7 +179,7 @@ export class FlightSession {
   }
 
   private shaken(push: THREE.Vector3, strength: number): void {
-    const { drawn, state: s } = this;
+    const { drawn, state: s } = this.flyer;
     towards.copy(push).normalize().applyQuaternion(facing.setFromEuler(angles.set(-drawn.pitch, drawn.heading, drawn.bank + s.spin, 'YXZ')).invert());
     this.dragon.hit(towards, strength);
     this.rider?.hit(towards, strength);
