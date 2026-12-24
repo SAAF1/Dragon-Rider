@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Collider } from '../physics/collider';
 import { wrap, type FlightState } from '../physics/flightModel';
+import { Aim } from './aim';
 
 /** The camera's near plane is 1 m away and its corners reach about 2 m, so nothing solid may come closer than this. */
 export const CAMERA_RADIUS = 2.1;
@@ -22,12 +23,12 @@ const FORWARD = new THREE.Vector3(0, 0, 1);
 export type Attitude = Pick<FlightState, 'heading' | 'pitch' | 'bank'> & { x: number; y: number; z: number };
 
 /**
- * Follows behind the dragon. Directions are damped and distances are not, so the dragon never slips away at speed.
+ * Follows behind the dragon. Directions are damped and distances are not, so the dragon never slips away at speed. The mouse turns it without any damping: see aim.ts.
  * All damping is by elapsed time, so the path is the same at any frame rate.
  */
 export class ChaseCamera {
-  private heading: number;
-  private pitch = 0;
+  /** Where the camera looks. Let it steer() before each frame of flight. */
+  readonly aim: Aim;
   private roll = 0;
   private stretch = 0;
   private reach: number;
@@ -37,6 +38,9 @@ export class ChaseCamera {
   interest?: { x: number; y: number; z: number } | undefined;
   /** Metres that the camera moves over to the right and half as much up, to see past the dragon's back. */
   aside = 0;
+  /** 0..1: how far it steps back, so that something huge beside the dragon looks its size. */
+  back = 0;
+  private far = 0;
   private beside = 0;
   /** 0..1: how far it has risen to see something straight ahead over the dragon's back. */
   private over = 0;
@@ -48,7 +52,7 @@ export class ChaseCamera {
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, start: Attitude, private readonly calm: boolean, private readonly shape = DRAGON_SHAPE) {
     this.reach = shape.distance;
-    this.heading = start.heading;
+    this.aim = new Aim(start.heading);
     this.from.copy(camera.position);
     this.fromFacing.copy(camera.quaternion);
     this.fromFov = camera.fov;
@@ -58,8 +62,8 @@ export class ChaseCamera {
   update(at: Attitude, s: FlightState, impact: number, water: (x: number, z: number) => number, time: number, dt: number): void {
     const { camera, shape } = this;
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
-    this.heading += wrap(at.heading - this.heading) * follow(3.6);
-    this.pitch += (at.pitch * 0.75 - this.pitch) * follow(3);
+    const { aim } = this;
+    aim.follow(at.heading, at.pitch, dt);
     this.roll += (at.bank * 0.38 - this.roll) * follow(2.4);
     const speed = THREE.MathUtils.smoothstep(s.airspeed, 18, 75);
     this.stretch += (speed - this.stretch) * follow(1.8);
@@ -72,25 +76,27 @@ export class ChaseCamera {
     let lean = 0, lift = 0, over = 0;
     if (this.interest) {
       const x = this.interest.x - at.x, y = this.interest.y - at.y, z = this.interest.z - at.z, flat = Math.hypot(x, z);
-      lean = THREE.MathUtils.clamp(wrap(Math.atan2(x, z) - this.heading) * 0.6, -0.75, 0.75) * THREE.MathUtils.smoothstep(flat, 8, 30);
+      lean = THREE.MathUtils.clamp(wrap(Math.atan2(x, z) - aim.heading) * 0.6, -0.75, 0.75) * THREE.MathUtils.smoothstep(flat, 8, 30);
       lift = THREE.MathUtils.clamp(Math.atan2(y, Math.max(flat, 20)) * 0.45, -0.35, 0.35);
-      const off = Math.hypot(wrap(Math.atan2(x, z) - this.heading - this.lean), Math.atan2(y, Math.max(flat, 1)) - this.pitch - this.lift);
+      const off = Math.hypot(wrap(Math.atan2(x, z) - aim.heading - this.lean), Math.atan2(y, Math.max(flat, 1)) - aim.pitch - this.lift);
       over = THREE.MathUtils.smoothstep(off, 0.42, 0.16) * THREE.MathUtils.smoothstep(flat, 14, 40);
     }
     this.lean += (lean - this.lean) * follow(2.6);
     this.lift += (lift - this.lift) * follow(2.6);
     this.over += (over - this.over) * follow(2);
-    const heading = this.heading + this.lean, pitch = this.pitch + this.lift;
+    const heading = aim.heading + this.lean, pitch = aim.pitch + this.lift;
     const level = Math.cos(pitch);
     back.set(-Math.sin(heading) * level, -Math.sin(pitch), -Math.cos(heading) * level);
     focus.set(at.x, at.y, at.z);
-    goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31));
+    this.far += (this.back - this.far) * follow(1.4);
+    goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31) * (1 + 0.75 * this.far));
     this.beside += (this.aside - this.beside) * follow(2.2);
     goal.x -= Math.cos(heading) * this.beside;
     goal.z += Math.sin(heading) * this.beside;
     goal.y += shape.height + Math.abs(this.beside) * 0.5;
     rise.set(-Math.sin(heading) * Math.sin(pitch), level, -Math.cos(heading) * Math.sin(pitch)).multiplyScalar(this.over);
-    goal.addScaledVector(rise, 2.6);
+    // Only where it stands: were it to look elsewhere as well, the mouse would feel late
+    goal.addScaledVector(rise, 3.4);
     goal.y = Math.max(goal.y, water(goal.x, goal.z) + shape.radius + 0.4);
 
     // Pull in at once when rock is in the way, and ease back out
@@ -101,7 +107,6 @@ export class ChaseCamera {
 
     // Look past the dragon, so it sits a little below the middle of the picture
     goal.copy(focus).addScaledVector(back, -14).y += 1.6;
-    goal.addScaledVector(rise, 2.9);
     goal.x -= Math.cos(heading) * this.beside * 0.35;
     goal.z += Math.sin(heading) * this.beside * 0.35;
     facing.setFromRotationMatrix(matrix.lookAt(eye, goal, THREE.Object3D.DEFAULT_UP));

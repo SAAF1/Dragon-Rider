@@ -138,9 +138,10 @@ export class Cranes extends THREE.Group {
 
   update(time: number, camera: THREE.Camera): void {
     const { drum, sheave, load, cargo, line, fall } = this.parts, all = [drum, sheave, load, cargo, line, fall];
-    let shown = 0;
+    let shown = 0, nearest = Infinity;
     this.at.forEach((crane, i) => {
       const far = Math.hypot(crane.elements[12]! - camera.position.x, crane.elements[13]! - camera.position.y, crane.elements[14]! - camera.position.z);
+      nearest = Math.min(nearest, far);
       if (far > 140) return;
       const height = trayAt(time + i * 23), out = height - HIGH, k = shown++;
       const put = (mesh: THREE.InstancedMesh, local: THREE.Matrix4) => mesh.setMatrixAt(k, matrix.multiplyMatrices(crane, local));
@@ -157,8 +158,9 @@ export class Cranes extends THREE.Group {
       this.runs.setXY(k, out, rope);
     });
     for (const mesh of all) {
-      mesh.count = shown;
-      mesh.visible = shown > 0;
+      // From the air only the tray on its rope is seen to move
+      mesh.count = nearest > 45 && mesh !== load && mesh !== fall ? 0 : shown;
+      mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.runs.needsUpdate = true;

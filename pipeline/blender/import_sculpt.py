@@ -646,6 +646,9 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
     return save("colour", colour), save("normal", normal), save("orm", np.stack([first, rough, third], -1))
 
 
+reweigh = None  # other importers can give the light half new weights: (vertices, normals, triangles, weights, bones, rig) -> weights
+
+
 def split(v, f, wing):
     """Vertices, triangles and material slot, with the vertices along the border between two materials doubled."""
     parts, start = [], 0
@@ -763,6 +766,9 @@ def main(name, path):
             bones[b] = (head, head + (np.array(tail, float) - a) * sizes[source], parent)
         bones["root"] = rig.bones["root"]
         return bones
+
+    if reweigh:
+        hw = rig.trimmed(reweigh(hv, hn, hf, hw, proportioned(), rig))
 
     # Paint
     maps, parts = [], split(hv, hf, wing)

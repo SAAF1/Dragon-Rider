@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, exp, float, fog, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
+import { cameraPosition, dot, exp, float, fog, length, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { shared } from '../light/shared';
@@ -78,7 +78,9 @@ export class Atmosphere {
     scene.add(this.group);
 
     // Distance haze takes the sky's colour in each direction
-    scene.fogNode = fog(this.light.haze(normalize(positionWorld.sub(cameraPosition))), this.light.mistShare(cameraPosition, positionWorld));
+    // However clear the air, the world has melted into the sky before the sea comes to its end
+    const end = smoothstep(6800, 10400, length(positionWorld.sub(cameraPosition)));
+    scene.fogNode = fog(this.light.haze(normalize(positionWorld.sub(cameraPosition))), max(this.light.mistShare(cameraPosition, positionWorld), end));
   }
 
   setShadowSize(size: number): void {

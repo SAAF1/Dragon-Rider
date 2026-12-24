@@ -373,11 +373,11 @@ const a4_beacon_2: Scene<Stage> = {
   ],
 };
 
-/** From beside the hearth: Kael in front, the bowl to one side, and to the other the broken wall with Vael before it. up: 0 looks across, 1 up the pillar. */
+/** Over Kael's shoulder: the hearth to the left, and before the opening Vael, whose fire crosses the picture. up: 0 looks across, 1 up the pillar. */
 function hearthSide(w: Stage, eye: THREE.Vector3, at: THREE.Vector3, t: number, up: number): void {
-  const { mouth, floor, open, size } = act(w).beacons[NORTH]!, a = open + 1.2 - t * 0.012, r = 15.6 * size;
-  eye.set(floor.x + Math.sin(a) * r, floor.y + 2.3 + t * 0.05, floor.z + Math.cos(a) * r);
-  at.set(mouth.x + Math.sin(open) * 11 * size * (1 - up), lerp(mouth.y + 1.4, mouth.y + 34, up), mouth.z + Math.cos(open) * 11 * size * (1 - up));
+  const { mouth, floor, open, size } = act(w).beacons[NORTH]!, a = open - 1.3 + t * 0.008, r = 13.5 * size;
+  eye.set(floor.x + Math.sin(a) * r, floor.y + 1.2 + t * 0.04, floor.z + Math.cos(a) * r);
+  at.set(mouth.x + Math.sin(open + 0.12) * 20 * size * (1 - up), lerp(floor.y + 6.5, mouth.y + 34, up), mouth.z + Math.cos(open + 0.12) * 20 * size * (1 - up));
 }
 
 function leapOff(w: Stage): void {
@@ -669,7 +669,8 @@ function lightning(w: Stage, dt: number, every: number): void {
 }
 const tyrantHint = (w: Stage): Hint | undefined => {
   const { skirmish, tyrant } = act(w), { storm } = skirmish.fight!;
-  if (skirmish.notice.incoming) return GUST;
+  // Rolling cuts through its wind and under its tail as well
+  if (skirmish.notice.incoming || (tyrant!.threat > 0 && (tyrant!.move === 'gale' || tyrant!.move === 'lash'))) return GUST;
   if (storm.charge > 0.3 && tyrant!.spent) return BREATH;
   return storm.charge < 0.5 ? SIPHON : undefined;
 };
@@ -853,15 +854,18 @@ const a4_dawn: Scene<Stage> = {
     {
       say: ['dialogue.a4_dawn.04_astrid', 'dialogue.a4_dawn.05_kael', 'dialogue.a4_dawn.06_astrid'],
       enter(w) {
-        const s = act(w), { position: p, heading: h } = w.ride!.state;
         audio.vael('joy', w.hero.position);
-        s.astrid?.put(new THREE.Vector3(p.x + Math.cos(h) * 60 - Math.sin(h) * 50, p.y - 45, p.z - Math.sin(h) * 60 - Math.cos(h) * 50), h, 44);
+        act(w).astrid?.dragon.hide();
       },
       update(w, dt, t) {
-        beside(w, dt);
-        if (t > 9 && t - dt <= 9) act(w).astrid?.roll(1);
-        // The village lies behind them
-        if (t > 7 && t - dt <= 7) act(w).welcome(false);
+        // Once the village lies behind them, Astrid comes up from below
+        if (t > 6 && t - dt <= 6) {
+          const s = act(w), { position: p, heading: h } = w.ride!.state;
+          s.welcome(false);
+          s.astrid?.put(new THREE.Vector3(p.x + Math.cos(h) * 60 - Math.sin(h) * 50, p.y - 45, p.z - Math.sin(h) * 60 - Math.cos(h) * 50), h, 44);
+        }
+        if (t > 6) beside(w, dt);
+        if (t > 13 && t - dt <= 13) act(w).astrid?.roll(1);
       },
       goal: (w) => (w.hero.position.x < 700 ? new THREE.Vector3(900, 1040, -220) : RINGS),
       until: (w) => w.near(RINGS, 420),
