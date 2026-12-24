@@ -162,7 +162,7 @@ async function open(leg, scene) {
   const free = setTimeout(ready, 240_000);
   const loaded = () => { clearTimeout(free); ready(); };
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const page = await (await browser.newContext({ viewport: SIZE })).newPage();
+  const page = await (await browser.newContext({ viewport: SIZE, ...(args.checks && { deviceScaleFactor: 0.25 }) })).newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   page.on('crash', () => problems.push(`${leg}: the page crashed, most likely for lack of memory`));

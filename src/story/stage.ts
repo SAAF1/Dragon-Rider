@@ -880,6 +880,12 @@ export class Stage {
     const { x, y, z } = this.hero.position;
     heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
     if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    if (this.troupe) {
+      const { astrid, soren, wings } = this.troupe;
+      for (const [who, actor] of [['astrid', astrid], ['soren', soren]] as const) if (actor.figure.object.visible) heads.push({ who, at: actor.face });
+      // The first wing carries Astrid, the others cadets
+      wings.forEach(({ rider, dragon }, i) => { if (rider?.object.visible && dragon.object.visible) heads.push({ who: i ? 'cadet' : 'astrid', at: rider.object.getWorldPosition(new THREE.Vector3()) }); });
+    }
     camera.updateMatrixWorld();
     return heads.map(({ who, at }) => {
       const p = at.clone().project(camera), eye = camera.position;
