@@ -64,6 +64,9 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   const SETS = {
     look: [view(face, {}), view([[0, 0.36, 1.35], [0, 0.32, 0.36]], {}), view(face, { light: 'gold' }), view(whole, {}), view([[2.3, 0.4, 0.1], [0, 0.22, 0]], {}), view([[-1.3, 0.9, -1.8], [0, 0.2, 0]], {})],
     hide: ['hard', 'glade'].flatMap((light) => [view(face, { light }), view(whole, { light })]),
+    ground: [[5.2, 2.2, 1.2], [3.4, 2.4, 4.6], [-3.2, 3.2, -4.6], [0.2, 7, -1.5]].flatMap((from, i) => (i < 2 ? [1, 2] : [1]).map((age) => view([from, [0, 1.3, -0.4]], { age, wants: {}, watch: undefined, light: 'glade' }, 46))),
+    // Its wings at every stage between folded and open, near enough to touch, and folded from behind and in sleep
+    fold: [[{ flutter: 0 }, 3], [{ flutter: 0.35 }, 2.03], [{ flutter: 0.7 }, 2.03], [{ flutter: 1 }, 2.03], [{ flutter: 0 }, 3, [-0.9, 0.75, -1.0]], [{ curl: 1 }, 4]].map(([wants, after, from = [1.25, 0.6, 0.15]]) => view([from, [0, 0.26, -0.05]], { wants, after, watch: undefined, light: 'glade', level: process.argv.includes('--far') ? 1 : 0 })),
     feel: [view(face, { wants: { gape: 1 } }), view(face, { blink: 1 }), view(face, { wants: { tilt: 1 } }), view(whole, { wants: { flutter: 1 }, after: 2.03 }), view(whole, { wants: { crouch: 1 } }), view(whole, { wants: { curl: 1 }, watch: undefined, after: 4 })],
     walk: [1.00, 1.08, 1.16, 1.24, 1.32, 1.40].map((after) => view([[2.2, 0.35, 0.05], [0, 0.2, 0]], { walk: true, after, watch: undefined })),
   };
@@ -187,7 +190,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: width * columns, height: height * Math.ceil(views.length / columns) } });
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
-await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
+await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html?${gpu ? 'renderer=webgpu' : ''}${process.argv.includes('--bald') ? '&bald' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: gpu ? 400_000 : 60_000 });
 if (shell) await page.evaluate((a) => window.drawEgg(...a), [views, columns, width, height]);
 else if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);

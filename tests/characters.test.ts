@@ -19,7 +19,7 @@ const CAST: Record<string, Cast> = {
     grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
-    triangles: [12_000, 4100, 1000], megabytes: 6,
+    triangles: [14_100, 6100, 1000], megabytes: 6,
     clips: ['idle', 'prowl', 'run', 'crouch', 'lunge', 'hit', 'flee', 'snarl'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['prowl', 'run', 'flee'], grounded: ['idle', 'prowl', 'crouch', 'snarl'], tall: ['scapula.L', 0.95, 1.1],
   },

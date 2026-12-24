@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld,
+  abs, atan, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, normalLocal, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld,
   pow, select, sign, sin, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fireOn } from '../light/fires';
@@ -17,9 +17,7 @@ type Float = THREE.Node<'float'>;
 export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722)).toVar();
-  // Files whose blue is full have lost red on export (older ones: build_dragon.finish() now keeps it). There a point counts as open when it is lighter than the scales round it
-  const round = dot(texture(source.map!).level(float(6)).rgb, vec3(0.2126, 0.7152, 0.0722));
-  const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
+  const open = data.r.toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
   material.userData.board = 1.8; // charcoal takes nearly twice the light of cloth to read as well
@@ -105,6 +103,9 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const time = uniform(0).onRenderUpdate(() => air.time), speed = uniform(0).onRenderUpdate(() => air.speed);
   const at = positionGeometry.mul(ofMesh('scale')).add(ofMesh('offset')) as Vec3;
   const wave = sin(at.x.mul(4.2).add(at.z.mul(3)).add(time.mul(17))).add(sin(at.z.mul(8).sub(at.x.mul(2)).add(time.mul(29))).mul(0.5));
-  material.positionNode = positionLocal.add(vec3(0, wave.mul(smoothstep(0.5, 2.6, length(vec2(at.x.abs().sub(wrist.x), at.z.sub(wrist.z))))).mul(smoothstep(0.6, 2.2, at.x.abs())).mul(speed).mul(0.016), 0));
+  // Folded, the two sides of the skin would cut through each other in the creases, and one would show in scraps on the other: they move a finger's breadth apart
+  const shut = select(at.x.greaterThan(0), uniform(0).onRenderUpdate(() => air.foldLeft), uniform(0).onRenderUpdate(() => air.foldRight));
+  const apart = normalLocal.mul(shut).mul(smoothstep(0.6, 1.2, at.x.abs())).mul(0.014).div(ofMesh('scale')); // moved in the mesh's packed units
+  material.positionNode = positionLocal.add(apart).add(vec3(0, wave.mul(smoothstep(0.5, 2.6, length(vec2(at.x.abs().sub(wrist.x), at.z.sub(wrist.z))))).mul(smoothstep(0.6, 2.2, at.x.abs())).mul(speed).mul(0.016), 0));
   return material;
 }
