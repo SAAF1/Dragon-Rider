@@ -9,9 +9,11 @@ import type { Quality } from '../core/settings';
 import { ZONES } from '../world/zones';
 import { SUN } from './sun';
 
-const NOISE_SIZE = 64;
+const NOISE_SIZE = 128;
 /** Clouds are drawn as far as this many metres away. */
 const REACH = 11000;
+/** Beyond that, simpler clouds stand one behind the other as far as the horizon. */
+const HORIZON = 75000;
 /** No cloud reaches below or above these heights. */
 const LOWEST = 440, HIGHEST = 1900;
 /** The high deck, far above everything: height of its underside, and how tall it stands. */
@@ -66,9 +68,12 @@ export class CloudField {
     const beyond = smoothstep(2700, 4600, length(at.sub(vec2(0, -800))));
     // Each region has one bank of cloud: cumulus above the sea, seas of cloud under the arches and the academy, a wall under the crown
     const wide = texture3D(this.noise, vec3(at.add(this.wind.xz).div(6800), 0.37), int(0)).r;
+    // Some heads tower over the rest and others stay flat, most of all over the open sea
+    const head = smoothstep(0.32, 0.86, texture3D(this.noise, vec3(at.add(this.wind.xz).div(2700), 0.71), int(0)).r);
+    const grown = mix(mix(float(0.5), float(1.75), head), mix(float(0.75), float(1.2), head), max(max(arches, academy), crown));
     return {
       floor: mix(mix(mix(float(470), float(520), arches), float(1050), academy), float(1330), crown) as Float,
-      tall: mix(mix(mix(wide.mul(520).add(130), wide.mul(110).add(160), arches), wide.mul(200).add(290), academy), wide.mul(240).add(420), crown) as Float,
+      tall: mix(mix(mix(wide.mul(520).add(130), wide.mul(110).add(160), arches), wide.mul(200).add(290), academy), wide.mul(240).add(420), crown).mul(grown) as Float,
       cover: clamp(this.cover.mul(0.62).add(wide.sub(0.5).mul(0.75)).add(max(max(max(arches.mul(0.62), academy.mul(0.56)), crown.mul(0.56)), beyond.mul(0.34))), 0, 0.96) as Float,
     };
   }
@@ -85,23 +90,37 @@ export class CloudField {
    */
   thickness(p: Vec3, fine: boolean, away?: Float, bank?: Bank): Float {
     const { floor, tall, cover } = bank ?? this.bank(p.xz as THREE.Node<'vec2'>);
-    const level = p.y.sub(floor).div(tall);
-    const profile = smoothstep(0, 0.26, level).mul(smoothstep(1, 0.3, level));
     const drift = p.add(this.wind);
     const billow = texture3D(this.noise, drift.div(vec3(980, 760, 980)), int(0)).r;
-    const base = billow.mul(profile).sub(cover.oneMinus()).div(max(cover, 0.05));
-    if (!fine) return clamp(base.mul(1.6), 0, 1);
+    const form = (level: THREE.Node<'float'>) => billow.mul(smoothstep(0, 0.26, level)).mul(smoothstep(1, 0.3, level)).sub(cover.oneMinus()).div(max(cover, 0.05));
+    const height = p.y.sub(floor);
+    if (!fine) return clamp(form(height.div(tall)).mul(1.6), 0, 1);
     // Billows grow on billows
     const puff = texture3D(this.noise, drift.add(this.wind.mul(0.3)).div(vec3(560, 480, 560)), int(0)).g;
     const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(210), int(0)).g;
-    let bulge = puff.mul(0.52).add(wisp.mul(0.48));
+    let bulge = puff.mul(0.55).add(wisp.mul(0.45)).toVar() as unknown as Float;
     if (away) {
       const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(67, 58, 67)), int(0)).g;
-      bulge = bulge.add(curl.sub(0.48).mul(smoothstep(3600, 250, away)).mul(0.62));
+      bulge = bulge.add(curl.sub(0.6).mul(smoothstep(3600, 250, away)).mul(0.5)) as Float;
     }
-    // Rounded heads on top, torn threads underneath
-    const worn = mix(bulge, bulge.oneMinus(), clamp(level.mul(4), 0, 1));
-    return clamp(base.sub(worn.mul(0.62).mul(base.oneMinus())).mul(3.6), 0, 1);
+    // Neither floor nor top is level: they hang and heap by as much as the billows do
+    const level = height.add(bulge.sub(0.6).mul(150)).div(tall);
+    const base = form(level).toVar(), up = clamp(level.mul(3), 0, 1).toVar();
+    // Rounded heads on top, torn threads underneath. A head ends sharply against the sky, and threads fade away
+    const worn = mix(bulge, bulge.oneMinus().mul(1.35), up);
+    return clamp(base.sub(worn.mul(0.66).mul(base.oneMinus())).mul(mix(float(2.4), float(6.5), up)), 0, 1);
+  }
+
+  /** The clouds between the end of the near ones and the horizon, a bank every few kilometres. */
+  distant(p: Vec3): Float {
+    const drift = p.add(this.wind);
+    const broad = this.sample(vec3(drift.x.div(21000), 0.13, drift.z.div(21000)) as Vec3).r;
+    const head = this.sample(vec3(drift.x.div(6200), p.y.div(5200), drift.z.div(6200)) as Vec3).r, knob = this.sample(drift.div(vec3(2100, 1500, 2100)) as Vec3).g;
+    const tall = smoothstep(0.35, 0.9, broad).mul(1150).add(170);
+    const level = p.y.sub(480).div(tall);
+    const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.35, level));
+    const cover = clamp(this.cover.mul(0.5).add(broad.mul(0.5)).add(0.12), 0, 0.9);
+    return clamp(head.mul(0.68).add(knob.mul(0.32)).mul(profile).sub(cover.oneMinus()).mul(4.5), 0, 1) as Float;
   }
 
   /** The same for the high deck, which has no holes for anyone to fly through. In a storm it winds itself round the crown. fine: with its small billows. */
@@ -157,6 +176,10 @@ export class Clouds {
   };
   private readonly target = (): THREE.RenderTarget => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly fresh = this.target();
+  /** How far each ray may go: to the furthest thing in its pixel, so that at the edge of a rock it is always the open side that is looked at. */
+  private readonly rays = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  readonly ends = texture(this.rays.texture);
+  private readonly measure = new THREE.QuadMesh(new THREE.NodeMaterial());
   private mixed = this.target();
   private past = this.target();
   private readonly pastPicture = texture(this.past.texture);
@@ -167,8 +190,9 @@ export class Clouds {
 
   constructor(private readonly field: CloudField, depth: THREE.DepthTexture) {
     this.picture = texture(this.mixed.texture);
-    (this.march.material as THREE.NodeMaterial).fragmentNode = this.marchNode(texture(depth));
-    (this.blend.material as THREE.NodeMaterial).fragmentNode = this.blendNode(texture(depth));
+    (this.measure.material as THREE.NodeMaterial).fragmentNode = this.endNode(texture(depth));
+    (this.march.material as THREE.NodeMaterial).fragmentNode = this.marchNode();
+    (this.blend.material as THREE.NodeMaterial).fragmentNode = this.blendNode();
   }
 
   get width(): number {
@@ -194,7 +218,7 @@ export class Clouds {
     const { u } = this;
     const w = Math.ceil(width / this.shrink), h = Math.ceil(height / this.shrink);
     if (this.fresh.width !== w || this.fresh.height !== h) {
-      for (const target of [this.fresh, this.mixed, this.past]) target.setSize(w, h);
+      for (const target of [this.rays, this.fresh, this.mixed, this.past]) target.setSize(w, h);
       this.started = false;
     }
     u.pixel.value.set(1 / w, 1 / h);
@@ -207,6 +231,8 @@ export class Clouds {
     [this.mixed, this.past] = [this.past, this.mixed];
     this.pastPicture.value = this.past.texture;
     this.picture.value = this.mixed.texture;
+    renderer.setRenderTarget(this.rays);
+    this.measure.render(renderer);
     renderer.setRenderTarget(this.fresh);
     this.march.render(renderer);
     renderer.setRenderTarget(this.mixed);
@@ -219,13 +245,24 @@ export class Clouds {
     this.started = true;
   }
 
-  private marchNode(depth: THREE.TextureNode): THREE.Node {
+  private endNode(depth: THREE.TextureNode): THREE.Node {
+    const { u } = this;
+    return Fn(() => {
+      const furthest = float(0).toVar();
+      for (const [x, y] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) {
+        const place = uv().add(u.pixel.mul(vec2(x, y)));
+        furthest.assign(max(furthest, length(getViewPosition(place, depth.sample(place).r, u.unproject))));
+      }
+      return vec4(min(furthest, 60000), 0, 0, 1);
+    })();
+  }
+
+  private marchNode(): THREE.Node {
     const { u } = this;
     const DENSITY = 0.034; // share of light lost per metre in the thickest cloud
     return Fn(() => {
-      const seen = getViewPosition(uv(), depth.sample(uv()).r, u.unproject).toVar();
-      const way = normalize(u.toWorld.mul(vec4(seen, 0)).xyz).toVar();
-      const limit = min(length(seen), REACH);
+      const way = normalize(u.toWorld.mul(vec4(getViewPosition(uv(), float(0.5), u.unproject), 0)).xyz).toVar();
+      const stop = this.ends.sample(uv()).r.toVar(), limit = min(stop, REACH);
       const climb = mix(float(1e-4), way.y, abs(way.y).greaterThan(1e-4).select(1, 0));
       const a = float(LOWEST).sub(u.eye.y).div(climb), b = float(HIGHEST).sub(u.eye.y).div(climb);
       const start = max(min(a, b), 0).toVar(), end = min(max(a, b), limit).toVar();
@@ -247,7 +284,7 @@ export class Clouds {
         // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
         const place = this.field.bank(p.xz as THREE.Node<'vec2'>);
         const bank = { floor: place.floor.toVar(), tall: place.tall.toVar(), cover: place.cover.toVar() } as unknown as Bank;
-        const thick = this.field.thickness(p, true, t, bank).mul(smoothstep(0, 90, length(seen).sub(t))).toVar();
+        const thick = this.field.thickness(p, true, t, bank).mul(smoothstep(0, 90, stop.sub(t))).toVar();
         If(thick.greaterThan(0.004), () => {
           If(empty.greaterThan(4), () => {
             t.subAssign(long.mul(0.8)); // walked into it in one long stride: go back and enter slowly
@@ -283,9 +320,34 @@ export class Clouds {
           t.addAssign(empty.greaterThan(4).select(long, short));
         });
       });
+      // Bank behind bank as far as the horizon, each paler with the air before it
+      If(stop.greaterThan(9000).and(clear.greaterThan(0.02)).and(abs(way.y.add(0.03)).lessThan(0.16)), () => {
+        const gone = float(1).toVar(), sun = float(0).toVar(), sky = float(0).toVar(), mean = float(0).toVar(), FAR = 14;
+        Loop(FAR, ({ i }) => {
+          If(gone.lessThan(0.02), () => { Break(); });
+          const at = float(REACH * 0.86).mul(pow(float(HORIZON / (REACH * 0.86)), float(i).add(dither).div(FAR))).toVar();
+          const p = u.eye.add(way.mul(at)).toVar();
+          If(at.lessThan(stop.mul(1.6)).and(p.y.greaterThan(470)).and(p.y.lessThan(1900)), () => {
+            const thick = this.field.distant(p as Vec3).toVar();
+            If(thick.greaterThan(0.01), () => {
+              const shade = this.field.distant(p.add(SUN.direction.mul(520)) as Vec3).mul(1.5).add(this.field.distant(p.add(SUN.direction.mul(1500)) as Vec3)).toVar();
+              const arrives = exp(shade.mul(-2.2)).mul(once).add(exp(shade.mul(-0.7)).mul(twice).mul(0.5)).add(exp(shade.mul(-0.2)).mul(often).mul(0.24));
+              const stopped = gone.mul(exp(thick.mul(-2.4)).oneMinus()).toVar();
+              sun.addAssign(stopped.mul(arrives));
+              sky.addAssign(stopped.mul(smoothstep(450, 1300, p.y).mul(0.5).add(0.5)).mul(exp(thick.mul(-0.4))));
+              mean.addAssign(stopped.mul(min(at, 60000)));
+              gone.subAssign(stopped);
+            });
+          });
+        });
+        sunlit.addAssign(sun.mul(clear));
+        skylit.addAssign(sky.mul(clear));
+        depthSum.addAssign(mean.mul(clear));
+        clear.mulAssign(gone);
+      });
       // Then on to the high deck, where nothing solid is in the way
       const rise = smoothstep(0.004, 0.05, way.y).toVar();
-      If(rise.greaterThan(0).and(clear.greaterThan(0.02)).and(length(seen).greaterThan(9000)), () => {
+      If(rise.greaterThan(0).and(clear.greaterThan(0.02)).and(stop.greaterThan(9000)), () => {
         const from = float(DECK).sub(u.eye.y).div(max(way.y, 0.004)).toVar(), stride = float(DECK_TALL).div(max(way.y, 0.05)).min(9000).div(float(u.high)).toVar();
         const dense = mix(float(0.0042), float(0.0075), this.field.storm).toVar(), gone = float(1).toVar(), at = from.add(stride.mul(dither)).toVar();
         const sun = float(0).toVar(), sky = float(0).toVar(), mean = float(0).toVar();
@@ -320,23 +382,22 @@ export class Clouds {
   }
 
   /** Mix this frame's grainy clouds with the past, as long as the past still fits what is around the pixel now. */
-  private blendNode(depth: THREE.TextureNode): THREE.Node {
+  private blendNode(): THREE.Node {
     const { u } = this;
     const fresh = texture(this.fresh.texture);
     return Fn(() => {
       const here = uv();
       const now = fresh.sample(here).toVar();
       const low = now.toVar(), high = now.toVar(), sum = now.toVar(), count = float(1).toVar();
-      const reach = (place: THREE.Node<'vec2'>) => length(getViewPosition(place, depth.sample(place).r, u.unproject));
-      const far = reach(here).toVar();
+      const far = this.ends.sample(here).r.toVar();
       // Any nine neighbours hold nine evenly spread starting points of their rays, so together they are smooth
       for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
         const place = here.add(u.pixel.mul(vec2(x, y))).toVar();
         const next = fresh.sample(place).toVar();
-        low.assign(min(low, next));
-        high.assign(max(high, next));
         // Rays that ended on a nearer rock saw less cloud: averaging them in would draw a bright line round it
-        const alike = float(1).div(abs(reach(place).sub(far)).div(far).mul(60).add(1)).toVar();
+        const alike = float(1).div(abs(this.ends.sample(place).r.sub(far)).div(far).mul(60).add(1)).toVar();
+        low.assign(alike.greaterThan(0.25).select(min(low, next), low));
+        high.assign(alike.greaterThan(0.25).select(max(high, next), high));
         sum.addAssign(next.mul(alike));
         count.addAssign(alike);
       }
@@ -346,7 +407,7 @@ export class Clouds {
       const place = getScreenPosition(before.xyz, u.lastProjection).toVar();
       const inside = place.x.greaterThan(0).and(place.x.lessThan(1)).and(place.y.greaterThan(0)).and(place.y.lessThan(1)).and(before.z.lessThan(0));
       const old = clamp(this.pastPicture.sample(place), low, high);
-      return mix(mix(now, sum.div(count), smoothstep(0.03, 0.4, now.w).mul(0.5).add(0.4)), old, inside.select(u.keep, 0));
+      return mix(mix(now, sum.div(count), smoothstep(0.03, 0.4, now.w).mul(0.6).add(0.22)), old, inside.select(u.keep, 0));
     })();
   }
 }

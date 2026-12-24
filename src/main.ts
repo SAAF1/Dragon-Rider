@@ -111,12 +111,14 @@ async function main(): Promise<void> {
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
-    await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position);
+    picture.hero = vael.object;
+    await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position, Number(params.get('settle') ?? 10));
     return;
   }
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
+  picture.hero = vael.object;
   await play({ renderer, scene, camera, atmosphere, parts, picture, vael, rider, world: world.object, settings, applySettings, show });
 }
 
@@ -274,7 +276,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
 }
 
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
-async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3): Promise<void> {
+async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3, settle: number): Promise<void> {
   atmosphere.update(camera, time, hero);
   await atmosphere.light.ready;
   for (const part of parts) part.update?.(camera, time);
@@ -286,7 +288,7 @@ async function captureFrame({ renderer, scene, camera, atmosphere, parts, pictur
     if (i) for (let k = 0; k < 4; k++) for (const part of parts) part.update?.(camera, time);
     renderer.info.reset();
     picture.restart();
-    picture.render(scene, camera, 0, i ? 12 : 1);
+    picture.render(scene, camera, 0, i ? settle : 1);
     stats = { drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
     await new Promise(requestAnimationFrame);
   }

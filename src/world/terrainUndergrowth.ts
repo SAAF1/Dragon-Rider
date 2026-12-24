@@ -96,7 +96,7 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   const wash = AIR.wash(root).mul(0.07).mul(sway);
   const moved = shape.add(vec3(AIR.wind.x, 0, AIR.wind.y).div(speed.add(0.01)).mul(blow).add(vec3(wash.x, 0, wash.y)).mul(nature.x).mul(size));
 
-  const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
+  const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0 });
   material.positionNode = root.add(moved);
   // Three kinds of flower lie side by side in the sheet.
   const flower = step(HEAD - 0.5, nature.z).mul(floor(seed.mul(2.999))).mul(256 / 2048);

@@ -8,7 +8,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-SIZE = 64
+SIZE = 128
 rng = np.random.default_rng(7)
 grid = (np.stack(np.meshgrid(*[np.arange(SIZE)] * 3, indexing="ij"), -1) + 0.5) / SIZE  # z, y, x
 
@@ -18,6 +18,13 @@ def cells(count):
     corner = np.stack(np.meshgrid(*[np.arange(count)] * 3, indexing="ij"), -1).reshape(-1, 3)
     tree = cKDTree(((corner + rng.random(corner.shape)) / count) % 1, boxsize=1)
     return 1 - np.clip(tree.query(grid, workers=-1)[0] * count, 0, 1)
+
+
+def heads(count):
+    """The same as round heads with sharp creases between them, like a cauliflower."""
+    corner = np.stack(np.meshgrid(*[np.arange(count)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    tree = cKDTree(((corner + rng.random(corner.shape)) / count) % 1, boxsize=1)
+    return 1 - np.clip(tree.query(grid, workers=-1)[0] * count, 0, 1.1) ** 2
 
 
 def smooth(count):
@@ -32,9 +39,9 @@ def spread(x, low=1, high=99):
 
 
 soft = spread(sum(smooth(4 * 2 ** i) * 0.55 ** i for i in range(3)))
-billow = 0.625 * cells(4) + 0.25 * cells(8) + 0.125 * cells(16)
+billow = 0.6 * cells(4) + 0.24 * heads(8) + 0.11 * heads(16) + 0.05 * heads(32)
 shape = spread(billow + 0.55 * soft * (0.4 + billow))
-wisps = spread(0.625 * cells(8) + 0.25 * cells(16) + 0.125 * cells(32))
+wisps = spread(0.56 * heads(8) + 0.25 * heads(16) + 0.13 * heads(32) + 0.06 * heads(64))
 out = Path(__file__).parents[2] / "assets/processed/cloud_noise.bin"
 out.write_bytes((np.stack([shape, wisps], -1) * 255).round().astype(np.uint8).tobytes())
 print(out, out.stat().st_size, "bytes; means", shape.mean().round(2), wisps.mean().round(2))
