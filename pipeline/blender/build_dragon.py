@@ -424,6 +424,23 @@ def armature(rig, name):
     return arm
 
 
+def corner_normals(v, f, n):
+    """One normal for each corner of each triangle: that of its point, but where two skins meet in an edge as thin as a wing's rim, each side gets its own.
+    A shared one would face away from one of them, and light that side from behind."""
+    flat = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    size = np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-12)
+    out, face = n[f].copy(), flat / size
+    wrong = np.einsum("ijk,ik->ij", out, face) < 0.1
+    around = {}
+    for t, k in np.argwhere(np.isin(f, f[wrong])):
+        around.setdefault(f[t, k], []).append(t)
+    for t, k in np.argwhere(wrong):
+        near = np.array(around[f[t, k]])
+        same = near[face[near] @ face[t] > 0.3]  # always holds the triangle itself, unless it has no area
+        out[t, k] = flat[same].sum(0) / max(np.linalg.norm(flat[same].sum(0)), 1e-12) if len(same) else n[f[t, k]]
+    return out.reshape(-1, 3)
+
+
 def attach(obj, data, rig, arm, growth=True):
     """Bind to the skeleton, add the growth shape keys, then restore the sculpt's smooth normals."""
     for i, bone in enumerate(rig.names):
@@ -432,7 +449,7 @@ def attach(obj, data, rig, arm, growth=True):
         for value in np.unique(weights := np.round(data["w"][rows, i], 2)):
             if value:
                 group.add(rows[weights == value].tolist(), float(value), "REPLACE")
-    obj.data.normals_split_custom_set_from_vertices(data["n"].tolist())
+    obj.data.normals_split_custom_set(corner_normals(*arrays(obj), data["n"]).tolist())
     obj.parent = arm
     obj.modifiers.new("rig", "ARMATURE").object = arm
     if growth:
