@@ -11,8 +11,8 @@ type Float = THREE.Node<'float'>;
 const PLACES = 16;
 /** Part of each new picture in the finished one, while the game runs. */
 const FRESH = 0.09;
-/** Everything within this many metres of the hero is taken to move along with it. */
-const HERO_REACH = 9;
+/** Whoever the camera follows: everything within reach, in metres, of a point height metres above its origin is taken to move along with it. */
+export interface Followed { object: THREE.Object3D; reach: number; height: number }
 
 /** Counts pictures. Materials that thin their edges with noise change the noise with it, and Steady averages it away. */
 export const PICTURE = uniform(0);
@@ -45,12 +45,12 @@ export class Steady {
   private readonly u = {
     pixel: uniform(new THREE.Vector2()), nudge: uniform(new THREE.Vector2()), fresh: uniform(1), still: uniform(0), eye: uniform(new THREE.Vector3()),
     unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), lastView: uniform(new THREE.Matrix4()), lastProjection: uniform(new THREE.Matrix4()),
-    hero: uniform(new THREE.Vector3(0, -1e6, 0)), heroBack: uniform(new THREE.Matrix4()),
+    hero: uniform(new THREE.Vector3(0, -1e6, 0)), heroBack: uniform(new THREE.Matrix4()), heroReach: uniform(0),
   };
   private readonly heroWas = new THREE.Matrix4();
   private count = 0;
   private turn = 0;
-  private hadHero = false;
+  private hadHero?: THREE.Object3D;
 
   /**
    * whole: the picture in real light. cloud: distance of the cloud in z and how much passes it in w. exposure: what turns that light into the brightness of a print,
@@ -84,7 +84,7 @@ export class Steady {
   }
 
   /** still: nothing moves, so every picture counts the same. hero: the thing the camera follows. */
-  render(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, still: boolean, hero?: THREE.Object3D): void {
+  render(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, still: boolean, hero?: Followed): void {
     const { u } = this;
     u.unproject.value.copy(camera.projectionMatrixInverse);
     u.toWorld.value.copy(camera.matrixWorld);
@@ -92,11 +92,13 @@ export class Steady {
     u.fresh.value = this.count === 0 ? 1 : still ? 1 / (this.count + 1) : Math.max(FRESH, 1 / (this.count + 1));
     u.still.value = still ? 1 : 0;
     if (hero) {
-      u.hero.value.setFromMatrixPosition(hero.matrixWorld);
-      if (this.hadHero) u.heroBack.value.copy(hero.matrixWorld).invert().premultiply(this.heroWas);
+      const { matrixWorld } = hero.object;
+      u.hero.value.setFromMatrixPosition(matrixWorld).y += hero.height;
+      u.heroReach.value = hero.reach;
+      if (this.hadHero === hero.object) u.heroBack.value.copy(matrixWorld).invert().premultiply(this.heroWas);
       else u.heroBack.value.identity();
-      this.heroWas.copy(hero.matrixWorld);
-      this.hadHero = true;
+      this.heroWas.copy(matrixWorld);
+      this.hadHero = hero.object;
     }
     [this.now, this.past] = [this.past, this.now];
     this.before.value = this.past.texture;
@@ -152,7 +154,7 @@ export class Steady {
       const veil = cloud.sample(from).toVar();
       const seen = veil.w.lessThan(0.5).and(veil.z.lessThan(far)).select(view.mul(veil.z.div(far)), view);
       const world = u.toWorld.mul(vec4(seen, 1)).xyz.toVar() as unknown as Vec3;
-      const mine = length(world.sub(u.hero)).lessThan(HERO_REACH);
+      const mine = length(world.sub(u.hero)).lessThan(u.heroReach);
       const then = mine.select(u.heroBack.mul(vec4(world, 1)).xyz, world);
       const viewThen = u.lastView.mul(vec4(then, 1)).xyz.toVar();
       const moved = getScreenPosition(viewThen as unknown as Vec3, u.lastProjection).sub(from.add(u.nudge.mul(u.pixel))).toVar();

@@ -9,7 +9,7 @@ import { fireHalo, fireOn } from '../light/fires';
 import { Clouds, type CloudField } from './clouds';
 import { Develop } from './develop';
 import { NearLight } from './nearLight';
-import { Steady } from './steady';
+import { Steady, type Followed } from './steady';
 import { SUN } from './sun';
 
 /** Draws the finished picture: the scene, the clouds in front of and behind things, sunbeams, and then what a camera does: glare, contrast, film. */
@@ -25,7 +25,7 @@ export class Picture {
   private readonly film: Develop;
   private readonly steady: Steady;
   /** What the camera follows. Smoothing over time needs to know what moves along with the view. */
-  hero?: THREE.Object3D;
+  hero?: Followed;
   private readonly size = new THREE.Vector2();
   private readonly u = { unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), project: uniform(new THREE.Matrix4()), small: uniform(new THREE.Vector2(1, 1)), half: uniform(new THREE.Vector2(1, 1)), eye: uniform(new THREE.Vector3()), sun: uniform(new THREE.Vector3()) };
 

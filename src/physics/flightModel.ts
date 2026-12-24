@@ -70,7 +70,16 @@ export interface FlightState {
 export const STEP = 1 / 120;
 const G = 9.81;
 const DEG = Math.PI / 180;
-export const TUNING = {
+/** Numbers that make one flyer differ from another. */
+export interface Tuning {
+  lift: number; maxLoad: number; drag: number; induced: number; thrust: number; thrustEnds: number; cruise: number;
+  climb: number; dive: number; bank: number; ceiling: number;
+  /** Climb angle with hands off, in radians. */
+  trim: number;
+  /** 1 for wings that beat, 0 for a frame that can only glide. */
+  beats: number;
+}
+export const TUNING: Tuning = {
   /** Lift at full angle of attack is this times airspeed squared, so weight is carried from about 11 m/s. */
   lift: 0.081,
   maxLoad: 3.4,
@@ -87,7 +96,14 @@ export const TUNING = {
   bank: 64 * DEG,
   /** Above this the air is too thin to climb further. */
   ceiling: 3300,
-} as const;
+  trim: 0,
+  beats: 1,
+};
+/** Kael's canvas glider: about 8 m forwards for each metre down at 15 m/s, and nothing to climb with but rising air. */
+export const GLIDER: Tuning = {
+  lift: 0.13, maxLoad: 2.4, drag: 0.0035, induced: 1, thrust: 0, thrustEnds: 56, cruise: 0,
+  climb: 28 * DEG, dive: 40 * DEG, bank: 46 * DEG, ceiling: 3300, trim: -7 * DEG, beats: 0,
+};
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 /** Share of the way to a target covered in one step at a rate per second. */
@@ -111,8 +127,8 @@ export function steepestDive(height: number, airspeed: number): number {
 }
 
 /** Advance by exactly one STEP. wind is the wind here, and clearance the height over water. Changes state in place. */
-export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: number): void {
-  const dt = STEP, T = TUNING;
+export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: number, T: Tuning = TUNING): void {
+  const dt = STEP;
   const air = s.air;
   const speed = Math.max(Math.hypot(air.x, air.y, air.z), 0.5);
   const density = airDensity(s.position.y);
@@ -159,7 +175,9 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   // The climb angle asked for. Folding the wings alone tips into a dive; a stall drops the nose.
   const stick = clamp(pilot.pitch, -1, 1);
   // A slow dragon noses over a little instead of hanging from its wings
-  let goal = stick > 0 ? stick * T.climb * clamp((speed - 9) / 10, 0.35, 1) : stick * T.dive;
+  let goal = T.trim + (stick > 0 ? stick * (T.climb - T.trim) * clamp((speed - 9) / 10, 0.35, 1) : stick * (T.dive + T.trim));
+  // Without beats to help, a slow frame drops its nose and gathers speed by itself
+  goal -= (1 - T.beats) * clamp((14 - speed) / 4, 0, 1) * 9 * DEG;
   goal += Math.min(-48 * DEG - Math.min(goal, 0), 0) * s.tuck * (1 - Math.max(stick, 0));
   goal = Math.min(goal, T.climb * clamp((T.ceiling - s.position.y) / 250, -0.15, 1));
   goal = Math.max(goal, -T.dive - 8 * DEG, steepestDive(clearance - 3 + Math.min(air.y, 0) * 0.6, speed));
@@ -181,7 +199,7 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   const backing = s.flare * clamp((15 - speed) / 5, 0, 1) * 0.8;
   // Hard beats to catch itself after a blow
   const saving = clamp(s.stagger * 2.4, 0, 1) * clamp((0.85 - s.stagger) * 6, 0, 1);
-  const effort = Math.max(clamp(pilot.beat, 0, 1), holding * (1 - s.flare), backing, saving) * (1 - 0.9 * s.tuck);
+  const effort = Math.max(clamp(pilot.beat, 0, 1), holding * (1 - s.flare), backing, saving) * (1 - 0.9 * s.tuck) * T.beats;
   s.effort += (effort - s.effort) * ease(effort > s.effort ? 5 : 2.2, dt);
   s.beat += (0.5 + 0.55 * s.effort + 0.25 * clamp((18 - speed) / 12, 0, 1) * s.effort) * dt;
   const phase = s.beat - Math.floor(s.beat);

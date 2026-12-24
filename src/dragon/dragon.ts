@@ -50,6 +50,8 @@ export class Dragon implements WorldPart {
   private placement?: Placement;
   private moving = false;
   private body?: FlyingBody;
+  /** How grown the dragon on the ground was last drawn. */
+  private age = -1;
 
   static async load(name: string): Promise<Dragon> {
     return new Dragon(name, (await loadAsset(name)).scene);
@@ -124,6 +126,17 @@ export class Dragon implements WorldPart {
     });
   }
 
+  /** Somewhere on the way from one stage to the next. share 0 is the first and 1 the second. size is the whole dragon's scale. */
+  private between(from: Stage, to: Stage, share: number, size: number): void {
+    const [a, b] = [this.stages[from].bones, this.stages[to].bones], mix = THREE.MathUtils.lerp;
+    this.object.scale.setScalar(size);
+    for (const [name, { bone }] of this.bones) bone.scale.setScalar(mix(a[name] ?? 1, b[name] ?? 1, share));
+    this.object.traverse((node) => {
+      const { morphTargetDictionary: names, morphTargetInfluences: weights } = node as THREE.Mesh;
+      if (names && weights) for (const [key, i] of Object.entries(names)) weights[i] = key === from ? 1 - share : key === to ? share : 0;
+    });
+  }
+
   pose(turns: Turns): void {
     for (const [name, { bone, rest, frame, back }] of this.bones) {
       const degrees = turns[name];
@@ -182,6 +195,22 @@ export class Dragon implements WorldPart {
   /** Be struck: push is the way the blow drives the body, about its own axes and 1 long. */
   hit(push: THREE.Vector3, strength: number): void {
     this.body?.hit(push.x, push.y, push.z, strength);
+  }
+
+  /** Put a young dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout. size: its scale, where a scout has 1. */
+  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number): void {
+    if (this.placement || this.body || !this.object.visible) {
+      this.place(undefined, undefined, true);
+      this.object.visible = true;
+      this.age = -1;
+      this.storm.value = 0;
+      this.levels.forEach((node, i) => { node.visible = i === 0; });
+    }
+    if (this.age !== grown) this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
+    this.age = grown;
+    this.object.position.copy(at);
+    this.object.rotation.set(0, heading, 0, 'YXZ');
+    this.pose(turns);
   }
 
   update(camera: THREE.Camera, time: number): void {

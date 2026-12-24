@@ -44,16 +44,28 @@ function settingsDialog(settings: Settings, onChange: (s: Settings) => void): HT
   return dialog;
 }
 
+function confirmDialog(question: CopyKey, yes: CopyKey, onYes: () => void): HTMLDialogElement {
+  const text = el('p', '', question);
+  text.id = 'confirm-question';
+  const dialog: HTMLDialogElement = el('dialog', '', undefined, text, el('nav', 'menu', undefined,
+    button(yes, () => { dialog.close(); onYes(); }), button('ui.settings.close', () => dialog.close())));
+  dialog.setAttribute('aria-labelledby', text.id);
+  return dialog;
+}
+
 export function titleScreen(
   root: HTMLElement, settings: Settings, zone: ZoneId,
-  on: { zone: (zone: ZoneId) => void; settings: (s: Settings) => void; fly: () => void },
+  /** new: nothing saved yet. going: a scene waits. ahead: everything built so far is played. broken: the save cannot be read. */
+  story: 'new' | 'going' | 'ahead' | 'broken',
+  on: { zone: (zone: ZoneId) => void; settings: (s: Settings) => void; fly: () => void; begin: () => void; resume: () => void },
 ): void {
   const dialog = settingsDialog(settings, on.settings);
-  // The story arrives in Milestone 5, so its button stays disabled until then.
+  const sure = confirmDialog('ui.saves.new_confirm', 'ui.title_screen.cta_start', on.begin);
   const menu = el('nav', 'menu', undefined,
-    button('ui.title_screen.cta_start'),
+    ...(story === 'going' ? [button('ui.title_screen.cta_continue', on.resume)] : []),
+    button('ui.title_screen.cta_start', () => (story === 'going' ? sure.showModal() : on.begin())),
     button('ui.title_screen.cta_free_flight', on.fly),
-    el('p', '', 'ui.title_screen.story_locked'),
+    ...(story === 'ahead' ? [el('p', '', 'ui.title_screen.story_locked')] : story === 'broken' ? [el('p', '', 'ui.saves.broken')] : []),
     button('ui.title_screen.cta_settings', () => dialog.showModal()),
   );
 
@@ -74,6 +86,6 @@ export function titleScreen(
       menu,
       el('section', '', undefined, el('p', '', 'ui.title_screen.survey_label'), zones),
     ),
-    dialog,
+    dialog, sure,
   );
 }

@@ -1,0 +1,297 @@
+import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
+import type { CopyKey } from '../core/copy';
+import { STORY_MOODS } from '../light/moods';
+import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
+import { ARCHES, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
+import type { Hint, Scene, Step } from './runner';
+import { FLAME, type Stage } from './stage';
+
+const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
+const THROW: Hint = { text: 'hud.grapple_prompt', keys: [FOOT_KEYS.tool[0]] };
+const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
+const MOUNT: Hint = { text: 'hud.mount_prompt', keys: FOOT_KEYS.use };
+
+const overWater = FISHING.clone().setY(9);
+const door = PORCH.at(0, 3, 5);
+const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
+
+const a2_tithe: Scene<Stage> = {
+  place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_tithe', next: 'a2_first_catch',
+  begin(w) {
+    w.clear('world');
+    w.egg.visible = false;
+    w.dressDeck();
+    w.blowUp([]);
+    // Halvard speaks from the hall's steps, high above. These two look up and mutter
+    w.gather({ at: DECK.folk[0]!, facing: new THREE.Vector3(-1590, 0, 500), clip: 'listen' }, { at: DECK.folk[1]!, facing: DECK.folk[0]!, clip: 'talk' });
+    w.hero.put(DECK.spawn, DECK.heading);
+    w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
+    // The lantern on the crane, and hearths behind it
+    w.glow = { at: DECK.rail.clone().add(new THREE.Vector3(-3, 1.4, -5)), colour: FLAME, strength: 4, size: 0.5 };
+  },
+  // Off the edge without wings: back to the deck
+  failed: (w) => w.hero.position.y < DECK.spawn.y - 25,
+  steps: [
+    { say: ['dialogue.a2_tithe.01_halvard', 'dialogue.a2_tithe.02_villager', 'dialogue.a2_tithe.03_halvard'], until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.04_halvard', 'dialogue.a2_tithe.05_halvard', 'dialogue.a2_tithe.06_villager', 'dialogue.a2_tithe.07_halvard'], until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.08_halvard', 'dialogue.a2_tithe.09_kael'], until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.10_kael'], goal: () => DECK.rail, until: (w, t) => t > 1 && !w.hud.speaking && w.near(DECK.rail, 4) },
+  ],
+};
+
+const a2_first_catch: Scene<Stage> = {
+  place: 'hud.altitude_cloudsea', objective: 'story.objectives.a2_first_catch', next: 'a2_growing',
+  begin(w) {
+    w.clear('world');
+    w.egg.visible = false;
+    w.timber = true;
+    w.blowUp(WAY_HOME);
+    w.shoal.begin(FISHING);
+    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.mayGlide = true;
+    w.glow = undefined;
+    w.set(STORY_MOODS.hum, 2.2, 'calm_flight');
+    audio.prepare('hook_throw', 'hook_catch', 'grotto');
+  },
+  // Into the surf
+  failed: (w) => w.soaked > 1 || (w.hero.mode === 'walk' && w.height < 1.1),
+  steps: [
+    {
+      say: ['dialogue.a2_first_catch.01_kael', 'dialogue.a2_first_catch.02_kael'],
+      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : overWater),
+      hint: () => LAUNCH,
+      until: (w) => w.hero.mode === 'glide',
+    },
+    {
+      say: ['dialogue.a2_first_catch.03_kael'],
+      goal: (w) => w.prey ?? overWater,
+      hint: (w) => (w.hero.mode === 'walk' ? LAUNCH : w.prey ? THROW : { text: 'tutorial.glider_steer', keys: STEER_KEYS }),
+      until: (w) => w.caught > 0,
+    },
+    {
+      say: ['dialogue.a2_first_catch.04_kael'],
+      enter: () => audio.stage = 'hatchling',
+      goal: () => door,
+      hint: (w) => (w.near(door, 60) ? { text: 'hud.land_prompt', keys: KEYS.flare } : undefined),
+      until: (w) => w.near(door, w.hero.mode === 'walk' ? 14 : 7),
+    },
+  ],
+};
+
+/** How grown Vael is after each meal. */
+const AGES = [0.05, 0.16, 0.32, 0.55, 1] as const;
+
+/** Vael comes to Kael, begs, and leaps for what is thrown. Then days pass and Vael is bigger. */
+function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[]): Step<Stage>[] {
+  let thrown = new THREE.Vector3(), from = new THREE.Vector3();
+  const beg = (w: Stage, t: number) => {
+    const { chick, hero } = w, palm = w.palm(), gap = Math.hypot(chick.at.x - hero.position.x, chick.at.z - hero.position.z), want = chick.nose + 0.9;
+    w.fishAt = palm;
+    chick.watch = palm;
+    // Close, but never on Kael's toes
+    if (!chick.walking && gap > want + 0.7) chick.goal = hero.position.clone().lerp(chick.at, want / gap).setY(chick.at.y);
+    if (chick.goal && gap < want) chick.goal = undefined;
+    chick.wants.tilt = Math.sin(t * 1.4) > 0.3 ? 0.8 : Math.sin(t * 1.4) < -0.5 ? -0.7 : 0;
+    chick.wants.flutter = Math.sin(t * 0.9 + 1) > 0.8 ? 0.6 : 0;
+  };
+  const close = (w: Stage) => Math.hypot(w.chick.at.x - w.hero.position.x, w.chick.at.z - w.hero.position.z) < w.chick.nose + 2.6;
+  return [
+    {
+      say: before,
+      enter(w) {
+        w.chick.age = AGES[n - 1]!;
+        w.fish.rotation.set(0.1, 0, 0);
+      },
+      update(w, dt, t) {
+        w.dim = Math.max(0, w.dim - dt / 0.7);
+        beg(w, t);
+      },
+      goal: (w) => w.chick.at.clone().setY(w.chick.at.y + 0.6 + w.chick.size * 2),
+      hint: (w) => (close(w) ? FEED : undefined),
+      until: (w, t) => t > 1 && close(w) && w.feet.use,
+    },
+    {
+      say: after,
+      enter(w) {
+        const { chick, hero } = w;
+        from = w.palm();
+        // Off to one side, so that Vael has to jump for it, but clear of the walls
+        const a = hero.heading + (n % 2 ? 0.75 : -0.75), long = 2.2 + chick.nose;
+        thrown = hero.position.clone().add(new THREE.Vector3(Math.sin(a) * long, 0, Math.cos(a) * long));
+        const middle = g(0, 0, 0.6), out = thrown.distanceTo(middle);
+        if (out > 3.6) thrown.lerp(middle, 1 - 3.6 / out);
+        thrown.y = GROTTO.origin.y + 0.05;
+        audio.play('step_grass', from);
+      },
+      update(w, dt, t) {
+        const { chick } = w;
+        const k = Math.min(t / 0.75, 1);
+        const mouth = chick.mouth(new THREE.Vector3());
+        w.fishAt = t < 0.75 ? from.clone().lerp(thrown, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 1.5, 0)) : t < 2 ? mouth : undefined;
+        w.fish.rotation.x = t < 0.75 ? t * 8 : 0.2;
+        chick.watch = t < 0.75 ? w.fishAt : w.hero.middle.clone();
+        if (t >= 0.3 && t - dt < 0.3) {
+          // Lands with its jaws, not its middle, on the fish
+          const way = thrown.clone().sub(chick.at).setY(0), far = way.length();
+          chick.pounce(thrown.clone().sub(way.multiplyScalar(Math.min(chick.nose * 0.8, far) / Math.max(far, 0.01))));
+          audio.vael('chirp', chick.at);
+        }
+        chick.wants.tilt = 0;
+        chick.wants.gape = t < 0.85 ? 1 : t < 2.4 && Math.sin(t * 14) > 0 ? 0.6 : 0;
+        chick.wants.peck = t > 0.8 && t < 1.3 ? 1 : 0;
+        chick.wants.flutter = t > 2.4 && t < 3.6 ? 0.8 : 0;
+        if (n === 2 && t >= 2.6 && t - dt < 2.6) {
+          // Too much at once: a sneeze full of sparks
+          w.spark(mouth, 70, 1.8);
+          audio.play('vael_hatchling_sneeze', chick.at);
+        }
+        if (n === 3 && t > 2.6 && t < 5 && !chick.walking) chick.goal = g(Math.sin(t * 2.4) * 2.6, 0.03, Math.cos(t * 2.4) * 2.6 + 0.5);
+        // Days pass, except before the last and greatest change, which Kael sees
+        if (n < 4 && t > 4 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
+      },
+      until: (w, t) => (n < 4 ? w.dim >= 1 : t > 4 && !w.hud.speaking),
+    },
+  ];
+}
+
+const a2_growing: Scene<Stage> = {
+  place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a2_growing', next: 'a2_first_flight',
+  begin(w) {
+    w.clear('grotto');
+    w.egg.visible = false;
+    w.hero.put(g(0.6, 0, 5.4), Math.PI);
+    w.chick.put(g(-0.4, 0.03, 0.8), 0, AGES[0]);
+    // Warm afternoon through the falls
+    w.shaft(g(0.2, 0, 1.6));
+    w.set(STORY_MOODS.hatched, Math.PI + 0.4, 'grotto');
+    audio.stage = 'hatchling';
+    audio.prepare('vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_scout_roar', 'vael_scout_joy');
+  },
+  steps: [
+    ...meal(1, ['dialogue.a2_growing.01_kael'], []),
+    ...meal(2, [], ['dialogue.a2_growing.02_kael']),
+    ...meal(3, ['dialogue.a2_growing.03_kael'], []),
+    ...meal(4, ['dialogue.a2_growing.04_kael'], []),
+    {
+      // The last step to a scout, in full view
+      enter(w) {
+        w.chick.goal = g(0, 0.03, -1.6);
+        w.hero.still = 'idle';
+        w.hero.walker.put(g(1.6, 0, 5.6), Math.PI + 0.2);
+        w.hero.camera.shot = { from: g(3.3, 1.7, 5.9), at: g(-0.5, 1.4, 0) };
+      },
+      update(w, dt, t) {
+        const { chick } = w;
+        chick.watch = w.hero.middle.clone();
+        chick.wants.crouch = t < 2.2 ? 0.7 : 0;
+        chick.wants.shake = t > 1.4 && t < 2.6 ? 0.7 : 0;
+        if (t > 2.2) chick.age = 1;
+        chick.wants.flutter = t > 3.2 && t < 6.2 ? 1 : 0;
+        chick.wants.gape = t > 4.6 && t < 5.8 ? 1 : 0;
+        if (t > 2 && t < 4 && Math.random() < dt * 16) w.spark(chick.at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.4 + Math.random() * chick.size, (Math.random() - 0.5) * 3)), 6, 1.4);
+        if (t >= 4.6 && t - dt < 4.6) {
+          audio.stage = 'scout';
+          audio.vael('roar', chick.at);
+          w.hud.tell('ui.roost.grown_title');
+        }
+      },
+      until: (_, t) => t > 7,
+    },
+    { say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
+  ],
+  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+};
+
+/** Through an arch: close to its middle, from whichever side. */
+const through = (n: 0 | 1 | 2) => (w: Stage) => w.near(ARCHES[n].at, ARCHES[n].radius * 1.05);
+const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
+  w.clear('world');
+  w.egg.visible = false;
+  w.glow = undefined;
+  w.takeWing(at, heading, [UPSTREAM]);
+  w.set(STORY_MOODS.first_flight, 1.1, 'calm_flight');
+  audio.stage = 'scout';
+};
+/** A little way back from an arch, on the far side of it, to go on from. */
+const past = (n: 0 | 1) => {
+  const { at, heading } = ARCHES[n], next = ARCHES[n + 1]!.at;
+  void heading;
+  return [at.clone(), Math.atan2(next.x - at.x, next.z - at.z)] as const;
+};
+
+const a2_first_flight: Scene<Stage> = {
+  place: 'hud.altitude_arches', objective: 'story.objectives.a2_first_flight', next: 'a2_raid',
+  begin(w) {
+    w.clear('grotto');
+    w.egg.visible = false;
+    w.hero.put(g(2.2, 0, 5.8), Math.PI + 0.3);
+    w.chick.put(g(-0.6, 0.03, -1.2), 0.25, 1);
+    w.shaft(g(0.6, 0, 1.4));
+    w.set(STORY_MOODS.first_flight, Math.PI + 0.4, 'grotto');
+    audio.stage = 'scout';
+    audio.prepare('calm_flight', 'wing_beat');
+  },
+  steps: [
+    {
+      say: ['dialogue.a2_first_flight.01_kael'],
+      update(w) {
+        // Lies down to be climbed on when Kael comes near
+        const near = w.near(w.chick.at, 5);
+        w.chick.watch = w.hero.middle.clone();
+        w.chick.wants.crouch = near ? 0.75 : 0;
+        w.chick.wants.tilt = near ? 0 : 0.5;
+      },
+      goal: (w) => w.chick.at.clone().setY(w.chick.at.y + 2.6),
+      hint: (w) => (w.near(w.chick.at, 3.8) ? MOUNT : undefined),
+      until: (w, t) => t > 1 && w.near(w.chick.at, 3.8) && w.feet.use,
+    },
+    {
+      update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); w.hero.still = 'idle'; },
+      until: (w) => w.dim >= 1,
+    },
+    {
+      from: () => undefined,
+      say: ['dialogue.a2_first_flight.02_kael'],
+      enter(w) {
+        aloft(w, PORCH.at(0, 6, 12), 1.2);
+        w.dim = 1;
+        w.showGate(ARCHES[0]);
+      },
+      update: (w, dt) => { w.dim = Math.max(0, w.dim - dt / 0.7); },
+      goal: () => ARCHES[0].at,
+      hint: (_) => ({ text: 'tutorial.flap', keys: KEYS.beat }),
+      until: through(0),
+    },
+    {
+      from: (w) => aloft(w, ...past(0)),
+      say: ['dialogue.a2_first_flight.03_kael'],
+      enter(w) { audio.vael('joy', w.hero.position); w.showGate(ARCHES[1]); },
+      goal: () => ARCHES[1].at,
+      hint: (w) => (w.flying!.position.y < 700 ? { text: 'tutorial.climb', keys: [KEYS.up[0]] } : { text: 'tutorial.bank', keys: [KEYS.left[0], KEYS.right[0]] }),
+      until: through(1),
+    },
+    {
+      from: (w) => aloft(w, ...past(1)),
+      enter(w) { audio.vael('chirp', w.hero.position); w.showGate(ARCHES[2]); },
+      goal: () => ARCHES[2].at,
+      until: through(2),
+    },
+    {
+      say: ['dialogue.a2_first_flight.04_kael'],
+      enter(w) { w.showGate(); w.skimmed = 0; },
+      goal: () => SKIM,
+      hint: () => ({ text: 'tutorial.dive', keys: [KEYS.tuck[0]] }),
+      until: (w) => w.skimmed > 2.5,
+    },
+    {
+      say: ['dialogue.a2_first_flight.05_kael'],
+      enter: (w) => audio.vael('worry', w.hero.position),
+      goal: () => DECK.rail,
+      until: (w, t) => t > 5 && !w.hud.speaking,
+    },
+  ],
+};
+
+/** Act II so far: up to the first flight. The night hunt past the watchtowers and the raid come next. */
+export const ACT_TWO: Readonly<Record<string, Scene<Stage>>> = { a2_tithe, a2_first_catch, a2_growing, a2_first_flight };

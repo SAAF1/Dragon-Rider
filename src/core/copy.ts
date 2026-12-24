@@ -24,4 +24,7 @@ export function resolve(table: unknown, key: string): string {
   return text === undefined || PLACEHOLDER.test(text) ? `[${key}]` : text;
 }
 
+/** False while the text is still being written. Then it is better to show nothing. */
+export const written = (key: CopyKey): boolean => !PLACEHOLDER.test(lookup(copy, key) ?? '[GEMINI_COPY:');
+
 export const t = (key: CopyKey): string => resolve(copy, key);

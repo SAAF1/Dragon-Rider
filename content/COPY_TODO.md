@@ -341,3 +341,9 @@ One line at the top left. The existing `story.act_*_objective_*` lines stay as t
 | Key | Screen / Context | Max Length | Status |
 |---|---|---|---|
 | `ui.title_screen.story_locked` | Says that flight is still being forged, but "Open Sky Free Flight" now works. Only the story ("Take Flight") is still locked | 70 | `REVISE` |
+
+### Act I on foot (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.controls.spark` | Pause screen's list of controls, and beside the torch's charge bar in the lynx fight: the key that throws a burst of sparks from the flare-torch and drives off everything in front of Kael. Refills in 18 s. Stands next to `ui.controls.torch` ("Swing Flare-Torch"). The game shows only the key until this is written | 24 | `OPEN` |
