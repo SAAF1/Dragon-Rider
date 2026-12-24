@@ -59,6 +59,11 @@ def load(path):
     obj = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     obj.name = "sculpt"
+    for mat in obj.data.materials:  # metal has no diffuse colour, so metallic parts would bake black
+        metallic = mat.node_tree.nodes["Principled BSDF"].inputs["Metallic"]
+        for link in metallic.links:
+            mat.node_tree.links.remove(link)
+        metallic.default_value = 0
     if any(len(p.vertices) != 3 for p in obj.data.polygons):
         obj.modifiers.new("t", "TRIANGULATE")
         bpy.ops.object.modifier_apply(modifier="t")
