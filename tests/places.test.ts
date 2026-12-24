@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Matrix4, Vector3 } from 'three/webgpu';
-import { DECK } from '../src/story/places';
-import { QUAY } from '../src/world/skarhold';
+import { DECK, RAID_DECKS } from '../src/story/places';
+import { KEPT, QUAY } from '../src/world/skarhold';
 import { armoury, COURT_AT, courtyard } from '../src/world/academy';
 import { COURT } from '../src/world/court';
 import { Collider, type Contact } from '../src/physics/collider';
@@ -48,6 +48,10 @@ describe('the crane', () => {
 });
 
 describe("the fishers' deck", () => {
+  it('knows which decks the drakes burn and where the story has people in the raid', () => {
+    expect(KEPT.map(([x, y, z]) => [x, y, z])).toEqual([...RAID_DECKS, ...DECK.folk].map((p) => p.toArray()));
+  });
+
   it('keeps clear of everybody whom the story puts there', () => {
     const turn = (17 * Math.PI) / 180;
     // Kael, the elder, the villagers and Vael in actOne.ts and actTwo.ts

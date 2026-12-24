@@ -248,6 +248,8 @@ const WORK: Record<string, readonly { x: number; z: number; up?: number; degrees
 /** Metres from the middle of a house to where somebody can crouch before its front wall. */
 const FRONT: Record<string, number> = { hut: 5.4, longhouse: 10.2, hall: 13.4 };
 
+/** Where nobody hides in the raid: what the drakes set on fire, and the two whom the story puts on the fishers' deck. [x, y, z, metres to keep away] */
+export const KEPT = [[-1596.5, 283.4, 524.5, 3.2], [-1610, 283.4, 517, 3.2], [-1605.4, 283.4, 520.6, 2.2], [-1596.6, 283.4, 522.6, 2.2]] as const;
 /** Things too long to be a point. */
 const BULKY = new Set(['table', 'bench', 'boat', 'logs', 'laundry', 'crane', 'rack']);
 
@@ -283,6 +285,7 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
   // Along the front of every house, clear of its steps, of whatever stands there and of each other
   const solid = items.flatMap(({ piece, matrix }) => (GROUPS[piece as keyof typeof GROUPS] ?? [[piece, 0, 0, 0]]).filter(([name]) => !FRONT[name] && !/^(deck|rail|stair)/.test(name))
     .map(([name, x, y, z]) => ({ at: new THREE.Vector3(x, y, z).applyMatrix4(matrix), room: BULKY.has(name) ? 1.45 : 0.85 })));
+  solid.push(...KEPT.map(([x, y, z, room]) => ({ at: new THREE.Vector3(x, y, z), room })));
   const shelters: THREE.Vector3[] = [];
   for (const { piece, matrix } of items) {
     if (!FRONT[piece]) continue;
@@ -291,7 +294,7 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
       if (solid.every((o) => Math.abs(o.at.y - spot.y) > 2 || Math.hypot(o.at.x - spot.x, o.at.z - spot.z) > o.room)) shelters.push(spot);
     }
   }
-  const goats = [quay(-7.3, 1.5), quay(-5.3, -1.4), ...[1, 3].flatMap((i) => [0.4, 0.47].map((share, k) => { const l = lived[i]!; return l.point(l.near + (l.far - l.near) * share, 5.4 + k * 0.5); }))];
+  const goats = [quay(-7.9, 1.4), quay(-6.4, -2), ...[1, 3].flatMap((i) => [0.4, 0.47].map((share, k) => { const l = lived[i]!; return l.point(l.near + (l.far - l.near) * share, 5.4 + k * 0.5); }))];
   return { posts, rounds, shelters, goats };
 }
 
