@@ -11,6 +11,8 @@ from scipy import ndimage
 
 import common
 
+from . import textures
+
 AGENT = {"User-Agent": "asset-build-script"}
 
 
@@ -222,6 +224,4 @@ def assemble():
         # Keep a clear border, so mipmaps of neighbouring cards do not touch.
         alpha[:3] = alpha[:, :3] = alpha[:, -3:] = 0
         sheet[y:y + h, x:x + w] = np.concatenate([rgb, alpha], 2)
-    path = common.PROCESSED / "terrain_plants.webp"
-    Image.fromarray((np.clip(sheet, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=86, method=6, exact=True)
-    return path
+    textures.save("terrain_plants", sheet, colour=True)

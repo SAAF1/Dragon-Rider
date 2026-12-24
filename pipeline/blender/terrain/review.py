@@ -6,6 +6,7 @@ import numpy as np
 
 import common
 
+from . import textures
 from .plants import ATLAS, CARDS
 from .scatter import GLOW
 
@@ -51,7 +52,7 @@ class Nodes:
         return self.add("ShaderNodeMapRange", {0: value, 1: low, 2: high}, interpolation_type="SMOOTHSTEP").outputs[0]
 
     def image(self, name, tile=None, colour=True):
-        image = bpy.data.images.load(str(common.PROCESSED / f"{name}.webp"), check_existing=True)
+        image = bpy.data.images.load(str(textures.lossless(name)), check_existing=True)
         image.colorspace_settings.name = "sRGB" if colour else "Non-Color"
         image.alpha_mode = "CHANNEL_PACKED"
         if tile is None:

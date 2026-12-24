@@ -3,34 +3,15 @@ import {
   attribute, clamp, color, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { swatch } from '../rendering/looks';
-
-const urls = import.meta.glob<string>('/assets/processed/terrain_*.webp', { query: '?url', import: 'default', eager: true });
-
-/** Load assets/processed/<name>.webp exactly as stored: not flipped, and with alpha left alone. */
-export async function loadTexture(name: string, colour = false): Promise<THREE.Texture> {
-  const url = urls[`/assets/processed/${name}.webp`];
-  if (!url) throw new Error(`No processed texture called ${name}`);
-  const loader = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  const map = new THREE.Texture(await loader.loadAsync(url));
-  map.flipY = false;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  map.anisotropy = 4;
-  map.needsUpdate = true;
-  return map;
-}
-
-/** The sun as the terrain's materials see it. colour includes the intensity. */
-export interface Light {
-  sun: THREE.UniformNode<'vec3', THREE.Vector3>;
-  colour: THREE.UniformNode<'color', THREE.Color>;
-}
+import { loadTexture } from '../rendering/ktx2';
+import { SUN } from '../rendering/sun';
 
 /**
  * Light thrown back by sunlit cloud and sea. The scene's ambient light only varies with height, so without this
  * everything seen against the sun goes flat. It comes from beside and behind the viewer's side of the rock.
  */
-export function bounce(normal: THREE.Node<'vec3'>, { sun, colour }: Light): THREE.Node<'vec3'> {
+export function bounce(normal: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  const { direction: sun, colour } = SUN;
   const flat = normalize(vec3(sun.x, 0, sun.z));
   const from = normalize(flat.mul(-0.55).add(vec3(flat.z, 0, flat.x.negate()).mul(0.75)).add(vec3(0, 0.45, 0)));
   const wrap = max(dot(normal, from).mul(0.6).add(0.4), 0);
@@ -46,7 +27,7 @@ export interface Grain {
 
 export async function grainTextures(): Promise<Grain> {
   const [colour, normal, fine, turf] = await Promise.all([
-    loadTexture('terrain_rock_colour', true), loadTexture('terrain_rock_normal'), loadTexture('terrain_grain'), loadTexture('terrain_turf', true),
+    loadTexture('terrain_rock_colour'), loadTexture('terrain_rock_normal'), loadTexture('terrain_grain'), loadTexture('terrain_turf'),
   ]);
   return { colour, normal, fine, turf };
 }
@@ -71,9 +52,9 @@ function triplanar(map: THREE.Texture, metres: number, weight: Vec3) {
  * Basalt with turf on level ground. The bake gives each formation its shape down to about a metre, and tiling
  * scans take over below that, so a 500 m cliff stays sharp up close. baked: RGB normal in model space, A occlusion.
  */
-export function rockMaterial(baked: THREE.Texture, grain: Grain, light: Light): THREE.MeshStandardNodeMaterial {
+export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStandardNodeMaterial {
   const bake = texture(baked, uv());
-  const { sun } = light;
+  const sun = SUN.direction;
   const occlusion = bake.a;
   const n = bake.xyz.mul(2).sub(1);
   const turn = varying(attribute<'vec3'>('turn', 'vec3'));
@@ -123,6 +104,6 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, light: Light): 
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.
   const facing = smoothstep(-0.12, 0.22, dot(normalize(normalWorldGeometry), sun)).mul(smoothstep(0.12, 0.42, occlusion));
   material.normalNode = transformNormalToView(normalize(bumpy.sub(sun.mul(max(dot(bumpy, sun), 0)).mul(float(1).sub(facing)))));
-  material.emissiveNode = material.colorNode.mul(bounce(bumpy, light)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(pow(vertexColor().r, 1.6)).mul(smoothstep(0.45, 0.75, fine.value.b).mul(1.5).add(0.45)));
+  material.emissiveNode = material.colorNode.mul(bounce(bumpy)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(pow(vertexColor().r, 1.6)).mul(smoothstep(0.45, 0.75, fine.value.b).mul(1.5).add(0.45)));
   return material;
 }

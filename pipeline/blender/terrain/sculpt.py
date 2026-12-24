@@ -107,7 +107,7 @@ class Sculpt:
         return out
 
     def lods(self):
-        """Blender meshes [LOD0, LOD1, LOD2] that share one UV layout."""
+        """Blender meshes [LOD0 to LOD3] that share one UV layout."""
         v, f = self.verts, self.faces
         target = self.shape.triangles
         if len(f) > target * 12:
@@ -121,7 +121,7 @@ class Sculpt:
         bpy.context.collection.objects.link(obj)
         unwrap(obj)
         import common
-        lods = common.make_lods(obj, (1.0, 0.32, 0.085))
+        lods = common.make_lods(obj, (1.0, 0.32, 0.085, 0.024))
         for o in lods:
             o.data.validate()
         return lods

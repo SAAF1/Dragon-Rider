@@ -2,8 +2,10 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
-import { bounce, type Light } from './terrainMaterials';
-import { SHADOW_LAYER, type RockInstance } from './terrainRocks';
+import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { SUN } from '../rendering/sun';
+import { bounce } from './terrainMaterials';
+import type { RockInstance } from './terrainRocks';
 
 /** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
 export type PlantRow = [number, number, number, number, number, number, number];
@@ -25,8 +27,8 @@ export function cardRect(card: number): [number, number, number, number] {
 /** The share of plants to draw at a distance, in coarse steps so buffers are rarely rewritten. */
 export function plantShare(distance: number): number {
   if (distance <= FULL) return 1;
-  const share = (FULL / distance) ** 1.25;
-  return Math.max(0.04, 2 ** (Math.round(Math.log2(share) * 3) / 3));
+  const share = (FULL / distance) ** 1.75;
+  return Math.max(0.015, 2 ** (Math.round(Math.log2(share) * 3) / 3));
 }
 
 /** Three upright cards crossing at the middle, 1 tall and 1 wide, standing on y = 0. */
@@ -65,7 +67,7 @@ export class PlantCards extends THREE.Group {
   private readonly time = uniform(0);
   private assigned = '';
 
-  constructor(sheet: THREE.Texture, light: Light) {
+  constructor(sheet: THREE.Texture) {
     super();
     const rect = varying(attribute<'vec4'>('rect', 'vec4'));
     const look = varying(attribute<'vec2'>('look', 'vec2'));
@@ -86,12 +88,12 @@ export class PlantCards extends THREE.Group {
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
     const leaf = image.rgb.mul(look.x).mul(shade).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
-    material.colorNode = leaf.mul(1.15);
+    material.colorNode = leaf.mul(0.62);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, light.sun), 0), 6).mul(0.07);
-    const glow = vec3(0.12, 1.0, 0.92).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(2.4);
-    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(light.colour).mul(through).add(leaf.mul(bounce(normalWorld, light)).mul(1.3)).add(glow);
+    const through = pow(max(dot(view, SUN.direction), 0), 6).mul(0.07);
+    const glow = vec3(0.12, 1.0, 0.92).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(0.5);
+    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(SUN.colour).mul(through).add(leaf.mul(bounce(normalWorld)).mul(1.3)).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
     caster.opacityNode = alpha;
@@ -110,7 +112,7 @@ export class PlantCards extends THREE.Group {
     this.drawn.receiveShadow = true;
     this.casters = build(SHADOW_LIMIT, caster);
     this.casters.castShadow = true;
-    this.casters.layers.set(SHADOW_LAYER);
+    this.casters.layers.set(SHADOW_ONLY_LAYER);
   }
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
@@ -133,7 +135,7 @@ export class PlantCards extends THREE.Group {
       const { rock, rows } = this.hosts[i]!;
       const share = shares[i]! * squeeze;
       const count = Math.ceil(rows.length * share);
-      const grow = Math.min(1.7, share ** -0.22);
+      const grow = Math.min(1.9, share ** -0.22);
       for (let k = 0; k < count && share > 0; k++) {
         place(this.drawn, shown++, rock, rows[k]!, grow);
         if (cast < SHADOW_LIMIT && rock.distance < 1500 && rows[k]![0] < VINES) place(this.casters, cast++, rock, rows[k]!, grow);

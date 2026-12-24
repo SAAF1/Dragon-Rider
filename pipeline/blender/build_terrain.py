@@ -6,8 +6,8 @@
     add --dress to redo only the plants and waterfalls of the last build
     add --review for turntable stills, or --stills to render them from the last build without sculpting again
 
-Writes assets/processed/: <name>.glb (three LODs), terrain_<name>.webp (normal and occlusion), terrain_<name>.json
-(plants and waterfalls), and the shared terrain_*.webp. Use --jobs to sculpt several formations at once.
+Writes assets/processed/: <name>.glb (four LODs, the last for haze and shadows), terrain_<name>.ktx2 (normal and occlusion), terrain_<name>.json
+(plants and waterfalls), and the shared terrain_*.ktx2. Use --jobs to sculpt several formations at once.
 """
 import argparse
 import json
@@ -22,14 +22,12 @@ from terrain.shapes import SHAPES
 def formation(name, review):
     import bpy
     import numpy as np
-    from PIL import Image
 
-    from terrain import scatter, sculpt
+    from terrain import scatter, sculpt, textures
     common.fresh()
     s = sculpt.Sculpt(name)
     lods = s.lods()
-    image = Image.fromarray(sculpt.bake(s, lods[0], s.shape.texture))
-    image.save(common.PROCESSED / f"terrain_{name}.webp", quality=84, alpha_quality=80, method=6, exact=True)
+    textures.save(f"terrain_{name}", sculpt.bake(s, lods[0], s.shape.texture))
     falls = dress(s, lods[0])
     for o in lods:
         mesh = o.data

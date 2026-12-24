@@ -1,4 +1,6 @@
 """Tiling detail textures: CC0 scans recoloured to the art bible's basalt and moss."""
+import subprocess
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -22,11 +24,20 @@ def _srgb(hex_colour):
     return np.array([int(hex_colour[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
 
 
-def save(name, image):
-    common.PROCESSED.mkdir(parents=True, exist_ok=True)
-    path = common.PROCESSED / f"{name}.webp"
-    Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=90, method=6, exact=True)
-    return path
+def lossless(name):
+    """The uncompressed original of a texture, which the turntables use."""
+    return common.ROOT / ".cache" / "terrain" / f"{name}.png"
+
+
+def save(name, image, colour=False):
+    """Write assets/processed/<name>.ktx2 from an image of floats 0 to 1, or of bytes."""
+    if image.dtype != np.uint8:
+        image = (np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8)
+    path = lossless(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(image).save(path)
+    out = common.PROCESSED / f"{name}.ktx2"
+    subprocess.run(["node", str(common.ROOT / "pipeline/blender/ktx2.mjs"), *(["--colour"] if colour else []), str(path), str(out)], check=True)
 
 
 def _cloud(size, cells, seed):
@@ -62,7 +73,7 @@ def build():
     dark, light, rust = _srgb("#1c1c1c"), _srgb("#9d9990"), _srgb("#7f6d56")
     rock = dark + (light - dark) * tone ** 1.05
     rock += (rust * (0.45 + tone) - rock) * np.clip((warm - 0.52) * 1.7, 0, 0.5)
-    save("terrain_rock_colour", rock)
+    save("terrain_rock_colour", rock, colour=True)
     # Red and green: normal. Blue: roughness.
     save("terrain_rock_normal", np.dstack([nx, ny, rough * 0.4 + 0.52]))
 
@@ -78,4 +89,4 @@ def build():
     straw, moss, deep = _srgb("#80784c"), _srgb("#565c30"), _srgb("#2b301a")
     turf = deep + (moss - deep) * np.clip(tone * 1.5, 0, 1)
     turf += (straw - turf) * np.clip(0.95 - green * 1.35, 0, 0.75)
-    save("terrain_turf", turf)
+    save("terrain_turf", turf, colour=True)

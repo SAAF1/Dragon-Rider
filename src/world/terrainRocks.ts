@@ -1,17 +1,17 @@
 import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { float, normalLocal, positionLocal } from 'three/tsl';
+import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { pickLod, type Placement } from './assets';
 
-/** Simplified shadow casters live here. The camera cannot see it, and terrain.ts lets the sun's shadow see it. */
-export const SHADOW_LAYER = 1;
-
 /** Distances where each lower level starts, as multiples of the formation's own radius. */
-const SWITCH_AT = [1.0, 2.7];
+const SWITCH_AT = [1.0, 2.7, 8];
 /** The part of the world inside the sun's shadow map: a ball ahead of the camera. Matches SHADOW_RANGE in atmosphere.ts. */
 const SHADOW_AHEAD = 770;
 const SHADOW_BALL = 1250;
-const LEVELS = [0, 1, 2] as const;
+const LEVELS = [0, 1, 2, 3] as const;
+/** Casters are two levels simpler than the closest rock, and as simple as possible further out. */
+const CASTER_LEVELS = [2, 3] as const;
 
 export interface RockInstance {
   matrix: THREE.Matrix4;
@@ -51,10 +51,10 @@ export class RockLods extends THREE.Group {
       geometry.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(placements.length * 3), 3));
       mesh.receiveShadow = true;
       this.drawn.push(mesh);
-      if (level > 0) {
+      if ((CASTER_LEVELS as readonly number[]).includes(level)) {
         const caster = new THREE.InstancedMesh(geometry, shadow, placements.length);
         caster.castShadow = true;
-        caster.layers.set(SHADOW_LAYER);
+        caster.layers.set(SHADOW_ONLY_LAYER);
         this.casters.push(caster);
       }
     }
@@ -101,7 +101,7 @@ export class RockLods extends THREE.Group {
     if (key === this.assigned) return;
     this.assigned = key;
     this.drawn.forEach((mesh, level) => fill(mesh, this.instances.filter((r, i) => r.visible && levels[i] === level), true));
-    this.casters.forEach((mesh, k) => fill(mesh, this.instances.filter((_, i) => shaded[i] && (levels[i] === 0 ? 0 : 1) === k), false));
+    this.casters.forEach((mesh, k) => fill(mesh, this.instances.filter((_, i) => shaded[i] && (levels[i]! < 2 ? 0 : 1) === k), false));
   }
 }
 

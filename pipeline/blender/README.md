@@ -46,4 +46,4 @@ About 15 minutes on 4 CPUs. `--only stack_mesa --review` builds one formation an
 * `terrain/textures.py`: the tiling rock and turf.
 * `terrain/review.py`: turntables dressed as in the game.
 
-Terrain textures are separate `.webp` files, not inside the `.glb`: every formation shares the tiling set, and the baked normals are in model space, which glTF has no slot for. Placement is in `src/world/terrainLayout.ts`.
+Terrain textures are separate `.ktx2` files, compressed for the GPU by `ktx2.mjs`, not inside the `.glb`: every formation shares the tiling set, and the baked normals are in model space, which glTF has no slot for. Placement is in `src/world/terrainLayout.ts`.

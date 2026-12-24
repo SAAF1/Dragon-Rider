@@ -4,7 +4,7 @@ import {
 } from 'three/tsl';
 import { rng } from './noise';
 import type { Placement } from './assets';
-import type { Light } from './terrainMaterials';
+import { SUN } from '../rendering/sun';
 
 /** A path from the lip to the foot, already clear of the rock. Worked out by scatter.py. */
 export interface Fall {
@@ -17,13 +17,14 @@ export interface Water {
   update(time: number): void;
 }
 
-const COLUMNS = 5;
+const COLUMNS = 3;
 const LAYERS = 2;
 const ROWS = 20;
 
 /** Every waterfall as one mesh of falling sheets, and one set of mist puffs. */
-export function buildFalls(falls: { fall: Fall; at: Placement }[], { sun, colour: sunColour }: Light): Water {
+export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water {
   const time = uniform(0);
+  const { direction: sun, colour: sunColour } = SUN;
   const random = rng(31);
   const position: number[] = [], normal: number[] = [], map: number[] = [], life: number[] = [], index: number[] = [];
   const puffs: number[] = [], puffLook: number[] = [];
