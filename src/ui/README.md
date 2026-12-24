@@ -25,7 +25,7 @@ The brass and leather tiles come from `pipeline/ui/`. Icons are paths in `icons.
 ## Rules
 
 * In a frame, write `transform`, `translate` and `opacity` only, and only when they change. `Fade`, `Meter`, `Counter`, `moveTo` do that. Text changes when something happens, not every frame.
-* One thing to read at a time. Before showing words, ask `floor.ask(line, wanted)` in every frame, and show them only if it says yes; the order of importance is in `floor.ts`. Marks, bars, chevrons and numbers are not words. A line's time runs only while it is seen.
+* One thing to read at a time. Before showing words, ask `floor.ask(line, wanted)` in every frame, and show them only if it says yes; the order of importance is in `floor.ts`. Marks, bars, chevrons and numbers are not words. A line's time runs only while it is seen. Keys may stand beside speech without their words (`Prompt.tick(dt, may, sign)`), so nobody waits for the end of a talk to learn what to press.
 * Parts that could cover a goal are given to `Shy`, which hides them while a goal or a danger is behind them.
 * Show keys through `caps()` or `Prompt`, never as text. Pass the lists of `KEYS` and `FOOT_KEYS` themselves and not a copy: they change when the player chooses other keys.
 * Panels are made with `openPanel()`, questions with `ask()`, lines of a menu with `entry()`. Then keyboard, gamepad, focus and Escape work by themselves.
@@ -50,6 +50,7 @@ watch are fields of the state of `StoryHud.update()`: `bars` and `watch`.
 ## Looking at it
 
 ```sh
+node pipeline/capture/firstMinutes.mjs --game 60                              # what a new player gets to read in the first scene, and when
 npm run menus                                                                 # keyboard, gamepad, focus, layout work, overlapping panels, in a minute
 npx vite build
 node pipeline/capture/screens.mjs --bare --out renders/back --size 1600x900   # still pictures of the game, once; slow without a GPU

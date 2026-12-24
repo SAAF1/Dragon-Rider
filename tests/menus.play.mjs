@@ -62,7 +62,7 @@ const seen = (page) => page.evaluate(() => {
   const volume = () => page.evaluate(() => document.activeElement.value), before = await volume();
   await press('ArrowLeft', 'ArrowLeft');
   check(Math.abs(before - (await volume()) - 0.1) < 1e-6, `left turns the music down: ${before} to ${await volume()}`);
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
   check(await heading(page) === ui.controls.title, 'and on to the controls');
   await page.focus('[data-name="air.beat"]');
   await press('Enter', 'KeyX');
@@ -120,14 +120,14 @@ for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
   await page.context().close();
 }
 // Nothing lies over anything else, nothing leaves the picture, and there is one line to read
-const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
+const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'lesson_talk', 'lesson_walk', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
 const looks = GAME.flatMap((state) => [[1280, 720], [1440, 900], [2560, 1440]].flatMap((size) => [1, 1.4].map((text) => [state, size, text]))), bad = [];
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let look; (look = looks.shift());) {
     const page = await open(...look);
     await page.waitForTimeout(500);
     const found = await page.evaluate(() => {
-      const READ = '.mission, .speech, .prompt, .notice span, .place span, .card, .brief', PANELS = `${READ}, .instruments, .vitals, .tally, .eye, .bout, .board, .outcome, .purse, .tag`;
+      const READ = '.mission, .speech, .prompt:not(.wordless), .notice span, .place span, .card, .brief', PANELS = `${READ}, .instruments, .vitals, .tally, .eye, .bout, .board, .outcome, .purse, .tag`;
       const seen = (n) => { for (let up = n; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 0.1) return false; return !!n.textContent || !!n.children.length; };
       const boxes = [...document.querySelectorAll(PANELS)].filter(seen).map((n) => {
         // The words themselves, and not the empty width of their block

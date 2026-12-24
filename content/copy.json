@@ -35,6 +35,7 @@
       "volume_effects": "Wind & World",
       "volume_creatures": "[GEMINI_COPY: slider for wingbeats, footsteps, Vael's calls and other creatures; max 20 chars]",
       "sensitivity": "Flight Sensitivity",
+      "mouse_sensitivity": "[GEMINI_COPY: slider, how far the mouse turns the view on foot and in flight; max 20 chars]",
       "assist": "Sky-Assist",
       "assist_desc": "Gently levels Vael's wings and nudges you clear of sheer cliff rock.",
       "subtitles": "Subtitles",

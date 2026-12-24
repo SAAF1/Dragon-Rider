@@ -8,12 +8,13 @@
  *   danger    two words of warning in a fight; warning is the same for flying. While something else is read, their chevrons have to do
  *   fight     how a fight goes: staggered, cleared
  *   drill     which key to press in a fight
+ *   lesson    how to walk and look, until it has been done once
  *   mission   where to go now, for a moment
  *   prompt    which key to press
  *   news      a checkpoint, a warm wind; no news while people talk
  *   place     the name of a reach that one flies into
  */
-export const ORDER = ['card', 'brief', 'speech', 'danger', 'warning', 'fight', 'drill', 'mission', 'prompt', 'news', 'place'] as const;
+export const ORDER = ['card', 'brief', 'speech', 'danger', 'warning', 'fight', 'drill', 'lesson', 'mission', 'prompt', 'news', 'place'] as const;
 export type Line = (typeof ORDER)[number];
 
 /** Seconds of quiet between two lines, so that one has gone before the next one comes. */
@@ -51,6 +52,11 @@ export class Floor {
       this.now = next;
     }
     for (const [line, call] of this.followers) call(this.has(line), dt);
+  }
+
+  /** Whether somebody speaks or the mission is shown: then keys may stand beside it as a sign. */
+  get talking(): boolean {
+    return this.now === 'speech' || this.now === 'mission';
   }
 
   clear(): void {

@@ -116,6 +116,7 @@ export class StorySession {
       bars: stage.score,
       watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
       flying: !filmed && state && { speed: state.airspeed, height: state.position.y }, rivals: this.fightHud.seen,
+      does: flying || !stage.hero.walker.grounded || stage.hero.still ? undefined : { walk: Math.hypot(feet.x, feet.y) > 0.3, look: Math.hypot(feet.turn, feet.tilt) > 0.01 },
     }, this.camera, dt);
     this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();

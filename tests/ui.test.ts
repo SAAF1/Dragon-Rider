@@ -59,6 +59,10 @@ describe('changing keys', () => {
     bindKeys(keys);
     expect(FOOT_KEYS.use).toEqual(['KeyG']);
   });
+  it('keeps the mouse within reason', () => {
+    expect(parseSettings('{"sensitivity":2.2}').sensitivity).toBe(2.2);
+    for (const wrong of ['0', '40', '"fast"', 'null']) expect(parseSettings(`{"sensitivity":${wrong}}`).sensitivity).toBe(1);
+  });
   it('ignores damaged saves', () => {
     expect(parseSettings('{"keys":{"air.beat":[],"air.gust":"KeyX","air.lock":[3]},"textSize":9,"calm":"yes"}')).toEqual(parseSettings(null));
   });

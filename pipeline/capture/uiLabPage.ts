@@ -10,6 +10,7 @@ import { openRoost } from '../../src/ui/roostScreen';
 import { roostOf, type RoostState } from '../../src/ui/roostState';
 import { openControls, openSettings, pauseDialog, titleScreen, type Tale } from '../../src/ui/screens';
 import { StoryHud, type HudState, type Mark } from '../../src/ui/storyHud';
+import { MouseSign } from '../../src/ui/mouseSign';
 import { ShopCard } from '../../src/ui/shopCard';
 import { TrialHud } from '../../src/ui/trialHud';
 import type { Run } from '../../src/play/trials';
@@ -120,6 +121,10 @@ const STATES: Record<string, () => void> = {
       return n;
     };
   },
+  lesson_talk: () => { localStorage.removeItem('dragonsky.learnt'); story({ does: { walk: false, look: false }, marks: [goal] }, (hud) => hud.say([speech])); },
+  lesson_walk: () => { localStorage.removeItem('dragonsky.learnt'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
+  lesson_look: () => { localStorage.setItem('dragonsky.learnt', 'walk'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
+  mouse_sign: () => { story({ marks: [goal] }, undefined, 7.5); const sign = new MouseSign(document.body); for (let i = 0; i < 5; i++) sign.show(true, 0.5); },
   watch_calm: () => story({ watch: { near: false, seen: 0 } }, undefined, 7.5),
   watch_near: () => story({ watch: { near: true, seen: 0.55 } }, undefined, 0.6),
   bout: () => story({ bars: [{ name: 'names.astrid', left: 0.7, foe: true }, { name: 'names.vael', left: 0.3, foe: false }], flying: { speed: 31, height: 1650 } }, undefined, 7.5),
@@ -131,7 +136,7 @@ const STATES: Record<string, () => void> = {
   trial_lost: () => trial((hud) => hud.result(undefined)),
   shop: () => trial(() => new ShopCard(document.querySelector('.story')!).show({ marks: 3, gear: [], has: () => false, affords: () => true } as unknown as Winnings, 'fin')),
   shop_poor: () => trial(() => new ShopCard(document.querySelector('.story')!).show({ marks: 1, gear: [], has: () => false, affords: () => false } as unknown as Winnings, 'winch')),
-  veil: () => { void new Veil(document.body, 'ui.boot.loading'); },
+  veil: () => new Veil(document.body, 'ui.boot.loading').progress(0.62),
 };
 const speech = 'dialogue.a1_hum.04_kael' as never;
 
