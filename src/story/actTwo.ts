@@ -397,7 +397,9 @@ const a2_horn: Scene<Stage> = {
     },
     { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); }, until: (w) => w.dim >= 1 },
     converse(lines('a2_horn', 1), (w) => ({
-      from: new THREE.Vector3(-1603.3, 285, 516.2), hold: true,
+      from: new THREE.Vector3(-1603.3, 285, 516.2), hold: true, lamp: 1.2,
+      // Past Halvard to the two whom he has to judge
+      wide: { from: (t) => new THREE.Vector3(-1605.4 + t * 0.03, 285.45, 518.5), at: new THREE.Vector3(-1598.6, 284.7, 521.9), fov: 46, hand: 0.5 },
       // Low and wary, until the old man says what the two of them are
       acts: { '04': () => { w.chick.wants.crouch = 0; } },
     }), {
@@ -424,7 +426,7 @@ const a2_horn: Scene<Stage> = {
         if (once(3)) w.performance.picture('kael', 'halvard', 'close');
         if (t > 1.8 && t < 4.2) w.chick.wants.crouch = 0.5;
         if (once(4.3)) w.performance.picture('vael', 'kael', 'vael');
-        if (once(6)) w.director.show({ from: (s) => new THREE.Vector3(-1603.4, 285.2 + s * 0.1, 516.1), at: new THREE.Vector3(-1599.2, 285.9, 521.4), fov: 52, hand: 0.4 });
+        if (once(6)) w.director.show({ from: (s) => new THREE.Vector3(-1605.6, 285.5 + s * 0.12, 518.4), at: new THREE.Vector3(-1598.4, 285.7, 522), fov: 52, hand: 0.4 });
         if (once(4.4)) audio.vael('roar', w.chick.at);
         if (t < 4.2) return;
         Object.assign(w.chick.wants, { crouch: 0, flutter: 1, gape: t < 6.4 ? 1 : 0 });
