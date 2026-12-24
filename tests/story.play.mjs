@@ -206,7 +206,7 @@ const LEGS = {
       if (process.env.TRACE) console.log('home', n.clock.toFixed(1), n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight?.speed.toFixed(0), n.flight?.lift.toFixed(2));
       if (n.mode !== 'glide' || !n.goal) return hold();
       // Into the warm air first, round and round, then to the door
-      const column = { x: -1548, z: 600 }, d = flat(n.at, n.goal);
+      const column = { x: -1527, z: 642 }, d = flat(n.at, n.goal);
       if (n.at.y > n.goal.y + 14) risen = true;
       if (n.at.y < n.goal.y - 6) risen = false;
       if (risen) return hold(...fly(n, n.goal, n.goal.y + 2 + d * 0.15), ...(d < 45 ? ['KeyE'] : []));

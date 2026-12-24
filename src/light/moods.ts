@@ -54,7 +54,7 @@ export const STORY_MOODS = {
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
   after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
   /** Blue hour with mist on the water: dark enough for lantern beams, light enough to see the rock that hides one. */
-  night_hunt: { height: 2, haze: 1.5, cover: 0.5, low: 0.45, veil: 0.7, storm: 0.15, mist: 0.0006, swell: 0.5, key: -1 },
+  night_hunt: { height: -5, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0005, swell: 0.5, key: -1 },
   /** Four days of growing up in the glade: clear morning, bright noon, gold before evening, and the last red. */
   glade_morning: { height: 12, haze: 2, cover: 0.35, low: 0.35, veil: 0.05, storm: 0, mist: 0.0003, swell: 0.5, key: 0.35 },
   glade_noon: { height: 28, haze: 1, cover: 0.45, low: 0.4, veil: 0.05, storm: 0, mist: 0.0001, swell: 0.5, key: 0.2 },

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { length, normalView, positionLocal, positionView, smoothstep, vec3 } from 'three/tsl';
+import { length, mx_noise_float, normalView, positionLocal, positionView, smoothstep, vec3 } from 'three/tsl';
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { Dragon } from '../dragon/dragon';
@@ -927,7 +927,7 @@ export class Stage {
 function lampBeam(): THREE.Mesh {
   const long = WATCH.reach, material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const along = positionLocal.z.div(long), edge = normalView.z.abs().pow(2.6), away = length(positionView);
-  material.colorNode = vec3(1, 0.62, 0.24).mul(edge).mul(along.oneMinus().pow(1.3).mul(0.3).add(0.035)).mul(smoothstep(12, 90, away).mul(0.93).add(0.07)).mul(smoothstep(0.0, 0.02, along)).mul(smoothstep(1, 0.8, along));
+  material.colorNode = vec3(1, 0.62, 0.24).mul(edge).mul(along.oneMinus().pow(1.6).mul(0.007).add(0.0006)).mul(mx_noise_float(vec3(positionLocal.x.mul(0.09), positionLocal.y.mul(0.09), positionLocal.z.mul(0.035).sub(AIR.time.mul(0.5)))).mul(0.45).add(0.8)).mul(smoothstep(12, 90, away).mul(0.93).add(0.07)).mul(smoothstep(0.0, 0.02, along)).mul(smoothstep(1, 0.8, along));
   const shape = new THREE.ConeGeometry(Math.tan(WATCH.wide) * long, long, 40, 12, true).translate(0, -long / 2, 0).rotateX(-Math.PI / 2);
   const beam = new THREE.Mesh(shape, material);
   beam.visible = beam.frustumCulled = false;
