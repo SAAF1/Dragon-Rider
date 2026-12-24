@@ -24,18 +24,26 @@ interface Ring { strips: number; joints: number; spread: number; perMetre: numbe
   /** How much of the thinning this ring takes when there is too much grass in view. Close grass matters most. */
   yields: number;
   /** Not grass but the moss it grows out of, from the lower row of pictures. */
-  moss?: boolean }
+  moss?: boolean;
+  /** Tall grass gone to seed, in patches. Only as much as the player's setting asks for. */
+  stalks?: boolean }
 const RINGS: readonly Ring[] = [
   { strips: 7, joints: 2, spread: 0.24, perMetre: 10, near: 4, far: 16, tall: 0.46, wide: 0.17, from: 0, yields: 0.6 },
   { strips: 6, joints: 1, spread: 0.5, perMetre: 2.4, near: 12, far: 55, tall: 0.52, wide: 0.3, from: 0, yields: 1.1 },
   { strips: 5, joints: 0, spread: 1.0, perMetre: 0.75, near: 70, far: 190, tall: 0.62, wide: 0.66, from: 16, yields: 1.3 },
   { strips: 7, joints: 0, spread: 0.13, perMetre: 150, near: 1.8, far: 10, tall: 0.04, wide: 0.1, from: 0, yields: 0.15, moss: true },
+  { strips: 4, joints: 2, spread: 0.2, perMetre: 1, near: 14, far: 50, tall: 0.95, wide: 0.2, from: 0, yields: 1, stalks: true },
 ];
 const STRIPS = 8;
 /** Added to how well a clump of moss does, to say that it stands on damp ground. */
 const DAMP = 2;
 /** Rings that end nearer than this are culled clump by clump. */
 const CLOSE = 20;
+/** Milliseconds of sowing in one picture, so that walking or turning never makes it stall. Only a cut to another place sows all at once. */
+const PATIENCE = 3;
+/** Clumps of one close ring in view at most. */
+const SEEN = 120_000;
+const NOTHING = new Float32Array(0);
 /** Room for the lushest setting. */
 export const GRASS_LIMIT = Math.max(...Object.values(GRASS).map((g) => g.triangles));
 
@@ -45,7 +53,10 @@ const reach = uniform(1);
 export function setGrass(quality: Quality): void {
   allowed = GRASS[quality];
   reach.value = allowed.reach;
+  WILDNESS.value = allowed.wild;
 }
+/** How much further off than made wild plants grow, and trees and bushes keep their real shape. */
+export const WILDNESS = uniform(1);
 /** Nothing on the ground is drawn beyond this, in metres. */
 export const grassReach = (): number => Math.max(...RINGS.map((r) => r.far)) * allowed.reach;
 
@@ -91,6 +102,12 @@ function sward(x: number, y: number, z: number, luck: number, shade: number): nu
   return luck > (v + 0.55) * 3 ? 0 : THREE.MathUtils.clamp(v * 0.95 + 0.52, 0.04, 1);
 }
 
+/** Where the grass has been left to grow tall: in drifts, thickest in the middle. */
+function seeded(x: number, y: number, z: number, luck: number): number {
+  const v = noise3(x / 13, y / 13, z / 13, 66) * 0.7 + noise3(x / 3.1, y / 3.1, z / 3.1, 67) * 0.4;
+  return luck > (v - 0.02) * 3.4 ? 0 : THREE.MathUtils.clamp(0.3 + v * 1.1, 0.2, 1);
+}
+
 /** Moss swells into cushions and sinks to a thin skin between them. */
 const cushions = (x: number, y: number, z: number): number =>
   THREE.MathUtils.clamp(0.5 + noise3(x / 0.34, y / 0.34, z / 0.34, 64) * 0.5 + noise3(x / 1.7, y / 1.7, z / 1.7, 65) * 0.4, 0.08, 1);
@@ -101,10 +118,12 @@ export class Grass extends THREE.Group {
   /** Below 1 where there is more grass than the budget allows: it grows thinner, and not as far out. */
   private readonly plenty = uniform(1);
   /** Scratch space for inView. */
-  private readonly seen = new Float32Array(120_000 * SPOT);
+  private readonly seen: Float32Array[] = [];
   /** Where the clumps of each ring stand, by cell, as dense as `sownAs` says. */
   private sown = new WeakMap<Cell, Float32Array[]>();
   private sownAs = allowed;
+  private readonly stood = new THREE.Vector3(Infinity, 0, 0);
+  private readonly faced = new THREE.Vector3();
 
   constructor(grain: Grain, blades: THREE.Texture) {
     super();
@@ -171,7 +190,8 @@ export class Grass extends THREE.Group {
     material.positionNode = place;
 
     // Red: tone of the blade. Green: across it. Blue: how far up it. Alpha: distance to its edge.
-    const strip = floor(fract(own.mul(3.3).add(seed.mul(17))).mul(STRIPS));
+    // The fourth and the seventh strip have gone to seed
+    const lot = fract(own.mul(3.3).add(seed.mul(17))), strip = ring.stalks ? floor(lot.mul(2)).mul(3).add(3) : floor(lot.mul(STRIPS));
     const image = texture(blades, varying(vec2(strip.add(side.mul(0.5).add(0.5)).div(STRIPS), float(1).sub(t).mul(0.5).add(ring.moss ? 0.5 : 0))));
     // Small in the distance, blades would fade out of the mipmaps. Let them grow a little fatter there.
     const inside = image.a.sub(varying(mix(float(0.5), float(0.27), smoothstep(5, 60, range))));
@@ -217,12 +237,22 @@ export class Grass extends THREE.Group {
       this.sownAs = allowed;
       this.sown = new WeakMap();
       this.plenty.value = 1;
+      this.stood.x = Infinity;
     }
+    // The far side of the picture faces the camera. Nobody turns by half a radian from one picture to the next, but a story does
+    const { normal: facing } = frustum.planes[4]!, cut = this.stood.distanceTo(camera) > 25 || this.faced.dot(facing) < Math.cos(0.6);
+    const until = cut ? Infinity : performance.now() + PATIENCE;
+    this.stood.copy(camera);
+    this.faced.copy(facing);
+    const sown = (cell: Cell, kind: number, ring: Ring): Float32Array => {
+      const clumps = this.clumps(cell);
+      return clumps[kind] ?? (performance.now() > until ? NOTHING : clumps[kind] = this.sow(cell, kind, ring, blocked(cell), shade, lift));
+    };
     const lots = this.rings.map(({ ring }, kind) => {
       const lot = cells.filter(({ cell, distance }) => distance < ring.far * allowed.reach && distance + cell.radius * 2 > ring.from)
-        .map(({ cell, distance }) => ({ all: this.clumps(cell)[kind] ??= this.sow(cell, kind, ring, blocked(cell), shade, lift), distance }));
+        .map(({ cell, distance }) => ({ cell, all: sown(cell, kind, ring), distance }));
       // Close rings are small beside a cell, so there each clump is looked at on its own
-      return ring.far < CLOSE ? { ring, near: this.inView(lot.map((l) => l.all), ring, camera, frustum), lot: [] } : { ring, near: undefined, lot };
+      return ring.far < CLOSE ? { ring, near: this.inView(lot, kind, ring, camera, frustum), lot: [] } : { ring, near: undefined, lot };
     });
     const take = (all: Float32Array, distance: number, { near, far, yields }: Ring, scale: number) =>
       Math.ceil((all.length / SPOT) * scale ** yields * THREE.MathUtils.clamp((far - distance / ((scale * 0.5 + 0.5) * allowed.reach)) / (far - near), 0, 1));
@@ -240,9 +270,11 @@ export class Grass extends THREE.Group {
         const most = scale ** ring.yields, within = (scale * 0.5 + 0.5) * allowed.reach;
         for (let i = 0; i < near.length && used < spots.length; i += SPOT) {
           const order = Math.floor(near[i + 3]!) / 1000 / most;
-          if (order < 1 && Math.hypot(near[i]! - camera.x, near[i + 1]! - camera.y, near[i + 2]! - camera.z) < (ring.far + (ring.near - ring.far) * order) * within) {
-            for (let k = 0; k < SPOT; k++) spots[used++] = near[i + k]!;
-          }
+          if (order >= 1) continue;
+          const dx = near[i]! - camera.x, dy = near[i + 1]! - camera.y, dz = near[i + 2]! - camera.z, until = (ring.far + (ring.near - ring.far) * order) * within;
+          if (dx * dx + dy * dy + dz * dz >= until * until) continue;
+          for (let k = 0; k < SPOT; k++) spots[used + k] = near[i + k]!;
+          used += SPOT;
         }
       }
       for (const { all, distance } of lot) {
@@ -268,26 +300,34 @@ export class Grass extends THREE.Group {
   /** Where the clumps of a ring stand in a cell. On ground that never dries the grass gives way to deeper moss. */
   private sow(cell: Cell, kind: number, ring: Ring, blocked: readonly Footprint[], shade: (x: number, y: number, z: number) => number, lift: Lift): Float32Array {
     const damp = Math.min(cell.damp * 2.2, 1);
+    if (ring.stalks) return allowed.stalks ? scatter(cell, kind, ring.perMetre * allowed.stalks * (1 - damp), blocked, (x, y, z, luck) => seeded(x, y, z, luck) * (1 - Math.min(shade(x, y, z), 1)), lift) : NOTHING;
     if (ring.moss) return scatter(cell, kind, ring.perMetre * allowed.density * (1 + damp * 0.35), blocked, (x, y, z) => cushions(x, y, z) + (damp > 0.5 ? DAMP : 0), lift);
     return scatter(cell, kind, ring.perMetre * allowed.density * (1 - 0.86 * damp), blocked, (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z)) * (1 - 0.62 * damp), lift);
   }
 
-  /** The clumps of a ring that can be seen from here, at their most plentiful. */
-  private inView(lots: Float32Array[], { near, far, spread, tall }: Ring, camera: THREE.Vector3, { planes }: THREE.Frustum): Float32Array {
-    const room = this.seen.length, margin = -(spread + tall);
+  /** The clumps of a ring that can be seen from here, at their most plentiful. This runs for tens of thousands of them in every picture. */
+  private inView(lots: readonly { cell: Cell; all: Float32Array; distance: number }[], kind: number, { near, far, spread, tall }: Ring, camera: THREE.Vector3, { planes }: THREE.Frustum): Float32Array {
+    const seen = this.seen[kind] ??= new Float32Array(SEEN * SPOT), room = seen.length, margin = -(spread + tall), { x: ex, y: ey, z: ez } = camera, { reach: longer } = allowed;
+    // The four sides of the picture
+    const sides = [0, 1, 2, 3].map((i) => planes[i]!);
     let used = 0;
-    for (const all of lots) {
-      for (let i = 0; i < all.length && used < room; i += SPOT) {
-        const x = all[i]!, y = all[i + 1]!, z = all[i + 2]!;
-        if (Math.hypot(x - camera.x, y - camera.y, z - camera.z) > (far + (near - far) * (Math.floor(all[i + 3]!) / 1000)) * allowed.reach) continue;
-        // The four sides of the picture
-        if (planes[0]!.normal.x * x + planes[0]!.normal.y * y + planes[0]!.normal.z * z + planes[0]!.constant < margin
-          || planes[1]!.normal.x * x + planes[1]!.normal.y * y + planes[1]!.normal.z * z + planes[1]!.constant < margin
-          || planes[2]!.normal.x * x + planes[2]!.normal.y * y + planes[2]!.normal.z * z + planes[2]!.constant < margin
-          || planes[3]!.normal.x * x + planes[3]!.normal.y * y + planes[3]!.normal.z * z + planes[3]!.constant < margin) continue;
-        for (let k = 0; k < SPOT; k++) this.seen[used++] = all[i + k]!;
+    for (const { cell, all, distance } of lots) {
+      const count = all.length / SPOT;
+      // They lie in order of rank, and those of a high rank only show close by: the rest of a cell further off need not be looked at
+      const last = Math.min(Math.ceil(((far - distance / longer) / (far - near)) * count + count / 1000) + 1, count) * SPOT;
+      // Most cells lie wholly in the picture
+      const cut = sides.filter((side) => side.distanceToPoint(cell.centre) < cell.radius + 2);
+      for (let i = 0; i < last && used < room; i += SPOT) {
+        const x = all[i]!, y = all[i + 1]!, z = all[i + 2]!, dx = x - ex, dy = y - ey, dz = z - ez;
+        const until = (far + (near - far) * (Math.floor(all[i + 3]!) / 1000)) * longer;
+        if (dx * dx + dy * dy + dz * dz > until * until) continue;
+        let outside = false;
+        for (const { normal, constant } of cut) if (normal.x * x + normal.y * y + normal.z * z + constant < margin) outside = true;
+        if (outside) continue;
+        for (let k = 0; k < SPOT; k++) seen[used + k] = all[i + k]!;
+        used += SPOT;
       }
     }
-    return this.seen.slice(0, used);
+    return seen.subarray(0, used);
   }
 }
