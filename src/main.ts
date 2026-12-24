@@ -10,7 +10,7 @@ import { FlightSession, gatherSolids } from './play/session';
 import type { Collider } from './physics/collider';
 import { FIRST_SCENE, SCENES, StorySession } from './story/session';
 import { loadProgress } from './story/save';
-import { Stage } from './story/stage';
+import { makeLamps, Stage, type Lamps } from './story/stage';
 import { controlList, flightHud, footControlList, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
@@ -50,7 +50,8 @@ async function main(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const atmosphere = new Atmosphere(renderer, scene);
   const [world, vael] = await Promise.all([buildWorld(), Dragon.load('vael')]);
-  scene.add(world.object, vael.object);
+  const lamps = makeLamps();
+  scene.add(world.object, vael.object, lamps.glow, lamps.fire);
   const parts: WorldPart[] = [world, vael];
 
   const applySettings = (s: Settings) => {
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
+  await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show, lamps });
 }
 
 interface Shell {
@@ -97,10 +98,11 @@ interface Shell {
   settings: Settings;
   applySettings: (s: Settings) => void;
   show: (view: View) => void;
+  lamps: Lamps;
 }
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Shell): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show, lamps }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
@@ -177,7 +179,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ renderer, scene, camera, atmosphere, vael, world }, still.matches);
+        stage = await Stage.load({ renderer, scene, camera, atmosphere, vael, world, lamps }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }

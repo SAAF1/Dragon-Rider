@@ -157,6 +157,11 @@ describe('glider', () => {
     expect(s.airspeed).toBeGreaterThan(11);
     expect(s.airspeed).toBeLessThan(19);
   });
+  it('gathers speed again by itself after a slow turn', () => {
+    const s = startFlight({ x: 0, y: 1000, z: 0 }, 0, 9);
+    for (let t = 0; t < 14; t += STEP) stepFlight(s, { ...idlePilot(), roll: t < 4 ? 1 : 0 }, { x: 0, y: 0, z: 0 }, 900, GLIDER);
+    expect(s.airspeed).toBeGreaterThan(12.5);
+  });
   it('cannot climb by itself, however hard the pilot pulls', () => {
     expect(glide(30, 1).position.y).toBeLessThan(985);
   });

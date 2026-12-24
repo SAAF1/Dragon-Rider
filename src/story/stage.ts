@@ -26,7 +26,13 @@ export interface StageParts {
   atmosphere: Atmosphere;
   vael: Dragon;
   world: THREE.Object3D;
+  lamps: Lamps;
 }
+
+/** One light for the glow of moss and egg, one for the torch. */
+export interface Lamps { glow: THREE.PointLight; fire: THREE.PointLight }
+/** Put these in the scene before its first frame and leave them there, dark: every shader is rebuilt when the number of lights changes. */
+export const makeLamps = (): Lamps => ({ glow: new THREE.PointLight(0x49d8d0, 0, 26, 1.6), fire: new THREE.PointLight(0xff9a4a, 0, 18, 1.6) });
 
 const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
@@ -59,9 +65,8 @@ export class Stage {
   private loud: [number, number] = [0, 0];
   private readonly columns = updraftColumns(UPDRAFTS);
   private readonly trail: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicNodeMaterial>;
-  /** One light for the glow of moss and egg, one for the torch. They stay in the scene, because adding lights rebuilds every shader. */
-  private readonly glow = new THREE.PointLight(0x49d8d0, 0, 26, 1.6);
-  private readonly fire = new THREE.PointLight(0xff9a4a, 0, 18, 1.6);
+  private readonly glow: THREE.PointLight;
+  private readonly fire: THREE.PointLight;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
     const [ledge, grotto, kael, villager, glider, egg, pack] = await Promise.all([
@@ -82,11 +87,12 @@ export class Stage {
     readonly villager: Figure, readonly egg: Egg, private readonly lynxes: LynxPack,
   ) {
     this.chick = new Hatchling(parts.vael);
+    ({ glow: this.glow, fire: this.fire } = parts.lamps);
     const ring = new THREE.RingGeometry(0.7, 2.7, 26, 1, 0, 1.5).rotateX(-Math.PI / 2);
     this.trail = new THREE.Mesh(ring, new THREE.MeshBasicNodeMaterial({ color: 0xff8a30, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, villager.object, egg, lynxes.object, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.glow, this.fire,
+      ledge.object, grotto.object, hero.object, villager.object, egg, lynxes.object, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail,
     );
     hero.on.opened = () => this.sounds.play('open');
     hero.on.landed = () => this.sounds.play('thud');

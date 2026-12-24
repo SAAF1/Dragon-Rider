@@ -17,9 +17,9 @@ const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
 const entrance = LEDGE.at(-31, 0, 3.5);
-const edge = LEDGE.at(GAP.from - 2, 0, 2.9);
-const across = LEDGE.at(GAP.to + 2.6, 0, 2.2);
-const hold = { at: LEDGE.at(GAP.to + 2.2, 4.6, 0.6), to: across, reach: 14 };
+const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
+const across = LEDGE.at(GAP.to + 2.8, 0, 7.6);
+const hold = { at: LEDGE.at(GAP.to + 2.6, 5.2, 6), to: across, reach: 14 };
 const pack = LEDGE.at(NEST_AT.x + 4.4, 0, NEST_AT.z + 3.4);
 const torchAt = LEDGE.at(NEST_AT.x + 4.1, 0.22, NEST_AT.z + 3.0);
 

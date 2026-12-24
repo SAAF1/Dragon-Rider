@@ -60,6 +60,7 @@ const LEGS = {
     // Walk straight off the edge first: the scene must put Kael back
     let s = await watch(25, (n) => n.failures > 0, (n) => hold(...towards(n, { x: n.at.x + Math.sin(n.siteTurn), z: n.at.z + Math.cos(n.siteTurn) })));
     check(s.failures === 1, 'falls off the ledge');
+    await hold();
     s = await watch(4, (n) => n.phase === 'playing');
     check(s.site.x < -25 && s.grounded, 'and is back at the entrance');
     s = await watch(20, (n) => n.canHook, (n) => hold(...towards(n, n.goal, false)));
@@ -75,7 +76,7 @@ const LEGS = {
     await hold();
     await page.keyboard.press('KeyE');
     s = await watch(3, (n) => n.step === 2);
-    check(s.still === 'kneel', 'kneels at the egg');
+    check(s.still === 'kneel', `kneels at the egg, at ${s.site.x.toFixed(1)}, ${s.site.z.toFixed(1)}`);
     await watch(3);
     await picture('nest_egg');
     s = await watch(40, (n) => n.scene !== 'a1_nest');

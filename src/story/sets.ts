@@ -152,7 +152,7 @@ export async function buildLedge(site: Site): Promise<Set> {
   const glowAt = (x: number, z: number) => Math.min(1, near(NEST.x, NEST.z - 5, 16)(x, z) + 0.6 * near(-37, -4, 14)(x, z) + 0.35 * near(-10, 0, 9)(x, z) + 0.12);
   const parts = [
     slab([LANDING.x, LANDING.z], [28, 26], 7, 3, glowAt),
-    slab([-13, 1.4], [24.5, 7.4], 4, 8, glowAt),
+    slab([-13, 3.8], [24.5, 11], 4, 8, glowAt),
     slab([24, 1.5], [36.5, 27], 8, 21, glowAt),
   ];
   const ledge = new THREE.Mesh(mergeGeometries(parts), await rockMaterial());

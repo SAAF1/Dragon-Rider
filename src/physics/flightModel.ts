@@ -141,6 +141,8 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   const stick = clamp(pilot.pitch, -1, 1);
   // A slow dragon noses over a little instead of hanging from its wings
   let goal = T.trim + (stick > 0 ? stick * (T.climb - T.trim) * clamp((speed - 9) / 10, 0.35, 1) : stick * (T.dive + T.trim));
+  // Without beats to help, a slow frame drops its nose and gathers speed by itself
+  goal -= (1 - T.beats) * clamp((14 - speed) / 4, 0, 1) * 9 * DEG;
   goal += Math.min(-48 * DEG - Math.min(goal, 0), 0) * s.tuck * (1 - Math.max(stick, 0));
   goal = Math.min(goal, T.climb * clamp((T.ceiling - s.position.y) / 250, -0.15, 1));
   goal = Math.max(goal, -T.dive - 8 * DEG, steepestDive(clearance - 3 + Math.min(air.y, 0) * 0.6, speed));
