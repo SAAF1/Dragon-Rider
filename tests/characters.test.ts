@@ -222,3 +222,24 @@ describe("Vael's gear", () => {
     expect(sockets.filter((s) => !nodes.some((n) => n.getName() === s))).toEqual([]);
   });
 });
+
+describe('Things', () => {
+  const read = async (name: string) => {
+    await MeshoptDecoder.ready;
+    return (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`)).getRoot();
+  };
+  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
+    const nodes = (await read(name)).listNodes();
+    limits.forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
+  });
+  it('the storm egg glows', async () => {
+    expect((await read('storm_egg')).listMaterials().some((m) => m.getEmissiveTexture())).toBe(true);
+  });
+  it('the glider can fold, open and soar', async () => {
+    const root = await read('kael_glider');
+    const facts = JSON.parse(root.listNodes().find((n) => n.getName() === 'kael_glider_rig')!.getExtras().clips as string) as Record<string, ClipFacts>;
+    expect(Object.keys(facts).sort()).toEqual(['folded', 'open', 'soar']);
+    expect(root.listAnimations().map((a) => a.getName()).sort()).toEqual(['folded', 'open', 'soar']);
+    expect([facts.open!.loop, facts.soar!.loop]).toEqual([false, true]);
+  });
+});

@@ -207,6 +207,38 @@ class Projection:
         return out
 
 
+def guessed(obj, picture, yaws, pitches=(-5, 0, 5, 10, 15), far=2.6):
+    """A first idea of a picture's camera, from the outline alone: try directions, make the frames agree, and compare the shapes."""
+    raw = Camera(0, 0, 0, far, 2, 0, 0).picture(picture)
+    figure = ndimage.binary_opening(np.abs(raw - raw[:8].mean((0, 1))).max(2) > 0.10, iterations=2)
+    rows, cols = np.nonzero(figure)
+    box = np.percentile(cols, [0.3, 99.7]), np.percentile(rows, [0.3, 99.7])
+    p = sculpt.sculpts.scatter(*build.arrays(obj), 60000)[2]
+    small = figure[::8, ::8]
+    best = (0, None)
+    for yaw in yaws:
+        for pitch in pitches:
+            values = [yaw, pitch, 0, far, 2.0, 0, 0]
+            for _ in range(3):
+                q = Camera(*values).pixels(p)
+                low, high = np.percentile(q, 0.3, axis=0), np.percentile(q, 99.7, axis=0)
+                scale = np.mean([(box[k][1] - box[k][0]) / (high[k] - low[k]) for k in (0, 1)])
+                values[4] *= scale
+                per = 1024 * values[4] / far
+                values[5] += ((low[0] + high[0]) / 2 - np.mean(box[0])) / per
+                values[6] += (np.mean(box[1]) - (low[1] + high[1]) / 2) / per
+            q = (Camera(*values).pixels(p) / 8).astype(int)
+            seen = np.zeros_like(small)
+            ok = ((q >= 0) & (q < 128)).all(1)
+            seen[q[ok, 1], q[ok, 0]] = True
+            seen = ndimage.binary_closing(seen, iterations=1)
+            match = (seen & small).sum() / (seen | small).sum()
+            if match > best[0]:
+                best = (match, Camera(*values))
+    print(f"{picture}: outlines agree {best[0]:.0%} from {[round(float(c), 3) for c in best[1].values]}")
+    return best[1]
+
+
 def fitted(name, obj, picture, start, rounds=3, pixel=(0, 1024, 0, 1024), hold=0.05):
     """The camera of a picture, starting from that of a similar one: render, see how far each feature is off, move the camera, repeat.
 

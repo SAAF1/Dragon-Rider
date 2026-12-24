@@ -17,13 +17,28 @@ const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice
 const riding = name === 'ride';
 const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
-const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`).extras.clips);
+const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`)?.extras.clips ?? '{}');
 const animal = name.startsWith('crag_');
 /** People taller than Kael are seen from as much higher up and further away. */
 const tall = { villager_a: 1.82, villager_b: 1.68, astrid: 1.72, halvard: 1.85, soren: 1.82 }[name] / 1.7 || 1;
 const FROM = { side: [3.6, 1.1, 0.7], front: [0.9, 1.2, 3.6], other: [-3.0, 1.2, 2.0], back: [-1.5, 1.4, -3.4] };
 
 let views, columns, width, height;
+if (kind === 'thing') { // something without a face: five sides and a low sun. wanted: its height and how far away to stand, in metres
+  const [high, far] = (wanted ?? '1,3').split(',').map(Number);
+  columns = 3;
+  [width, height] = [640, 640];
+  views = [[25, 'noon'], [90, 'noon'], [160, 'noon'], [250, 'noon'], [40, 'behind'], [60, 'storm']].map(([a, light]) => ({ from: [Math.sin((a * Math.PI) / 180) * far, high * 0.75, Math.cos((a * Math.PI) / 180) * far], at: [0, high / 2, 0], lens: 28, light }));
+} else if (kind === 'glider') {
+  columns = 3;
+  [width, height] = [640, 480];
+  const on = (clip, time, pack, from, at = [0, 0.95, 0], lens = 34) => ({ clip, time, wear: pack, from, at, lens });
+  views = [
+    on('glide', 0, ['kael_glider', 'soar', 0], [3.2, 1.6, 3.2]), on('glide', 0.9, ['kael_glider', 'soar', 0.6], [4.4, 1.1, 0.2]), on('glide', 0, ['kael_glider', 'soar', 0], [0.6, 1.0, 1.9], [0, 0.95, 0.4], 40),
+    on('glide', 1.8, ['kael_glider', 'soar', 1.2], [-2.2, 2.4, -3.6]), on('idle', 0, ['kael_glider', 'folded', 0], [2.2, 1.6, -3.4], [0, 1.0, 0]), on('walk', 0.3, ['kael_glider', 'folded', 0], [3.4, 1.4, 1.6], [0, 1.0, 0]),
+    ...[0.12, 0.25, 0.38].map((t) => on('jump', 0.3 + t, ['kael_glider', 'open', t], [2.2, 1.8, -4.0], [0, 1.1, 0], 40)),
+  ];
+} else
 if (riding) {
   columns = 3;
   [width, height] = [640, 480];
