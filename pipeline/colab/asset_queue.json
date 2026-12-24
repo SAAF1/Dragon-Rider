@@ -8,12 +8,16 @@
       "id": "vael_hero",
       "priority": 1,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/vael_three_quarter.jpg",
+      "input_image": "pipeline/colab/inputs/vael_three_quarter.png",
       "output_glb": "assets/raw/dragon_base.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 350000,
       "texture_size": 4096,
-      "seed": 42,
+      "seeds": [
+        42,
+        7,
+        1234
+      ],
       "status": "queued",
       "notes": "Canonical Tier 1 Vael (4 legs + 2 wings, thumb claw + 5 wing fingers, open diamond tail fin, closed mouth). Replaces procedural dragon clay inside pipeline/blender/build_dragon.py."
     },
@@ -21,12 +25,15 @@
       "id": "crimson_drake_hero",
       "priority": 2,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/crimson_drake_three_quarter.jpg",
+      "input_image": "pipeline/colab/inputs/crimson_drake_three_quarter.png",
       "output_glb": "assets/raw/crimson_drake_base.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 350000,
       "texture_size": 4096,
-      "seed": 42,
+      "seeds": [
+        42,
+        7
+      ],
       "status": "queued",
       "notes": "Canonical Crimson Sky-Drake rival (massive forward-curving bull horns, armored torso, hooked wrist spurs, ragged crimson wings, crescent-axe tail blade)."
     },
@@ -34,7 +41,7 @@
       "id": "hatchling_hero",
       "priority": 3,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/hatchling_three_quarter.jpg",
+      "input_image": "pipeline/colab/inputs/hatchling_three_quarter.png",
       "output_glb": "assets/raw/hatchling_base.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 300000,
@@ -47,7 +54,7 @@
       "id": "gear_saddle",
       "priority": 4,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/gear_saddle.jpg",
+      "input_image": "pipeline/colab/inputs/gear_saddle.png",
       "output_glb": "assets/raw/gear_saddle.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 150000,
@@ -60,7 +67,7 @@
       "id": "gear_tail_fin",
       "priority": 5,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/gear_tail_fin.jpg",
+      "input_image": "pipeline/colab/inputs/gear_tail_fin.png",
       "output_glb": "assets/raw/gear_tail_fin.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 150000,
@@ -73,7 +80,7 @@
       "id": "gear_winch_lantern",
       "priority": 6,
       "mode": "image_to_3d",
-      "input_image": "art_bible/turnarounds/gear_winch_lantern.jpg",
+      "input_image": "pipeline/colab/inputs/gear_winch_lantern.png",
       "output_glb": "assets/raw/gear_winch_lantern.glb",
       "pipeline_type": "1024_cascade",
       "decimation_target": 150000,
@@ -81,6 +88,21 @@
       "seed": 42,
       "status": "queued",
       "notes": "Modular grappling rope winch & glowing storm-crystal lantern for socket_winch / socket_lantern."
+    },
+    {
+      "id": "vael_hero_fine",
+      "priority": 7,
+      "mode": "image_to_3d",
+      "input_image": "pipeline/colab/inputs/vael_three_quarter.png",
+      "output_glb": "assets/raw/dragon_base.fine.glb",
+      "pipeline_type": "1536_cascade",
+      "decimation_target": 350000,
+      "texture_size": 4096,
+      "seeds": [
+        42
+      ],
+      "status": "queued",
+      "notes": "The same dragon at the highest resolution. Last in the queue because it needs the most GPU memory."
     }
   ]
 }
