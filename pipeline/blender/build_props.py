@@ -18,7 +18,7 @@ from arch import mesh
 # name: (Poly Haven model, corner of its picture in the atlas, side of its picture, size in the game, triangles per level, colour)
 W, H = 4096, 2048
 PROPS = {
-    "barrel": ("wine_barrel_01", (0, 0), 1024, 1.12, (2000, 420, 90), (0.92, 0.95, 1.0)),
+    "barrel": ("wine_barrel_01", (0, 0), 1024, 1.12, (3600, 700, 90), (0.92, 0.95, 1.0)),
     "chest": ("wooden_crate_01", (1024, 0), 1024, 1.0, (1700, 400, 60), (0.95, 0.95, 0.95)),
     "crate": ("wooden_crate_02", (0, 1024), 1024, 0.85, (1600, 380, 60), (0.86, 0.90, 0.95)),
     "tub": ("wooden_bucket_02", (1024, 1024), 1024, 1.15, (1500, 420, 80), (0.80, 0.86, 0.94)),

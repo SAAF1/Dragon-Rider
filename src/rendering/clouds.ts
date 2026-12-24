@@ -12,7 +12,7 @@ import { evenNoise } from './blueNoise';
 import { SUN } from './sun';
 
 const NOISE_SIZE = 128;
-/** Clouds are drawn as far as this many metres away. */
+/** Clouds are drawn as far as this many metres away, and further for an eye that looks down on them from high up: it meets their tops later. */
 const REACH = 11000;
 /** Beyond that, simpler clouds stand one behind the other as far as the horizon. */
 const HORIZON = 75000;
@@ -268,7 +268,7 @@ export class Clouds {
     const DENSITY = 0.034; // share of light lost per metre in the thickest cloud
     return Fn(() => {
       const way = normalize(u.toWorld.mul(vec4(getViewPosition(uv(), float(0.5), u.unproject), 0)).xyz).toVar();
-      const stop = this.ends.sample(uv()).r.toVar(), limit = min(stop, REACH);
+      const stop = this.ends.sample(uv()).r.toVar(), reach = mix(float(REACH), float(REACH * 2.4), smoothstep(-0.035, -0.07, way.y)).toVar(), limit = min(stop, reach).toVar();
       const climb = mix(float(1e-4), way.y, abs(way.y).greaterThan(1e-4).select(1, 0));
       const a = float(LOWEST).sub(u.eye.y).div(climb), b = float(HIGHEST).sub(u.eye.y).div(climb);
       const start = max(min(a, b), 0).toVar(), end = min(max(a, b), limit).toVar();
@@ -323,7 +323,11 @@ export class Clouds {
           empty.assign(0);
         }).Else(() => {
           empty.addAssign(1);
-          t.addAssign(empty.greaterThan(4).select(long, short));
+          // Clear air over or under the bank can be crossed in one go, or rays from high up run out of steps before they meet the clouds far below
+          const gap = max(p.y.sub(bank.floor).sub(bank.tall), bank.floor.sub(p.y)).sub(170).div(max(abs(way.y), 0.03)).mul(0.8);
+          const jump = clamp(gap, 0, t.mul(0.12).add(320)).toVar();
+          t.addAssign(max(empty.greaterThan(4).select(long, short), jump));
+          If(jump.greaterThan(long), () => { empty.assign(9); });
         });
       });
       // Bank behind bank as far as the horizon, each paler with the air before it
@@ -331,7 +335,7 @@ export class Clouds {
         const gone = float(1).toVar(), sun = float(0).toVar(), sky = float(0).toVar(), mean = float(0).toVar(), FAR = 14;
         Loop(FAR, ({ i }) => {
           If(gone.lessThan(0.02), () => { Break(); });
-          const at = float(REACH * 0.86).mul(pow(float(HORIZON / (REACH * 0.86)), float(i).add(dither).div(FAR))).toVar();
+          const at = reach.mul(0.86).mul(pow(float(HORIZON).div(reach.mul(0.86)), float(i).add(dither).div(FAR))).toVar();
           const p = u.eye.add(way.mul(at)).toVar();
           If(at.lessThan(stop.mul(1.6)).and(p.y.greaterThan(470)).and(p.y.lessThan(1900)), () => {
             const thick = this.field.distant(p as Vec3).toVar();

@@ -21,6 +21,9 @@ const spot = new THREE.Vector3(), ahead = new THREE.Vector3();
 export class Hatchling {
   readonly at = new THREE.Vector3();
   heading = 0;
+  /** Height of the ground under it. Scenes only say roughly how high it is; within a hand's breadth of the ground it stands on it. */
+  floor?: number;
+  private sink = 0;
   /** What it wants to show now. */
   readonly wants: Feelings = { ...CALM };
   /** Where it is going, and what it looks at. */
@@ -63,6 +66,8 @@ export class Hatchling {
     this.age = this.grown = age;
     this.hop = undefined;
     this.at.copy(at);
+    this.floor = undefined;
+    this.sink = 0;
     this.heading = heading;
     this.goal = this.watch = undefined;
     Object.assign(this.wants, CALM);
@@ -113,6 +118,13 @@ export class Hatchling {
     return this.isYoung ? 0.74 : 2.6 * this.size;
   }
 
+  /** Heights of its toes, for tests. */
+  get paws(): number[] {
+    const out: number[] = [];
+    this.dragon.object.traverse((bone) => { if (/(foot|toe)/.test(bone.name) && (bone as THREE.Bone).isBone) out.push(bone.getWorldPosition(spot).y); });
+    return out;
+  }
+
   update(dt: number, time: number): void {
     if (!this.shown) return;
     const { now, wants, at, turns } = this;
@@ -152,6 +164,9 @@ export class Hatchling {
 
     const other = isYoung ? this.grownDragon : this.young;
     if (other?.object.visible) other.place(undefined, undefined, false);
+    // Not at once, or it would jump from stone to stone
+    const gap = (this.floor ?? at.y) - at.y, wanted = gap * (1 - THREE.MathUtils.smoothstep(Math.abs(gap), 0.12 + 0.2 * size, 0.2 + 0.3 * size));
+    this.sink += (wanted - this.sink) * follow(9);
     if (isYoung) {
       this.poseYoung(dt, time, up);
       return;
@@ -187,7 +202,7 @@ export class Hatchling {
       set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
     }
     const drop = down * 0.65 * size - Math.abs(Math.sin((this.stride / step) * Math.PI * 2)) * 0.13 * size * this.gait;
-    this.dragon.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, this.grown, size, dt);
+    this.dragon.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, this.grown, size, dt);
   }
 
   /**
@@ -247,7 +262,7 @@ export class Hatchling {
     }
     const drop = max(now.crouch * 0.23, sleep * 0.56) * size + (0.09 - Math.abs(Math.cos(a)) * 0.05) * size * walk;
     const { young } = this;
-    young!.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, 0, size);
+    young!.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, 0, size);
 
     // A blink takes a sixth of a second, and sometimes a second one follows at once
     if (time > lids.at + 0.17 || time < lids.at - 9) lids.at = time + (Math.random() < 0.2 ? 0.12 : 1.4 + Math.random() * 3.6);

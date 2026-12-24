@@ -69,7 +69,7 @@ In the game, `src/characters/face.ts` belongs to a `Figure` and reads `figure.ex
 
 | What | From | Licence |
 |---|---|---|
-| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `ignis_maw_base`, `ignis_maw_head_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
+| Sculpts `gear_*` (`gear_saddle` twice, for Vael and for Cinder-Blood), `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `ignis_maw_base`, `ignis_maw_head_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 

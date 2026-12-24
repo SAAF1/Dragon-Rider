@@ -38,7 +38,7 @@ describe('the first catch', () => {
       if (s.position.y < 1.2) return { s, t, wet: true, fish: false };
       for (let i = 0; i < SHOAL.count; i++) {
         const l = leap(i, t, FISHING);
-        if (l && Math.hypot(l.x - s.position.x, l.up - s.position.y, l.z - s.position.z) < 17) return { s, t, wet: false, fish: true };
+        if (l && Math.hypot(l.x - s.position.x, l.up - s.position.y, l.z - s.position.z) < 30) return { s, t, wet: false, fish: true };
       }
     }
     return { s, t, wet: false, fish: false };

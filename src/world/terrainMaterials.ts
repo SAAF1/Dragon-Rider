@@ -76,7 +76,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Project along the mesh, not the baked detail: where that leans away from the real surface, the pictures would smear.
   // The smooth normal is averaged round corners, so the true one of each face has the larger say.
   const smooth = normalize(normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
-  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(close ? 1.1 : 1.6))).abs(), vec3(close ? 9 : 5));
+  // The skin of fine blocks near the camera is all small facets. If each chose its own way to lay the picture, rock would look like crumpled paper.
+  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(close ? 0.12 : 1.6))).abs(), vec3(close ? 7 : 5));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
   const broad = triplanar(grain.colour, 64, weight);
@@ -144,7 +145,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
-  const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)))).toVar();
+  const level = smoothstep(0.7, 0.92, smooth.y);
+  const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)).add(level.mul(0.45)))).toVar();
   const mossShare = max(max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9)), breaks(climbing, mossy.a.mul(1.1)));
   const soilShare = breaks(smoothstep(0.35, 0.8, hold).mul(hollow.mul(0.62).oneMinus()), soil.a);
   const turfShare = breaks(swardShare(hold).mul(hollow.mul(0.85).oneMinus()), sward.a);
@@ -182,6 +184,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   pour(material, wetted({
     colour: dry, rough, normal: bumpy, smooth: normalize(shape.add(broadNormal.push.mul(0.7)).add(fine.push.mul(0.2))), porous: mix(float(1), float(0.45), cover),
   }, wet.mul(mix(float(1), float(0.55), cover)) as THREE.Node<'float'>), { sun, facing: facing as THREE.Node<'float'> });
+  // Moss, soil and grass are too rough to mirror a low sun, however flat it falls on them. Neither does level ground in a hollow that
+  // never dries: the water has soaked in, and only the stones and walls shine
+  material.specularIntensityNode = mix(float(1), float(0.12), cover);
+  material.clearcoatNode = (material.clearcoatNode as unknown as THREE.Node<'float'>).mul(cover.mul(0.9).oneMinus()).mul(hollow.mul(level).mul(0.8).oneMinus());
   material.colorNode = mix(material.colorNode as unknown as Vec3, vec3(0.72, 0.78, 0.77).mul(wave.web.mul(0.75).add(0.42)), wave.white);
   material.roughnessNode = mix(material.roughnessNode as unknown as THREE.Node<'float'>, float(0.85), wave.white);
   if (close) {
@@ -189,13 +195,16 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE.reach, CLOSE.reach.mul(0.62), length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the hollows. It grows in clumps, thickest in cracks and on small shelves, and only the tips of its
-  // cushions burn. The stone round it just catches some of its light
-  const deep = smoothstep(0.85, 0.35, bake.a).mul(pow(grotto, 1.5)).toVar();
-  const clumps = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(9)).level(float(2)).b;
-  const grows = smoothstep(0.42, 0.78, clumps.add(shelf.mul(0.2)).add(stands.oneMinus().mul(0.3)).add(chips ? chips.value.a.oneMinus().mul(0.18) : float(0.1)).sub(0.12)).toVar();
-  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.12);
-  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.3), float(2.4), afar));
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(grows.mul(0.7).add(0.22)).add(grows.mul(tips).mul(deep).mul(0.42)).add(lodes.mul(0.4)));
+  // The moss that glows sits deep in the hollows. It needs a crack, a damp spot and the dark all at once, so it runs in thin broken veins. Only
+  // the tips of its cushions burn, and the stone right beside it catches a little. A wall that glowed all over would show the outline of the
+  // hollow's mouth, and look like a lit window
+  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a)).toVar();
+  const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
+  // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
+  const joints = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.5, 0.1, stands), beside);
+  const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
+  const vein = seams.mul(clumps).mul(deep).toVar();
+  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
   return material;
 }
