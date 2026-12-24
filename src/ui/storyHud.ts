@@ -78,6 +78,11 @@ export class StoryHud {
     this.queue.push(...lines);
   }
 
+  /** On to the next line. */
+  next(): void {
+    this.lineLeft = Math.min(this.lineLeft, 0);
+  }
+
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;

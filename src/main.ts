@@ -12,7 +12,9 @@ import { Atmosphere } from './rendering/atmosphere';
 import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
+import { Figure } from './characters/figure';
 import { Controls } from './play/controls';
+import { Rider } from './play/rider';
 import { FlightEffects } from './play/flightEffects';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
@@ -56,10 +58,12 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
+  const [world, vael, clouds, kael] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load(), Figure.load('kael')]);
+  if (!kael) throw new Error('No model of Kael');
+  kael.object.visible = false;
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
-  scene.add(world.object, vael.object);
+  scene.add(world.object, vael.object, kael.object);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
 
@@ -108,7 +112,7 @@ async function main(): Promise<void> {
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
-  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show });
+  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show, kael });
 }
 
 interface View3D {
@@ -126,13 +130,14 @@ interface Shell extends View3D {
   settings: Settings;
   applySettings: (s: Settings) => void;
   show: (view: View) => void;
+  kael: Figure;
 }
 
 /** Each part of the world with the weather of its plate. */
 const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Shell): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, kael }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
@@ -160,6 +165,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     game?.end?.();
     game = flight = story = weather = undefined;
     effects.clear();
+    kael.object.visible = false;
     audio.pause(false);
     audio.flight(null);
     audio.mood('title');
@@ -196,7 +202,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const take = () => {
     rocks ??= gatherSolids(world);
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
-    const session = flight = new FlightSession(camera, vael, rocks, effects, still.matches);
+    const session = flight = new FlightSession(camera, vael, rocks, effects, still.matches, new Rider(kael));
     const controls = listen(() => controlList(settings.invertPitch));
     const hud = flightHud(ui, settings.invertPitch);
     game = {
@@ -222,7 +228,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, regions: regionsOf() }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, kael, regions: regionsOf() }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }

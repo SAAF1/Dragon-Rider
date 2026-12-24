@@ -1,102 +1,137 @@
 import * as THREE from 'three/webgpu';
-import { Sounds } from '../audio/sounds';
+import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import type { Dragon } from '../dragon/dragon';
 import type { Collider } from '../physics/collider';
-import type { FlightState, Pilot, Vec3 } from '../physics/flightModel';
+import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
-import { gatherSolids } from '../play/session';
+import { FlightSession, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
-import type { LookName } from '../rendering/looks';
+import type { Picture } from '../rendering/picture';
+import type { FlightEffects } from '../play/flightEffects';
+import { FIRES } from '../light/fires';
+import type { Mood } from '../light/moods';
+import { Weather, type Region } from '../light/weather';
+import { AIR } from '../light/worldField';
+import type { Thermal } from '../physics/wind';
 import type { Mark, StoryHud } from '../ui/storyHud';
-import { driedFish, Egg, loadGlider, loadPerson, riggingPack, Torch, type Figure } from './figures';
+import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
+import { Person } from './person';
+import type { Figure } from '../characters/figure';
+import { Rider } from '../play/rider';
+import { Shoal } from './shoal';
+import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
 import { LynxPack } from './lynxPack';
-import { DECK, GROTTO, LEDGE, NEST_AT, SHELTER, UPDRAFTS } from './places';
-import { KAEL_OUTFIT, VILLAGER_OUTFIT } from './puppet';
-import { buildGrotto, buildLedge, solidsIn, sowGrotto, sowLedge, Sparks, updraftColumns, type Set } from './sets';
+import { GROTTO, LEDGE, NEST_AT, PORCH, SHELTER, UPDRAFTS } from './places';
+import { buildGrotto, buildLedge, buildPorch, gateRing, solidsIn, sowGrotto, sowLedge, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
 
 export interface StageParts {
-  renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   atmosphere: Atmosphere;
+  picture: Picture;
   vael: Dragon;
   world: THREE.Object3D;
-  lamps: Lamps;
+  effects: FlightEffects;
+  kael: Figure;
+  /** The weather of each part of the world, for scenes that do not ask for their own. */
+  regions: Region[];
 }
 
-/** One light for the glow of moss and egg, one for the torch. */
-export interface Lamps { glow: THREE.PointLight; fire: THREE.PointLight }
-/** Put these in the scene before its first frame and leave them there, dark: every shader is rebuilt when the number of lights changes. */
-export const makeLamps = (): Lamps => ({ glow: new THREE.PointLight(0x49d8d0, 0, 26, 1.6), fire: new THREE.PointLight(0xff9a4a, 0, 18, 1.6) });
+/** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
+export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number }
+export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32);
 
 const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
-/** The hum can be heard this far away. */
-const HEARD = 420;
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
 
+/** Metres that the hook flies from the glider to a fish. */
+const REACH = 17;
+
 const v = new THREE.Vector3(), way = new THREE.Vector3();
+const shade = new THREE.Color();
 
 /** The cast, the sets and everything that scenes can ask of them. Built once, the first time the story starts. */
 export class Stage {
   readonly root = new THREE.Group();
-  readonly sounds = new Sounds();
   readonly sparks = new Sparks();
   readonly chick: Hatchling;
   /** What the player pressed in this step of the game. */
   feet: FootWish = idleFeet();
   time = 0;
+  /** Wooden boards underfoot. */
+  timber = false;
   hud!: StoryHud;
   fight?: LynxFight;
-  /** Where the hum comes from. */
-  hum?: THREE.Vector3;
+  private weather!: Weather;
+  /** Where the egg lies, and its hum. */
+  private nest?: THREE.Vector3;
+  private hum?: Hum;
+  private burning?: Lasting;
+  private purr?: Lasting;
+  /** The one light near the player that is not the sun. It eases from one to the next. */
+  glow?: Glow;
+  private readonly lit = { colour: new THREE.Color(0, 0, 0), size: 1 };
   fishAt?: THREE.Vector3;
   private strikes: number[] = [];
   private beat = 0;
   private inUpdraft = false;
+  private gliding = false;
   private flare = 0;
-  /** How loud the hum and the wind are. */
-  private loud: [number, number] = [0, 0];
-  private readonly columns = updraftColumns(UPDRAFTS);
-  private readonly trail: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicNodeMaterial>;
-  private readonly glow: THREE.PointLight;
-  private readonly fire: THREE.PointLight;
+  private drawnAt = 0;
+  private readonly columns = updraftColumns();
+  private readonly beam = sunShaft();
+  private readonly trail: ReturnType<typeof swingTrail>;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [ledge, grotto, kael, villager, glider, egg, pack] = await Promise.all([
-      buildLedge(LEDGE), buildGrotto(GROTTO), loadPerson('kael', KAEL_OUTFIT), loadPerson('villager_a', VILLAGER_OUTFIT), loadGlider(), Egg.load(), LynxPack.load(),
+    const [ledge, grotto, porch, glider, egg, pack, fish, shoal] = await Promise.all([
+      buildLedge(LEDGE), buildGrotto(GROTTO), buildPorch(PORCH), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
     ]);
-    const solids = gatherSolids(parts.world, [...solidsIn(ledge), ...solidsIn(grotto)]);
+    const solids = gatherSolids(parts.world, [...solidsIn(ledge), ...solidsIn(grotto), ...solidsIn(porch)]);
     sowLedge(ledge, solids);
     sowGrotto(grotto, solids);
-    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, kael, glider, calm), villager, egg, pack);
+    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(parts.kael), glider, calm), egg, pack, fish, porch, shoal, calm);
   }
+
+  private readonly rider: Rider;
+  private readonly gate = gateRing(1);
+  /** Vael in the air with Kael on their back. */
+  ride?: FlightSession;
+  /** 0 to 1: the picture fades for a moment while days pass. */
+  dim = 0;
+  /** Silverfin in the net. */
+  caught = 0;
+  private reeling = Infinity;
+  private readonly from = new THREE.Vector3();
+  /** Seconds spent close over the water on Vael's back. */
+  skimmed = 0;
 
   readonly torch = new Torch();
   readonly bundle = riggingPack();
-  readonly fish = driedFish();
 
   private constructor(
     private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
-    readonly villager: Figure, readonly egg: Egg, private readonly lynxes: LynxPack,
+    readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
+    private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean,
   ) {
     this.chick = new Hatchling(parts.vael);
-    ({ glow: this.glow, fire: this.fire } = parts.lamps);
-    const ring = new THREE.RingGeometry(0.7, 2.7, 26, 1, 0, 1.5).rotateX(-Math.PI / 2);
-    this.trail = new THREE.Mesh(ring, new THREE.MeshBasicNodeMaterial({ color: 0xff8a30, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.rider = new Rider(parts.kael);
+    this.gate.visible = false;
+    this.trail = swingTrail();
     this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, villager.object, egg, lynxes.object, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, porch.object, shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam,
     );
-    hero.on.opened = () => this.sounds.play('open');
-    hero.on.landed = () => this.sounds.play('thud');
-    hero.on.hooked = () => this.sounds.play('hook');
+    hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
+    hero.on.hooked = () => audio.play('hook_throw', hero.position);
+    hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
+    hero.on.step = () => audio.play(this.timber ? 'step_wood' : 'step_rock', hero.position);
     this.root.visible = false;
     parts.scene.add(this.root);
   }
@@ -104,25 +139,45 @@ export class Stage {
   /** Take over the picture from the title screen, or give it back. */
   setActive(active: boolean): void {
     this.root.visible = active;
-    this.sounds.setActive(active);
     const { camera, world } = this.parts;
     camera.near = active ? FOOT_NEAR : 1;
     camera.updateProjectionMatrix();
     if (active) return;
     world.visible = true;
     this.fight = undefined;
-    this.glow.intensity = this.fire.intensity = 0;
+    this.glow = undefined;
+    FIRES.near.glow.value.setRGB(0, 0, 0);
+    this.lit.colour.setRGB(0, 0, 0);
+    this.quiet();
+    this.dismount();
+    this.parts.kael.object.visible = false;
+    audio.flight(null);
     this.chick.hide();
-    this.sounds.levels(0, 0);
   }
 
-  /** Set the light, and show either the open world or the closed grotto. towards is where the look's own view would point. */
-  light(look: LookName, towards: number, exposure = 1): void {
-    const eye = new THREE.PerspectiveCamera();
-    eye.rotation.y = towards + Math.PI;
-    eye.updateMatrixWorld();
-    this.parts.atmosphere.apply(look, eye);
-    this.parts.renderer.toneMappingExposure *= exposure;
+  /** End every lasting sound of a scene. */
+  private quiet(): void {
+    for (const sound of [this.hum, this.burning, this.purr]) sound?.stop(0.4);
+    this.hum = this.burning = this.purr = undefined;
+  }
+
+  /** Cut to a light and a tune, behind the curtain. sun is the heading that the sun stands at. */
+  set(mood: Mood, sun: number, tune: Tune): void {
+    const { atmosphere, picture, regions } = this.parts;
+    this.weather = new Weather(regions, mood, sun, this.time);
+    this.weather.take(mood, 0.01);
+    const p = this.hero.position;
+    this.weather.update(p.x, p.y, p.z, this.time + 0.02);
+    atmosphere.follow(this.weather.now, sun);
+    atmosphere.light.become(this.weather.now, true);
+    AIR.settle(mood);
+    picture.restart();
+    audio.mood(tune, 2);
+  }
+
+  /** Let the light melt into another over some seconds. */
+  shift(mood: Mood, seconds: number): void {
+    this.weather.take(mood, seconds);
   }
 
   /** Clear the stage for a scene: nothing on it but Kael. */
@@ -130,9 +185,17 @@ export class Stage {
     const outside = place === 'world';
     this.parts.world.visible = this.ledge.object.visible = outside;
     this.grotto.object.visible = !outside;
-    this.columns.object.visible = this.villager.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
+    this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
-    this.fishAt = this.warm = undefined;
+    this.dismount();
+    this.porch.object.visible = outside;
+    this.shoal.visible = this.gate.visible = false;
+    this.dim = this.caught = 0;
+    this.reeling = Infinity;
+    this.fishAt = undefined;
+    this.timber = false;
+    this.quiet();
+    this.nest = undefined;
     this.strikes = [];
     this.flare = 0;
     this.chick.hide();
@@ -140,43 +203,148 @@ export class Stage {
     this.egg.visible = true;
     this.hero.thermals = [];
     this.root.attach(this.torch);
-    this.setGlow(outside ? LEDGE.at(24, 3.4, -1) : GROTTO.at(0, 3.2, -2.5), outside ? 40 : 16);
-    this.hum = undefined;
+    // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(3.4, 3.2, 2.6), colour: TEAL, strength: 13, size: 2.2 };
+    this.snap = true;
   }
 
-  /** Soft warm light on the hatching. The torch uses the same lamp. */
-  warm?: { at: THREE.Vector3; strength: number };
-
-  setGlow(at: THREE.Vector3, strength: number): void {
-    this.glow.position.copy(at);
-    this.glow.intensity = strength;
+  /** Mount Vael in mid-air. */
+  takeWing(at: THREE.Vector3, heading: number): void {
+    const { camera, vael, effects } = this.parts;
+    this.chick.hide();
+    this.hero.away = true;
+    this.skimmed = 0;
+    // The camera starts right behind them
+    camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
+    camera.lookAt(at);
+    this.ride = new FlightSession(camera, vael, this.solids, effects, this.calm, this.rider, { at, heading });
+    this.hero.position.copy(at);
   }
 
-  /** The villager and the updrafts of the first scene. */
+  private dismount(): void {
+    if (!this.ride) return;
+    this.ride = undefined;
+    this.hero.away = false;
+    this.hero.figure.forget();
+    this.parts.effects.clear();
+    this.parts.vael.place(undefined, undefined, false);
+    audio.flight(null);
+  }
+
+  /** Light up an arch to fly through, or none. */
+  showGate(arch?: { at: THREE.Vector3; heading: number; radius: number }): void {
+    this.gate.visible = !!arch;
+    if (!arch) return;
+    this.gate.position.copy(arch.at);
+    this.gate.rotation.set(0, arch.heading, 0);
+    this.gate.scale.set(arch.radius, arch.radius, 1);
+  }
+
+  /** Where rising air is, both to feel and to see. */
+  blowUp(thermals: readonly Thermal[]): void {
+    this.hero.thermals = thermals;
+    this.columns.show(thermals);
+  }
+
+  /** A leaping fish that the hook could reach from the glider. */
+  get prey(): THREE.Vector3 | undefined {
+    return this.hero.mode === 'glide' && this.caught === 0 && this.reeling > 1 ? this.shoal.near(this.hero.position, REACH)?.at : undefined;
+  }
+
+  /** Metres above the waves. */
+  get height(): number {
+    const { x, y, z } = this.hero.position;
+    return y - swellHeight(x, z, this.time);
+  }
+
+  private fishing(dt: number): void {
+    const { prey, hero } = this;
+    this.reeling += dt;
+    if (this.feet.tool && prey) {
+      this.from.copy(prey);
+      this.reeling = 0;
+      this.shoal.take();
+      audio.play('hook_throw', hero.position);
+    }
+    if (this.reeling > 0.5) {
+      hero.tether = undefined;
+      if (this.reeling < 1 && !this.caught) {
+        this.caught = 1;
+        this.hud.tell('hud.catch_success');
+        audio.play('hook_catch', hero.position);
+      }
+      if (this.caught && hero.flight) this.fishAt = this.belly();
+      return;
+    }
+    // Out along the line, and back with the fish
+    this.fishAt = this.from.clone().lerp(this.belly(), THREE.MathUtils.smoothstep(this.reeling, 0.16, 0.5));
+    hero.tether = this.fishAt;
+  }
+
+  /** Where a catch hangs under the glider. */
+  private belly(): THREE.Vector3 {
+    return this.hero.position.clone().add(new THREE.Vector3(0, -0.75, 0));
+  }
+
+  /** The next picture shows the glow at once, without easing. */
+  private snap = true;
+
+  /** The updrafts and boards of the first scene. */
   dressDeck(): void {
-    this.columns.object.visible = this.villager.object.visible = true;
-    this.villager.object.position.copy(this.ground(DECK.villager));
-    this.villager.object.rotation.y = DECK.villagerTurn;
+    this.timber = true;
+    this.columns.show(UPDRAFTS);
     this.hero.thermals = [...UPDRAFTS, SHELTER];
   }
 
   putEgg(at: THREE.Vector3): void {
     this.egg.position.copy(at);
-    this.hum = at.clone().setY(at.y + 0.4);
+    this.nest = at.clone().setY(at.y + 0.4);
+    this.hum ??= audio.egg(this.nest);
+    this.hum.move(this.nest);
+  }
+
+  /** One ray of sun through the cave's opening onto a place on the floor. */
+  shaft(on: THREE.Vector3): void {
+    const top = GROTTO.at(-2.2, 5.6, -5);
+    this.beam.visible = true;
+    this.beam.position.copy(top);
+    this.beam.lookAt(on);
+    this.beam.scale.set(1, 1, top.distanceTo(on));
+    this.glow = { at: on.clone().setY(on.y + 1.2), to: top, colour: GOLD, strength: 0.36, size: 0.9 };
+  }
+
+  /** Kael's open hand. */
+  palm(): THREE.Vector3 {
+    return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
+  }
+
+  /** The egg is an egg no longer. */
+  hushEgg(): void {
+    this.hum?.stop(0.3);
+    this.hum = undefined;
+  }
+
+  /** Vael purrs, or stops. */
+  purrs(on: boolean): void {
+    if (on) this.purr ??= audio.loop('vael_hatchling_purr', this.chick.at);
+    else this.purr?.stop(0.5);
+    if (!on) this.purr = undefined;
   }
 
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
     this.hero.armed = !at;
+    this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
       this.root.add(this.torch);
       this.torch.position.copy(at);
       this.torch.rotation.set(0.35, 0, 0.5);
     } else {
-      this.hero.figure.hand.add(this.torch);
+      // +y runs out of the thumb side of the fist
+      this.hero.figure.socket('hand_R').add(this.torch);
       this.torch.position.set(0, 0, 0);
-      this.torch.rotation.set(2.15, 0, 0);
+      this.torch.rotation.set(0, 0, 0);
     }
   }
 
@@ -204,18 +372,18 @@ export class Stage {
   startFight(): void {
     this.strikes = [];
     this.fight = new LynxFight(NEST_AT, LAIRS, {
-      crouched: () => this.sounds.play('growl'),
+      crouched: (l) => audio.play('lynx_growl', LEDGE.at(l.x, 0.6, l.z)),
       jostled: () => {
         this.egg.shake(1);
-        this.sounds.play('crack');
+        audio.play('egg_crack', this.egg.position);
         this.static(26);
       },
       knocked: (lynx) => {
         this.hero.knock(LEDGE.at(lynx.x, 0, lynx.z));
-        this.sounds.play('thud');
+        audio.play('lynx_snarl', this.hero.position);
       },
-      hit: () => this.sounds.play('hiss'),
-      fled: () => this.sounds.play('hiss'),
+      hit: (l) => audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z)),
+      fled: (l) => audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z)),
     });
   }
 
@@ -237,7 +405,14 @@ export class Stage {
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
-    hero.update(dt, time, feet, pilot);
+    if (this.ride) {
+      this.ride.update(pilot ?? idlePilot(), time, dt);
+      const { x, y, z } = this.ride.state.position;
+      hero.position.set(x, y, z);
+      this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
+    } else hero.update(dt, time, feet, pilot);
+    if (this.shoal.visible) this.fishing(dt);
+    this.shoal.update(time);
     if (this.fight) {
       const at = LEDGE.local(hero.position, v);
       this.fight.update(dt, { x: at.x, z: at.z });
@@ -247,22 +422,25 @@ export class Stage {
       }
     }
 
-    const up = hero.lift > (this.inUpdraft ? 0.2 : 0.35);
+    const lifted = this.ride ? +this.ride.notice.thermal : hero.lift;
+    const up = lifted > (this.inUpdraft ? 0.2 : 0.35);
     if (up && !this.inUpdraft) this.hud.tell('hud.thermal_detected');
     this.inUpdraft = up;
 
-    const away = this.hum ? hero.position.distanceTo(this.hum) : HEARD;
+    const away = this.nest ? hero.position.distanceTo(this.nest) : 400;
     // The pulse quickens as Kael comes near
     this.beat += dt * THREE.MathUtils.lerp(2.3, 0.55, THREE.MathUtils.smoothstep(away, 1.2, 14));
     egg.update(dt, this.beat, THREE.MathUtils.lerp(1.5, 0.7, THREE.MathUtils.smoothstep(away, 2, 16)), time);
-    const pulse = 0.45 + 0.55 * Math.max(0, Math.sin(this.beat * Math.PI * 2)) ** 2;
-    const speed = hero.flight?.state.airspeed ?? 0;
-    this.loud = [this.hum ? Math.max(0, 1 - away / HEARD) ** 1.6 * pulse : 0, Math.min(speed / 22, 1) ** 2];
+    this.hum?.warm(Math.max(1 - THREE.MathUtils.smoothstep(away, 1.2, 16), Math.min(egg.heat.value, 1)));
+    if (!this.ride && (hero.flight || this.gliding)) audio.flight(hero.flight?.state ?? null, 'glider');
+    this.gliding = !!hero.flight;
+    this.burning?.move(this.torch.getWorldPosition(v));
+    this.purr?.move(this.chick.at);
+    this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
     this.sparks.update(dt);
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
-    this.villager.show({ act: 'idle', progress: 0, time: time + 2, armed: false }, dt);
   }
 
   /** Where the camera should look in the fight: at a lynx about to jump, or else over Kael at the egg's nearest hunter. */
@@ -283,17 +461,17 @@ export class Stage {
     if (fight && hero.mode === 'walk' && !hero.still && hero.stunned <= 0) {
       if (feet.tool && fight.swing()) {
         hero.face(fight.aimFrom(at, facing()) + LEDGE.turn);
-        hero.swinging = 0;
+        hero.swing();
         this.strikes = [...STRIKES];
         torch.flare.value = 1;
-        this.sounds.play('swing');
+        audio.play('torch_whoosh', hero.position);
       } else if (feet.burst && fight.charge >= 1) {
         hero.face(fight.aimFrom(at, facing(), FIGHT.burst.reach) + LEDGE.turn);
-        hero.swinging = 0.1;
+        hero.swing();
         fight.burst(at, facing());
         torch.flare.value = 2.2;
         this.flare = 1;
-        this.sounds.play('burst');
+        audio.play('torch_whoosh', hero.position, { speed: 0.6, gain: 5 });
         for (const turn of [-0.6, -0.3, 0, 0.3, 0.6]) {
           const a = hero.heading + turn;
           v.copy(hero.position).add(way.set(Math.sin(a) * 0.7, 1.2, Math.cos(a) * 0.7));
@@ -311,7 +489,7 @@ export class Stage {
     }
     const swept = THREE.MathUtils.clamp((hero.swinging - 0.08) / 0.26, 0, 1);
     this.trail.visible = swept > 0 && hero.swinging < 0.42;
-    this.trail.material.opacity = 0.5 * (1 - THREE.MathUtils.smoothstep(hero.swinging, 0.2, 0.42));
+    this.trail.userData.strength.value = 0.8 * (1 - THREE.MathUtils.smoothstep(hero.swinging, 0.2, 0.42));
     this.trail.position.copy(hero.position).setY(hero.position.y + 1.05);
     // The ring's first edge lies along +x; the sweep goes from Kael's left to the right
     this.trail.rotation.y = hero.heading - Math.PI / 2 + 0.75 - 1.5 * swept;
@@ -319,20 +497,35 @@ export class Stage {
 
   /** The parts of the picture that only need doing once per frame. */
   draw(): void {
-    this.sounds.levels(...this.loud);
-    const { hero, torch, fire } = this;
+    const { hero, torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
+    const dt = THREE.MathUtils.clamp(this.time - this.drawnAt, 0, 0.25);
+    this.drawnAt = this.time;
+    atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
     this.grotto.update(this.time);
-    this.lynxes.update(this.fight, LEDGE, this.parts.camera, this.time);
+    this.porch.update(this.time);
+    this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
+    let glow = this.glow;
     if (torch.visible) {
       torch.updateWorldMatrix(true, false);
-      fire.position.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld);
-      fire.intensity = 26 + Math.sin(this.time * 17) * 2.5 + Math.sin(this.time * 29) * 1.8 + this.flare * 90;
-    } else {
-      fire.intensity = this.warm?.strength ?? 0;
-      if (this.warm) fire.position.copy(this.warm.at);
+      const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
+      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 14, size: 0.45 };
     }
+    // Light given off by a ball so big that this much arrives a metre away
+    const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
+    this.snap = false;
+    lit.size += ((glow?.size ?? 1) - lit.size) * share;
+    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength / (glow.size * glow.size)) : shade.setRGB(0, 0, 0), share);
+    if (glow) {
+      near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
+    }
+    near.glow.value.copy(lit.colour);
     if (!hero.armed) this.trail.visible = false;
+  }
+
+  /** What the sharp shadows and the eye should stay with. */
+  get focus(): THREE.Vector3 {
+    return this.ride ? this.parts.vael.object.position : this.hero.position;
   }
 
   /** Warnings over lynx that are about to jump. */
@@ -347,7 +540,7 @@ export class Stage {
   }
 
   get flying(): FlightState | undefined {
-    return this.hero.flight?.state;
+    return this.ride?.state ?? this.hero.flight?.state;
   }
 }
 

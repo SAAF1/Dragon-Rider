@@ -6,8 +6,8 @@ export const WALK = {
   radius: 0.34,
   /** Middles of the balls above the feet. */
   balls: [0.34, 0.85, 1.36],
-  walk: 2.4,
-  run: 6,
+  walk: 2,
+  run: 5.4,
   /** How fast speed is gained and lost on the ground, and steered in the air, in m/s per second. */
   grip: 34,
   airGrip: 9,

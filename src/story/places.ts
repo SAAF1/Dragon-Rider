@@ -32,3 +32,20 @@ const eave = LEDGE.at(-37, 0, 27);
 export const SHELTER: Thermal = { x: eave.x, z: eave.z, radius: 30, low: 80, high: 262, lift: 14 };
 /** Lower than this, a glider is carried back to the deck. */
 export const TOO_LOW = 135;
+
+/** The mouth of the grotto: a wet ledge behind the lowest fall, right under the fishers' deck. */
+export const PORCH = new Site(new THREE.Vector3(-1591.8, 100, 519.3), 0.4);
+/** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
+export const FISHING = new THREE.Vector3(-1490, 0, 690);
+export const WAY_HOME: readonly Thermal[] = [{ x: -1556, z: 588, radius: 46, low: 0, high: 230, lift: 11 }];
+/** Three arches for the first flight, each with the heading that leads through it. */
+export const ARCHES = [
+  { at: new THREE.Vector3(-1153, 150, 621), heading: 0.5 + Math.PI, radius: 44 },
+  { at: new THREE.Vector3(900, 1040, -220), heading: 0.06 + Math.PI, radius: 58 },
+  { at: new THREE.Vector3(670, 1165, -900), heading: -0.35 + Math.PI, radius: 48 },
+] as const;
+/** Warm columns on the way up there. They blow in free flight too. */
+export const CLIMBS: readonly Thermal[] = [
+  { x: -1340, z: 780, radius: 95, low: 0, high: 1100, lift: 9 }, { x: 480, z: 220, radius: 100, low: 200, high: 1600, lift: 9 },
+];
+export const SKIM = new THREE.Vector3(150, 12, 420);

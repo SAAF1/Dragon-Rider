@@ -101,7 +101,7 @@ describe('walker', () => {
     go(slow, 1.5, wish(0, -1, { run: false }));
     go(fast, 1.5, wish(0, -1));
     expect(-slow.position.z).toBeCloseTo(WALK.walk * 1.5, 0);
-    expect(-fast.position.z).toBeGreaterThan(8);
+    expect(-fast.position.z).toBeGreaterThan(WALK.run * 1.3);
   });
   it('is stopped by a wall and slides along it', () => {
     const w = walker(2, 0);

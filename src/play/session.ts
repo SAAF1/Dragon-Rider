@@ -13,6 +13,7 @@ import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
+import type { Rider } from './rider';
 import type { FlightEffects } from './flightEffects';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
@@ -103,12 +104,13 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, calm: boolean,
+    private readonly effects: FlightEffects, calm: boolean, private readonly rider?: Rider, from?: { at: Vec3; heading: number },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
     start.y = Math.max(start.y - 1.5, 12);
-    const heading = openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
+    if (from) start.set(from.at.x, from.at.y, from.at.z);
+    const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.state = startFlight(start, heading, START_SPEED);
     this.remember();
     this.bumper = new Bumper(rocks, start);
@@ -182,6 +184,7 @@ export class FlightSession {
     motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
     motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
     this.dragon.fly(drawn, motion, passed, spin);
+    this.rider?.update(this.dragon, drawn.bank, s.tuck, passed, this.camera);
     audio.flight(s);
     // Each downstroke throws air at whatever lies below
     AIR.beat(drawn, 2 + s.airspeed * 0.12 + 15 * s.effort * Math.max(0, Math.sin(s.beat * Math.PI * 2)));

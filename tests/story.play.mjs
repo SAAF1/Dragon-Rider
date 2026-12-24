@@ -217,6 +217,15 @@ async function play(leg) {
     await pace(2, 12);
   };
   try {
+    // The software renderer falls behind without a word and hoards what it still has to draw. Wait for it on every frame
+    await page.addInitScript(() => {
+      const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
+      window.requestAnimationFrame = (call) => later((t) => {
+        call(t);
+        const gl = window.__STORY__ && document.querySelector('canvas')?.getContext('webgl2');
+        gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      });
+    });
     await page.addInitScript((scene) => {
       localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
       if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene }));

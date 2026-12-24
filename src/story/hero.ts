@@ -1,15 +1,14 @@
 import * as THREE from 'three/webgpu';
 import type { Collider } from '../physics/collider';
 import { Bumper } from '../physics/contact';
-import { GLIDER, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot } from '../physics/flightModel';
+import { GLIDER, idlePilot, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot } from '../physics/flightModel';
 import { stillAir, windAt, type Thermal } from '../physics/wind';
 import { WALK, Walker } from '../physics/walker';
 import { ChaseCamera } from '../play/chaseCamera';
 import type { FootWish } from '../play/controls';
 import { FootCamera } from '../play/footCamera';
 import { swellHeight } from '../rendering/sea';
-import type { Figure } from './figures';
-import type { Act } from './puppet';
+import type { Act, Person } from './person';
 
 /** Size of the pilot under the glider, as a ball, and how far the feet hang below its middle. */
 const PILOT = 0.8, HANG = 0.75;
@@ -48,27 +47,34 @@ export class Hero {
   swinging = Infinity;
   /** Speed of the last touchdown, and how often there was one. */
   landings = 0;
-  readonly on: { opened?(): void; landed?(): void; hooked?(): void } = {};
+  readonly on: { landed?(): void; hooked?(): void; caught?(): void; step?(): void } = {};
   private rope = 0;
+  private fell = 0;
+  private biting = false;
   private readonly ropeFrom = new THREE.Vector3();
   private readonly air = stillAir();
   private readonly line: THREE.Mesh;
   private strode = 0;
-  private act: Act = 'idle';
-  private actFor = 0;
+  private stepped = 0;
+  private swings = 0;
+  private resting = Infinity;
 
   constructor(
-    private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Figure,
+    private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Person,
     private readonly glider: THREE.Object3D, private readonly calm: boolean,
   ) {
     this.walker = new Walker(solids);
     this.camera = new FootCamera(view, solids);
     this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshStandardNodeMaterial({ color: 0xa58a5b, roughness: 1 }));
     this.line.frustumCulled = false;
-    this.object.add(figure.object, glider, this.line);
+    this.object.add(glider, this.line);
   }
 
   readonly object = new THREE.Group();
+  /** Kael is elsewhere, such as on Vael's back, and moved by something else. */
+  away = false;
+  /** Far end of the line when it is thrown from the glider. */
+  tether?: THREE.Vector3;
 
   /** Middle of the body. */
   get middle(): THREE.Vector3 {
@@ -109,7 +115,7 @@ export class Hero {
     if (this.mode === 'walk') this.walk(dt, time, feet);
     else if (this.mode === 'hook') this.swingAcross(dt, feet);
     if (this.mode === 'glide') this.glide(dt, time, pilot);
-    this.draw(dt, time);
+    this.draw(dt);
   }
 
   private walk(dt: number, time: number, feet: FootWish): void {
@@ -130,6 +136,17 @@ export class Hero {
     const { velocity: v } = walker;
     const pace = Math.hypot(v.x, v.z);
     this.strode += pace * dt;
+    this.resting += dt;
+    // One footfall for each half round of the walking or running clip
+    if (walker.grounded && this.strode - this.stepped > (pace > 3 ? 1.3 : 0.62)) {
+      this.stepped = this.strode;
+      this.on.step?.();
+    }
+    if (walker.grounded && this.fell > 0.35) {
+      this.resting = 0;
+      this.on.step?.();
+    }
+    this.fell = walker.grounded ? 0 : this.fell + dt;
     this.heading = walker.heading;
     this.position.set(walker.position.x, walker.position.y, walker.position.z);
     camera.update(this.position, this.heading, Math.min(pace / WALK.run, 1), feet.turn, feet.tilt, dt);
@@ -147,7 +164,6 @@ export class Hero {
     this.flight = { state, bumper: new Bumper(this.solids, start, PILOT), chase, left: 0, before: new THREE.Vector3(start.x, start.y, start.z) };
     this.mode = 'glide';
     this.glide(0, time, undefined);
-    this.on.opened?.();
   }
 
   private glide(dt: number, time: number, pilot: Pilot | undefined): void {
@@ -161,7 +177,7 @@ export class Hero {
       before.set(s.position.x, s.position.y, s.position.z);
       windAt(s.position, air, this.thermals, []);
       const water = swellHeight(s.position.x, s.position.z, time);
-      stepFlight(s, pilot ?? { pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 }, air.wind, s.position.y - water, GLIDER);
+      stepFlight(s, pilot ?? idlePilot(), air.wind, s.position.y - water, GLIDER);
       const speed = Math.hypot(s.air.x + s.wind.x, s.air.z + s.wind.z);
       bumper.resolve(s, water);
       impact = Math.max(impact, bumper.impact);
@@ -192,6 +208,7 @@ export class Hero {
   private throwHook(): void {
     this.mode = 'hook';
     this.rope = 0;
+    this.biting = false;
     this.ropeFrom.copy(this.position);
     const { at } = this.hold!;
     this.walker.heading = this.heading = Math.atan2(at.x - this.position.x, at.z - this.position.z);
@@ -201,6 +218,10 @@ export class Hero {
   private swingAcross(dt: number, feet: FootWish): void {
     const { to } = this.hold!;
     this.rope += dt;
+    if (this.rope > HOOK.fly && !this.biting) {
+      this.biting = true;
+      this.on.caught?.();
+    }
     const t = Math.min(Math.max(this.rope - HOOK.fly, 0) / HOOK.swing, 1);
     const along = t * t * (3 - 2 * t);
     this.position.lerpVectors(this.ropeFrom, to, along);
@@ -211,14 +232,13 @@ export class Hero {
     this.walker.put({ x: to.x, y: to.y + 0.1, z: to.z }, this.heading);
   }
 
-  private draw(dt: number, time: number): void {
+  private draw(dt: number): void {
     const { figure, glider, walker, line } = this;
     const pace = Math.hypot(walker.velocity.x, walker.velocity.z);
-    const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? 'hook' : this.still ? this.still
-      : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? 'air' : pace > 3.4 ? 'run' : pace > 0.25 ? 'walk' : 'idle';
-    this.actFor = act === this.act ? this.actFor + dt : 0;
-    this.act = act;
-    figure.show({ act, progress: act === 'walk' || act === 'run' ? this.strode : act === 'swing' ? this.swinging / SWING : this.actFor, time, armed: this.armed }, dt);
+    const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
+      : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
+        : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
+    figure.show({ act, pace, armed: this.armed, swings: this.swings }, dt, this.view);
 
     const { object: body } = figure;
     glider.visible = !!this.flight;
@@ -235,15 +255,22 @@ export class Hero {
     }
     // Backed into a corner, the camera would look at the inside of Kael's jacket
     body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
-    line.visible = this.mode === 'hook';
-    if (line.visible) {
+    const far = this.mode === 'hook' ? this.hold!.at : this.tether;
+    line.visible = !!far;
+    if (far) {
       body.updateMatrixWorld(true);
-      figure.hand.getWorldPosition(hand);
-      end.copy(hand).lerp(this.hold!.at, Math.min(this.rope / HOOK.fly, 1));
+      figure.socket('hand_R').getWorldPosition(hand);
+      end.copy(hand).lerp(far, this.mode === 'hook' ? Math.min(this.rope / HOOK.fly, 1) : 1);
       line.position.copy(hand);
       line.lookAt(end);
       line.scale.set(1, 1, Math.max(hand.distanceTo(end), 0.01));
     }
+  }
+
+  /** Swing the torch. */
+  swing(): void {
+    this.swinging = 0;
+    this.swings++;
   }
 
   /** Turn on the spot, for example towards a lynx. */

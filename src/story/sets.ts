@@ -1,13 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  abs, attribute, cameraPosition, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, uniform, uv, vec2, vec3,
+  abs, attribute, cameraPosition, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../rendering/ktx2';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { swatch } from '../rendering/looks';
 import type { Collider } from '../physics/collider';
 import type { Thermal } from '../physics/wind';
+import { AIR } from '../light/worldField';
 import { fbm, noise3, rng } from '../world/noise';
 import { solidMesh } from './figures';
 
@@ -39,18 +40,36 @@ let rock: Promise<THREE.MeshStandardNodeMaterial> | undefined;
 /** Wet basalt with moss on top, and Lumen-Moss that glows where the vertex colour says so. */
 function rockMaterial(): Promise<THREE.MeshStandardNodeMaterial> {
   return rock ??= (async () => {
-    const [stone, turf] = await Promise.all([loadTexture('terrain_rock_colour'), loadTexture('terrain_turf')]);
-    const n = normalWorldGeometry, w = pow(abs(n), vec3(4));
-    const p = positionWorld.div(9);
-    const sides = texture(stone, vec2(p.z, p.y.negate())).rgb.mul(w.x).add(texture(stone, p.xz).rgb.mul(w.y)).add(texture(stone, vec2(p.x, p.y.negate())).rgb.mul(w.z)).div(w.x.add(w.y).add(w.z));
-    const speck = mx_noise_float(positionWorld.mul(2.1));
-    const moss = smoothstep(0.45, 0.8, n.y.add(speck.mul(0.3)).add(mx_noise_float(positionWorld.mul(0.45)).mul(0.35)));
-    const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
-    const green = texture(turf, positionWorld.xz.div(5)).rgb.mul(0.9);
-    material.colorNode = mix(sides.mul(float(0.8).add(speck.mul(0.2))), green, moss.mul(0.8));
+    const [stone, relief, fine, turf] = await Promise.all(['terrain_rock_colour', 'terrain_rock_normal', 'terrain_grain', 'terrain_turf'].map(loadTexture)) as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+    const n = normalWorldGeometry, sharp = pow(abs(n), vec3(4)), w = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
+    /** Laid on along the three world axes. push leans the normal the way the relief does. */
+    const lay = (map: THREE.Texture, metres: number) => {
+      const p = positionWorld.div(metres);
+      const x = texture(map, vec2(p.z, p.y.negate())), y = texture(map, p.xz), z = texture(map, vec2(p.x, p.y.negate()));
+      const lean = (t: typeof x) => t.xy.mul(2).sub(1), [lx, ly, lz] = [lean(x), lean(y), lean(z)];
+      return {
+        value: x.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z)),
+        push: vec3(0, lx.y, lx.x).mul(w.x).add(vec3(ly.x, 0, ly.y.negate()).mul(w.y)).add(vec3(lz.x, lz.y, 0).mul(w.z)),
+      };
+    };
+    const broad = lay(stone, 7), bumps = lay(relief, 7), grain = lay(fine, 2.3);
+    const wide = mx_noise_float(positionWorld.mul(0.33)), mid = mx_noise_float(positionWorld.mul(1.3));
+    const speckle = grain.value.b.mul(0.7).add(0.62);
+    const rockFace = broad.value.rgb.mul(speckle).mul(vec3(0.82, 0.86, 0.9));
+    // Moss fills the hollows of level ground and leaves worn stone between
+    const moss = smoothstep(0.5, 0.78, n.y.mul(0.86).add(wide.mul(0.3)).add(mid.mul(0.16)).add(grain.value.b.sub(0.5).mul(0.5)).sub(bumps.push.y.abs().mul(0.1)));
+    const blades = texture(turf, positionWorld.xz.div(2.6)).rgb.mul(0.65).add(texture(turf, positionWorld.zx.div(0.9)).rgb.mul(0.75));
+    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    material.colorNode = mix(rockFace, blades.mul(vec3(0.4, 0.55, 0.44)), moss.mul(0.88));
+    // Bare stone here never quite dries
+    material.roughnessNode = mix(float(0.42).add(grain.value.b.mul(0.35)), float(0.95), moss);
+    const push = bumps.push.mul(1.1).mul(mix(float(1), float(0.35), moss)).add(grain.push.mul(mix(float(0.6), float(0.9), moss)));
+    material.normalNode = transformNormalToView(normalize(n.add(push)));
     const glow = attribute<'float'>('glow', 'float');
-    const specks = smoothstep(0.25, 0.62, mx_noise_float(positionWorld.mul(3.7)).add(mx_noise_float(positionWorld.mul(11)).mul(0.5)));
-    material.emissiveNode = vec3(0.05, 0.62, 0.52).mul(glow.mul(specks.mul(0.34).add(0.03)));
+    // Colonies of tiny lights, not patches
+    const colony = smoothstep(0.05, 0.6, mid.add(wide.mul(0.6)));
+    const dots = smoothstep(0.42, 0.7, mx_noise_float(positionWorld.mul(23)).add(mx_noise_float(positionWorld.mul(9)).mul(0.35)));
+    material.emissiveNode = vec3(0.05, 0.75, 0.62).mul(glow.mul(colony.mul(dots.mul(0.9).add(0.03)))).mul(0.55);
     return material;
   })();
 }
@@ -115,12 +134,15 @@ function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: num
 function nestRing(radius: number, seed: number): THREE.Mesh {
   const random = rng(seed);
   const pieces: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 46; i++) {
-    const a = random() * Math.PI * 2, long = 0.5 + random() * 0.6;
-    const g = new THREE.CylinderGeometry(0.018 + random() * 0.02, 0.03 + random() * 0.03, long, 6).toNonIndexed();
-    g.rotateX(Math.PI / 2 + (random() - 0.5) * 0.7).rotateY(-a + (random() - 0.5) * 0.9);
-    g.translate(Math.cos(a) * radius * (0.88 + random() * 0.24), 0.05 + random() * 0.2, Math.sin(a) * radius * (0.88 + random() * 0.24));
-    const c = new THREE.Color(random() < 0.25 ? 0x9a8f7c : 0x4a3a2a).multiplyScalar(0.7 + random() * 0.5);
+  for (let i = 0; i < 84; i++) {
+    const a = random() * Math.PI * 2, long = 0.35 + random() ** 2 * 0.75, lean = (random() - 0.5) * 1.1, thick = 0.008 + random() ** 2 * 0.02;
+    // Crooked sticks, laid round the ring and woven through each other
+    const points = [-0.5, -0.17, 0.17, 0.5].map((t, k) => new THREE.Vector3((random() - 0.5) * 0.09, t * long * lean * 0.5 + (random() - 0.5) * 0.05 + (k === 1 ? 0.03 : 0), t * long));
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 5, thick, 5).toNonIndexed();
+    g.rotateY(-a + (random() - 0.5) * 1.1);
+    const out = radius * (0.84 + random() * 0.3);
+    g.translate(Math.cos(a) * out, 0.03 + random() * 0.2, Math.sin(a) * out);
+    const c = new THREE.Color(random() < 0.2 ? 0x7d7365 : 0x3a2c20).multiplyScalar(0.45 + random() * 0.6);
     g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position!.count }, () => [c.r, c.g, c.b]).flat(), 3));
     pieces.push(g);
   }
@@ -178,6 +200,49 @@ export function sowLedge(set: Set, solids: Collider): void {
   set.object.add(moss);
 }
 
+/** A sheet of falling water, seen from either side. */
+function curtain(time: THREE.UniformNode<'float', number>, tall = 1): THREE.Material {
+  const water = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide });
+  const u = uv();
+  const strand = (across: number, speed: number, seed: number) => mx_noise_float(vec3(u.x.mul(across), u.y.mul(2.2 * tall).add(time.mul(speed)), seed)).mul(0.5).add(0.5);
+  const body = strand(9, 1.5, 1).mul(0.55).add(strand(28, 2.6, 5).mul(0.45));
+  water.colorNode = mix(vec3(0.14, 0.42, 0.46), vec3(0.95, 1.1, 1.02), body.mul(body)).mul(u.y.mul(0.5).add(0.62)).mul(tall > 1 ? 0.6 : 1);
+  const sides = smoothstep(0, 0.12, u.x.add(body.mul(0.05))).mul(smoothstep(0, 0.12, float(1).sub(u.x).add(body.mul(0.05))));
+  water.opacityNode = tall > 1 ? sides.mul(smoothstep(0, 0.1, float(1).sub(u.y))).mul(body.mul(0.7).add(0.25)) : sides;
+  return water;
+}
+
+/** The ledge outside the grotto, with the fall that hides it. z points away from the cliff. */
+export async function buildPorch(site: Site): Promise<Set> {
+  const object = new THREE.Group();
+  object.applyMatrix4(site.matrix);
+  const time = uniform(0);
+  const ledge = new THREE.Mesh(slab([0, 3.5], [17, 14], 6, 44, (x, z) => Math.max(0, 1 - Math.hypot(x, z) / 9)), await rockMaterial());
+  ledge.receiveShadow = true;
+  ledge.userData[SOLID] = true;
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(9, 34), curtain(time, 5));
+  fall.position.set(0, 16.5, 2.2);
+  object.add(ledge, fall);
+  return { object, site, update: (t) => void (time.value = t) };
+}
+
+/** A ring of light to fly through, facing +z. */
+export function gateRing(radius: number): THREE.Mesh {
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const u = uv(), run = mx_noise_float(vec3(u.x.mul(24).sub(AIR.time.mul(0.7)), u.y.mul(3), AIR.time.mul(0.3))).mul(0.5).add(0.55);
+  material.colorNode = mix(vec3(0.15, 1, 0.85), vec3(1, 0.85, 0.5), run);
+  material.opacityNode = smoothstep(0, 0.5, u.y).mul(smoothstep(0, 0.5, float(1).sub(u.y))).mul(run).mul(0.85);
+  // Thin bands, seen from the front and from the side
+  const flat = new THREE.RingGeometry(radius - 1.6, radius + 1.6, 96, 2), side = new THREE.CylinderGeometry(radius, radius, 3.2, 96, 1, true).rotateX(Math.PI / 2);
+  // A ring's own uv lies flat across it; this one runs round
+  const p = flat.attributes.position!, map = flat.attributes.uv!;
+  for (let i = 0; i < p.count; i++) map.setXY(i, Math.atan2(p.getY(i), p.getX(i)) / (Math.PI * 2) + 0.5, (Math.hypot(p.getX(i), p.getY(i)) - radius) / 3.2 + 0.5);
+  const mesh = new THREE.Mesh(mergeGeometries([flat, side]), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
 /** The Under-Fall Grotto: a closed cave whose far end (-z) is the back of the waterfall. */
 export const CAVE = { x: 8.5, y: 6.2, z: 9 };
 
@@ -212,13 +277,7 @@ export async function buildGrotto(site: Site): Promise<Set> {
   shade.layers.set(SHADOW_ONLY_LAYER);
 
   const time = uniform(0);
-  const water = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide });
-  const u = uv();
-  const strand = (across: number, speed: number, seed: number) => mx_noise_float(vec3(u.x.mul(across), u.y.mul(2.2).add(time.mul(speed)), seed)).mul(0.5).add(0.5);
-  const body = strand(9, 1.5, 1).mul(0.55).add(strand(28, 2.6, 5).mul(0.45));
-  water.colorNode = mix(vec3(0.14, 0.42, 0.46), vec3(0.95, 1.1, 1.02), body.mul(body)).mul(u.y.mul(0.5).add(0.62));
-  water.opacityNode = smoothstep(0, 0.12, u.x.add(body.mul(0.05))).mul(smoothstep(0, 0.12, float(1).sub(u.x).add(body.mul(0.05))));
-  const fall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6, 1, 1), water);
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6, 1, 1), curtain(time));
   fall.position.set(0, 2.7, -CAVE.z * 0.74);
 
   const pool = new THREE.MeshStandardNodeMaterial({ transparent: true, roughness: 0.12, metalness: 0 });
@@ -249,7 +308,7 @@ export function sowGrotto(set: Set, solids: Collider): void {
 }
 
 /** Warm rising air that can be seen: pale streaks climbing in a wide column. */
-export function updraftColumns(thermals: readonly Thermal[]): { object: THREE.Object3D; update(time: number): void } {
+export function updraftColumns(): { object: THREE.Object3D; show(thermals: readonly Thermal[]): void; update(time: number): void } {
   const time = uniform(0);
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const u = uv();
@@ -261,12 +320,55 @@ export function updraftColumns(thermals: readonly Thermal[]): { object: THREE.Ob
   const near = smoothstep(4, 30, length(positionWorld.sub(cameraPosition)));
   material.colorNode = vec3(1, 0.8, 0.46);
   material.opacityNode = smoothstep(0.05, 0.75, streak).mul(wide).mul(ends).mul(smoothstep(0, 0.4, face)).mul(near).mul(0.4);
-  const pieces = thermals.flatMap(({ x, z, radius, low, high }) => [0.75, 0.42].map((k) =>
-    new THREE.CylinderGeometry(radius * k * 1.1, radius * k * 0.85, high - low, 40, 1, true).translate(x, (high + low) / 2, z)));
-  const object = new THREE.Mesh(mergeGeometries(pieces), material);
+  const pieces = [0.75, 0.42].map((k) => new THREE.CylinderGeometry(k * 1.1, k * 0.85, 1, 40, 1, true));
+  const object = new THREE.InstancedMesh(mergeGeometries(pieces), material, 4);
   object.frustumCulled = false;
   object.renderOrder = 4;
-  return { object, update: (t) => void (time.value = t) };
+  const helper = new THREE.Object3D();
+  const show = (thermals: readonly Thermal[]) => {
+    object.visible = thermals.length > 0;
+    object.count = Math.min(thermals.length, 4);
+    thermals.slice(0, 4).forEach(({ x, z, radius, low, high }, i) => {
+      helper.position.set(x, (high + low) / 2, z);
+      helper.scale.set(radius, high - low, radius);
+      helper.updateMatrix();
+      object.setMatrixAt(i, helper.matrix);
+    });
+    object.instanceMatrix.needsUpdate = true;
+  };
+  return { object, show, update: (t) => void (time.value = t) };
+}
+
+/** A ray of sunlight seen in damp air: narrow at the top, 1 m long along +z until it is stretched. Drifting mist breaks it up. */
+export function sunShaft(): THREE.Mesh {
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const u = uv(), mist = mx_noise_float(positionWorld.mul(1.7).add(vec3(0, AIR.time.mul(-0.22), AIR.time.mul(0.12)))).mul(0.5).add(0.6);
+  const face = abs(normalWorldGeometry.dot(normalize(positionWorld.sub(cameraPosition))));
+  material.colorNode = vec3(1, 0.74, 0.36);
+  material.opacityNode = smoothstep(0, 0.75, face).mul(mist).mul(smoothstep(0, 0.12, u.y)).mul(smoothstep(0, 0.1, float(1).sub(u.y))).mul(0.2);
+  const pieces = [1, 0.62, 0.3].map((k) => new THREE.CylinderGeometry(0.24 * k, 0.85 * k, 1, 28, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5));
+  const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
+/** The streak that a swung torch leaves in the air: brightest behind the flame, thinning out towards where it came from. */
+export function swingTrail(): THREE.Mesh {
+  const strength = uniform(0), sweep = 1.5, inner = 1.35, outer = 2.5;
+  const ring = new THREE.RingGeometry(inner, outer, 30, 4, 0, sweep);
+  const p = ring.attributes.position!, map = ring.attributes.uv!;
+  for (let i = 0; i < p.count; i++) map.setXY(i, Math.atan2(p.getY(i), p.getX(i)) / sweep, (Math.hypot(p.getX(i), p.getY(i)) - inner) / (outer - inner));
+  // It dips on the way, so it is never seen as a flat disc
+  ring.rotateX(-Math.PI / 2);
+  for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(map.getX(i) * Math.PI) * -0.3 + (map.getY(i) - 0.5) * 0.35);
+  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const u = uv(), lick = mx_noise_float(vec3(u.x.mul(5), u.y.mul(6), AIR.time.mul(4))).mul(0.5).add(0.5);
+  material.colorNode = mix(vec3(1.4, 0.3, 0.04), vec3(2.2, 1.3, 0.5), u.y.mul(u.x.oneMinus()));
+  material.opacityNode = pow(u.x.oneMinus(), 1.6).mul(smoothstep(0, 0.5, u.y)).mul(smoothstep(0, 0.35, float(1).sub(u.y))).mul(lick).mul(strength);
+  const mesh = new THREE.Mesh(ring, material);
+  mesh.userData.strength = strength;
+  return mesh;
 }
 
 /** Short-lived glowing chips: torch sparks and static. One draw call for all of them. */

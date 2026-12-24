@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
+import { audio } from '../audio';
+import { STORY_MOODS } from '../light/moods';
 import type { Hint, Scene } from './runner';
 import { GAP, LANDING } from './sets';
 import type { Stage } from './stage';
@@ -39,12 +41,13 @@ function onLedge(w: Stage, at: THREE.Vector3, heading: number): void {
 const a1_hum: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a1_hum', next: 'a1_nest',
   begin(w) {
-    w.light('golden_clouds', ALONG - 2.2);
     w.clear('world');
     w.putEgg(nest);
     w.dressDeck();
     w.hero.put(DECK.spawn, DECK.heading);
     w.hero.mayGlide = true;
+    w.set(STORY_MOODS.hum, 2.2, 'calm_flight');
+    audio.prepare('grotto');
   },
   failed: (w) => w.hero.position.y < TOO_LOW,
   steps: [
@@ -71,8 +74,9 @@ const a1_hum: Scene<Stage> = {
 const a1_nest: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a1_nest', next: 'a1_defend',
   begin(w) {
-    w.light('arches_golden', OUT + 0.9);
     onLedge(w, entrance, ALONG);
+    w.set(STORY_MOODS.nest, OUT + 0.9, 'grotto');
+    audio.prepare('fight', 'lynx_growl', 'lynx_snarl', 'lynx_yelp');
     w.hero.hold = hold;
   },
   failed: fell,
@@ -109,8 +113,8 @@ const beside = LEDGE.at(NEST_AT.x + 1, 0, NEST_AT.z + 2.6);
 const a1_defend: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a1_defend', next: 'a1_hatch',
   begin(w) {
-    w.light('skarhold_dusk', OUT + 0.6, 0.52);
     onLedge(w, beside, ALONG);
+    w.set(STORY_MOODS.ambush, OUT + 0.6, 'fight');
     w.bundle.visible = true;
     w.bundle.position.copy(pack);
     w.putTorch(torchAt);
@@ -119,7 +123,7 @@ const a1_defend: Scene<Stage> = {
   steps: [
     {
       say: ['dialogue.a1_defend.01_kael'],
-      enter: (w) => w.sounds.play('growl'),
+      enter: () => audio.play('lynx_growl', LEDGE.at(30, 5, -6)),
       goal: () => torchAt,
       hint: (w) => (w.near(pack, 2.6) ? USE : undefined),
       until: (w) => w.used(pack, 2.6),
@@ -155,17 +159,17 @@ const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 const cradle = g(0, 0.06, 0);
 const seat = g(0.15, 0, 2.75);
 const face = g(0.1, 1.05, 2.65);
-const offer = g(0, 0.55, 2.1);
 const hatched = g(0, 0.03, 1.42);
 
 const a1_hatch: Scene<Stage> = {
   place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a1_hatch', next: 'a2_tithe',
   begin(w) {
-    w.light('skarhold_dusk', 0, 0.95);
     w.clear('grotto');
     w.putEgg(cradle);
-    w.warm = { at: g(1.6, 2.1, 3.4), strength: 11 };
     w.hero.put(g(0.8, 0, 6), Math.PI + 0.1);
+    w.set(STORY_MOODS.hatching, Math.PI + 0.4, 'grotto');
+    audio.stage = 'hatchling';
+    audio.prepare('egg_hatch', 'vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_hatchling_question', 'vael_hatchling_purr');
   },
   steps: [
     {
@@ -178,7 +182,7 @@ const a1_hatch: Scene<Stage> = {
       enter(w) {
         w.hero.still = 'idle';
         w.hero.camera.shot = { from: g(1.9, 1.2, 2.5), at: g(0, 0.5, 0.2) };
-        w.sounds.play('crack');
+        audio.play('egg_crack', cradle);
       },
       update(w, dt, t) {
         w.hero.face(Math.PI, dt * 3);
@@ -191,10 +195,13 @@ const a1_hatch: Scene<Stage> = {
     {
       enter(w) {
         w.egg.split();
-        w.egg.heat.value = 0.25;
-        w.hum = undefined;
+        w.egg.heat.value = 0;
+        w.hushEgg();
         w.static(70);
-        w.sounds.play('crack');
+        audio.play('egg_hatch', cradle);
+        // The storm breaks, and one shaft of sun finds the nest
+        w.shift(STORY_MOODS.hatched, 5);
+        w.shaft(cradle);
         w.chick.put(g(0, 0.2, 0.05), 0);
         w.chick.wants.crouch = 1;
         w.chick.watch = face;
@@ -204,7 +211,7 @@ const a1_hatch: Scene<Stage> = {
           // Down to its height, slowly
           w.hero.still = 'kneel';
           w.hero.walker.put(seat, Math.PI);
-          w.hero.camera.shot = { from: g(1.02, 0.6, 2.45), at: g(0, 0.33, 1.5) };
+          w.hero.camera.shot = { from: g(1.95, 0.8, 1.95), at: g(0, 0.52, 2.05) };
         }
         if (t > 1.6 && t < 1.7) w.chick.goal = hatched;
         w.chick.wants.crouch = t > 1.6 ? 0 : 1;
@@ -216,7 +223,7 @@ const a1_hatch: Scene<Stage> = {
     },
     {
       say: ['dialogue.a1_hatch.03_kael', 'dialogue.a1_hatch.04_kael'],
-      enter: (w) => w.sounds.play('chirp'),
+      enter: (w) => audio.vael('question', w.chick.at),
       update(w, dt, t) {
         w.chick.wants.tilt = t > 0.7 && t < 3 ? 1 : 0;
         // Breathes in, and out it comes
@@ -226,7 +233,7 @@ const a1_hatch: Scene<Stage> = {
         w.chick.wants.shake = sneeze > 0.35 && sneeze < 0.8 ? 0.6 : 0;
         if (sneeze >= 0 && sneeze < dt) {
           w.spark(w.chick.mouth(new THREE.Vector3()), 60, 1.3);
-          w.sounds.play('sneeze');
+          audio.play('vael_hatchling_sneeze', w.chick.at);
         }
       },
       until: (w, t) => t > 5 && !w.hud.speaking,
@@ -234,13 +241,12 @@ const a1_hatch: Scene<Stage> = {
     {
       say: ['dialogue.a1_hatch.05_kael'],
       enter(w) {
-        w.hero.still = 'offer';
-        w.fishAt = offer.clone();
+        w.fishAt = w.palm();
         w.fish.rotation.set(0.1, Math.PI, 0);
-        w.chick.watch = offer;
+        w.chick.watch = w.fishAt;
       },
       hint: () => FEED,
-      update(w, _, t) { w.chick.wants.tilt = Math.sin(t * 1.3) > 0.2 ? -0.7 : 0.2; w.chick.wants.crouch = 0.3; },
+      update(w, _, t) { w.fishAt!.copy(w.palm()); w.chick.wants.tilt = Math.sin(t * 1.3) > 0.2 ? -0.7 : 0.2; w.chick.wants.crouch = 0.3; },
       until: (w, t) => t > 0.8 && w.feet.use,
     },
     {
@@ -248,13 +254,12 @@ const a1_hatch: Scene<Stage> = {
         // Up in an arc and into its mouth
         const k = Math.min(t / 0.65, 1);
         const mouth = w.chick.mouth(new THREE.Vector3());
-        w.fishAt = k < 1 ? offer.clone().lerp(mouth, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 0.3, 0)) : t < 2.1 ? mouth : undefined;
+        w.fishAt = k < 1 ? w.palm().lerp(mouth, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 0.3, 0)) : t < 2.1 ? mouth : undefined;
         w.fish.rotation.x = k < 1 ? t * 9 : 0.2;
         w.chick.wants.crouch = w.chick.wants.tilt = 0;
         w.chick.wants.gape = t < 0.68 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
         w.chick.wants.peck = t > 0.45 && t < 0.8 ? 0.7 : 0;
         w.chick.wants.flutter = t > 0.7 && t < 1.8 ? 0.7 : 0;
-        if (t > 0.9) w.hero.still = 'kneel';
       },
       until: (w, t) => {
         if (t > 2.9) w.fishAt = undefined;
@@ -264,7 +269,7 @@ const a1_hatch: Scene<Stage> = {
     {
       say: ['dialogue.a1_hatch.06_kael'],
       enter(w) {
-        w.sounds.play('chirp');
+        audio.vael('joy', w.chick.at);
         w.chick.watch = undefined;
         w.chick.goal = g(0.72, 0.03, 2.15);
         w.hero.camera.shot = { from: g(1.95, 0.85, 1.35), at: g(0.5, 0.3, 2.3) };
@@ -272,6 +277,7 @@ const a1_hatch: Scene<Stage> = {
       update(w, _, t) {
         if (w.chick.walking) return;
         w.chick.wants.curl = 1;
+        w.purrs(true);
         if (t < 3.5) w.chick.watch = undefined;
       },
       until: (w, t) => t > 7 && !w.hud.speaking,

@@ -3,15 +3,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, mx_noise_float, mx_worley_noise_float, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { hasAsset, loadAsset } from '../world/assets';
-import { human, humanPose, type Outfit, type Showing } from './puppet';
-
-/** What the story moves about. Finished models and stand-ins look the same from outside. */
-export interface Figure {
-  object: THREE.Object3D;
-  /** Where things are held. */
-  hand: THREE.Object3D;
-  show(what: Showing, dt: number): void;
-}
 
 /** Close things need the sharp shadow map as well. */
 function heroShadows(object: THREE.Object3D): void {
@@ -30,41 +21,6 @@ async function finished(name: string): Promise<{ object: THREE.Object3D; clips: 
   scene.traverse((node) => { if (/_LOD[1-9]$/.test(node.name)) node.visible = false; });
   heroShadows(scene);
   return { object: scene, clips: animations };
-}
-
-/**
- * A person. A finished model needs one clip for each act in puppet.ts, by that name, and an empty called socket_hand_R.
- * A missing clip falls back to idle. Clips for walk and run cover 1.5 m and 2.6 m in one round.
- */
-export async function loadPerson(name: string, outfit: Outfit): Promise<Figure> {
-  const model = await finished(name);
-  if (!model) {
-    const puppet = human(outfit);
-    const hand = new THREE.Object3D();
-    hand.position.set(0, -0.27, 0.02);
-    puppet.bones.get('fore_R')!.add(hand);
-    return { object: puppet, hand, show: (what, dt) => { const { bends, drop, rate } = humanPose(what); puppet.bend(bends, dt, rate, drop); } };
-  }
-  const { object, clips } = model;
-  const mixer = new THREE.AnimationMixer(object);
-  let playing: THREE.AnimationAction | undefined;
-  return {
-    object, hand: object.getObjectByName('socket_hand_R') ?? object,
-    show: ({ act, progress }, dt) => {
-      const clip = clips.find((c) => c.name === act) ?? clips.find((c) => c.name === 'idle');
-      if (!clip) return;
-      const action = mixer.clipAction(clip);
-      if (action !== playing) {
-        action.reset().play();
-        if (playing) action.crossFadeFrom(playing, 0.18, false);
-        playing = action;
-      }
-      const round = act === 'walk' ? progress / 1.5 : act === 'run' ? progress / 2.6 : act === 'swing' ? Math.min(progress, 0.999) : progress / clip.duration;
-      action.time = (round - Math.floor(round)) * clip.duration;
-      action.timeScale = 0;
-      mixer.update(dt);
-    },
-  };
 }
 
 function paint(shape: THREE.BufferGeometry, colour: number): THREE.BufferGeometry {
@@ -246,11 +202,17 @@ export class Torch extends THREE.Group {
   }
 }
 
-/** A small silver fish. */
-export function driedFish(): THREE.Mesh {
-  const body = paint(new THREE.SphereGeometry(0.1, 14, 8).scale(0.32, 0.55, 1.35), 0x9fb0bd);
-  const tail = paint(new THREE.ConeGeometry(0.06, 0.1, 4).rotateX(Math.PI / 2).scale(0.25, 1.2, 1).translate(0, 0, -0.16), 0x71828f);
-  return solidMesh([body, tail]);
+/** A silverfin small enough to hand over: 32 cm, nose towards +z. */
+export async function loadFish(): Promise<THREE.Object3D> {
+  const { scene } = await loadAsset('silverfin');
+  const body = scene.getObjectByName('silverfin_LOD0')!;
+  body.removeFromParent();
+  const size = new THREE.Box3().setFromObject(body).getSize(new THREE.Vector3());
+  const fish = new THREE.Group();
+  fish.add(body);
+  fish.scale.setScalar(0.32 / Math.max(size.x, size.y, size.z));
+  heroShadows(fish);
+  return fish;
 }
 
 /** Kael's rigging pack: a bundle with a coil of rope. */

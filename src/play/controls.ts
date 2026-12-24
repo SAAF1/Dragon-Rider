@@ -62,6 +62,8 @@ export class Controls {
   private readonly look = { x: 0, y: 0 };
   private readonly padHeld = new Set<string>();
   private readonly pilot = idlePilot();
+  /** The hook was thrown since the last read() in flight. */
+  hooked = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
@@ -178,6 +180,10 @@ export class Controls {
     const { pilot, mouse, keys } = this;
     const held = { has: (action: Action) => KEYS[action].some((code) => this.held.has(code)) };
     const pad = this.poll();
+    const pressed = !!pad?.buttons[2]?.pressed;
+    this.hooked = FOOT_KEYS.tool.some((code) => this.tapped.has(code)) || (pressed && !this.padHeld.has('hook'));
+    if (pressed) this.padHeld.add('hook');
+    else this.padHeld.delete('hook');
     this.tapped.clear();
     this.look.x = this.look.y = 0;
     if (!this.active) return Object.assign(pilot, idlePilot());
