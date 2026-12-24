@@ -43,7 +43,7 @@ export class Dragon implements WorldPart {
   private readonly levels: THREE.Object3D[];
   private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
-  private readonly storm = { value: 0 };
+  private readonly storm: { value: number } = { value: 0 };
   /** What the wing skin feels: seconds, and airspeed as a share of 30 m/s. */
   private readonly air = { time: 0, speed: 0.6 };
   private readonly tipMesh: THREE.SkinnedMesh;
@@ -77,8 +77,21 @@ export class Dragon implements WorldPart {
   }
 
   /** Its build in flight, and the finest level of detail it is worth. */
-  private build: Stage = 'tier_1_scout';
+  build: Stage = 'tier_1_scout';
   finest = 0;
+  /** While this runs out, the body slides from the pose it had into whatever it does now: from flight to the ground, or back. */
+  private melt = { left: 0, long: 1 };
+  private readonly was = new Map<string, THREE.Quaternion>();
+
+  /** Slide from the present pose into the next one, whatever that will be, over some seconds. */
+  ease(seconds: number): void {
+    for (const [name, { bone }] of this.bones) this.was.set(name, (this.was.get(name) ?? new THREE.Quaternion()).copy(bone.quaternion));
+    this.melt = { left: seconds, long: seconds };
+  }
+
+  /** How brightly the storm veins blaze: 0 not at all, 1 as an apex, more for a moment of glory. */
+  get veins(): number { return this.storm.value; }
+  set veins(value: number) { this.storm.value = value; }
 
   private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
     this.object.add(model);
@@ -122,6 +135,15 @@ export class Dragon implements WorldPart {
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
+    });
+  }
+
+  /** Cast a sharp shadow from now on, for a dragon that stands next to people. */
+  sharp(): void {
+    this.levels[1]!.traverse((node) => {
+      if (!(node instanceof THREE.SkinnedMesh) || (node.material as THREE.Material).name.endsWith('_eye')) return;
+      node.castShadow = true;
+      node.layers.enable(HERO_LAYER);
     });
   }
 
@@ -170,6 +192,9 @@ export class Dragon implements WorldPart {
       turn.setFromEuler(angles).premultiply(back).multiply(frame);
       bone.quaternion.premultiply(turn);
     }
+    if (this.melt.left <= 0) return;
+    const share = THREE.MathUtils.smootherstep(1 - this.melt.left / this.melt.long, 0, 1);
+    for (const [name, { bone }] of this.bones) bone.quaternion.slerpQuaternions(this.was.get(name)!, turn.copy(bone.quaternion), share);
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */
@@ -200,6 +225,7 @@ export class Dragon implements WorldPart {
       this.grow(this.build);
       this.body = new FlyingBody();
     }
+    this.melt.left -= dt;
     this.pose(this.body.update(motion, dt));
     const { lean } = this.body, { degToRad } = THREE.MathUtils;
     this.object.rotation.set(-at.pitch - degToRad(lean.x), at.heading + degToRad(lean.y), at.bank + spin + degToRad(lean.z), 'YXZ');
@@ -225,8 +251,8 @@ export class Dragon implements WorldPart {
     this.body?.hit(push.x, push.y, push.z, strength);
   }
 
-  /** Put a young dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout. size: its scale, where a scout has 1. */
-  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number): void {
+  /** Put a dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout, 2 a soarer. size: its scale, where a scout has 1. */
+  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number, dt = 0): void {
     if (this.placement || this.body || !this.object.visible) {
       this.place(undefined, undefined, true);
       this.object.visible = true;
@@ -234,7 +260,8 @@ export class Dragon implements WorldPart {
       this.storm.value = 0;
       this.levels.forEach((node, i) => { node.visible = i === this.finest; });
     }
-    if (this.age !== grown) this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
+    if (this.age !== grown) grown > 1 ? this.between('tier_1_scout', 'tier_2_soarer', grown - 1, size) : this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
+    this.melt.left -= dt;
     this.age = grown;
     this.object.position.copy(at);
     this.object.rotation.set(0, heading, 0, 'YXZ');

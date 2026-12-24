@@ -1,9 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { Buildings, fireMaterial, flags, loadKit, placed, Surveyor, windTime, type Placed } from './architecture';
+import { buildCourt, COURT } from './court';
 import type { WorldPart } from './index';
+import { PlantCards } from './terrainPlants';
 import { ZONES } from './zones';
 
 const [dx, dz] = ZONES.academy.centre;
+/** Middle of the amphitheatre's floor, which looks out at the rings (+z). */
+export const COURT_AT = new THREE.Vector3(1532, 1679.6, -2218.5);
 const MODEL_RADIUS = 330;
 const SEGMENTS = 24;
 
@@ -67,6 +71,12 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[]; fires: { 
   // The back isle carries the amphitheatre, open towards the view.
   const arena = find(dx, dz - 250, 42);
   if (arena) for (let i = 0; i < 9; i++) items.push(placed('amphitheatre', arena.clone().setY(arena.y + 3), THREE.MathUtils.degToRad((i - 4) * 20)));
+  // Two fires beside the edge where riders land
+  for (const side of [-1, 1]) {
+    const at = COURT_AT.clone().add(v(side * (COURT.gate / 2 + 2.6), 0, Math.sqrt(COURT.radius ** 2 - (COURT.gate / 2 + 2.6) ** 2) - 2.4));
+    fires.push({ at: at.clone().setY(at.y + 5.1 * 0.62), size: 0.62 });
+    items.push(placed('brazier', at, 0, 0.62));
+  }
   for (const side of [-1, 1]) {
     tower(dx + side * 160, dz - 280, 1.6, -side * 0.2);
     // On the rim isles: a great tower by the ring, two lesser ones, steps and braziers along the front.
@@ -105,7 +115,7 @@ export async function buildAcademy(): Promise<WorldPart> {
   const kit = await loadKit('arch_stone');
   const object = new THREE.Group();
   const rings = new Buildings(kit, ringSegments(), [170, 620]);
-  object.add(rings);
+  object.add(rings, await buildCourt(COURT_AT));
   let citadel: Buildings | undefined;
   return {
     object,
@@ -114,6 +124,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       if (!citadel) {
         const { items, cloth, fires } = layOut(new Surveyor(object.parent));
         citadel = new Buildings(kit, items, [130, 700]);
+        object.parent?.traverse((node) => { if (node instanceof PlantCards) node.weed(COURT_AT, COURT.radius + 3, 30); });
         object.add(citadel, flags(kit, cloth), flames(fires));
       }
       citadel.update(camera);

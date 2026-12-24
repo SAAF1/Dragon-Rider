@@ -74,7 +74,7 @@ interface Host {
   /** How many of the rows are shown now. */
   shown: number;
   /** World places of the rows, worked out when someone first comes near. */
-  roots?: Float32Array;
+  roots?: Float32Array | undefined;
 }
 
 /** Every tree, bush, fern and creeper in the terrain, in one draw call plus one for shadows. */
@@ -145,6 +145,20 @@ export class PlantCards extends THREE.Group {
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
     if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows, shown: 0 })));
+  }
+
+  /** Nothing grows here any more: a drum round a point, so many metres high above and below. For floors that are built on rock. */
+  weed(at: THREE.Vector3, radius: number, high: number): void {
+    for (const host of this.hosts) {
+      if (host.rock.centre.distanceTo(at) > host.rock.radius + radius) continue;
+      // Rows are shared by every rock of a kind, so this rock gets its own
+      host.rows = host.rows.filter(([, x, y, z]) => {
+        local.set(x, y, z).applyMatrix4(host.rock.matrix);
+        return Math.hypot(local.x - at.x, local.z - at.z) > radius || Math.abs(local.y - at.y) > high;
+      });
+      host.roots = undefined;
+      this.assigned = '';
+    }
   }
 
   /** Root and height of every plant that stands up, within a distance of a point. */

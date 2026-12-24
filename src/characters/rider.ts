@@ -94,19 +94,20 @@ export class Rider implements WorldPart {
   private speed = 0;
   private fresh = true;
 
-  static async load(dragon: Dragon): Promise<Rider | undefined> {
-    const kael = await Figure.load('kael');
+  /** who: anyone whose model has the ride clips. gear: what hangs on the dragon, and the saddle at least. */
+  static async load(dragon: Dragon, who = 'kael', gear: readonly Gear[] = Object.keys(GEAR) as Gear[]): Promise<Rider | undefined> {
+    const kael = await Figure.load(who);
     if (!kael) return undefined;
     try {
-      const models = await Promise.all(Object.values(GEAR).map(async ([file]) => (await loadAsset(file)).scene.clone()));
-      return new Rider(dragon, kael, models);
+      const models = await Promise.all(gear.map(async (kind) => (await loadAsset(GEAR[kind][0])).scene.clone()));
+      return new Rider(dragon, kael, models, gear);
     } catch {
       return undefined;
     }
   }
 
-  private constructor(private readonly dragon: Dragon, private readonly kael: Figure, models: THREE.Group[]) {
-    (Object.keys(GEAR) as Gear[]).forEach((kind, i) => {
+  private constructor(private readonly dragon: Dragon, private readonly kael: Figure, models: THREE.Group[], gear: readonly Gear[]) {
+    gear.forEach((kind, i) => {
       const [file, socket] = GEAR[kind], model = models[i]!;
       dragon.socket(socket)!.add(model);
       model.traverse((node) => {
@@ -136,7 +137,7 @@ export class Rider implements WorldPart {
 
   /** Which gear Vael carries. Kael needs the saddle to sit on, so she comes and goes with it. */
   wear(choice: Partial<Record<Gear, boolean>>): void {
-    for (const [kind, on] of Object.entries(choice) as [Gear, boolean][]) this.gear.get(kind)![0]!.parent!.visible = on;
+    for (const [kind, on] of Object.entries(choice) as [Gear, boolean][]) { const model = this.gear.get(kind); if (model) model[0]!.parent!.visible = on; }
   }
 
   /** Turn a bone about Kael's own axes, on top of what the clips do: x forwards, y to the left, z over to the right. */

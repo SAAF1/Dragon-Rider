@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import type { Dragon } from '../dragon/dragon';
+import { steadyMotion } from '../dragon/flight';
 import type { Collider } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
@@ -21,6 +22,10 @@ import { Person } from './person';
 import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
+import { Troupe } from './troupe';
+import { Director } from '../play/director';
+import { steer } from '../combat/mind';
+import type { Course } from '../play/wingmate';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
@@ -42,6 +47,7 @@ export interface StageParts {
   rider: Rider | undefined;
   /** The weather of each part of the world, for scenes that do not ask for their own. */
   regions: Region[];
+  renderer: THREE.WebGPURenderer;
 }
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
@@ -108,6 +114,31 @@ export class Stage {
     return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, porch, shoal, calm, [folkA, folkB].filter((f) => f !== undefined), drakes);
   }
 
+  /** Films a scene when asked to, and then gives the camera back. */
+  readonly director = new Director();
+  /** The people and dragons of the Aether Ring, once prepare() has fetched them. */
+  troupe!: Troupe;
+  private fetching?: Promise<void> | undefined;
+  /** Vael flies by itself along this instead of answering the player. */
+  course?: Course | undefined;
+  private readonly alone = idlePilot();
+
+  /** Fetch what a scene needs before it begins. True once everything is there. */
+  ready(scene: string): boolean {
+    if (!/^a[34]_/.test(scene) || this.troupe) return true;
+    this.fetching ??= this.prepare(scene).catch((error: unknown) => { this.fetching = undefined; console.error(error); });
+    return false;
+  }
+
+  async prepare(scene: string): Promise<void> {
+    if (!/^a[34]_/.test(scene) || this.troupe) return;
+    const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
+    this.root.add(troupe.object);
+    await renderer.compileAsync(troupe.object, camera, whole);
+    troupe.clear();
+    this.troupe = troupe;
+  }
+
   private readonly gate = gateRing();
   /** Vael in the air with Kael on their back. */
   ride?: FlightSession;
@@ -124,7 +155,7 @@ export class Stage {
   readonly bundle = riggingPack();
 
   private constructor(
-    private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
+    readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
     private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], private readonly drakes: Drakes,
   ) {
@@ -156,6 +187,8 @@ export class Stage {
     FIRES.near.glow.value.setRGB(0, 0, 0);
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
+    this.troupe?.clear();
+    this.director.drop();
     this.dismount();
     this.parts.rider?.wear({ saddle: true, fin: true, winch: true });
     audio.flight(null);
@@ -194,6 +227,9 @@ export class Stage {
     this.grotto.object.visible = !outside;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = this.raid = undefined;
+    this.troupe?.clear();
+    this.director.drop();
+    this.course = undefined;
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
@@ -233,7 +269,23 @@ export class Stage {
     this.hero.position.copy(at);
   }
 
+  /** Kael sits on Vael, who stands. */
+  mounted = false;
+  private readonly resting = steadyMotion();
+
+  /** From the air onto the ground in one movement, with Kael still in the saddle. */
+  alight(at: THREE.Vector3, heading: number, age = 1): void {
+    this.parts.vael.ease(0.7);
+    this.ride = undefined;
+    this.parts.effects.clear();
+    audio.flight(null);
+    this.hero.put(at, heading);
+    this.hero.away = this.mounted = true;
+    this.chick.put(at, heading, age);
+  }
+
   private dismount(): void {
+    this.mounted = this.hero.away = false;
     this.parts.vael.finest = 0;
     if (!this.ride) return;
     this.ride = undefined;
@@ -435,7 +487,11 @@ export class Stage {
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
     if (this.ride) {
-      this.ride.update(pilot ?? idlePilot(), time, dt);
+      if (this.course) {
+        const { position: p } = this.ride.state, { to, pace } = this.course;
+        steer(this.ride.state, { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z }, pace, this.alone);
+      }
+      this.ride.update(this.course ? this.alone : pilot ?? idlePilot(), time, dt);
       const { x, y, z } = this.ride.state.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
@@ -471,9 +527,21 @@ export class Stage {
     this.purr?.move(this.chick.at);
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
+    if (this.mounted) {
+      const { vael, rider } = this.parts, { x, y, z } = vael.object.position;
+      vael.object.updateMatrixWorld(true);
+      rider?.fly({ x, y, z, heading: this.chick.heading, pitch: 0, bank: 0 }, Object.assign(this.resting, { speed: 0, time }), dt);
+    }
     this.sparks.update(dt);
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
+    const { camera, picture } = this.parts;
+    this.troupe?.update(dt, time, camera, this.hud?.line);
+    if (this.troupe && hero.mode === 'walk' && !hero.away && hero.figure.object.visible) {
+      hero.figure.object.updateMatrixWorld(true);
+      this.troupe.kael.update(hero.heading, dt, time);
+    }
+    if (this.director.update(camera, dt, this.calm)) picture.restart();
   }
 
   /** Two Crimson Sky-Drakes come down on the village. */
@@ -606,6 +674,7 @@ export class Stage {
     this.porch.update(this.time);
     for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
     this.drakes.update(this.raid, RAID_DECKS, camera, this.time, dt);
+    this.troupe?.draw(camera, this.time);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     let glow = this.glow;
     if (torch.visible) {

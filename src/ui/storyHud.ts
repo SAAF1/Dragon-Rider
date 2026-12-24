@@ -15,7 +15,7 @@ export interface HudState {
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
   tally?: Tally;
-  flying?: { speed: number; height: number };
+  flying?: { speed: number; height: number } | false | undefined;
   /** Who is in a fight, and how much each has left, 0..1. */
   bars?: readonly Bar[];
 }
@@ -43,6 +43,8 @@ export class StoryHud {
   private readonly charge = el('i');
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
+  /** The line that is being spoken. Its end says by whom. */
+  line?: CopyKey | undefined;
   private noticeLeft = 0;
   private cardLeft = 0;
   private readonly bars = el('div', 'bars');
@@ -91,6 +93,7 @@ export class StoryHud {
     this.queue.length = 0;
     this.lineLeft = 0;
     this.speech.hidden = true;
+    this.line = undefined;
   }
 
   /** True while someone speaks or is about to. */
@@ -103,6 +106,7 @@ export class StoryHud {
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
       this.speech.hidden = !next;
+      this.line = next;
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;

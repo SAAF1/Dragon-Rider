@@ -3,6 +3,7 @@ import { idleFeet, type Controls } from '../play/controls';
 import { StoryHud, type Mark } from '../ui/storyHud';
 import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
+import { ACT_THREE } from './actThree';
 import type { CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
 import { RAID } from './raid';
@@ -13,9 +14,9 @@ import type { Stage } from './stage';
 import * as THREE from 'three/webgpu';
 
 /** Every scene that is built, by its name in docs/STORY_SCRIPT.md. */
-export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO };
+export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_THREE };
 /** Scenes that open an act, with its title. */
-const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title' };
+const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title', a3_ascent: 'story.act_3_title' };
 export const FIRST_SCENE = 'a1_hum';
 
 /** How long the closing card stays, in seconds. */
@@ -34,12 +35,13 @@ export class StorySession {
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
     this.hud = stage.hud = new StoryHud(ui);
-    this.act = scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
+    this.act = scene.startsWith('a3') ? 'story.act_3_title' : scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
       world: stage,
       say: (lines) => stage.say(lines),
       hush: () => this.hud.hush(),
+      ready: (id) => stage.ready(id),
       started: (id, { place, objective }) => {
         saveProgress({ scene: id });
         this.hud.scene(place, objective);
@@ -77,18 +79,19 @@ export class StorySession {
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
     this.marks.length = 0;
-    this.marks.push(...stage.dangers());
-    const goal: Vec3 | undefined = runner.phase === 'closing' ? undefined : step?.goal?.(stage);
+    const filmed = stage.director.showing;
+    if (!filmed) this.marks.push(...stage.dangers());
+    const goal: Vec3 | undefined = runner.phase === 'closing' || filmed ? undefined : step?.goal?.(stage);
     if (goal) {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
     const { fight, raid, flying: state } = stage;
     hud.update({
-      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot,
+      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
       bars: raid && [...raid.raiders.map((r) => ({ name: 'combat.enemy_crimson_drake' as const, left: r.resolve / RAID.resolve, foe: true })), { name: 'names.vael', left: raid.health / RAID.health, foe: false }],
-      flying: state && { speed: state.airspeed, height: state.position.y },
+      flying: !filmed && state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
   }
@@ -105,12 +108,18 @@ export class StorySession {
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
       flight: stage.flying && { speed: stage.flying.airspeed, pitch: stage.flying.pitch, heading: stage.flying.heading, lift: hero.lift },
-      goal: goal && flat(goal),
+      goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,
+      wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
       raid: stage.raid && { health: stage.raid.health, routed: stage.raid.routed, burning: stage.raid.burning.size, hits: stage.hits, target: stage.target, inbound: stage.inbound, raiders: stage.raid.raiders.map(({ x, y, z, mood, resolve }) => ({ x, y, z, mood, resolve })) },
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
       camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
     };
+  }
+
+  /** For tests. */
+  jump(step: number): void {
+    this.runner.jump(step);
   }
 
   retry(): void {
