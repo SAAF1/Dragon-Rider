@@ -9,6 +9,7 @@ bust's own coordinates, facing -y:
     "gaze"    [x, y, z] that the left eye looks along, and "eye_size", the radius of its ball. With these no eye has to be found by its colour,
               and the ball lies in the sculpted socket with lids that shut over it: see eye_parts()
     "throat"  how far back the mouth reaches behind its corner, in the bust's units
+    "floor"   with built teeth: how deep the floor of the mouth lies, as a share of the usual, for a thin jaw
     "teeth"   "sculpted" (default) keeps the sculpt's own; "built" cuts closed lips along "mouth" and puts gums and teeth behind them
 
 Sculpted teeth stand past each other, so no single line parts the jaws. The cut is therefore the cheapest one that parts snout from chin
@@ -202,7 +203,11 @@ class Maw(Graft):
 
     def inside(self, v, f):
         if self.built:
-            return super().inside(v, f)
+            out = super().inside(v, f)
+            line = np.interp(out.v[:, 1], *self.lips.T)
+            down = out.v[:, 2] < line
+            out.v[down, 2] = line[down] + (out.v[down, 2] - line[down]) * self.notes.get("floor", 1)
+            return out
         k, start = self.scale, len(v)
         self.outer = start
         out = SimpleNamespace(v=[], f=[], n=[], kind=[], lower=[])

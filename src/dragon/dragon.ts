@@ -44,15 +44,18 @@ interface Nature extends Build {
   iris?: Iris;
   /** What its hide is multiplied with. */
   tint?: THREE.Color;
-  /** Its wing skin has holes, through which its other side shows. */
+  /** Its skin has holes, through which its other side shows. */
   torn?: boolean;
+  /** Its wings have holes and torn edges. */
+  ragged?: boolean;
   /** Fire shows through its hide. */
   hearth?: boolean;
 }
 const VAEL: Nature = { size: 1, weight: 1, gape: 27 };
 const NATURES: Record<string, Nature> = {
+  cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, iris: AMBER, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
   crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, iris: AMBER },
-  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, iris: EMBER, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, hearth: true },
+  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, iris: EMBER, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, ragged: true, hearth: true },
 };
 /** How far the upper lid turns to shut the eye, in radians: see Dragon.eyelids() in dragon_shape.py. */
 const LID = 1.12;
@@ -155,10 +158,12 @@ export class Dragon implements WorldPart {
       const make = source.name.endsWith('_membrane') ? () => {
         const wing = membraneMaterial(source, this.storm, this.air, tint);
         if (nature.torn) wing.side = THREE.DoubleSide;
+        if (nature.ragged) wing.alphaTest = 0.5; // holes and torn edges are in the picture's alpha
         if (nature.hearth) kindleWings(wing as THREE.MeshStandardNodeMaterial, source, this.hearth);
         return wing;
       } : source.name.endsWith('_skin') ? () => {
         const hide = hideMaterial(source, tint ?? nature.tint);
+        if (nature.torn) hide.side = THREE.DoubleSide;
         if (nature.hearth) kindleHide(hide as THREE.MeshPhysicalNodeMaterial, source, this.hearth);
         return hide;
       } : nature.iris && source.name.endsWith('_eye') ? () => eyeMaterial(this.gaze.sight, nature.iris) : undefined;

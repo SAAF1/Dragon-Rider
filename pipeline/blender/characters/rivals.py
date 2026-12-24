@@ -57,9 +57,9 @@ RIGHT = {"ignis_maw": ((-0.4650, -0.2000, 0.2750), (-0.4000, -0.1600, 0.2200), (
 # How long the wings are, where 1 is the length that Vael's would have on a body this size
 SPAN = {"crimson_drake": 0.8, "ignis_maw": 0.74}  # thick arms and few fingers make the wings too large otherwise
 # Triangles of one side, and how many of them the head gets. Ignis-Maw fills the screen
-BUDGET = {"ignis_maw": (33700, 13400), "crimson_drake": (28700, 9000)}
+BUDGET = {"ignis_maw": (33700, 13400), "crimson_drake": (28700, 9000), "cinder_blood": (28700, 7600)}
 # The middle of the back seen from above, [x, y] from the neck to the tail, for a sculpt that stands askew
-SPINE = {"ignis_maw": ((-0.03, -0.40), (0.012, -0.30), (0.026, -0.20), (0.032, -0.10), (0.042, 0.0), (0.050, 0.10), (0.070, 0.20), (0.113, 0.30), (0.132, 0.37), (0.140, 0.46))}
+SPINE = {"ignis_maw": ((-0.03, -0.40), (0.012, -0.30), (0.026, -0.20), (0.032, -0.10), (0.042, 0.0), (0.050, 0.10), (0.070, 0.20), (0.113, 0.30), (0.132, 0.37), (0.140, 0.46)), "cinder_blood": ((0.0, -0.49), (0.0, 0.49))}
 read = importer.load
 
 
@@ -150,8 +150,77 @@ def pictured(path):
     return out
 
 
+def own_head(name):
+    """For a dragon without a head sculpted by itself: a folder where its body's own head stands in for one. Returns the body in there.
+
+    assets/raw/<name>_own_head.marks.json has the marks, in the coordinates of the body's sculpt. "crop" [y, z, x], in metres of the rest pose, says
+    where head and neck are: ahead of y, above z, within x. "times" is how much larger a bust shows a head than the sculpt of a whole body."""
+    folder = sculpt.CACHE / "own_head"
+    folder.mkdir(parents=True, exist_ok=True)
+    for end in ("_base.glb", "_base.marks.json"):
+        there = folder / f"{name}{end}"
+        there.unlink(missing_ok=True)
+        if (common.RAW / f"{name}{end}").exists():
+            there.symlink_to(common.RAW / f"{name}{end}")
+    (folder / f"{name}_head_base.glb").touch()
+    return folder / f"{name}_base.glb"
+
+
+class Moved:
+    """How the skull of the sculpt came to lie in the rest pose, and from there to the size and place of a bust with its eye where Vael's bust has it."""
+
+    AT = np.array([0, -0.272, 0.165])
+
+    def __init__(self, notes, raw, rest):
+        skull = (raw[:, 1] < notes["hinge"][0]) & (raw[:, 2] > notes["jaws"][1][1]) & (np.abs(raw[:, 0]) < 0.045)
+        a, b = raw[skull], rest[skull]
+        self.a, self.b = a.mean(0) * [0, 1, 1], b.mean(0) * [0, 1, 1]
+        a, b = a - self.a, b - self.b
+        turn = np.arctan2((a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1]).sum(), (a[:, 1] * b[:, 1] + a[:, 2] * b[:, 2]).sum())
+        c, s = np.cos(turn), np.sin(turn)
+        self.turn = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+        self.scale = float(np.sqrt((b ** 2).sum() / (a ** 2).sum()))
+        self.eye = self.rest(notes["eye"])
+        self.times = notes["times"] / self.scale
+        print(f"its own head is {self.scale:.2f} times the sculpt and turned by {np.degrees(turn):.0f} degrees, with the eye at {self.eye.round(2)}")
+
+    def rest(self, p):
+        return (np.array(p, float) - self.a) @ self.turn.T * self.scale + self.b
+
+    def bust(self, p):
+        return (p - self.eye * [0, 1, 1]) * self.times + self.AT
+
+
+def settled(path, notes, find):
+    """find_eye(), which import_sculpt.main() calls when the body lies in its rest pose: the moment to say where its own head belongs."""
+    def eye(v, *rest):
+        if "scale" in notes:  # called again for the head by itself
+            return find(v, *rest)
+        moved = Moved(notes, Fit.posed / Fit.unit + Fit.middle, v)
+        Fit.moved, notes["scale"] = moved, moved.scale
+        there = lambda p: moved.bust(moved.rest(p))
+        bust = {k: there([[0, *p] for p in np.atleast_2d(notes[k])])[:, 1:].tolist() for k in ("mouth", "hinge", "jaws")}
+        bust["hinge"], notes["gaze"] = bust["hinge"][0], (moved.turn @ notes["gaze"]).tolist()
+        bust |= {"eye": there(notes["eye"]).tolist(), "horns": [there(h).tolist() for h in notes["horns"]]}
+        path.write_text(json.dumps({**notes, **bust, "scale": 1 / moved.times, "eye_to": moved.eye[1:].tolist()}))
+        return find(v, *rest)
+    return eye
+
+
 def load(path):
     """import_sculpt.load(), with the picture on."""
+    if path.parent.name == "own_head" and "_head_" in path.stem:
+        body = bpy.data.objects["sculpt"]  # import_sculpt.main() has cleaned it and laid it in the rest pose
+        obj = body.copy()
+        obj.data = body.data.copy()
+        bpy.context.collection.objects.link(obj)
+        importer.drop_lining = lambda *_: None
+        v, f = build.arrays(obj)
+        y, z, x = json.loads((common.RAW / path.name.replace("_head_base.glb", "_own_head.marks.json")).read_text())["crop"]
+        keep = (v[:, 1] < y) & (v[:, 2] > z) & (np.abs(v[:, 0]) < x)
+        sculpt.move(obj, Fit.moved.bust(v))
+        sculpt.delete_faces(obj, ~keep[f].all(1))
+        return obj
     if path.stem not in SIGHTS:
         return read(path)
     image = sculpt.CACHE / f"{path.stem}_pictured.png"  # made by make(), and so is the clean sculpt
@@ -206,15 +275,17 @@ class Fit(importer.Fit):
         return out
 
     def unfold(self, v, n, w):
+        Fit.posed = v
         rest, normal = super().unfold(v, n, w)
         if self.spine:  # what is left of the bend in the body goes, so that both halves meet in the middle
             limb = w[:, [b.startswith(("wing_", "leg_")) for b in self.names]].sum(1)
             line = np.flatnonzero((np.abs(self.beside(v)) < 0.006 * self.unit) & (limb < 0.1))
-            y = np.linspace(rest[:, 1].min(), rest[:, 1].max(), 60)
-            near = np.exp(-(((y[:, None] - rest[line, 1][None]) / 0.35) ** 2)) + 1e-12
-            middle = (near * rest[line, 0]).sum(1) / near.sum(1)
-            print(f"the back strayed {np.abs(middle).max():.2f} m from the middle")
-            rest[:, 0] -= np.interp(rest[:, 1], y, middle) * (1 - limb)
+            # Back and belly may stray differently, so each place goes by the points of the middle line around it
+            far, near = cKDTree(rest[line, 1:]).query(rest[:, 1:], k=min(40, len(line)), workers=-1)
+            share = np.exp(-((far / 0.22) ** 2)) + 1e-9 / (far + 0.01)
+            middle = (rest[line, 0][near] * share).sum(1) / share.sum(1)
+            print(f"the body strayed {np.abs(middle[limb < 0.1]).max():.2f} m from the middle")
+            rest[:, 0] -= middle * (1 - limb)
         return rest, normal
 
 
@@ -232,19 +303,23 @@ class Grin(importer.Graft):
         return np.zeros(len(p))
 
 
-HEAD = {"ignis_maw": Maw, "crimson_drake": Maw}
+HEAD = {"ignis_maw": Maw, "crimson_drake": Maw, "cinder_blood": Maw}
+RAGGED = ("ignis_maw",)     # with torn wings
+# Where the right horn is broken off, and which way it went on from there, in the rest pose
+BROKEN = {"ignis_maw": ((-0.66, -1.22, 2.73), (-0.55, 0.75, 0.35))}
 EMBERS = ("ignis_maw",)     # fire shows through their hide
 CLUB = ("ignis_maw",)       # a tail that ends in spikes, not in skin like Vael's
 plain = importer.paint
 
 
 def lining(dragon, v, f, uv, n, hints, size):
-    """Where the texture shows the inside of the mouth."""
+    """Where the texture shows the inside of the mouth: 1, and teeth that were built: 2."""
     covering, corner = skin.rasterise(uv, size)
     on = covering >= 0
     share = np.c_[1 - corner[on].sum(1), corner[on]]
     inner = np.zeros((size, size), np.float32)
-    inner[on] = (hints[:, importer.MOUTH][f[covering[on]]] * share).sum(1) > 0.5
+    part = lambda k: (hints[:, k][f[covering[on]]] * share).sum(1) > 0.5
+    inner[on] = np.select([part(importer.TOOTH), part(importer.MOUTH)], (2, 1), 0)
     return skin.fill_gaps([inner], on)[0]
 
 
@@ -295,12 +370,58 @@ def embers(colour, inner, uv, v, f, n):
     return np.clip(deep, 0, 1), np.where(inner[..., None] > 0.5, colour, colour + (cold - colour) * np.clip(painted * 1.1, 0, 1)[..., None])
 
 
+def tears(uv, v, f, thick, size):
+    """Where old wing skin is torn away: notches that run in from its edge, and holes. 1 is whole, 0 gone; and how near to a tear each point is.
+
+    Both skins of a wing see the same places, so that a hole goes right through."""
+    covering, corner = skin.rasterise(uv, size)
+    on = covering >= 0
+    share = np.c_[1 - corner[on].sum(1), corner[on]]
+    p = np.einsum("ij,ijk->ik", share, v[f[covering[on]]])[:, :2]
+    # The wing seen from above, as a map: its outline, and how far inside it each place lies
+    step, low = 0.02, v[:, :2].min(0) - 0.3
+    shape = np.ceil((v[:, :2].max(0) + 0.3 - low) / step).astype(int)
+    seen = np.zeros(shape, bool)
+    seen[tuple(((p - low) / step).astype(int).T)] = True
+    inside = ndimage.binary_closing(seen, iterations=2)
+    deep = ndimage.distance_transform_edt(inside) * step
+    # Struts and the arm are never torn, nor the skin right beside them
+    firm = np.zeros(shape, bool)
+    firm[tuple(((v[thick > THIN_ENOUGH][:, :2] - low) / step).astype(int).T)] = True
+    clear = ndimage.distance_transform_edt(~ndimage.binary_dilation(firm, iterations=2)) * step
+    at = np.stack(np.meshgrid(*(low[k] + (np.arange(shape[k]) + 0.5) * step for k in (0, 1)), indexing="ij"), -1).reshape(-1, 2)
+    noise, flat = skin.Noise(21), np.c_[at, np.zeros(len(at))].astype(np.float32)
+    wide = noise(flat, 0.9, 2).reshape(shape)
+    jag = noise(flat, 5.5, 4).reshape(shape)
+    reach = 0.75 * smooth(0.50, 0.70, wide) + 0.16 * smooth(0.45, 0.65, noise(flat + 40, 3.0, 2).reshape(shape)) + 0.30 * (jag - 0.5)
+    gone = reach - deep
+    rng, spots = np.random.default_rng(12), np.argwhere(inside & (deep > 0.35) & (clear > 0.14))
+    for x, y in spots[rng.choice(len(spots), min(15, len(spots)), replace=False)] if len(spots) else ():
+        r, turn, long = rng.uniform(0.05, 0.13), rng.uniform(0, np.pi), rng.uniform(1.4, 3)
+        d = at.reshape(*shape, 2) - (low + (np.array([x, y]) + 0.5) * step)
+        a, b = d[..., 0] * np.cos(turn) + d[..., 1] * np.sin(turn), d[..., 1] * np.cos(turn) - d[..., 0] * np.sin(turn)
+        gone = np.maximum(gone, r * (1 + 1.3 * (jag - 0.5)) - np.hypot(a / long, b))
+    gone = np.minimum(gone, clear - 0.05)
+    gone[~inside] = -1
+    where = ((p - low) / step - 0.5).T
+    value = ndimage.map_coordinates(gone, where, order=1)
+    whole, rim = np.ones((size, size), np.float32), np.zeros((size, size), np.float32)
+    whole[on] = smooth(0.012, -0.012, value)
+    rim[on] = smooth(-0.14, 0.0, value)
+    print(f"{(value > 0).mean():.0%} of the wing skin is torn away")
+    return skin.fill_gaps([whole, rim], on)
+
+
+THIN_ENOUGH = importer.THIN[1] * 0.9
+
+
 def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
     """import_sculpt.paint() without the charcoal and rust that belong to Vael."""
     if not slot:
         colour = baked["DIFFUSE"]
         if coat is not None and coat.any():
-            colour = np.where(coat[..., None] > 0.5, flesh(len(coat)), colour)
+            ivory = skin.to_srgb(skin.lin("#cdbb98") * np.ones((1, 1, 3)))
+            colour = np.select([coat[..., None] == 1, coat[..., None] == 2], [flesh(len(coat)), ivory * np.ones_like(colour)], colour)
             baked = {**baked, "ROUGHNESS": np.where(coat[..., None] > 0.5, 0.45, baked["ROUGHNESS"]), "NORMAL": np.where(coat[..., None] > 0.5, [0.5, 0.5, 1.0], baked["NORMAL"])}
         # What is darker than its surroundings lies deeper: scales, creases, the grain of the horns
         grey = colour.mean(2)
@@ -314,7 +435,7 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
         changed = {**baked, "DIFFUSE": np.clip(colour * 1.12, 0, 1), "NORMAL": slope / np.linalg.norm(slope, axis=2, keepdims=True) / 2 + 0.5, "ROUGHNESS": np.clip(rough, 0.3, 1)}
         if rival not in EMBERS:
             return plain(changed, uv, v, f, n, deep, slot, folder, None)
-        fire, changed["DIFFUSE"] = embers(changed["DIFFUSE"], coat, uv, v, f, n)
+        fire, changed["DIFFUSE"] = embers(changed["DIFFUSE"], (coat == 1).astype(np.float32), uv, v, f, n)
         paths = plain(changed, uv, v, f, n, deep, slot, folder, None)
         data = np.array(Image.open(paths[2]), np.float32)[::-1] / 255
         data[..., 2] = fire
@@ -335,6 +456,9 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
     above = skin.smoothstep(-0.25, 0.35, blend(n)[:, 2])[:, None]
     colour[on] = skin.to_srgb(own * (1 - (1 - dark) * above)) * (0.65 + 0.35 * baked["AO"][..., 1][on])[:, None]
     colour, = skin.fill_gaps([colour], on)
+    if rival in RAGGED:
+        whole, rim = tears(uv, v, f, deep, size)
+        colour = np.dstack([colour * (1 - 0.62 * rim[..., None]), whole])  # skin dries out and darkens along a tear
     build.save(folder, "membrane_colour", np.clip(colour, 0, 1))
     return paths
 
@@ -342,7 +466,68 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
 TARGETS, model, fitted = (importer.TARGET, importer.HEAD_TARGET), build.model, importer.fitted
 
 
-find_eye, plain_eye, material, unwrap, bake = importer.find_eye, importer.eye_parts, build.material, importer.unwrap, importer.bake
+find_eye, plain_eye, material, unwrap, bake, reduced, finish = importer.find_eye, importer.eye_parts, build.material, importer.unwrap, importer.bake, importer.reduced, build.finish
+
+
+def broken_horn(out, start, along, rough=0.05):
+    """Snap the right horn off where `along` starts, a point and a direction, and close the stump. out: what import_sculpt.main() hands to build.finish()."""
+    along = np.array(along, float) / np.linalg.norm(along)
+    p = out["v"] - np.array(start)
+    noise = skin.Noise(7)
+    # Splinters: the break runs up and down with the grain
+    beyond = p @ along + rough * (noise(out["v"].astype(np.float32) * np.float32([9, 9, 3]), 1.0, 3) - 0.5) * 2
+    side = np.linalg.norm(p - np.outer(p @ along, along), axis=1)
+    head = out["w"][:, HEAD_BONE] > 0.5
+    lost = (beyond > 0) & head & (side < 0.42 + 0.35 * np.clip(p @ along, 0, None)) & (out["v"][:, 0] < start[0] + 0.32) & (p[:, 2] > -0.14) & (out["slot_v"] == 0)
+    f = out["f"]
+    cut = lost[f].any(1) & (out["slot"] == 0)
+    edge = np.sort(f[cut][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
+    rest = np.sort(f[~cut][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
+    code = lambda e: e @ np.array([len(out["v"]), 1])
+    rim = f[~cut][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)[np.isin(code(rest), code(edge))]
+    if not len(rim):
+        print("no horn found to break")
+        return
+    ids = np.unique(rim)
+    middle, n = out["v"][ids].mean(0) - along * 0.03, len(out["v"])
+    uv_of = {}
+    for face, corner in zip(f[~cut], out["uv"][~cut]):
+        for i, at in zip(face, corner):
+            uv_of[i] = at
+    centre = np.mean([uv_of[i] for i in ids], 0)
+    print(f"broke off {cut.sum()} triangles of the right horn, the stump has {len(rim)} edges")
+    # The face of the break: each edge with the middle, in the darkest, deepest part of the horn's own texture
+    fan = np.c_[rim[:, 1] , rim[:, 0], np.full(len(rim), n)]
+    new_v = np.r_[out["v"][rim[:, 1]], out["v"][rim[:, 0]], np.repeat(middle[None], len(rim), 0)]
+    k = len(rim)
+    fan = n + np.c_[np.arange(k), k + np.arange(k), 2 * k + np.arange(k)]
+    uv = np.stack([[uv_of[i] for i in rim[:, 1]], [uv_of[i] for i in rim[:, 0]], np.repeat((centre * 0.5 + 0.5 * np.array(uv_of[ids[0]]))[None], k, 0)], 1)
+    source = np.r_[rim[:, 1], rim[:, 0], np.full(k, ids[0])]
+    for key in out:
+        if key == "f":
+            out[key] = np.r_[f[~cut], fan]
+        elif key == "uv":
+            out[key] = np.r_[out["uv"][~cut], uv]
+        elif key == "slot":
+            out[key] = np.r_[out["slot"][~cut], np.zeros(k, out["slot"].dtype)]
+        elif key == "v":
+            out[key] = np.r_[out["v"], new_v]
+        elif key == "n":
+            out[key] = np.r_[out["n"], np.repeat(along[None], 3 * k, 0)]
+        else:
+            out[key] = np.r_[out[key], out[key][source]]
+
+
+def lighter(obj, target, *keep):
+    """import_sculpt.reduced(), after which open edges that strayed from the middle go back to it, or a slit runs down the throat. The lips stay."""
+    v, f = reduced(obj, target, *keep)
+    edge, count = np.unique(np.sort(f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1), axis=0, return_counts=True)
+    rim = np.unique(edge[count == 1])
+    rim = rim[(v[rim, 0] < 0.035) & ~(keep[0](v)[rim] if keep else False)]
+    v[rim, 0] = 0
+    f = f[~(v[f][:, :, 0] == 0).all(1)]
+    used, index = np.unique(f, return_inverse=True)
+    return v[used], index.reshape(-1, 3)
 
 
 def digest(*things):
@@ -365,7 +550,12 @@ def placed(name, rig, *rest):
     return fit, extra, hints
 
 
-def marked(mat, fire):
+def marked(mat, fire, ragged):
+    if ragged:
+        tree = mat.node_tree
+        shader = tree.nodes["Principled BSDF"]
+        picture = shader.inputs["Base Color"].links[0].from_node
+        tree.links.new(picture.outputs["Alpha"], shader.inputs["Alpha"])
     if fire:
         mat["embers"] = 1  # build_dragon.finish() then exports the third channel of its data map
     return mat
@@ -386,24 +576,38 @@ def make(name):
     importer.load = load
     if name in CLEAN:
         importer.drop_lining = lambda obj: None
+    if name in HEAD:
         importer.LAP = head_graft.LAP = 0.15  # large triangles need a longer overlap, or the neck gapes at the join
     importer.scaly = lining
     marks = common.RAW / f"{name}_base.marks.json"
     facts = name, TIPS[name], RIGHT.get(name), Fit.spine, marks.read_text() if marks.exists() else ""
     build.model = lambda *a, **k: kept("template", (), lambda: template(*a, **k))
     importer.fitted = lambda *a: kept(f"{name}_fit", facts, lambda: placed(name, *a))
-    importer.UNWRAP = {"method": "MINIMUM_STRETCH", "iterations": 25} if name in CLEAN else {"method": "ANGLE_BASED"}
+    importer.UNWRAP = {"method": "MINIMUM_STRETCH", "iterations": 25} if name in HEAD else {"method": "ANGLE_BASED"}
     importer.unwrap = lambda v, f: kept(f"{name}_uv", digest(v, f), lambda: unwrap(v, f))
-    importer.bake = baked
-    head = common.RAW / f"{name}_head_base.marks.json"
-    notes = json.loads(head.read_text()) if head.exists() else {}
+    importer.bake, importer.reduced = baked, lighter
+    body, head = common.RAW / f"{name}_base.glb", common.RAW / f"{name}_head_base.marks.json"
+    alone = not head.exists()
+    if alone:
+        body, head = own_head(name), common.RAW / f"{name}_own_head.marks.json"
+    notes = json.loads(head.read_text())
     importer.find_eye, importer.eye_parts = marked_eye(notes, find_eye), eye_parts if "gaze" in notes else plain_eye
-    build.material = lambda label, *a: marked(material(label, *a), name in EMBERS and label.endswith("_skin"))
+    if alone:
+        importer.find_eye = settled(body.with_name(f"{name}_head_base.marks.json"), notes, importer.find_eye)
+    build.material = lambda label, *a: marked(material(label, *a), name in EMBERS and label.endswith("_skin"), name in RAGGED and label.endswith("_membrane"))
+
+    def finished(label, rig, out, mats):
+        if name in BROKEN:
+            global HEAD_BONE
+            HEAD_BONE = rig.names.index("head")
+            broken_horn(out, *BROKEN[name])
+        finish(label, rig, out, mats)
+    build.finish = finished
     importer.paint = lambda *rest, **more: paint(name, *rest, **more)
     if "--draft" in sys.argv:
         run = subprocess.run
         common.subprocess = SimpleNamespace(run=lambda command, **k: run(["cp", command[-2], command[-1] + ".new"], **k) and run(["mv", command[-1] + ".new", command[-1]], **k))
-    importer.main(Rival(name), common.RAW / f"{name}_base.glb")
+    importer.main(Rival(name), body)
 
 
 if __name__ == "__main__":

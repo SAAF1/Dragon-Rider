@@ -8,7 +8,7 @@ import { FlyingBody, steadyMotion, type Turns } from '../src/dragon/flight';
 
 const names = (doc: Document) => doc.getRoot().listSkins()[0]!.listJoints().map((j) => j.getName()).sort();
 
-describe.each([['ignis_maw', 70_000], ['crimson_drake', 60_000]] as const)('%s', (name, most) => {
+describe.each([['ignis_maw', 70_000], ['crimson_drake', 60_000], ['cinder_blood', 60_000]] as const)('%s', (name, most) => {
   let doc: Document, vael: Document;
   const parts = (level: number) => doc.getRoot().listNodes().find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives();
   const triangles = (level: number) => parts(level).reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0);
