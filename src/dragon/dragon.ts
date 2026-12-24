@@ -54,11 +54,11 @@ interface Nature extends Build {
   /** Fire shows through its hide. */
   hearth?: boolean;
 }
-/** The lids that maw.eye_parts() makes, in degrees. They lie further back than Vael's. */
+/** The lids that maw.eye_parts() makes, in degrees. */
 const LID = 86;
 const VAEL: Nature = { size: 1, weight: 1, gape: 27 };
 const NATURES: Record<string, Nature> = {
-  vael: { ...VAEL, eye: AMBER, lid: 64 },
+  vael: { ...VAEL, eye: AMBER, lid: LID },
   vael_hatchling: { ...VAEL, eye: 'painted', lid: 94 },
   cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, eye: AMBER, lid: LID, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
   crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, eye: AMBER, lid: LID },
