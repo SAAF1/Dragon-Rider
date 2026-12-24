@@ -10,6 +10,7 @@ import { AIR } from '../light/worldField';
 import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
+import { THRIFT } from './thrift';
 import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, stature, treeKind } from './terrainPlants';
 import { MOSS, type Sod } from './terrainSod';
 import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind } from './terrainSprigs';
@@ -211,7 +212,7 @@ export class Undergrowth extends THREE.Group {
       near.push({ distance, put: () => {
         if (kind === 'tree') {
           const [full, simple] = this.trees[treeKind(card, seed)], bent = bentAt(seed);
-          if (distance > TREE_DETAIL || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
+          if (distance > TREE_DETAIL * THRIFT.share || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
         } else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
         // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.
         else if (glow || card % 100 === 10) this.low.fern.add(x, y, z, Math.min(size * 0.45, 1.9), turn, seed, bright, glow);
@@ -220,8 +221,9 @@ export class Undergrowth extends THREE.Group {
     // When there are too many, the furthest go without.
     near.sort((a, b) => a.distance - b.distance).forEach((n) => n.put());
 
-    WILD.forEach(({ stand, perMetre, damp, reach, sink, where }, i) => {
-      const kind = 8 + i, target = this.low[stand];
+    const thrift = 0.3 + 0.7 * THRIFT.share;
+    WILD.forEach(({ stand, perMetre, damp, reach: most, sink, where }, i) => {
+      const reach = most * thrift, kind = 8 + i, target = this.low[stand];
       for (const { cell, distance } of cells) {
         if (distance > reach) break;
         const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre * (1 + (damp - 1) * cell.damp), blocked(cell)), where, sink, stand === 'lump', cell.damp);

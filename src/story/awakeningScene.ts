@@ -40,6 +40,11 @@ const falter = (w: Stage, i: number, dt: number, t: number) => {
     w.troupe.wings[i]!.dragon.hit(v(Math.sin(a), -0.4, Math.cos(a)).normalize(), 0.6);
   }
 };
+/** Close to her, or on the way down right over her: either way Vael is what the sky will strike. */
+const between = (w: Stage) => {
+  const h = hers(w).state!.position, p = w.flying!.position, over = p.y - h.y;
+  return w.near(h, BETWEEN) || (over > 0 && over < 110 && Math.hypot(p.x - h.x, p.z - h.z) < BETWEEN);
+};
 /** She sinks in a slow, uneven spiral, always near the same place. */
 const sinking = (w: Stage, t: number) => {
   const a = t * 0.75;
@@ -134,7 +139,7 @@ export const a3_awakening: Scene<Stage> = {
       },
       goal: (w) => hers(w).state?.position,
       hint: () => ({ text: 'tutorial.dive', keys: [KEYS.tuck[0]] }),
-      until: (w, t) => t > 1.2 && w.near(hers(w).state!.position, BETWEEN),
+      until: (w, t) => t > 1.2 && between(w),
     },
     {
       // Between her and the sky. Time runs thick
