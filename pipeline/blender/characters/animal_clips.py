@@ -112,7 +112,20 @@ def lynx(bones):
         feet = {**STILL, "fore.L": (0.06 * paw, 0.17 * paw, 50 * paw, -10 * paw)}
         return a.pose(turns, (-0.03 * jolt, 0.11 * jolt, -0.09 * jolt), feet)
 
-    stalk = old["stalk"][1]
+    def stalk(t):
+        """A cat close to its prey: belly low, back level, neck stretched out and the head held dead still, while the shoulder blades rise over it in turn."""
+        sway = wave(t)
+        feet = legs(t, {"hind.L": 0.0, "fore.L": 0.23, "hind.R": 0.5, "fore.R": 0.73}, 0.36, 0.07, 0.68, blade=20)
+        turns = {"hips": rot_z(4 * sway) @ rot_x(-4), "spine1": rot_z(1.5 * sway) @ rot_x(1), "spine2": rot_x(4), "chest": rot_z(-4 * sway) @ rot_x(7),
+                 "neck1": rot_z(-1.5 * sway) @ rot_x(33), "neck2": rot_x(25), "head": rot_x(2)}
+        turns["jaw"] = turns["head"]
+        ears(turns, 20, 4)
+        tail(turns, lambda i: 14 - 5 * i, lambda i: (3 + 5 * i) * wave(t, 0.12 * i + 0.2))
+        for e, start in (("L", 0.23), ("R", 0.73)):
+            # The blade is pushed up while the leg carries, most when the paw is under the shoulder
+            turns["move", f"scapula.{e}"] = np.array([0, 0, 0.055 * np.cos(2 * np.pi * (t - start - 0.34)) + 0.030])
+        return a.pose(turns, (0.014 * sway, 0, -0.20 + 0.006 * wave(t * 2, 0.1)), feet)
+
     return {
         "idle": (old["idle"][0], True, old["idle"][1], {}),
         "prowl": (28 / 30, True, stalk, {"speed": 0.36 / 0.68 / (28 / 30)}),
