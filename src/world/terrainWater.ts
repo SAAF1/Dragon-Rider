@@ -9,6 +9,9 @@ import { overSolid, softly } from '../rendering/behind';
 import { tornWater, vapour } from '../rendering/froth';
 import { rng } from './noise';
 import type { Placement } from './assets';
+import { BROOK, buildBrooks } from './brook';
+import { POOL } from './glade';
+import { GLADE } from './terrainLayout';
 import { fallCourse, STEPS, type Course } from './fallCourse';
 import type { Shore } from './shore';
 import { LIGHT } from '../light/surroundings';
@@ -28,7 +31,7 @@ export interface Fall {
 
 export interface Water {
   object: THREE.Object3D;
-  update(time: number): void;
+  update(time: number, camera: THREE.Vector3): void;
 }
 
 const COLUMNS = 3;
@@ -108,7 +111,9 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
 
   const position: number[] = [], life: number[] = [], which: number[] = [], index: number[] = [];
   const kind: number[] = [], where: number[] = [];
+  const small = courses.filter((c) => c.half[0]! * 2 < BROOK), brooks = buildBrooks(small, GLADE.position[1] + POOL.level);
   courses.forEach((course, row) => {
+    const brook = small.includes(course);
     side.set(-course.out.z, 0, course.out.x);
     for (let layer = 0; layer < LAYERS; layer++) {
       const first = position.length / 3;
@@ -121,13 +126,15 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
           which.push(row);
         }
       }
-      for (let r = 0; r < ROWS; r++) {
+      // brook.ts draws the small ones. Their places stay in the list, for whoever wants to hear them
+      for (let r = 0; r < ROWS && !brook; r++) {
         for (let c = 0; c < COLUMNS; c++) {
           const a = first + r * (COLUMNS + 1) + c, b = a + COLUMNS + 1;
           index.push(a, b, a + 1, a + 1, b, b + 1);
         }
       }
     }
+    if (brook) return;
     const width = course.half[0]! * 2, foot = course.half[STEPS - 1]! * 2;
     const loose = (what: number, size: number, at: number, aside: number, seconds: number, force: number) => {
       kind.push(row, what, random(), size);
@@ -161,9 +168,15 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
   sheets.frustumCulled = loose.frustumCulled = false;
 
   const object = new THREE.Group();
-  object.add(sheets, loose);
+  object.add(sheets, loose, brooks.object);
   const feet = courses.filter((c) => c.arrives).map(({ points, half }) => ({ x: points[STEPS - 1]!.x, z: points[STEPS - 1]!.z, reach: half[STEPS - 1]! * 1.5 + 6 }));
-  return { object, feet, update: (t) => void (time.value = t) };
+  return {
+    object, feet,
+    update(t, camera) {
+      time.value = t;
+      brooks.update(t, camera);
+    },
+  };
 }
 
 /** Two sheets that always turn their width to the eye, as wide as the fall is seen from there: in front, from the side, from below. */
@@ -277,6 +290,8 @@ function looseMaterial(known: Courses, torn: THREE.Texture, vapours: THREE.Textu
 
 /** Metres of waterline for each spot where waves break. */
 const BREAK_EVERY = 6;
+/** Bursts further off than this, in metres, are smaller than the foam at the foot of the rocks. */
+const SURF_SEEN = 1700;
 
 /** Water thrown up where swells strike the rocks: a torn sheet that shoots up by as much as the wave has force, falls back, and leaves mist to the wind. */
 export function buildSurf(shore: Shore): Water {
@@ -309,16 +324,33 @@ export function buildSurf(shore: Shore): Water {
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
   quad.instanceCount = spots.length / 4;
-  const mesh = new THREE.Mesh(quad, surfMaterial(time, new Float32Array(spots), new Float32Array(looks)));
+  const all = [new Float32Array(spots), new Float32Array(looks)] as const;
+  const shown = all.map((from) => new THREE.InstancedBufferAttribute(from.slice(), 4)) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute];
+  const mesh = new THREE.Mesh(quad, surfMaterial(time, ...shown)), from = new THREE.Vector2(Infinity, Infinity);
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
-  return { object: mesh, update: (t) => void (time.value = t) };
+  return {
+    object: mesh,
+    update(t, camera) {
+      time.value = t;
+      if (Math.hypot(camera.x - from.x, camera.z - from.y) < 120) return;
+      from.set(camera.x, camera.z);
+      let count = 0;
+      for (let i = 0; i < all[0].length; i += 4) {
+        if (Math.hypot(all[0][i]! - camera.x, all[0][i + 1]! - camera.z) > SURF_SEEN) continue;
+        shown.forEach((to, k) => to.array.set(all[k]!.subarray(i, i + 4), count * 4));
+        count++;
+      }
+      quad.instanceCount = count;
+      for (const to of shown) to.needsUpdate = true;
+    },
+  };
 }
 
-function surfMaterial(time: THREE.UniformNode<'float', number>, spots: Float32Array, looks: Float32Array): THREE.MeshBasicNodeMaterial {
+function surfMaterial(time: THREE.UniformNode<'float', number>, spots: THREE.InstancedBufferAttribute, looks: THREE.InstancedBufferAttribute): THREE.MeshBasicNodeMaterial {
   const material = overSolid(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   const torn = tornWater(), vapours = vapour();
-  const spot = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(spots, 4), 'vec4'), look = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(looks, 4), 'vec4');
+  const spot = instancedBufferAttribute<'vec4'>(spots, 'vec4'), look = instancedBufferAttribute<'vec4'>(looks, 'vec4');
   const place = varyingProperty('vec4', 'surfPlace'), state = varyingProperty('vec4', 'surfState'), across = varyingProperty('vec3', 'surfAcross'), light = varyingProperty('vec4', 'surfLight');
   material.positionNode = Fn(() => {
     const corner = attribute<'vec3'>('position', 'vec3').xy, out = vec3(look.x, 0, look.y).toVar(), mist = spot.w;

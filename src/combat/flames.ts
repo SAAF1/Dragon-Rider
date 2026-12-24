@@ -11,7 +11,7 @@ type Float = THREE.Node<'float'>;
 const PUFFS = 760;
 /** Brightness of the hottest flame, on the scale of the sun's light. */
 const FIERCE = 6.8;
-const AMBER = new THREE.Color(1, 0.4, 0.1);
+const AMBER = new THREE.Color(1, 0.4, 0.1), AZURE = new THREE.Color(0.22, 0.5, 1);
 
 /** How a puff starts out. heat: 1 white-hot, 0 plain vapour. drag: how soon the air stops it, per second. */
 export interface Puff { size: number; heat: number; life: number; drag: number }
@@ -32,12 +32,15 @@ export class Flames {
   private readonly speed = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
   private readonly look = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4).fill(1), 4);
   private next = 0;
+  /** When the last puff will have burnt out. Until the next one there is nothing to draw. */
+  private until = -1e4;
   private readonly owed = new Map<object, number>();
   /** The one light that all this fire shares. */
   private blaze = 0;
   private lit = 0;
 
-  constructor() {
+  /** storm: the blue-white fire of a Tempest-Vein. */
+  constructor(private readonly storm = false) {
     const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
     // Fire adds its light, and hides some of the fire behind it, or a thick flame would be nothing but white
     Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
@@ -62,26 +65,33 @@ export class Flames {
     const body = float(1).sub(length(at)).add(wisps.mul(0.62)).sub(core.mul(0.35)).toVar() as Float;
     const shape = smoothstep(0, 0.42, body);
     const burn = clamp(hot.mul(float(1.12).sub(pow(core, 0.75).mul(1.25))).mul(smoothstep(0, 1.05, body).mul(1.05).add(0.12)), 0, 1.2).toVar() as Float;
-    const ember = vec3(1, 0.2, 0.025), flame = vec3(1, 0.42, 0.07), white = vec3(1, 0.74, 0.32);
+    const ember = storm ? vec3(0.03, 0.12, 1) : vec3(1, 0.2, 0.025), flame = storm ? vec3(0.1, 0.42, 1) : vec3(1, 0.42, 0.07), white = storm ? vec3(0.62, 0.86, 1) : vec3(1, 0.74, 0.32);
     const fire = mix(mix(ember, flame, smoothstep(0.1, 0.55, burn)), white, smoothstep(0.6, 1.1, burn)).mul(pow(burn, 2.4)).mul(FIERCE);
     const air = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as Node3);
     const soot = mix(air, air.mul(vec3(0.2, 0.17, 0.15)), smoothstep(0, 0.3, hot)).mul(mix(float(1), smoothstep(0.4, 0.8, core), smoothstep(0, 0.3, hot)));
     const fade = varying(smoothstep(0, 0.05, share).mul(smoothstep(1, 0.72, share)));
     const veil = shape.mul(mix(float(0.5), mix(float(0.62), float(0.4), smoothstep(0.35, 0.8, core)), smoothstep(0, 0.3, hot))).mul(fade).toVar() as Float;
     // Sparks are too small for wisps
-    const small = varying(smoothstep(0.5, 0.2, speed.w)), dot_ = smoothstep(1, 0.2, length(at));
-    const glow = mix(fire.mul(shape), vec3(1, 0.42, 0.1).mul(FIERCE * 1.6).mul(dot_).mul(max(core.oneMinus(), 0)), small);
+    const small = varying(smoothstep(1.05, 1.15, heat)), dot_ = smoothstep(1, 0.2, length(at));
+    const glow = mix(fire.mul(shape), (storm ? vec3(0.35, 0.68, 1) : vec3(1, 0.42, 0.1)).mul(FIERCE * 1.6).mul(dot_).mul(max(core.oneMinus(), 0)), small);
     material.colorNode = glow.mul(fade).add(soot.mul(veil).mul(small.oneMinus()));
     material.opacityNode = veil.mul(small.oneMinus());
     this.object = new THREE.Sprite(material);
-    this.object.count = PUFFS;
+    this.object.count = 0;
     this.object.renderOrder = 5;
     this.object.frustumCulled = false;
+  }
+
+  /** It lights things up right now. */
+  get burning(): boolean {
+    return this.lit > 0.02;
   }
 
   clear(): void {
     this.from.array.fill(-1e4);
     this.from.needsUpdate = true;
+    this.until = -1e4;
+    this.object.count = 0;
     this.owed.clear();
     this.blaze = this.lit = 0;
     FIRES.near.glow.value.setRGB(0, 0, 0);
@@ -90,6 +100,7 @@ export class Flames {
   /** Once per frame, before anything burns. */
   begin(time: number): void {
     this.time.value = time;
+    this.object.count = time < this.until ? PUFFS : 0;
     this.blaze = 0;
   }
 
@@ -98,6 +109,8 @@ export class Flames {
     this.from.setXYZW(i, at.x, at.y, at.z, this.time.value - before);
     this.speed.setXYZW(i, going.x, going.y, going.z, size * (0.75 + Math.random() * 0.5));
     this.look.setXYZW(i, heat, life * (0.8 + Math.random() * 0.4), drag, Math.random() * 40);
+    this.until = Math.max(this.until, this.time.value + life * 1.2);
+    this.object.count = PUFFS;
     this.from.needsUpdate = this.speed.needsUpdate = this.look.needsUpdate = true;
   }
 
@@ -110,7 +123,7 @@ export class Flames {
 
   /** A stream of flame for one frame, from a mouth that moves with `carried`. */
   jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number): void {
-    const n = this.due(who, 95, dt);
+    const n = this.due(who, this.storm ? 190 : 95, dt);
     for (let k = 0; k < n; k++) {
       const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = spark ? 95 : 118 * (0.8 + Math.random() * 0.4), spread = spark ? 14 : 6.5;
       w.set(carried.x + aim.x * pace + off() * spread, carried.y + aim.y * pace + off() * spread, carried.z + aim.z * pace + off() * spread);
@@ -163,9 +176,10 @@ export class Flames {
 
   /** Once per frame, after everything that burns. */
   end(dt: number): void {
+    if (!this.blaze && this.lit < 0.004) { this.lit = 0; return; }
     // Light comes at once and goes slowly
     this.lit = Math.max(this.blaze, this.lit * Math.exp(-dt * 7));
     const flicker = 1 + 0.12 * Math.sin(this.time.value * 47) + 0.08 * Math.sin(this.time.value * 71 + 1);
-    FIRES.near.glow.value.copy(AMBER).multiplyScalar(this.lit * flicker * 1.1);
+    FIRES.near.glow.value.copy(this.storm ? AZURE : AMBER).multiplyScalar(this.lit * flicker * 1.1);
   }
 }

@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { loadAsset, pickLod } from '../world/assets';
+import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { inView, loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
+import { kindleHide, kindleWings, type Hearth } from './embers';
+import { AMBER, EMBER, eyeMaterial, Gaze, type Iris } from './eye';
 import { hideMaterial, membraneMaterial, type WingAir, type WingRest } from './hide';
-import { eyeMaterial } from './eye';
-import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
+import { flightPose, FlyingBody, type Build, type FlightMotion, type Mood, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
 interface StageShape { size: number; bones: Record<string, number> }
@@ -35,7 +37,36 @@ const MIDDLE = 1.45;
 /** Where the flight model has the dragon now. Angles in radians, as in physics/flightModel.ts. */
 export interface FlightAttitude { x: number; y: number; z: number; heading: number; pitch: number; bank: number }
 
+/** What sets one kind apart from Vael. */
+interface Nature extends Build {
+  /** Times the size of the model. */
+  size: number;
+  /** With an iris, its eyes are drawn, their slits narrow, and it blinks by itself. 'painted': they come from a picture, and whoever plays it says when to blink(). */
+  eye?: Iris | 'painted';
+  /** How far the upper lid turns to shut the eye, in degrees. The left one's sign: it depends on which way the lid was modelled. */
+  lid?: number;
+  /** What its hide is multiplied with. */
+  tint?: THREE.Color;
+  /** Its skin has holes, through which its other side shows. */
+  torn?: boolean;
+  /** Its wings have holes and torn edges. */
+  ragged?: boolean;
+  /** Fire shows through its hide. */
+  hearth?: boolean;
+}
+/** The lids that maw.eye_parts() makes, in degrees. */
+const LID = 86;
+const VAEL: Nature = { size: 1, weight: 1, gape: 27 };
+const NATURES: Record<string, Nature> = {
+  vael: { ...VAEL, eye: AMBER, lid: LID },
+  vael_hatchling: { ...VAEL, eye: 'painted', lid: 94 },
+  cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, eye: AMBER, lid: LID, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
+  crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, eye: AMBER, lid: LID },
+  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, eye: EMBER, lid: LID, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, ragged: true, hearth: true },
+};
+
 const turn = new THREE.Quaternion();
+const facing = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
 
@@ -57,13 +88,23 @@ export class Dragon implements WorldPart {
   private readonly levels: THREE.Object3D[];
   private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
-  private readonly storm = { value: 0 };
+  private readonly storm: { value: number } = { value: 0 };
+  /** What the wing skin feels: seconds, airspeed as a share of 30 m/s, and how far each wing is closed. */
   private readonly air: WingAir = { time: 0, speed: 0.6, foldLeft: 0, foldRight: 0 };
   private readonly tipMesh: THREE.SkinnedMesh;
   private readonly tips: { vertex: number; at: THREE.Vector3 }[];
   private placement?: Placement;
   private moving = false;
+  private standing = false;
+  private shade?: THREE.Object3D;
   private body?: FlyingBody;
+  private readonly nature: Nature;
+  /** Its eyes: set light, anger and droop. */
+  readonly gaze: Gaze;
+  /** The fire inside, for those who have one: set heat. */
+  readonly hearth: Hearth = { heat: 0.25, time: 0 };
+  /** Kept between flights, so it can be set before the first. */
+  readonly mood: Mood = { tired: 0, calm: 0 };
   /** How grown the dragon on the ground was last drawn. */
   private age = -1;
 
@@ -78,21 +119,40 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Its build in flight, and the finest level of detail it is worth. */
-  private build: Stage = 'tier_1_scout';
+  /** Its build in flight. */
+  build: Stage = 'tier_1_scout';
+  /** The finest level of detail to draw, for scenes with much else to draw. */
   finest = 0;
+  /** While this runs out, the body slides from the pose it had into whatever it does now: from flight to the ground, or back. */
+  private melt = { left: 0, long: 1 };
+  private readonly was = new Map<string, THREE.Quaternion>();
+
+  /** Slide from the present pose into the next one, whatever that will be, over some seconds. */
+  ease(seconds: number): void {
+    for (const [name, { bone }] of this.bones) this.was.set(name, (this.was.get(name) ?? new THREE.Quaternion()).copy(bone.quaternion));
+    this.melt = { left: seconds, long: seconds };
+  }
+
+  /** How brightly the storm veins blaze: 0 not at all, 1 as an apex, more for a moment of glory. */
+  get veins(): number { return this.storm.value; }
+  set veins(value: number) { this.storm.value = value; }
 
   private constructor(name: string, model: THREE.Group, hero = true) {
+    const nature = this.nature = NATURES[name] ?? VAEL;
+    this.gaze = new Gaze(nature.weight);
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
     const rig = model.getObjectByName(`${name}_rig`)!;
     this.stages = JSON.parse(rig.userData.stages as string) as Record<Stage, StageShape>;
     this.levels = [0, 1, 2].map((i) => model.getObjectByName(`${name}_LOD${i}`)!);
-    // The simplest level also stands in for the dragon in the landscape's shadow map
-    const stand = this.levels[2]!.clone();
-    stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
-    this.levels[2]!.parent!.add(stand);
+    // The simplest level also stands in for the dragon in the landscape's shadow map. One of a flock is a few pixels there, and does without
+    if (hero) {
+      const stand = this.levels[2]!.clone();
+      stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
+      this.levels[2]!.parent!.add(stand);
+    }
+    if (hero) this.sharp();
     let widest: THREE.SkinnedMesh | undefined, span = 0;
     this.levels[2]!.traverse((node) => {
       if (!(node instanceof THREE.SkinnedMesh)) return;
@@ -117,15 +177,46 @@ export class Dragon implements WorldPart {
       node.frustumCulled = false; // its bounds do not follow the wings
       // Nobody would miss the shadow of an eye
       node.receiveShadow = true;
-      node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
-      if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      node.castShadow = !node.layers.isEnabled(0) && !(node.material as THREE.Material).name.endsWith('_eye'); // only the stand-ins cast
       const source = node.material as THREE.MeshStandardMaterial;
-      if (source.name.endsWith('_membrane')) node.userData.rest = restOf(node, rig);
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : source.name.endsWith('_hatchling_eye') ? () => eyeMaterial(source) : undefined;
+      if (/_(membrane|skin)$/.test(source.name)) node.userData.rest = restOf(node, rig);
+      const make = source.name.endsWith('_membrane') ? () => {
+        const wing = membraneMaterial(source, this.storm, this.air);
+        if (nature.torn) wing.side = THREE.DoubleSide;
+        if (nature.ragged) wing.alphaTest = 0.5; // holes and torn edges are in the picture's alpha
+        if (nature.hearth) kindleWings(wing as THREE.MeshStandardNodeMaterial, source, this.hearth);
+        return wing;
+      } : source.name.endsWith('_skin') ? () => {
+        const hide = hideMaterial(source) as THREE.MeshPhysicalNodeMaterial;
+        if (nature.tint) hide.colorNode = (hide.colorNode as THREE.Node<'vec3'>).mul(uniform(nature.tint) as unknown as THREE.Node<'vec3'>);
+        if (nature.torn) hide.side = THREE.DoubleSide;
+        if (nature.hearth) kindleHide(hide, source, this.hearth);
+        return hide;
+      } : nature.eye && source.name.endsWith('_eye') ? () => eyeMaterial(source, nature.eye === 'painted' ? undefined : { sight: this.gaze.sight, iris: nature.eye! as Iris }) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
     });
+  }
+
+  /** Cast a sharp shadow from now on, for a dragon that stands next to people. */
+  sharp(): void {
+    if (this.shade) return;
+    // The middle level is fine enough for a shadow
+    this.shade = this.levels[1]!.clone();
+    this.shade.visible = true;
+    const own: THREE.Object3D[] = [];
+    this.levels[1]!.traverse((node) => own.push(node));
+    this.shade.traverse((node) => {
+      // A clone gets a copy of this made of plain numbers, which no material can read
+      const { rest } = own.shift()!.userData;
+      if (rest) node.userData.rest = rest;
+      node.visible = !(node instanceof THREE.Mesh && (node.material as THREE.Material).name.endsWith('_eye'));
+      node.castShadow = true;
+      node.frustumCulled = false;
+      node.layers.set(HERO_LAYER);
+    });
+    this.levels[1]!.parent!.add(this.shade);
   }
 
   /** Hand gear and effects their attachment point, for example 'socket_saddle'. */
@@ -143,7 +234,7 @@ export class Dragon implements WorldPart {
   /** Grow into a stage: proportions through bone scales, surface through the shape key of the same name. */
   grow(stage: Stage): void {
     const { size, bones } = this.stages[stage];
-    this.object.scale.setScalar(size);
+    this.object.scale.setScalar(size * this.nature.size);
     for (const [name, { bone }] of this.bones) bone.scale.setScalar(bones[name] ?? 1);
     this.storm.value = stage === 'tier_3_storm_apex' ? 1 : 0;
     this.object.traverse((node) => {
@@ -175,20 +266,34 @@ export class Dragon implements WorldPart {
     }
     // A closed wing has its wrist turned by about 90 degrees
     [this.air.foldLeft, this.air.foldRight] = [closed(turns.wing_wrist_L), closed(turns.wing_wrist_R)];
+    if (this.melt.left <= 0) return;
+    const share = THREE.MathUtils.smootherstep(1 - this.melt.left / this.melt.long, 0, 1);
+    for (const [name, { bone }] of this.bones) bone.quaternion.slerpQuaternions(this.was.get(name)!, turn.copy(bone.quaternion), share);
   }
 
   /** Close the eyes: 0 is open, 1 shut. Each lid turns about its own bone, which lies along the hinge. */
   blink(shut: number): void {
     for (const [name, sign] of LIDS) {
       const lid = this.bones.get(name);
-      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(HINGE, sign * shut * THREE.MathUtils.degToRad(94)));
+      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(HINGE, sign * shut * THREE.MathUtils.degToRad(this.nature.lid ?? 0)));
     }
+  }
+
+  /** Move the lids and pupils, and stir the fire. */
+  private live(time: number, dt: number): void {
+    const { gaze, hearth, nature } = this;
+    hearth.time = time;
+    if (!nature.eye || nature.eye === 'painted') return;
+    gaze.sight.burn = nature.hearth ? 0.12 + 0.88 * hearth.heat : 0;
+    gaze.update(dt);
+    this.blink(gaze.lids);
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */
   place(camera: THREE.Camera | undefined, placement: Placement | undefined, moving: boolean): void {
     this.placement = placement;
     this.body = undefined;
+    this.standing = false;
     this.moving = moving;
     this.object.visible = !!placement;
     if (!placement || !camera) return;
@@ -211,9 +316,12 @@ export class Dragon implements WorldPart {
       this.place(undefined, undefined, true);
       this.object.visible = true;
       this.grow(this.build);
-      this.body = new FlyingBody();
+      this.body = new FlyingBody(this.nature);
     }
+    this.melt.left -= dt;
+    Object.assign(this.body.mood, this.mood);
     this.pose(this.body.update(motion, dt));
+    this.live(motion.time, dt);
     const { lean } = this.body, { degToRad } = THREE.MathUtils;
     this.object.rotation.set(-at.pitch - degToRad(lean.x), at.heading + degToRad(lean.y), at.bank + spin + degToRad(lean.z), 'YXZ');
     lift.set(0, -MIDDLE * this.object.scale.y, 0).applyQuaternion(this.object.quaternion);
@@ -233,21 +341,44 @@ export class Dragon implements WorldPart {
     this.body?.act(act);
   }
 
+  /** How much slower than Vael it moves. */
+  get weight(): number {
+    return this.nature.weight;
+  }
+
+  /** How many times as large as Vael it is. */
+  get bulk(): number {
+    return this.nature.size;
+  }
+
+  /** The way that a bone looks in the world, where every bone of the resting dragon looks straight ahead. As last posed and with its matrices up to date. */
+  ahead(name: string, out: THREE.Vector3): THREE.Vector3 {
+    const { bone, rest, frame } = this.bones.get(name)!;
+    bone.getWorldQuaternion(facing).multiply(turn.copy(frame).multiply(rest).invert());
+    return out.set(0, 0, 1).applyQuaternion(facing);
+  }
+
+  /** Whether a move is under way. */
+  get acting(): boolean {
+    return !!this.body?.busy;
+  }
+
   /** Be struck: push is the way the blow drives the body, about its own axes and 1 long. */
   hit(push: THREE.Vector3, strength: number): void {
     this.body?.hit(push.x, push.y, push.z, strength);
   }
 
-  /** Put a young dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout. size: its scale, where a scout has 1. */
-  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number): void {
+  /** Put a dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout, 2 a soarer. size: its scale, where a scout has 1. */
+  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number, dt = 0): void {
     if (this.placement || this.body || !this.object.visible) {
       this.place(undefined, undefined, true);
-      this.object.visible = true;
+      this.object.visible = this.standing = true;
       this.age = -1;
       this.storm.value = 0;
       this.levels.forEach((node, i) => { node.visible = i === this.finest; });
     }
-    if (this.age !== grown) this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
+    if (this.age !== grown) grown > 1 ? this.between('tier_1_scout', 'tier_2_soarer', grown - 1, size) : this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
+    this.melt.left -= dt;
     this.age = grown;
     this.object.position.copy(at);
     this.object.rotation.set(0, heading, 0, 'YXZ');
@@ -255,10 +386,11 @@ export class Dragon implements WorldPart {
   }
 
   update(camera: THREE.Camera, time: number): void {
-    if (this.body) this.chooseLevel(camera);
+    if (this.body || this.standing) this.chooseLevel(camera);
     if (!this.placement) return;
     const beat = this.moving ? time * BEATS_PER_SECOND : this.placement.beat;
     this.pose(flightPose({ beat, effort: this.placement.effort, time }));
+    this.live(time, 0);
     this.air.time = time;
     this.chooseLevel(camera);
   }
@@ -266,13 +398,16 @@ export class Dragon implements WorldPart {
   /** The body answers the wings: thrown up by the downstroke, sinking and tipping its nose while they rise. */
   private breathe(beat: number, effort: number): void {
     const phase = (beat - Math.floor(beat)) * Math.PI * 2;
-    this.object.translateY(-Math.cos(phase - 0.9) * 0.24 * effort);
-    this.object.translateZ(Math.sin(phase - 0.4) * 0.1 * effort);
+    const reach = this.nature.size;
+    this.object.translateY(-Math.cos(phase - 0.9) * 0.24 * effort * reach);
+    this.object.translateZ(Math.sin(phase - 0.4) * 0.1 * effort * reach);
     this.object.rotateX(Math.sin(phase - 0.6) * 0.035 * effort);
   }
 
   private chooseLevel(camera: THREE.Camera): void {
     const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x / (this.finest ? 0.8 : 1), LOD_AT));
-    this.levels.forEach((node, i) => { node.visible = i === level; });
+    const shown = inView(camera, this.object.position, 11 * this.object.scale.x);
+    this.levels.forEach((node, i) => { node.visible = shown && i === level; });
+    if (this.shade) this.shade.visible = castsSharply(this.object.position, 9 * this.object.scale.x);
   }
 }

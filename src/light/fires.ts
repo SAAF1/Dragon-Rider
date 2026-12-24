@@ -1,17 +1,20 @@
 import * as THREE from 'three/webgpu';
-import { atan, clamp, dot, float, Fn, length, max, sqrt, uniform, vec3 } from 'three/tsl';
+import { atan, clamp, dot, float, Fn, length, max, sqrt, vec3 } from 'three/tsl';
+import { shared } from './shared';
 
 type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** One big light that belongs to the world: anything that burns along a line, or at a point when both ends are the same. */
 export class Fire {
-  readonly from = uniform(new THREE.Vector3());
-  readonly to = uniform(new THREE.Vector3());
+  readonly from = shared(new THREE.Vector3());
+  readonly to = shared(new THREE.Vector3());
   /** Light given off by each metre of its length. */
-  readonly glow = uniform(new THREE.Color(0, 0, 0));
+  readonly glow = shared(new THREE.Color(0, 0, 0));
   /** Metres from its middle to its edge. A point gives as much as a line this long. */
-  readonly size = uniform(10);
+  readonly size = shared(10);
+  /** How much the mist round it glows. */
+  readonly haze = shared(1);
 
   set(from: THREE.Vector3, to: THREE.Vector3, size: number): this {
     this.from.value.copy(from);
@@ -45,7 +48,9 @@ export class Fire {
     const aside = max(length(middle.sub(eye.add(way.mul(along)))), this.size.mul(0.7)).toVar();
     const long = max(length(this.to.sub(this.from)), this.size);
     const caught = atan(far.sub(along).div(aside)).add(atan(along.div(aside))).div(aside);
-    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside)))) as Vec3;
+    // A torch lights a small ball of mist, a burning ship half the bay
+    const reach = clamp(this.size.div(7), 0.12, 1).mul(this.haze);
+    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside))).mul(reach)) as Vec3;
   }
 }
 
@@ -59,7 +64,8 @@ export const FIRES = {
   near: new Fire(),
 };
 const ALL = Object.values(FIRES);
-export const fireOn = (p: Vec3, n?: Vec3): Vec3 => sum(ALL, (f) => f.on(p, n));
+/** shade: the shadow that the near one throws here, if known. */
+export const fireOn = (p: Vec3, n?: Vec3, shade?: Float): Vec3 => sum(ALL, (f) => (shade && f === FIRES.near ? f.on(p, n).mul(shade) as Vec3 : f.on(p, n)));
 export const fireHalo = (eye: Vec3, way: Vec3, far: Float): Vec3 => sum(ALL, (f) => f.halo(eye, way, far));
 
 const chance = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };

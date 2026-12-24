@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { Jet, Thermal } from '../physics/wind';
 import { GLADE, NEST_LEDGE } from '../world/terrainLayout';
 import { NEST, Site } from './sets';
+import type { Lamp } from './watch';
 
 /** Where Act I happens, in world metres. */
 
@@ -59,4 +60,12 @@ export const FIRES_AFAR = [new THREE.Vector3(-1594, 290, 526), new THREE.Vector3
 export const PALL = { size: 26, high: 400, life: 64, grow: 6.5, puffs: 24, white: 0.07, cover: 0.95, carried: 0.4, under: new THREE.Color(1.2, 0.4, 0.1) };
 /** Air rushing up the chasm from the grotto to the village. */
 export const CHASM: Jet = { from: [-1560, 95, 575], to: [-1500, 330, 720], radius: 70, speed: 20 };
+/** Where Glimmer-Rays circle at dusk, and the lanterns that are swept over the bay from the fishers' deck. */
+export const RAY_WATERS = new THREE.Vector3(-1385, 172, 760);
+const spot = (x: number, y: number, z: number) => ({ x, y, z });
+export const LAMPS: readonly Lamp[] = [
+  { at: spot(-1600.5, 286.8, 531.5), from: spot(-1545, 110, 735), to: spot(-1420, 140, 620), round: 15, phase: 0 },
+  { at: spot(-1583, 286.8, 520), from: spot(-1590, 98, 640), to: spot(-1490, 110, 560), round: 12, phase: 0.35 },
+  { at: spot(-1592, 286.8, 526), from: spot(-1400, 150, 680), to: spot(-1500, 130, 790), round: 18, phase: 0.6 },
+];
 export const SKIM = new THREE.Vector3(150, 12, 420);

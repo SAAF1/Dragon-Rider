@@ -1,9 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { Figure } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { float, mix, mx_noise_float, mx_worley_noise_float, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
-import { hasAsset, loadAsset } from '../world/assets';
+import { loadAsset } from '../world/assets';
 
 /** Close things need the sharp shadow map as well. */
 function heroShadows(object: THREE.Object3D): void {
@@ -13,18 +12,6 @@ function heroShadows(object: THREE.Object3D): void {
     node.frustumCulled = false;
     node.layers.enable(HERO_LAYER);
   });
-}
-
-/** assets/processed/<name>.glb if it exists, at its finest level only. */
-async function finished(name: string): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[] } | undefined> {
-  if (!hasAsset(name)) return undefined;
-  const { scene, animations } = await loadAsset(name);
-  // The camera is seldom close enough for the finest level, and the shadows never are
-  const lod = new THREE.LOD(), levels = [0, 1, 2].map((i) => scene.getObjectByName(`${name}_LOD${i}`)).filter((node) => node !== undefined);
-  levels.forEach((node, i) => lod.addLevel(node, [0, 4.5, 25][i]));
-  scene.add(lod);
-  heroShadows(scene);
-  return { object: scene, clips: animations };
 }
 
 function paint(shape: THREE.BufferGeometry, colour: number): THREE.BufferGeometry {
@@ -57,64 +44,67 @@ export async function loadGlider(): Promise<Figure> {
   return glider;
 }
 
-/** The obsidian egg with its glowing veins. glow is how bright they are, crack how far it has opened. */
+const turn = new THREE.Quaternion();
+
+/** Where a piece of the shell flies to, and how it lies there. */
+interface Shard { piece: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; lies: THREE.Quaternion; spin: THREE.Vector3; flight: number }
+
+/** The obsidian egg with its glowing veins. glow is how bright they are, heat how close it is to breaking. */
 export class Egg extends THREE.Group {
-  readonly glow = uniform(0.4);
-  readonly heat = uniform(0);
+  readonly glow = { value: 0.4 };
+  readonly heat = { value: 0 };
   /** How much room it takes up, in its own metres. */
   readonly shell: THREE.Box3;
-  private readonly whole = new THREE.Group();
   private readonly broken = new THREE.Group();
-  private readonly shards: { mesh: THREE.Object3D; way: THREE.Vector3 }[] = [];
+  private readonly veins = new Set<THREE.MeshStandardMaterial>();
+  private readonly shards: Shard[] = [];
   private jolt = 0;
   private open = 0;
 
   static async load(): Promise<Egg> {
-    return new Egg((await finished('storm_egg'))?.object);
+    const [whole, shell] = await Promise.all([loadAsset('storm_egg'), loadAsset('storm_egg_shell')]);
+    return new Egg(whole.scene, shell.scene);
   }
 
-  private constructor(model?: THREE.Object3D) {
+  private constructor(private readonly whole: THREE.Group, shell: THREE.Group) {
     super();
-    const { glow, heat } = this;
-    const blue = vec3(0.16, 0.52, 1);
-    const shell = new THREE.MeshStandardNodeMaterial({ roughness: 0.32, metalness: 0.1, side: THREE.DoubleSide });
-    // Veins run along the borders between plates
-    const cells = mx_worley_noise_float(positionLocal.mul(6.5));
-    const plates = smoothstep(0.66, 0.9, cells.add(mx_noise_float(positionLocal.mul(17)).mul(0.12)));
-    shell.colorNode = mix(vec3(0.05, 0.052, 0.062), vec3(0.022, 0.024, 0.03), plates);
-    shell.emissiveNode = blue.mul(plates.mul(glow).mul(2.2).add(float(0.02))).add(blue.mul(plates.mul(0.8).add(0.12)).mul(heat));
-    const shape = (from: number, size: number) => {
-      const g = new THREE.SphereGeometry(0.34, 40, 28, 0, Math.PI * 2, from, size);
-      const p = g.attributes.position!;
-      // Narrower towards the top, like any egg
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i), k = 1 - 0.28 * Math.max(0, y / 0.34) ** 1.5;
-        p.setXYZ(i, p.getX(i) * k, y * 1.34 + 0.42, p.getZ(i) * k);
-      }
-      g.computeVertexNormals();
-      return g;
-    };
-    if (model) {
-      this.whole.add(model);
+    for (const model of [whole, shell]) {
       model.traverse((node) => {
+        if (/_LOD[1-9]$/.test(node.name)) node.visible = false;
         const m = (node as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m?.emissiveMap) m.onBeforeRender = () => { m.emissiveIntensity = glow.value * 3 + heat.value; };
+        if (m?.emissiveMap) this.veins.add(m);
       });
-    } else this.whole.add(new THREE.Mesh(shape(0, Math.PI), shell));
-    this.shell = new THREE.Box3().setFromObject(this.whole);
-    // The lower half stays in the nest. Four pieces of the upper half fly off.
-    const bowl = shape(Math.PI * 0.5, Math.PI * 0.5), rim = bowl.attributes.position!;
-    for (let i = 0; i <= 40; i++) rim.setY(i, rim.getY(i) + (i % 5 < 3 ? 0.07 : -0.04) * (1 + Math.sin(i * 2.3) * 0.5));
-    this.broken.add(new THREE.Mesh(bowl, shell));
-    for (let i = 0; i < 4; i++) {
-      const g = new THREE.SphereGeometry(0.33, 7, 6, (i * Math.PI) / 2, Math.PI / 2.1, 0.12, Math.PI * 0.36).scale(0.9, 1.2, 0.9);
-      const mesh = new THREE.Mesh(g, shell);
-      this.shards.push({ mesh, way: new THREE.Vector3(Math.cos(i * 1.57 + 0.8), 0, -Math.sin(i * 1.57 + 0.8)) });
-      this.broken.add(mesh);
+      heroShadows(model);
+      // The outside of each piece throws the shadow for its inside as well
+      model.traverse((node) => {
+        if (((node as THREE.Mesh).material as THREE.Material | undefined)?.name !== 'storm_egg_inner') return;
+        node.castShadow = false;
+        node.layers.disable(HERO_LAYER);
+      });
     }
-    heroShadows(this.whole);
-    heroShadows(this.broken);
-    this.add(this.whole, this.broken);
+    this.shell = new THREE.Box3().setFromObject(whole);
+    this.broken.add(shell);
+    shell.updateMatrixWorld(true);
+    const parts = shell.children.flatMap((node) => (node.name.startsWith('storm_egg_piece') ? [node] : []));
+    const up = new THREE.Vector3(0, 1, 0), box = new THREE.Box3();
+    parts.forEach((part, i) => {
+      const piece = new THREE.Group();
+      const from = box.setFromObject(part, true).getCenter(new THREE.Vector3());
+      piece.position.copy(from);
+      this.broken.add(piece);
+      piece.updateMatrixWorld(true);
+      piece.attach(part);
+      const outwards = from.clone().setY(from.y - 0.21).normalize();
+      // Spread all round by its place in the row; every third one lands on its back and shows the dark inside
+      const angle = (i / parts.length) * Math.PI * 2 + Math.sin(i * 7.3) * 0.35, far = 0.42 + 0.3 * Math.abs(Math.sin(i * 4.1 + 1));
+      const lies = new THREE.Quaternion().setFromAxisAngle(up, i * 2.4).multiply(new THREE.Quaternion().setFromUnitVectors(outwards, i % 3 === 1 ? up.clone().negate() : up));
+      piece.quaternion.copy(lies);
+      piece.updateMatrixWorld(true);
+      const lift = from.y - box.setFromObject(piece, true).min.y;
+      const to = new THREE.Vector3(Math.cos(angle) * far, lift - 0.008, Math.sin(angle) * far);
+      this.shards.push({ piece, from, to, lies, spin: new THREE.Vector3(Math.sin(i * 3.1), Math.cos(i * 1.7), Math.sin(i * 5.3 + 1)).normalize(), flight: 0.5 + 0.06 * (i % 3) });
+    });
+    this.add(whole, this.broken);
     this.reset();
   }
 
@@ -140,16 +130,21 @@ export class Egg extends THREE.Group {
   /** beat: how fast the veins pulse, in beats per second at this moment. */
   update(dt: number, beatPhase: number, brightness: number, time: number): void {
     const pulse = Math.max(0, Math.sin(beatPhase * Math.PI * 2)) ** 3;
-    this.glow.value = brightness * (0.25 + pulse);
+    // With nobody inside, only a faint light stays in the seams
+    this.glow.value = brightness * (0.25 + pulse) * (this.open ? 0.12 + 0.88 * Math.exp(-this.open / 1.5) : 1);
+    for (const vein of this.veins) vein.emissiveIntensity = this.glow.value * 3 + this.heat.value;
     this.jolt *= Math.exp(-1.8 * dt);
     this.whole.rotation.set(Math.sin(time * 19) * 0.22 * this.jolt, 0, Math.sin(time * 23 + 1) * 0.26 * this.jolt);
     if (!this.open) return;
     this.open += dt;
-    const t = Math.min(this.open, 0.75);
-    this.shards.forEach(({ mesh, way }, i) => {
-      mesh.position.copy(way).multiplyScalar(t * (0.75 + i * 0.12)).setY(Math.max(0.42 + t * 1.9 - t * t * 4.1, -0.16));
-      mesh.rotation.set(t * (2 + i), t * 3, t * (3 - i));
-    });
+    for (const { piece, from, to, lies, spin, flight } of this.shards) {
+      const t = Math.min(this.open / flight, 1);
+      // One low hop after the landing
+      const after = THREE.MathUtils.clamp((this.open - flight) / 0.16, 0, 1);
+      piece.position.lerpVectors(from, to, t);
+      piece.position.y += 4 * t * (1 - t) * 0.3 + 4 * after * (1 - after) * 0.025;
+      piece.quaternion.identity().slerp(lies, t).premultiply(turn.setFromAxisAngle(spin, (1 - t) * t * 7));
+    }
   }
 }
 

@@ -7,6 +7,7 @@ import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { LIGHT } from '../light/surroundings';
+import { cleared } from './clearings';
 import { FoliageMaterial } from './foliageMaterial';
 import type { RockInstance } from './terrainRocks';
 import { TREE_CARD, treePicture, type TreeKind } from './terrainSprigs';
@@ -16,6 +17,8 @@ export type PlantRow = [number, number, number, number, number, number, number];
 
 const GLOW = 100;
 const VINES = 12;
+/** Loops slung under an arch. These are always cards. */
+export const SLUNG = 11;
 /** Side of a plot of ground, in metres. */
 const PLOT = 12;
 const LIMIT = 5600;
@@ -24,12 +27,12 @@ const SHADOW_LIMIT = 1000;
 const FULL = 460;
 
 /** Cards closer than this many metres shrink away, because terrainUndergrowth.ts draws the plant with real shape there. */
-export const REAL_WITHIN = { tree: 165, bush: 95, low: 60 } as const;
+export const REAL_WITHIN = { tree: 165, bush: 95, low: 60, vine: 80 } as const;
 /** The last part of that distance, as a share, over which one takes over from the other. */
 export const HANDOVER = 0.12;
 
-/** What a card stands for. Creepers are always cards. */
-export function plantKind(card: number): keyof typeof REAL_WITHIN | 'vine' {
+/** What a card stands for. */
+export function plantKind(card: number): keyof typeof REAL_WITHIN {
   const kind = card % GLOW;
   return kind < 4 ? 'tree' : kind === 8 || kind === 10 ? 'low' : kind < 10 ? 'bush' : 'vine';
 }
@@ -94,7 +97,7 @@ interface Host {
   /** How many of the rows are shown now. */
   shown: number;
   /** World places of the rows, worked out when someone first comes near. */
-  roots?: Float32Array;
+  roots?: Float32Array | undefined;
 }
 
 /** Every tree, bush, fern and creeper in the terrain, in one draw call plus one for shadows. */
@@ -175,7 +178,21 @@ export class PlantCards extends THREE.Group {
   }
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
-    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows, shown: 0 })));
+    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows: rows.filter(([, x, y, z]) => !cleared(local.set(x, y, z).applyMatrix4(rock.matrix))), shown: 0 })));
+  }
+
+  /** Nothing grows here any more: a drum round a point, so many metres high above and below. For floors that are built on rock. */
+  weed(at: THREE.Vector3, radius: number, high: number): void {
+    for (const host of this.hosts) {
+      if (host.rock.centre.distanceTo(at) > host.rock.radius + radius) continue;
+      // Rows are shared by every rock of a kind, so this rock gets its own
+      host.rows = host.rows.filter(([, x, y, z]) => {
+        local.set(x, y, z).applyMatrix4(host.rock.matrix);
+        return Math.hypot(local.x - at.x, local.z - at.z) > radius || Math.abs(local.y - at.y) > high;
+      });
+      host.roots = undefined;
+      this.assigned = '';
+    }
   }
 
   /** Root and height of every plant that stands up, within a distance of a point. */
@@ -278,7 +295,7 @@ function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, row: Pl
   }
   helper.updateMatrix();
   mesh.setMatrixAt(i, helper.matrix);
-  (mesh.geometry.attributes.root as THREE.InstancedBufferAttribute).setXYZW(i, helper.position.x, helper.position.y, helper.position.z, what === 'vine' ? 0 : REAL_WITHIN[what]);
+  (mesh.geometry.attributes.root as THREE.InstancedBufferAttribute).setXYZW(i, helper.position.x, helper.position.y, helper.position.z, kind === SLUNG ? 0 : REAL_WITHIN[what]);
   (mesh.geometry.attributes.rect as THREE.InstancedBufferAttribute).setXYZW(i, ...rect);
   (mesh.geometry.attributes.look as THREE.InstancedBufferAttribute).setXY(i, bright, what === 'tree' ? 2 : card >= GLOW ? 1 : 0);
 }

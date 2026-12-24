@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, cameraWorldMatrix, clamp, cos, cross, exp, float, floor, Fn, fract, If, instancedBufferAttribute, length, log2, max, min, mix, mod, normalize,
-  positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4,
+  positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Vec3 } from '../physics/flightModel';
 import { fireOn } from '../light/fires';
+import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { overSolid, softly } from '../rendering/behind';
@@ -15,7 +16,7 @@ type V3 = THREE.Node<'vec3'>;
 type V4 = THREE.Node<'vec4'>;
 
 /** Things in the air at once: those that stay (chimneys, updrafts, everything that burns on), and those that come and go. */
-const STAY = 700, PASS = 800, ROOM = STAY + PASS;
+const STAY = 460, PASS = 800, ROOM = STAY + PASS;
 const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3;
 /** Groups of four numbers for each. */
 const GROUPS = 5;
@@ -66,7 +67,7 @@ export class Pool {
   readonly object: THREE.Mesh;
   /** Kept apart, so that each sends only what has changed to the graphics chip. */
   private readonly groups = Array.from({ length: GROUPS }, () => new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4));
-  private readonly time = uniform(0);
+  private readonly time = shared(0);
   /** Places for things that stay, the lowest last. */
   private readonly free = Array.from({ length: STAY }, (_, i) => STAY - 1 - i);
   private readonly shape = new THREE.InstancedBufferGeometry();

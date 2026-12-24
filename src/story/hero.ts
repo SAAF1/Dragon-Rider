@@ -47,6 +47,8 @@ export class Hero {
   perch?: THREE.Vector3;
   /** Scenes may stop Kael and choose a pose. */
   still?: Act;
+  /** What Kael looks at. Without it the eyes wander. */
+  gaze?: THREE.Vector3 | undefined;
   armed = false;
   /** Seconds that a knock still lasts. */
   stunned = 0;
@@ -68,10 +70,10 @@ export class Hero {
 
   constructor(
     private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Person,
-    readonly glider: Figure, private readonly calm: boolean,
+    readonly glider: Figure, private readonly calm: boolean, rough?: Collider,
   ) {
     this.walker = new Walker(solids);
-    this.camera = new FootCamera(view, solids);
+    this.camera = new FootCamera(view, solids, rough);
     this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshStandardNodeMaterial({ color: 0xa58a5b, roughness: 1 }));
     this.line.frustumCulled = false;
     this.object.add(figure.object, this.line);
@@ -96,7 +98,7 @@ export class Hero {
     this.mode = 'walk';
     if (this.flight) this.glider.play('folded', { fade: 0 });
     this.flight = undefined;
-    this.hold = this.still = this.perch = undefined;
+    this.hold = this.still = this.perch = this.gaze = undefined;
     this.armed = this.mayGlide = false;
     this.stunned = 0;
     this.lift = 0;
@@ -106,6 +108,15 @@ export class Hero {
     this.position.set(this.walker.position.x, this.walker.position.y, this.walker.position.z);
     this.camera.cut(heading);
     this.camera.wary = false;
+  }
+
+  /** Begin in the air, under open wings. */
+  launch(at: THREE.Vector3, heading: number, time: number): void {
+    this.put(at, heading);
+    this.mayGlide = true;
+    this.walker.velocity.x = Math.sin(heading) * 14;
+    this.walker.velocity.z = Math.cos(heading) * 14;
+    this.open(time);
   }
 
   knock(from: { x: number; z: number }): void {
@@ -270,7 +281,7 @@ export class Hero {
     const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
       : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
         : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
-    figure.show({ act, pace, armed: this.armed, swings: this.swings }, dt, this.view);
+    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze }, dt);
 
     const { object: body } = figure;
     if (glider.finished && glider.playing === 'open') glider.play(this.flight ? 'soar' : 'folded', { fade: this.flight ? 0.3 : 0 });

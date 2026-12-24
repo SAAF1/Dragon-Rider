@@ -40,6 +40,8 @@ from wing_bones import WingBones
 LENGTH_M = 10.0     # rough size the sculpt is brought to for fitting; the fit finds the real scale
 TARGET = 29000      # triangles for one side
 HEAD_TARGET = 7600  # of which a separately sculpted head gets this many
+UNWRAP = {"method": "ANGLE_BASED"}  # "MINIMUM_STRETCH" where pieces have slits in them, such as parted jaws: these collapse otherwise
+LID_GRAIN = 0.002  # how much of the texture beside the eye its lids wear, as a share of the whole for one radius of the eye
 THIN = (0.035, 0.10)  # wing skin lets the most light through below the first thickness and none above the second, in metres
 
 
@@ -387,7 +389,7 @@ def unwrap(v, f):
     obj.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0)
+    bpy.ops.uv.unwrap(margin=0, **UNWRAP)
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=0.003, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -738,6 +740,7 @@ def main(name, path):
         rest, colours = np.r_[rest[left], full.v], np.r_[colours[left], full.colours]
     at_middle = hv[:, 0] == 0
     hn[at_middle, 0] = 0
+    hn[~hn.any(1), 2] = 1  # faced exactly sideways
     hn /= np.linalg.norm(hn, axis=1, keepdims=True)
     hw[at_middle] = (hw[at_middle] + hw[at_middle][:, rig.mirror]) / 2
     hw = rig.trimmed(hw)
@@ -795,7 +798,7 @@ def main(name, path):
     skin_uv = out["uv"][0][(hv[parts[0][0]][parts[0][1]] == hv[above]).all(2).any(1).argmax()].mean(0)
     for part, pv, pf, pn, at in eye_parts(dragon, *eye):
         slot, bone = (2, "head") if part == "eye" else (0, "eyelid_L" if part == "lid_upper" else "head")
-        uv = at if slot else skin_uv + at * 0.002
+        uv = at if slot else skin_uv + at * LID_GRAIN
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv[pf], pn)
         pw = rig.only(pv, bone)
         move = np.c_[pv - eye[0], np.ones(len(pv))] @ grow

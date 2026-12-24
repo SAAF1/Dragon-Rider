@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, smoothstep, sqrt, texture, texture3D, uniform, vec2, vec3,
+  abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, smoothstep, sqrt, texture, texture3D, vec2, vec3,
 } from 'three/tsl';
 import { fireOn } from './fires';
+import { KEY } from './key';
+import { shared } from './shared';
 import { arriving, directions, noGlow, shine, type Glow } from './harmonics';
 import type { Grid } from './openness';
 import type { Answer, Question } from './openness.worker';
@@ -17,15 +19,23 @@ type Float = THREE.Node<'float'>;
 const AROUND = 48, UP = 32;
 /** Colours that light takes on when these throw it back. */
 const ROCK: Rgb = [0.17, 0.152, 0.13], CLOUD = 0.82, WATER: Rgb = [0.006, 0.036, 0.041];
+/** On a print, grey cloth on a hero's shaded side comes out this many stops below the middle, never darker. */
+const BOARD = 2.1;
 const HAZES = [0.7, 1.5, 3, 6, 12];
 const ROWS_PER_FRAME = 4;
+
+/**
+ * After sunset real daylight loses a stop with every degree. Films shoot that hour while there is light left and only make it look late, so here it loses a third
+ * of that: lamps, fires and lightning then mean the same at any hour.
+ */
+const dusk = (height: number) => 2 ** (0.62 * Math.max(0, 0.5 - height));
 
 const luma = (c: Rgb) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const v3 = (n: unknown) => n as Vec3;
 
 /** Nine colours in the shader that light a surface from every side. */
 class GlowNode {
-  readonly c = Array.from({ length: 9 }, () => uniform(new THREE.Vector3()));
+  readonly c = Array.from({ length: 9 }, () => shared(new THREE.Vector3()));
   set(glow: Glow): void {
     this.c.forEach((u, i) => u.value.fromArray(glow, i * 3));
   }
@@ -38,19 +48,21 @@ const sumGlow = (n: Vec3, colour: (i: number) => Vec3): Vec3 => max(basisNodes(n
  * Works from the mood alone, so any hour and weather lights every material in a matching way.
  */
 export class Surroundings {
+  /** Radiance that the eye, as open as it is now, brings to the middle of the print. Set by rendering/develop.ts. */
+  middle: Float = float(1);
   /** Way to the sun, its light on a surface facing it, and the light on open level ground. */
   readonly sun = SUN.direction;
   readonly sunlight = SUN.colour;
-  readonly down = uniform(new THREE.Vector3());
+  readonly down = shared(new THREE.Vector3());
   /** What cloud looks like where the sky lights it, before the sun does. */
-  readonly cloudShade = uniform(new THREE.Vector3());
+  readonly cloudShade = shared(new THREE.Vector3());
   /** The same deep in a real cloud, which sees more of the blue overhead: its hollows are cool where its sunlit heads are warm. */
-  readonly cloudHollow = uniform(new THREE.Vector3());
-  readonly mist = uniform(0.0001);
+  readonly cloudHollow = shared(new THREE.Vector3());
+  readonly mist = shared(0.0001);
   /** Brightness, in stops, of a mid-grey thing standing in this light, as a light meter held up to the sky gives it. */
-  readonly meter = uniform(0);
+  readonly meter = shared(0);
   /** Colour of the light as a whole, with a brightness of 1. A camera corrects for part of it. */
-  readonly tone = uniform(new THREE.Vector3(1, 1, 1));
+  readonly tone = shared(new THREE.Vector3(1, 1, 1));
 
   private readonly above = new GlowNode();
   private readonly sea = new GlowNode();
@@ -72,10 +84,10 @@ export class Surroundings {
 
   private readonly open = new THREE.Data3DTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1);
   private readonly sunlit = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1);
-  private readonly gridLow = uniform(new THREE.Vector3());
-  private readonly gridSpan = uniform(new THREE.Vector3(1, 1, 1));
-  private readonly gridCell = uniform(1);
-  private readonly known = uniform(0);
+  private readonly gridLow = shared(new THREE.Vector3());
+  private readonly gridSpan = shared(new THREE.Vector3(1, 1, 1));
+  private readonly gridCell = shared(1);
+  private readonly known = shared(0);
   private worker?: Worker;
   private askedSun = new THREE.Vector3();
   private asking = false;
@@ -147,14 +159,14 @@ export class Surroundings {
     if (this.row === 0) this.painted = { ...this.wanted! };
     const mood = this.painted!, sunUp = Math.sin((mood.height * Math.PI) / 180), flat = Math.sqrt(1 - sunUp * sunUp);
     const { thin, thick, share } = this.between(mood.haze);
-    const a: Rgb = [0, 0, 0], b: Rgb = [0, 0, 0];
+    const a: Rgb = [0, 0, 0], b: Rgb = [0, 0, 0], late = dusk(mood.height);
     for (let n = 0; n < ROWS_PER_FRAME && this.row < UP; n++, this.row++) {
       const up = Math.sin(((this.row / (UP - 1)) ** 2 * Math.PI) / 2), level = Math.sqrt(1 - up * up);
       for (let x = 0; x < AROUND; x++) {
         const toSun = up * sunUp + level * flat * Math.cos((x / (AROUND - 1)) ** 2 * Math.PI);
         thin.radiance(sunUp, up, toSun, a);
         if (share > 0) thick.radiance(sunUp, up, toSun, b);
-        for (let k = 0; k < 3; k++) this.fresh[(this.row * AROUND + x) * 3 + k] = a[k]! + (share > 0 ? (b[k]! - a[k]!) * share : 0);
+        for (let k = 0; k < 3; k++) this.fresh[(this.row * AROUND + x) * 3 + k] = (a[k]! + (share > 0 ? (b[k]! - a[k]!) * share : 0)) * late;
       }
     }
     if (this.row >= UP) this.finish(mood);
@@ -343,6 +355,19 @@ export class Surroundings {
     return sunny.add(this.down.mul(0.22).mul(openShare)).mul(vec3(...ROCK)).mul(1.35) as Vec3;
   }
 
+  /**
+   * What a film crew's white board would add to a face or a flank that lies in shade: enough to read it by, never more, in the colour of the light that is there.
+   * Only from the side of the eye, so the far edge still falls off into the dark. present: what already arrives.
+   */
+  board(p: Vec3, n: Vec3, present: Vec3): Vec3 {
+    const here = max(dot(present, vec3(0.2126, 0.7152, 0.0722)), 1e-4).toVar();
+    // Held a little above the eye, so that it models the face
+    const facing = dot(n, normalize(normalize(cameraPosition.sub(p)).add(vec3(0, 0.55, 0)))).mul(0.6).add(0.4).max(0);
+    const enough = this.middle.mul(2 ** -BOARD * (Math.PI / 0.18)).mul(facing.mul(facing)).mul(this.openness(p).a.mul(0.6).add(0.4));
+    const hue = mix(present.div(here), vec3(1), 0.35);
+    return hue.mul(max(enough.sub(here), 0).mul(0.8)) as Vec3;
+  }
+
   /** What a glossy surface at p mirrors from a direction. */
   mirror(p: Vec3, way: Vec3, roughness: Float): Vec3 {
     return Fn(() => {
@@ -383,7 +408,7 @@ export class SkyLight extends THREE.Light {
 
 type Builder = THREE.NodeBuilder & {
   material: THREE.Material;
-  context: { reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 }; irradiance: { addAssign(n: unknown): void }; lightingModel: { indirectRadiance?(at: (way: Vec3, roughness: Float) => Vec3, b: unknown): void } };
+  context: { reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 }; irradiance: Vec3 & { addAssign(n: unknown): void }; lightingModel: { indirectRadiance?(at: (way: Vec3, roughness: Float) => Vec3, b: unknown): void } };
 };
 
 class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
@@ -394,7 +419,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
   setup(builder: THREE.NodeBuilder): undefined {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
-    context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
+    context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
+    if (material.userData.hero) context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, context.irradiance));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
     if (!material.transparent && !material.userData.cut) {

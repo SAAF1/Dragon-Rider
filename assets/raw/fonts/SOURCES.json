@@ -1,0 +1,44 @@
+{
+  "files": {
+    "caudex_700.woff2": {
+      "title": "Caudex",
+      "author": "Hjort Nidudsson",
+      "licence": "SIL Open Font License 1.1",
+      "licence_file": "caudex_OFL.txt",
+      "page": "https://github.com/google/fonts/tree/main/ofl/caudex",
+      "changes": "latin subset, as packaged by Fontsource"
+    },
+    "metamorphous (outlines only)": {
+      "title": "Metamorphous",
+      "author": "Sorkin Type Co",
+      "licence": "SIL Open Font License 1.1",
+      "licence_file": "metamorphous_OFL.txt",
+      "page": "https://github.com/google/fonts/tree/main/ofl/metamorphous",
+      "changes": "no font file is shipped: the outlines of nine letters are drawn in the title (src/ui/wordmark.ts)"
+    },
+    "alegreya_sans_400.woff2": {
+      "title": "Alegreya Sans",
+      "author": "Juan Pablo del Peral, Huerta Tipográfica",
+      "licence": "SIL Open Font License 1.1",
+      "licence_file": "alegreya_sans_OFL.txt",
+      "page": "https://github.com/huertatipografica/Alegreya-Sans",
+      "changes": "latin subset, as packaged by Fontsource"
+    },
+    "alegreya_sans_500.woff2": {
+      "title": "Alegreya Sans",
+      "author": "Juan Pablo del Peral, Huerta Tipográfica",
+      "licence": "SIL Open Font License 1.1",
+      "licence_file": "alegreya_sans_OFL.txt",
+      "page": "https://github.com/huertatipografica/Alegreya-Sans",
+      "changes": "latin subset, as packaged by Fontsource"
+    },
+    "alegreya_sans_700.woff2": {
+      "title": "Alegreya Sans",
+      "author": "Juan Pablo del Peral, Huerta Tipográfica",
+      "licence": "SIL Open Font License 1.1",
+      "licence_file": "alegreya_sans_OFL.txt",
+      "page": "https://github.com/huertatipografica/Alegreya-Sans",
+      "changes": "latin subset, as packaged by Fontsource"
+    }
+  }
+}

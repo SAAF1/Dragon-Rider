@@ -32,13 +32,18 @@ function finish(data: Uint8Array, n: number): THREE.DataTexture {
   texture.needsUpdate = true;
   return texture;
 }
+/** Made once, however many things are drawn with it. */
+const once = (make: (n: number) => THREE.DataTexture, usual: number) => {
+  let made: THREE.DataTexture | undefined;
+  return (n = usual) => (n === usual ? (made ??= make(n)) : make(n));
+};
 const byte = (v: number) => Math.min(Math.max(v, 0), 1) * 255;
 
 /**
  * Water torn apart by its own fall, in a square that repeats. It falls along +v: every clump has a blunt head and sheds a ragged tail behind it.
  * Red: how much water. Green: threads and drops, much finer. Blue and alpha: the way the clumps lean, for light.
  */
-export function tornWater(n = 512): THREE.DataTexture {
+export const tornWater = once((n) => {
   const random = rng(53), much = new Float32Array(n * n), threads = new Float32Array(n * n);
   const bell = () => (random() + random() + random() + random() - 2) * 0.87;
   const drop = (into: Float32Array, x: number, y: number, long: number, strength: number) => {
@@ -83,10 +88,10 @@ export function tornWater(n = 512): THREE.DataTexture {
     }
   }
   return finish(data, n);
-}
+}, 512);
 
 /** Drifting vapour that repeats. Red: billows. Green: torn wisps. Blue and alpha: the way the billows lean. */
-export function vapour(n = 256): THREE.DataTexture {
+export const vapour = once((n) => {
   const random = rng(59);
   const soft = cloudy(n, random, 3, 6), billows = cloudy(n, random, 4, 5, true), bend = cloudy(n, random, 5, 4);
   const at = (r: number, c: number) => ((r + n * 4) % n) * n + ((c + n * 4) % n);
@@ -109,4 +114,4 @@ export function vapour(n = 256): THREE.DataTexture {
     }
   }
   return finish(data, n);
-}
+}, 256);

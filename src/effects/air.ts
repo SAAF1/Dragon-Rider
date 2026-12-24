@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, clamp, dot, exp, float, Fn, max, mx_noise_float, normalize, positionWorld, smoothstep, sqrt, uniform, vec3 } from 'three/tsl';
+import { cameraPosition, clamp, dot, exp, float, Fn, max, mx_noise_float, normalize, positionWorld, smoothstep, sqrt, vec3 } from 'three/tsl';
+import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import type { Jet, Thermal } from '../physics/wind';
@@ -14,7 +15,7 @@ type V3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** Where the camera looks. */
-const EYE = uniform(new THREE.Vector3(0, 0, -1));
+const EYE = shared(new THREE.Vector3(0, 0, -1));
 /** Leaves and dry grass that the wind has picked up. */
 const LITTER = [0x8a6a2a, 0x6d7a35, 0xa5823a, 0x5c4a28].map((c) => new THREE.Color(c));
 const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
@@ -88,9 +89,9 @@ const erf = (x: Float): Float => { const y = x.mul(1.1283), z = y.mul(y); return
  */
 export class Shaft {
   readonly object: THREE.Mesh;
-  private readonly foot = uniform(new THREE.Vector3());
-  private readonly wide = uniform(0.8);
-  private readonly long = uniform(14);
+  private readonly foot = shared(new THREE.Vector3());
+  private readonly wide = shared(0.8);
+  private readonly long = shared(14);
   private owed = 0;
 
   constructor() {
