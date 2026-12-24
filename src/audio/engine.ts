@@ -200,7 +200,7 @@ export class AudioEngine {
   /** A small spark, however many are asked for. */
   crackle(at: Place, gain = 1): void {
     const now = this.ctx?.currentTime ?? 0;
-    if (now - this.crackled < 0.09) return;
+    if (now - this.crackled < 0.15) return;
     this.crackled = now;
     this.play('static', at, { gain });
   }
