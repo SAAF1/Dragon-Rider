@@ -195,14 +195,16 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the hollows. It gathers in cracks and under little ledges, in patches, and only the tips of its cushions
-  // burn. The stone next to it catches some of its light. Towards the mouth it grows thin and stops, long before the edge of the hollow
-  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.66, 0.2, bake.a)).toVar();
-  const clumps = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b;
-  const seams = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.55, 0.12, stands), beside);
-  const favour = clumps.sub(0.5).mul(1.7).add(seams.mul(0.62)).add(deep.mul(0.34)).toVar();
-  const patchy = smoothstep(0.74, 1.3, favour).mul(deep), halo = pow(smoothstep(0.2, 1.1, favour), 2).mul(deep).mul(deep);
+  // The moss that glows sits deep in the hollows. It needs a crack, a damp spot and the dark all at once, so it runs in thin broken veins. Only
+  // the tips of its cushions burn, and the stone right beside it catches a little. A wall that glowed all over would show the outline of the
+  // hollow's mouth, and look like a lit window
+  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a)).toVar();
+  const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
+  // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
+  const joints = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.5, 0.1, stands), beside);
+  const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
+  const vein = seams.mul(clumps).mul(deep).toVar();
   const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(patchy.mul(tips).mul(0.17).add(stone.mul(halo).mul(0.7)).add(seams.mul(patchy).mul(afar).mul(0.6)));
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
   return material;
 }
