@@ -181,7 +181,7 @@ export class Grass extends THREE.Group {
   /** Fill the rings from the cells in view, nearest rings first. cells: with the distance from the camera to each. */
   update(cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[], shade: (x: number, y: number, z: number) => number): void {
     const lots = this.rings.map(({ ring }, kind) => cells.filter(({ cell, distance }) => distance < ring.far && distance + cell.radius * 2 > ring.from)
-      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z))), distance })));
+      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre * (1 - 0.72 * cell.damp), blocked(cell), (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z)) * (1 - 0.8 * cell.damp)), distance })));
     const take = (all: Float32Array, distance: number, { near, far, yields }: Ring, scale: number) =>
       Math.ceil((all.length / SPOT) * scale ** yields * THREE.MathUtils.clamp((far - distance / (scale * 0.5 + 0.5)) / (far - near), 0, 1));
     const triangles = (scale: number) => lots.reduce((sum, lot, kind) =>

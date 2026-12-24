@@ -19,7 +19,7 @@ GLOW = 100  # Added to the card number of a glowing plant.
 
 # How overgrown each formation is: trees, bushes, ferns, vines and grass tufts per 1000 square metres of suitable rock.
 WILD = {"isle": (6, 15, 12, 7, 16), "arch": (6, 15, 12, 7, 16), "stack": (0, 0.7, 1.2, 0, 24), "spire": (0.4, 1.6, 1.0, 0.3, 5), "arch_sea": (0.1, 1.5, 1, 0.6, 14),
-        "glade": (1.6, 6, 26, 6, 8)}
+        "glade": (0.5, 2, 9, 2.5, 3)}
 
 
 def _samples(co, no, rng, per_square_metre):
@@ -79,7 +79,7 @@ def plants(sculpt, co, no, seed):
     grow(lit & (up > 0.3), wild[2] + wild[1] * 0.6, FERNS + BUSHES[:3], (2.5, 5.5), 0.15)
     grow(lit & (up > 0.55), wild[4], GRASS, (1.6, 3.4), 0.1)
     # Glowing plants crowd together deep inside a grotto and never spill out over its lip.
-    grow((caves > 0.3) & (clump > -0.05), 260, FERNS + GRASS, (1.6, 5), 0.12, GLOW)
+    grow((caves > 0.3) & (clump > -0.05), 260 if sculpt.shape.size == 1 else 22, FERNS + GRASS, (1.6, 5), 0.12, GLOW)
 
     # Creepers hang from rock faces just under a turf edge, and from the undersides of arches.
     turf = at[up > 0.6]
@@ -101,9 +101,11 @@ def plants(sculpt, co, no, seed):
                     continue
                 rows.append((VINES[rng.integers(4)], x, y, z - tall + 1.5, tall, turn, rng.uniform(0.75, 1.15)))
     rows = np.array(rows)
-    for x, y, r in sculpt.shape.clear:
-        rows = rows[np.hypot(rows[:, 1] - x, rows[:, 2] - y) > r]
-    rows[:, 4] *= sculpt.shape.size  # The game moves plants with their rock, but takes their height as it is.
+    if sculpt.shape.size != 1:
+        # The game moves plants with their rock, but takes their height as it is. Close by it draws ferns at under half of that
+        rows[:, 4] *= np.where(np.isin(rows[:, 0] % GLOW, FERNS + GRASS), 2.2, 1) * sculpt.shape.size
+    for x, y, r, tallest in sculpt.shape.clear:
+        rows = rows[(np.hypot(rows[:, 1] - x, rows[:, 2] - y) > r) | (rows[:, 4] <= tallest)]
     rng.shuffle(rows)
     return rows
 
@@ -131,7 +133,7 @@ def clear_water(rows, falls):
 def waterfall(sculpt, start, heading, width, drop):
     """The cleanest drop near the given heading: water that has to swerve round ledges looks like a bent hose."""
     best = None
-    for swing in range(-60, 61, 10):
+    for swing in range(-60, 61, 10) if sculpt.shape.size == 1 else (0,):
         try:
             path, swerve = _drop(sculpt, start, heading + math.radians(swing), width, drop)
         except ValueError:

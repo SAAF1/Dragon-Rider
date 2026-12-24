@@ -23,7 +23,8 @@ class Shape:
     step: float = 1.0
     falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
     size: float = 1.0  # How large it stands in the game. Places for people are sculpted ten times too large, so that cracks and blocks come out small.
-    clear: tuple = ()  # (x, y, radius) where nothing tall may grow.
+    clear: tuple = ()  # (x, y, radius, metres) where nothing taller may grow.
+    damp: float = 0.0  # 1 in a hollow that never dries: moss and ferns instead of grass.
 
 
 def _cluster(rng, core, count, reach, radius, top, profile, low=-14.0, drop=(0.1, 0.45), squash=1.0, turn=0.0):
@@ -259,14 +260,19 @@ def glade(rng):
             b, r = a + rng.uniform(-0.24, 0.24), reach - radius * rng.uniform(0.72, 1.0)
             rows.append(prism(rng, (math.cos(b) * r, math.sin(b) * r), (-30, rng.uniform(5, 26)), rng.uniform(9, 19), (1.3, 1.25, 1.2, 1.1, 1.0, 0.9, 0.75), tilt=rng.uniform(-0.3, 0.3, 2), rough=0.3, blend=2.5))
     # Stones in and round the pool
-    for x, y, r, top in ((-22, 62, 9, 5), (-14, 78, 13, 13), (52, 52, 12, 8), (60, 70, 16, 19), (4, 90, 10, 9), (44, 36, 6, 3.5), (-8, 48, 5, 2.4)):
+    for x, y, r, top in ((-22, 62, 9, 5), (-14, 78, 13, 13), (52, 52, 12, 8), (60, 70, 16, 19), (4, 90, 10, 9), (70, -34, 14, 12), (-66, -20, 13, 11), (-34, -66, 11, 8), (26, -74, 14, 10)):
         rows.append(prism(rng, (x, y), (-24, top), r, (1.3, 1.25, 1.2, 1.1, 1.0, 0.85, 0.6), tilt=rng.uniform(-0.25, 0.25, 2), rough=0.3, blend=2))
-    rows += [cave((116, -22, 20), (46, 34, 27)), cave((40, 116, 14), (30, 34, 24)), cave((-118, -44, 18), (42, 30, 25))]
+    rows += [cave((106, -22, 18), (36, 31, 25)), cave((42, 104, 11), (27, 27, 22)), cave((-108, -44, 16), (34, 29, 23))]
+    # A sill that holds the pool in
+    rows.append(prism(rng, (6, 113), (-70, -0.6), 17, (0.7, 0.9, 1.0, 1.0, 1.0, 1.0, 0.95), rough=0.12, blend=4))
+    # More rock outside, so that nothing breaks through
+    for x, y, r, top in ((172, -24, 46, 96), (-170, -58, 44, 88), (58, 156, 40, 48)):
+        rows.append(prism(rng, (x, y), (-150, top), r, (0.6, 0.8, 0.95, 1.0, 1.0, 1.0, 0.94), rough=0.2, blend=4))
     # The floor, the way out through the cleft, the ledge outside, and the pool
     rows += [flat((0, -10), 0, (44, 92), 0.10), flat((-34, 84), -1, (13, 30), 0.12), flat((-46, 116), -2, (13, 30), 0.12), flat((-62, 158), -3, (34, 60), 0.16),
              flat((20, 62), -10, (12, 34), 0.3)]
-    return Shape(np.array(rows), 401, 34000, columnar=0.12, slabs=2.0, texture=2048, size=0.1, falls=(((30, 118, 62), -98, 17, 66),),
-                 clear=((0, 6, 40), (-32, 66, 16), (-44, 106, 18), (-62, 156, 36)))
+    return Shape(np.array(rows), 401, 42000, columnar=0.12, slabs=2.0, texture=2048, size=0.1, damp=1.0, falls=(((36, 112, 62), -100, 17, 58),),
+                 clear=((0, 2, 34, 0), (0, -6, 80, 0.62), (-32, 66, 18, 0.2), (-44, 106, 20, 0.2), (-62, 156, 38, 0.4), (20, 62, 30, 0)))
 
 
 SHAPES = {f.__name__: f for f in (

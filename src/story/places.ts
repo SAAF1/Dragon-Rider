@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Jet, Thermal } from '../physics/wind';
+import { GLADE } from '../world/terrainLayout';
 import { NEST, Site } from './sets';
 
 /** Where Act I happens, in world metres. */
@@ -20,8 +21,10 @@ export const LEDGE = new Site(new THREE.Vector3(-1082.2, 238, 582.1), Math.atan2
 /** The nest in the ledge's own metres. */
 export const NEST_AT = NEST;
 
-/** Deep inside the great spire, where nothing else is. */
-export const GROTTO = new Site(new THREE.Vector3(-1680, 120, 260), 0);
+/** The hollow behind the lowest fall, open to the sky: the nest in the middle, -z towards the pool and the cleft. */
+export const GROTTO = new Site(new THREE.Vector3(...GLADE.position), GLADE.turn);
+/** The heading the sun stands at when it shines in through the cleft. */
+export const CLEFT = GLADE.turn + Math.PI + 0.38;
 
 /** Two warm columns on the way from the deck to the ledge. Either one makes up for a clumsy start. */
 export const UPDRAFTS: readonly Thermal[] = [
@@ -34,8 +37,8 @@ export const SHELTER: Thermal = { x: eave.x, z: eave.z, radius: 30, low: 80, hig
 /** Lower than this, a glider is carried back to the deck. */
 export const TOO_LOW = 135;
 
-/** The mouth of the grotto: a wet ledge behind the lowest fall, right under the fishers' deck. */
-export const PORCH = new Site(new THREE.Vector3(-1591.8, 100, 519.3), 0.4);
+/** The ledge outside the cleft, right under the fishers' deck. z points away from the cliff. */
+export const PORCH = new Site(GROTTO.at(-6.2, 0, -14.6), GLADE.turn - Math.PI);
 /** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
 export const FISHING = new THREE.Vector3(-1490, 0, 690);
 export const WAY_HOME: readonly Thermal[] = [{ x: -1548, z: 600, radius: 72, low: -40, high: 250, lift: 15 }];

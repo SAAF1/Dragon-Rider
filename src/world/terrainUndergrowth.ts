@@ -164,12 +164,12 @@ function lumpMaterial(grain: Grain, sod: Sod): THREE.Material {
 }
 
 /** What grows wild in the grass. where returns a size for a place, or 0 for nothing there. */
-interface Wild { stand: 'fern' | 'heather' | 'flower' | 'lump'; perMetre: number; reach: number; sink: number; where: (x: number, y: number, z: number, up: number, seed: number) => number }
+interface Wild { stand: 'fern' | 'heather' | 'flower' | 'lump'; perMetre: number; /** How many times as many grow on ground that never dries. */ damp: number; reach: number; sink: number; where: (x: number, y: number, z: number, up: number, seed: number, damp: number) => number }
 const WILD: readonly Wild[] = [
-  { stand: 'heather', perMetre: 0.3, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.45 + seed * 0.6 : 0) },
-  { stand: 'fern', perMetre: 0.2, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.55 + seed * 0.75 : 0) },
-  { stand: 'flower', perMetre: 0.55, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.25 ? 0.3 + seed * 0.22 : 0) },
-  { stand: 'lump', perMetre: 0.16, reach: 55, sink: 0.12, where: (x, y, z, _up, seed) => (noise3(x / 9, y / 9, z / 9, 24) > 0.05 ? 0.22 + seed ** 5 * 1.1 : 0) },
+  { stand: 'heather', perMetre: 0.3, damp: 0, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.45 + seed * 0.6 : 0) },
+  { stand: 'fern', perMetre: 0.2, damp: 2.2, reach: 65, sink: 0.02, where: (x, y, z, up, seed, damp) => (fbm(x / (13 - damp * 8), y / 13, z / (13 - damp * 8), 22, 2) > 0.13 + (up - 0.8) * 0.5 - damp * 0.13 ? 0.55 + seed * 0.75 : 0) },
+  { stand: 'flower', perMetre: 0.55, damp: 0.25, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.25 ? 0.3 + seed * 0.22 : 0) },
+  { stand: 'lump', perMetre: 0.16, damp: 3, reach: 55, sink: 0.12, where: (x, y, z, _up, seed) => (noise3(x / 9, y / 9, z / 9, 24) > 0.05 ? 0.22 + seed ** 5 * 1.1 : 0) },
 ];
 
 const sphere = new THREE.Sphere();
@@ -189,7 +189,7 @@ export class Undergrowth extends THREE.Group {
     this.shrubs = [71, 72].map((seed, i) => new Stand(shrubShape(seed, i === 1), wood, 70));
     this.litter = new Stand(litterShape(), leafMaterial(sheet, grain, 0, false, true), 170);
     this.low = {
-      fern: new Stand(fernShape(81), soft, 170), heather: new Stand(heatherShape(82), soft, 380),
+      fern: new Stand(fernShape(81), soft, 240), heather: new Stand(heatherShape(82), soft, 380),
       flower: new Stand(flowerShape(83), soft, 200), lump: new Stand(lumpShape(84), lumpMaterial(grain, sod), 90),
     };
     this.all = [...Object.values(this.trees).flat(), this.litter, ...this.shrubs, ...Object.values(this.low)];
@@ -220,11 +220,11 @@ export class Undergrowth extends THREE.Group {
     // When there are too many, the furthest go without.
     near.sort((a, b) => a.distance - b.distance).forEach((n) => n.put());
 
-    WILD.forEach(({ stand, perMetre, reach, sink, where }, i) => {
+    WILD.forEach(({ stand, perMetre, damp, reach, sink, where }, i) => {
       const kind = 8 + i, target = this.low[stand];
       for (const { cell, distance } of cells) {
         if (distance > reach) break;
-        const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre, blocked(cell)), where, sink, stand === 'lump');
+        const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre * (1 + (damp - 1) * cell.damp), blocked(cell)), where, sink, stand === 'lump', cell.damp);
         for (let k = 0; k < plants.length; k += PLANT) {
           const [x, y, z] = [plants[k]!, plants[k + 1]!, plants[k + 2]!], seed = plants[k + 5]!;
           const until = reach * (0.55 + 0.45 * ((seed * 91.7) % 1));
@@ -257,11 +257,11 @@ function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => 
 }
 
 /** Keep the places where something grows, as plants. The tone is brightness, but for lumps 1 is a moss cushion and 0 a stone. */
-function grow(spots: Float32Array, where: Wild['where'], sink: number, lumps: boolean): Float32Array {
+function grow(spots: Float32Array, where: Wild['where'], sink: number, lumps: boolean, damp: number): Float32Array {
   const out: number[] = [];
   for (let i = 0; i < spots.length; i += SPOT) {
     const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1;
-    const size = where(x, y, z, spots[i + 6]!, seed);
+    const size = where(x, y, z, spots[i + 6]!, seed, damp);
     if (size) out.push(x, y - sink * size, z, size, seed * 391, seed, lumps ? +((seed * 57.3) % 1 < 0.6) : 1, 0);
   }
   return new Float32Array(out);

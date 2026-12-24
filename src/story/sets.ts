@@ -4,7 +4,6 @@ import {
   abs, attribute, cameraPosition, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../rendering/ktx2';
-import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { swatch } from '../rendering/looks';
 import type { Collider } from '../physics/collider';
 import type { Jet, Thermal } from '../physics/wind';
@@ -209,32 +208,6 @@ export function sowLedge(set: Set, solids: Collider): void {
   set.object.add(moss);
 }
 
-/** A sheet of falling water, seen from either side. */
-function curtain(time: THREE.UniformNode<'float', number>, tall = 1): THREE.Material {
-  const water = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide });
-  const u = uv();
-  const strand = (across: number, speed: number, seed: number) => mx_noise_float(vec3(u.x.mul(across), u.y.mul(2.2 * tall).add(time.mul(speed)), seed)).mul(0.5).add(0.5);
-  const body = strand(9, 1.5, 1).mul(0.55).add(strand(28, 2.6, 5).mul(0.45));
-  water.colorNode = mix(vec3(0.14, 0.42, 0.46), vec3(0.95, 1.1, 1.02), body.mul(body)).mul(u.y.mul(0.5).add(0.62)).mul(tall > 1 ? vec3(0.42, 0.36, 0.36) : vec3(1));
-  const sides = smoothstep(0, 0.12, u.x.add(body.mul(0.05))).mul(smoothstep(0, 0.12, float(1).sub(u.x).add(body.mul(0.05))));
-  water.opacityNode = tall > 1 ? sides.mul(smoothstep(0, 0.1, float(1).sub(u.y))).mul(body.mul(0.7).add(0.25)) : sides;
-  return water;
-}
-
-/** The ledge outside the grotto, with the fall that hides it. z points away from the cliff. */
-export async function buildPorch(site: Site): Promise<Set> {
-  const object = new THREE.Group();
-  object.applyMatrix4(site.matrix);
-  const time = uniform(0);
-  const ledge = new THREE.Mesh(slab([0, 3.5], [17, 14], 6, 44, (x, z) => Math.max(0, 1 - Math.hypot(x, z) / 9)), await rockMaterial());
-  ledge.receiveShadow = true;
-  ledge.userData[SOLID] = true;
-  const fall = new THREE.Mesh(new THREE.PlaneGeometry(9, 34), curtain(time, 5));
-  fall.position.set(0, 16.5, 2.2);
-  object.add(ledge, fall);
-  return { object, site, update: (t) => void (time.value = t) };
-}
-
 /** A ring of light to fly through, 1 m in radius until it is stretched, facing +z. */
 export function gateRing(): THREE.Mesh {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -255,68 +228,12 @@ export function gateRing(): THREE.Mesh {
 /** Half the width of the ring's band, as a share of its radius. */
 const BAND = 0.03;
 
-/** The Under-Fall Grotto: a closed cave whose far end (-z) is the back of the waterfall. */
-export const CAVE = { x: 8.5, y: 6.2, z: 9 };
-
-export async function buildGrotto(site: Site): Promise<Set> {
+/** The nest in the Under-Fall Grotto. The hollow itself is part of the world: see world/glade.ts. */
+export function buildGrotto(site: Site): Set {
   const object = new THREE.Group();
   object.applyMatrix4(site.matrix);
-  const ball = new THREE.IcosahedronGeometry(1, 28);
-  for (const name of ['uv', 'normal']) ball.deleteAttribute(name);
-  const g = mergeVertices(ball);
-  const p = g.attributes.position!;
-  const light = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const k = 1 + fbm(x * 2.2, y * 2.2, z * 2.2, 9) * 0.42 + Math.abs(fbm(x * 6, y * 3, z * 6, 4)) * 0.1;
-    const py = y * CAVE.y * k;
-    const floor = noise3(x * 5, 0, z * 5, 6) * 0.05;
-    p.setXYZ(i, x * CAVE.x * k, Math.max(py, floor), z * CAVE.z * k);
-    light[i] = py > 0.2 ? Math.max(0, fbm(x * 3, y * 3, z * 3, 31) * 2.2) + 0.1 : 0.06;
-  }
-  // Seen from inside
-  const index = g.index!;
-  for (let i = 0; i < index.count; i += 3) { const a = index.getX(i); index.setX(i, index.getX(i + 1)); index.setX(i + 1, a); }
-  g.setAttribute('glow', new THREE.BufferAttribute(light, 1));
-  g.computeVertexNormals();
-  const cave = new THREE.Mesh(g, await rockMaterial());
-  cave.receiveShadow = true;
-  cave.userData[SOLID] = true;
-  // Keeps the sun out
-  const shade = new THREE.Mesh(g, new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }));
-  shade.scale.setScalar(1.08);
-  shade.castShadow = true;
-  shade.layers.set(SHADOW_ONLY_LAYER);
-
-  const time = uniform(0);
-  const fall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6, 1, 1), curtain(time));
-  fall.position.set(0, 2.7, -CAVE.z * 0.74);
-
-  const pool = new THREE.MeshStandardNodeMaterial({ transparent: true, roughness: 0.12, metalness: 0 });
-  const from = length(uv().sub(0.5)).mul(2);
-  const wave = mx_noise_float(vec3(positionWorld.xz.mul(1.8), time.mul(0.8)));
-  pool.colorNode = mix(vec3(0.02, 0.16, 0.16), vec3(0.5, 0.75, 0.72), smoothstep(0.35, 0.7, wave.add(smoothstep(0.75, 0.2, from).mul(0.2))));
-  pool.emissiveNode = vec3(0.01, 0.1, 0.09);
-  pool.opacityNode = smoothstep(1, 0.8, from).mul(0.92);
-  const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 40), pool);
-  basin.rotation.x = -Math.PI / 2;
-  basin.scale.set(4.6, 2.9, 1);
-  basin.position.set(0, 0.075, -CAVE.z * 0.62);
-
-  const nest = nestRing(0.8, 17);
-  object.add(cave, shade, fall, basin, nest);
-  return { object, site, update: (t) => void (time.value = t) };
-}
-
-export function sowGrotto(set: Set, solids: Collider): void {
-  const random = rng(40);
-  const points = Array.from({ length: 300 }, () => {
-    const a = random() * Math.PI * 2, r = 0.72 + random() * 0.2;
-    return set.site.at(Math.cos(a) * CAVE.x * r, 0.15 + random() ** 2 * 4, Math.sin(a) * CAVE.z * r);
-  });
-  const moss = lumenMoss(solids, points, 2.2, 0.11);
-  moss.applyMatrix4(set.object.matrixWorld.clone().invert());
-  set.object.add(moss);
+  object.add(nestRing(0.8, 17));
+  return { object, site, update: () => undefined };
 }
 
 /** Warm rising air that can be seen: pale streaks climbing in a wide column. */
