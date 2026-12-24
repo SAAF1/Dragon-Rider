@@ -42,7 +42,7 @@ export function flank(w: Stage, side: 1 | -1, far = 15, fov = 38): Shot {
   const s = w.flying!;
   return {
     from: (t) => beside(v(s.position.x, s.position.y, s.position.z), s.heading, side * (far - t * 0.4), 2.2 + t * 0.25, 9 - t * 1.6),
-    at: () => v(s.position.x, s.position.y + 0.7, s.position.z), fov, ease: 0, hand: 0.8,
+    at: () => v(s.position.x, s.position.y + 0.7, s.position.z), fov, ease: 0, hand: 0.8, rocks: w.solids,
   };
 }
 
@@ -141,8 +141,9 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
           w.trial.result({ medal, time, marks: won.marks, record: won.best });
           go(w, 'won');
           audio.vael('joy', w.hero.position);
-          const s = w.flying!;
-          w.course = { to: { x: s.position.x + Math.sin(s.heading) * 900, y: Math.max(s.position.y, 60) + 90, z: s.position.z + Math.cos(s.heading) * 900 }, pace: 32 };
+          // On the way that the last gate points, where nothing stands
+          const s = w.flying!, { heading } = course.gates.at(-1)!;
+          w.course = { to: { x: s.position.x + Math.sin(heading) * 900, y: Math.max(s.position.y, 60) + 130, z: s.position.z + Math.cos(heading) * 900 }, pace: 32 };
           w.director.show(flank(w, id === 'dive' ? -1 : 1));
           if (say.end) w.say(say.end);
         } else if (run.lost) {

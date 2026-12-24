@@ -34,7 +34,10 @@ function lineUp(n, share = 0.5, most = 90) {
 function dive(n) {
   if (!n.goal) return [];
   const to = lineUp(n, 0.35, 60), steep = Math.atan2(n.goal.y - n.at.y, flat(n.at, n.goal)) < -0.35, keys = fly(n, to, n.flight.speed < 50);
-  return steep ? [...keys.filter((k) => k !== 'Space' && k !== 'KeyW'), 'ShiftLeft'] : keys;
+  if (!steep) return keys;
+  // At this speed the nose must follow the line closely, or the next gate goes by overhead
+  const up = Math.atan2(to.y - n.at.y, flat(n.at, to)) - n.flight.pitch;
+  return [...keys.filter((k) => k === 'KeyA' || k === 'KeyD'), ...(up < -0.08 ? ['KeyS'] : up > 0.05 ? ['KeyW'] : []), ...(up < 0.1 ? ['ShiftLeft'] : [])];
 }
 
 /** Round and round in the warm air, wings still, until high enough for the gate; then across. */

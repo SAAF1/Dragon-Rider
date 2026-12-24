@@ -66,9 +66,10 @@ export class Mason {
 function layFloor(): THREE.BufferGeometry {
   const m = new Mason(), random = rng(41), { radius, gate, deep } = COURT, TAU = Math.PI * 2;
   // Earth and moss show between the stones
-  m.quad([new THREE.Vector3(-radius, -0.05, -radius), new THREE.Vector3(-radius, -0.05, radius), new THREE.Vector3(radius, -0.05, radius), new THREE.Vector3(radius, -0.05, -radius)].map((c) => c.multiplyScalar(0.7)), 0.12, 0, [0.35, 0.35, 0.35, 0.35]);
+const rim = (i: number) => new THREE.Vector3(Math.sin((i / 24) * TAU) * radius, -0.05, Math.cos((i / 24) * TAU) * radius);
+  for (let i = 0; i < 24; i += 2) m.quad([new THREE.Vector3(0, -0.05, 0), rim(i), rim(i + 1), rim(i + 2)], 0.12, 0, [0.35, 0.35, 0.35, 0.35]);
   let r = 0.9;
-  m.wedge(0.05, r, 0, TAU, 0, 0.1, 0.62);
+  m.wedge(0.05, r, 0, TAU, 0, 0.1, 0.62, 0, 0);
   for (let ring = 0; r < radius - 0.2; ring++) {
     // Every sixth ring is a narrow dark band
     const band = ring % 6 === 5, wide = Math.min(band ? 0.55 : 1.25 + random() * 0.7, radius - r), long = band ? 1.1 : 1.5 + random() * 1.1;
