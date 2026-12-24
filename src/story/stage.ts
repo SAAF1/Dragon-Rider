@@ -640,9 +640,8 @@ export class Stage {
 
   /** Vael sneezes a whole storm, for so small a storm. */
   sneeze(): void {
-    const { heading, size, at } = this.chick;
-    EFFECTS.sneeze(this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.12, Math.cos(heading)), 0.25 + size * 1.1, at.y);
-    this.bristle(3, 1.3);
+    const { heading, size } = this.chick;
+    EFFECTS.sneeze(() => this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.42, Math.cos(heading)), 0.25 + size * 1.1);
   }
 
   /**
