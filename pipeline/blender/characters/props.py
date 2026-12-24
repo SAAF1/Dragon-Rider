@@ -409,7 +409,174 @@ def glider():
     common.export([rig, *made], "kael_glider", animations=True)
 
 
+def swept(line, radius, around, closed=True, shape=lambda turn, along: 1.0):
+    """A tube along points. radius: one for each point. Returns vertices and triangles."""
+    line, radius = np.asarray(line, float), np.broadcast_to(radius, len(line))
+    way = np.gradient(line, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    across = np.cross(way, [0, 1.0, 0]) + 1e-9
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    up = np.cross(across, way)
+    turn = np.linspace(0, 2 * np.pi, around + 1)[:-1]
+    along = np.linspace(0, 1, len(line))
+    r = radius[:, None] * np.array([np.broadcast_to(shape(turn, a), around) for a in along])
+    v = line[:, None] + r[..., None] * (np.cos(turn)[None, :, None] * across[:, None] + np.sin(turn)[None, :, None] * up[:, None])
+    a = np.arange((len(line) - 1) * around).reshape(-1, around)
+    b = np.roll(a, -1, 1)
+    f = np.concatenate([np.stack([a, b, b + around], -1).reshape(-1, 3), np.stack([a, b + around, a + around], -1).reshape(-1, 3)])
+    v = v.reshape(-1, 3)
+    if closed:
+        n = len(v)
+        ends = np.arange(around), np.arange(around) + (len(line) - 1) * around
+        v = np.r_[v, line[[0, -1]]]
+        f = np.r_[f, np.stack([np.roll(ends[0], -1), ends[0], np.full(around, n)], 1), np.stack([ends[1], np.roll(ends[1], -1), np.full(around, n + 1)], 1)]
+    return v, f
+
+
+def pack():
+    """The glider as Kael carries it: both wings furled like umbrellas, strapped side by side to a leather back plate, with the bar stowed below.
+
+    Origin: Kael's socket_back. Behind is +y."""
+    common.fresh()
+    CANVAS, BRASS, LEATHER, WOOD, ROPE = "#a88f69", "#7d6338", "#5a3423", "#5d3d26", "#8d7850"
+    CLOSER = np.array([0, -0.045, 0.0])  # to Kael's back
+    parts = []
+
+    def add(kind, v, f):
+        corner = v[f] - v.mean(0)
+        inside_out = np.einsum("ij,ij->i", corner[:, 0], np.cross(corner[:, 1], corner[:, 2])).sum() < 0
+        parts.append((kind, v, f[:, ::-1] if inside_out else f))
+
+    noise = Noise(12)
+    tall = np.linspace(0, 1, 90)
+    for s in (1, -1):
+        foot, head = np.array([0.052 * s, 0.085, -0.43]), np.array([0.090 * s, 0.095, 0.27])
+        axis = foot + (head - foot) * tall[:, None] + np.stack([np.zeros(90), 0.012 * np.sin(np.pi * tall), np.zeros(90)], 1)
+        full = 0.056 * np.interp(tall, [0, 0.06, 0.25, 0.62, 0.90, 1], [0.32, 0.50, 0.82, 1.0, 0.80, 0.42])
+        # Pulled in under the straps
+        for at in STRAPS:
+            full *= 1 - 0.30 * np.exp(-((axis[:, 2] - at) / 0.028) ** 2)
+        # Cloth wound round itself: eight folds, laid over to one side, no two alike
+        fold = lambda turn, a, s=s: 1 + 0.34 * ((s * turn * 8 / (2 * np.pi) + 2.1 * a + 0.35 * np.sin(5 * a + s)) % 1 - 0.5) + 0.07 * np.sin(3 * turn + 7 * a + s) + 0.03 * np.sin(13 * turn - 21 * a)
+        add(CANVAS, *swept(axis, full, 72, shape=fold))
+        # The ribs lie on top and end in the points of the wing
+        for k in range(4):
+            turn = np.pi * (0.10 + 0.27 * k)
+            rib = axis + (full * 1.05 + 0.002)[:, None] * np.stack([np.cos(turn + 0.5 * s * tall), np.sin(turn + 0.5 * s * tall), np.zeros(90)], 1)
+            low = rib[0] + np.array([0.0, 0.004, -0.035 - 0.022 * (k % 2)])
+            add(BRASS, *swept(np.r_[[low], rib[:84:4]], np.r_[0.0012, np.full(21, 0.0044)], 8))
+        # Hinge: two discs and a pin, facing backwards, on the end of the spar
+        add(BRASS, *swept(np.linspace(axis[-6], head + [0.004 * s, 0, 0.055], 5), 0.013, 12))
+        for wide, near, far in ((0.040, -0.016, 0.016), (0.027, 0.016, 0.024), (0.010, 0.024, 0.033)):
+            c = head + [0.003 * s, 0.0, 0.035]
+            disc = c + np.array([0, 1.0, 0]) * np.array([near, near + 0.002, far - 0.002, far])[:, None]
+            add(BRASS, *ring_along_y(disc, np.array([wide - 0.002, wide, wide, wide - 0.002]), 28))
+    # Back plate, padded, rounded at the corners
+    q = np.linspace(-1, 1, 25)
+    a, b = np.meshgrid(q, np.linspace(-1, 1, 41), indexing="ij")
+    edge = np.clip(1 - np.maximum(abs(a), abs(b)) ** 6, 0, 1) ** 0.5
+    sheets, faces = [], []
+    g = np.arange(25 * 41).reshape(25, 41)
+    f = np.concatenate([np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[:-1, 1:]], -1).reshape(-1, 3)])
+    for k, side in enumerate((1, -1)):
+        sheets.append(np.stack([0.088 * a, 0.045 + side * 0.013 * edge, 0.24 * b - 0.09], -1).reshape(-1, 3))
+        faces.append((f[:, ::-1] if side > 0 else f) + k * 25 * 41)
+    add(LEATHER, np.concatenate(sheets), np.concatenate(faces))
+    # Straps round both bundles, each with a buckle
+    for i, z in enumerate(STRAPS):
+        t = (z + 0.43) / 0.70
+        x = 0.052 + 0.038 * t + 0.056 * np.interp(t, [0, 0.06, 0.25, 0.62, 0.90, 1], [0.32, 0.50, 0.82, 1.0, 0.80, 0.42]) + 0.002
+        deep = 0.056 * np.interp(t, [0, 0.06, 0.25, 0.62, 0.90, 1], [0.32, 0.50, 0.82, 1.0, 0.80, 0.42]) + 0.006
+        turn = np.linspace(0, 2 * np.pi, 73)[:-1]
+        box = lambda c, p: np.sign(c) * abs(c) ** p
+        loop = np.stack([x * box(np.cos(turn), 0.62), 0.090 + deep * box(np.sin(turn), 0.62), np.full(72, z)], 1)
+        out = np.stack([np.cos(turn) / x, np.sin(turn) / deep, np.zeros(72)], 1)
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        rim = np.array([(0, -0.017), (0.0035, -0.0185), (0.0055, -0.016), (0.0055, 0.016), (0.0035, 0.0185), (0, 0.017)])
+        v = (loop[:, None] + rim[None, :, :1] * out[:, None] + rim[None, :, 1:] * [0, 0, 1.0]).reshape(-1, 3)
+        g = np.arange(72 * 6).reshape(72, 6)
+        h = np.roll(g, -1, 0)
+        nx = np.roll(g, -1, 1), np.roll(h, -1, 1)
+        add(LEATHER, v, np.concatenate([np.stack([g, h, nx[1]], -1).reshape(-1, 3), np.stack([g, nx[1], nx[0]], -1).reshape(-1, 3)]))
+        cx, cy = 0.022 * (-1) ** i, 0.090 + deep + 0.0085
+        corner = np.array([(cx + dx, cy, z + dz) for dx, dz in ((-0.019, -0.023), (0.019, -0.023), (0.019, 0.023), (-0.019, 0.023), (-0.019, -0.023))])
+        for p, r in zip(corner, corner[1:]):
+            add(BRASS, *swept(np.linspace(p, r, 3), 0.0032, 8))
+        add(BRASS, *swept(np.linspace([cx - 0.019, cy + 0.002, z], [cx + 0.017, cy + 0.003, z], 3), 0.0022, 6))
+    # The bar, wound with rope where the hands go
+    bar = np.stack([np.linspace(-0.20, 0.20, 9), np.full(9, 0.125), np.full(9, -0.345)], 1)
+    add(WOOD, *swept(bar, 0.0125, 16))
+    for s in (1, -1):
+        coil = np.linspace(0, 1, 241)
+        add(ROPE, *swept(np.stack([s * (0.085 + 0.085 * coil), 0.125 + 0.0155 * np.cos(coil * 2 * np.pi * 12), -0.345 + 0.0155 * np.sin(coil * 2 * np.pi * 12)], 1), 0.0038, 6))
+        add(BRASS, *ring_along_x(np.array([[s * 0.19, 0.125, -0.345], [s * 0.202, 0.125, -0.345]]), 0.0155, 16))
+
+    parts = [(kind, v + CLOSER, f) for kind, v, f in parts]
+    start = np.cumsum([0, *(len(v) for _, v, _ in parts)])
+    v, f = np.concatenate([p[1] for p in parts]), np.concatenate([p[2] + a for p, a in zip(parts, start)])
+    kinds = [CANVAS, BRASS, LEATHER, WOOD, ROPE]
+    n = sculpt.normals(v, f)
+    print(f"glider_pack: {len(f)} triangles before the cut")
+    dense = rigging.make_mesh("pack_dense", v, f, np.zeros((len(f), 3, 2)), n, materials=[bpy.data.materials.new("plain")])
+    low = [sculpt.lighter(rigging.make_mesh("one", p[1], p[2], np.zeros((len(p[2]), 3, 2)), sculpt.normals(p[1], p[2]), materials=[bpy.data.materials.new("plain")]), max(int(len(p[2]) * PACK_BUDGET / len(f)), 12)) for p in parts]
+    start = np.cumsum([0, *(len(a) for a, _ in low)])
+    lv, lf = np.concatenate([a for a, _ in low]), np.concatenate([b + a for (_, b), a in zip(low, start)])
+    size = 1024
+    uv, ln, baked = sculpt.surface("glider_pack", dense, lv, lf, lambda c: np.ones(len(c)), size, 0.008)
+    canvas = Canvas(size, lv, ln, lf, uv)
+    rows = lambda image: image[canvas.mask]
+    p = canvas.p
+    what = np.concatenate([np.full(len(b), kinds.index(part[0])) for (_, b), part in zip(low, parts)])[canvas.t]
+    shade = np.clip(rows(baked["AO"])[:, 0] * 1.35, 0, 1)
+    # Ribs, buckles and rope are thinner than the bake can tell from what they lie on
+    thin = (what == 1) | (what == 4)
+    shade[thin] = 0.7 + 0.3 * shade[thin]
+    baked_normal = np.where(thin[:, None], [0.5, 0.5, 1.0], rows(baked["NORMAL"]))
+    # Canvas out of the picture: weathered cloth between two ribs
+    cloth = np.asarray(Image.open(common.ROOT / "art_bible/turnarounds/kael_glider_three_quarter.jpg").convert("RGB"), np.float32) / 255
+    k = cloth.shape[0] / 1000
+    cloth = cloth[int(395 * k):int(500 * k), int(690 * k):int(790 * k)]
+    side = np.sign(p[:, 0])
+    fold = lambda x, m: (m - 1) - abs(x % (2 * (m - 1)) - (m - 1))
+    at = [fold((p[:, 2] + 0.5) * 420, cloth.shape[0]), fold((np.arctan2(p[:, 1] - 0.045, p[:, 0] - 0.07 * side) * 0.055 + side + 2) * 420, cloth.shape[1])]
+    woven = np.stack([ndimage.map_coordinates(cloth[..., c], at, order=1) for c in range(3)], 1)
+    woven = woven * 0.45 + 0.55 * np.quantile(cloth.reshape(-1, 3), 0.62, axis=0)
+    weave = 0.5 + 0.25 * (np.sin(p[:, 2] * 4200) + np.sin(np.arctan2(p[:, 1] - 0.045, p[:, 0] - 0.07 * side) * 0.055 * 4200))
+    grain, patch = noise(p, 0.004, 3), noise(p, 0.05, 3)
+    colour = np.empty_like(p)
+    for i, tint in enumerate(kinds):
+        on = what == i
+        flat = np.array([int(tint[j:j + 2], 16) for j in (1, 3, 5)]) / 255
+        colour[on] = flat * (1 + 0.10 * grain[on] + 0.12 * patch[on])[:, None]
+    on = what == 0
+    colour[on] = woven[on] * (1.12 + 0.12 * weave[on] + 0.10 * patch[on])[:, None]
+    # Metal is bright where hands and straps rub it, leather pale at its rims
+    worn = smooth(0.80, 0.98, shade) * smooth(-0.1, 0.5, patch + 0.6 * grain)
+    colour[what == 1] *= (0.80 + 0.75 * worn[what == 1])[:, None]
+    colour[what == 2] *= (0.95 + 0.55 * worn[what == 2])[:, None]
+    colour = np.clip(colour * (0.72 + 0.28 * shade)[:, None], 0, 1)
+    rough = np.choose(what, [0.92, 0.42, 0.62, 0.7, 0.95]) + 0.08 * grain
+    height = np.choose(what, [0.00025 * weave, 0.00012 * grain, 0.0004 * grain, 0.0003 * grain, 0.0002 * grain])
+    bumps = sculpt.relief(baked_normal, canvas.normal_map(canvas.n - canvas.slope(height))[canvas.mask])
+    folder = rigging.WORK
+    orm = np.c_[shade, np.clip(rough, 0.25, 1), 0.85 * (what == 1)]
+    maps = {"colour": save(folder / "glider_pack_colour.png", canvas.spread(colour)), "normal": save(folder / "glider_pack_normal.png", canvas.spread(bumps)), "orm": save(folder / "glider_pack_orm.png", canvas.spread(orm))}
+    common.export(levels("glider_pack", lv, lf, uv, ln, rigging.material("glider_pack", maps, double=True), (2600, 500), 0.002), "glider_pack")
+
+
+STRAPS, PACK_BUDGET = (-0.30, -0.07, 0.15), 11000
+
+
+def ring_along_y(points, radius, around):
+    v, f = swept(np.asarray(points)[:, [0, 2, 1]] * [1, -1, 1], radius, around)
+    return v[:, [0, 2, 1]] * [1, 1, -1], f
+
+
+def ring_along_x(points, radius, around):
+    return swept(points, radius, around)
+
+
 if __name__ == "__main__":
-    for make in (egg, prow, glider):
-        if make.__name__ in sys.argv or not {"egg", "prow", "glider"} & set(sys.argv):
+    for make in (egg, prow, glider, pack):
+        if make.__name__ in sys.argv or not {"egg", "prow", "glider", "pack"} & set(sys.argv):
             make()

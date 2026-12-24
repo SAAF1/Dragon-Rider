@@ -24,7 +24,7 @@ const SHADOW_REACH = 0.075;
 /** Depth of the things that cast these shadows, on the same scale. */
 const THICKNESS = 0.035;
 export const NEAR_DETAIL: Record<Quality, { slices: number; steps: number }> = {
-  performance: { slices: 1, steps: 5 }, balanced: { slices: 2, steps: 6 }, cinematic: { slices: 3, steps: 8 },
+  performance: { slices: 1, steps: 5 }, balanced: { slices: 2, steps: 6 }, cinematic: { slices: 3, steps: 8 }, ultra: { slices: 4, steps: 12 },
 };
 
 /**

@@ -8,9 +8,9 @@ export interface Lamp {
 }
 export const WATCH = {
   /** Half the beam's opening in radians, and how far it carries. */
-  wide: 0.085, reach: 330,
+  wide: 0.11, reach: 330,
   /** Seconds in the light until the watch is sure, and in the dark until it has forgotten. */
-  sure: 2.2, forgets: 1.6,
+  sure: 1.5, forgets: 1.6,
 } as const;
 
 const apart = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

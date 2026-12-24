@@ -1,9 +1,36 @@
-export const QUALITIES = ['performance', 'balanced', 'cinematic'] as const;
+export const QUALITIES = ['performance', 'balanced', 'cinematic', 'ultra'] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 /** Upper limit on device pixel ratio per tier, from docs/ASSET_PIPELINE_GUIDE.md. */
-export const DPR_CAP: Record<Quality, number> = { performance: 1, balanced: 1.5, cinematic: 2 };
-export const SHADOW_SIZE: Record<Quality, number> = { performance: 1024, balanced: 2048, cinematic: 4096 };
+export const DPR_CAP: Record<Quality, number> = { performance: 1, balanced: 1.5, cinematic: 2, ultra: 2 };
+/** Pixels that ultra may draw when it draws more than the screen shows: as many as a 4K screen has. */
+const FINEST = 3840 * 2160;
+/**
+ * Pixels per point of the screen to start from. Ultra draws more than a plain desktop screen shows and shrinks the picture, so that edges and
+ * leaves get calm. points: how many points the window has.
+ */
+export const pixelsPerPoint = (quality: Quality, screen: number, points: number): number =>
+  Math.min(quality === 'ultra' ? Math.max(screen, Math.min(1.4, Math.sqrt(FINEST / points))) : screen, DPR_CAP[quality]);
+export const SHADOW_SIZE: Record<Quality, number> = { performance: 1024, balanced: 2048, cinematic: 4096, ultra: 8192 };
+/** Triangles in one picture, shadows included, above which grass and rock thin out. The first three are for a laptop, ultra for a gaming computer. */
+export const TRIANGLES: Record<Quality, number> = { performance: 615_000, balanced: 615_000, cinematic: 615_000, ultra: 3_000_000 };
+/** How much further off than made the finer models stay in use. */
+export const FINE_REACH: Record<Quality, number> = { performance: 1, balanced: 1, cinematic: 1, ultra: 2.6 };
+/** Milliseconds per picture above which the game draws fewer pixels, and below which it dares to draw more. */
+export const PACE: Record<Quality, { heavy: number; light: number }> = {
+  performance: { heavy: 24, light: 17.6 }, balanced: { heavy: 24, light: 17.6 }, cinematic: { heavy: 24, light: 17.6 }, ultra: { heavy: 18.5, light: 12.5 },
+};
+
+/**
+ * Grass and moss blades. triangles: most in view at once. reach: how far out they grow, where 1 is 190 m for the broadest.
+ * density: clumps on a square metre, where 1 is 13 of grass and 150 of moss. Everything in view shares the picture's TRIANGLES.
+ */
+export const GRASS: Record<Quality, { triangles: number; reach: number; density: number }> = {
+  performance: { triangles: 30_000, reach: 0.75, density: 0.75 },
+  balanced: { triangles: 50_000, reach: 1, density: 1 },
+  cinematic: { triangles: 62_000, reach: 1.25, density: 1.2 },
+  ultra: { triangles: 420_000, reach: 2, density: 1.8 },
+};
 
 /** Slider positions from 0 to 1. */
 export interface Volumes { music: number; effects: number; ambience: number }
@@ -51,12 +78,37 @@ export function parseSettings(raw: string | null): Settings {
   };
 }
 
+/**
+ * The setting to begin with, from the name of the graphics card. Ultra for the big desktop cards of the last years, cinematic for other strong ones,
+ * balanced for everything else. The picture still gets coarser by itself where that was too hopeful.
+ */
+export function suggested(card: string): Quality {
+  const laptop = /laptop|mobile|max-q/i.test(card);
+  const [, series = 0, step = 0] = (/RTX\s*(\d)0(\d)0/i.exec(card) ?? []).map(Number);
+  if (series) return !laptop && (series >= 4 ? step >= 7 : series === 3 && step >= 9) ? 'ultra' : series >= 3 && step >= 6 ? 'cinematic' : 'balanced';
+  const radeon = Number(/RX\s*(\d{4})/i.exec(card)?.[1] ?? 0);
+  if (radeon) return !laptop && (radeon >= 9070 || (radeon >= 7800 && radeon < 8000) || radeon === 6950) ? 'ultra' : radeon >= 6700 ? 'cinematic' : 'balanced';
+  return /Apple M\d+ (Max|Ultra)/i.test(card) ? 'cinematic' : 'balanced';
+}
+
+/** What the browser tells about the graphics card. */
+function cardName(): string {
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
+}
+
 export function loadSettings(): Settings {
+  let saved: string | null = null;
   try {
-    return parseSettings(localStorage.getItem(KEY));
+    saved = localStorage.getItem(KEY);
   } catch {
-    return parseSettings(null); // Storage can be blocked in private windows.
+    // Storage can be blocked in private windows.
   }
+  const settings = parseSettings(saved);
+  if (!saved) settings.quality = suggested(cardName());
+  return settings;
 }
 
 export function saveSettings(settings: Settings): void {

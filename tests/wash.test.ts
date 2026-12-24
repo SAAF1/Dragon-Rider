@@ -5,7 +5,7 @@ import { EFFECTS } from '../src/effects';
 import { Pool } from '../src/effects/pool';
 import { WingWash } from '../src/effects/wash';
 import type { FlightState, Vec3 } from '../src/physics/flightModel';
-import { CloudField } from '../src/rendering/clouds';
+import { CloudField, MAELSTROM } from '../src/rendering/clouds';
 
 const PACE = 40;
 const state = (over: Partial<FlightState>) => ({ air: { x: 0, y: 0, z: PACE }, wind: { x: 0, y: 0, z: 0 }, load: 1, beat: 0, effort: 0, ...over }) as FlightState;
@@ -85,5 +85,16 @@ describe('clouds, for the parts of the game that do not run on the graphics chip
     expect(share).toBeLessThan(0.97);
     expect(Math.max(...at(150))).toBe(0);
     expect(Math.max(...at(2300))).toBe(0);
+  });
+  it('stand as towers in the storm round the maelstrom, and leave its eye open', () => {
+    field.low.value = 0.9;
+    field.tempest.value = 1;
+    field.update();
+    const ring = (far: number, y: number) => Array.from({ length: 360 }, (_, i) => field.thicknessAt({ x: MAELSTROM[0] + Math.cos(i / 57.3) * far, y, z: MAELSTROM[1] + Math.sin(i / 57.3) * far }));
+    expect(ring(1500, 2100).filter((v) => v > 0.5).length).toBeGreaterThan(60);
+    expect(Math.max(...ring(300, 2100))).toBe(0);
+    field.tempest.value = 0;
+    field.update();
+    expect(Math.max(...ring(1500, 2100))).toBe(0);
   });
 });

@@ -13,11 +13,18 @@
 * `watch.ts`: rules of the lantern watch: beams that sweep the bay, and how sure they are of Kael. `rays.ts`: Glimmer-Rays.
 * Take-offs and landings run on `src/play/rail.ts`, filmed by `src/play/director.ts` (`w.ride.follow()`, `w.director.show()`).
 * The raid is flown with `src/combat`: drakes that wait for their turn dive on the village (`prey` in `Skirmish.raise`).
+* `actFour.ts`: the storm, from the Ring to the open sky. Its scenes ask `w.storm` (`stormStage.ts`) for the wild drakes, the three beacons, the roads of
+  light between them, lightning, the gale, Astrid, Ignis-Maw, and a camera that films (`film({ seconds, pose, fly })`). `stand(lit)` sets the whole storm up as it is with so many beacons lit,
+  so every checkpoint begins with it. `spire.ts` is Kael on the lantern floor, `stormSky.ts` the roads, the stars and the northern lights.
+  Ignis-Maw loads `ignis_maw.glb` when it is there; until then a crimson drake at 4 times its size stands in.
 * `figures.ts`: egg, glider and torch.
 * `foley.ts`: what is heard, from footsteps to music.
 * `session.ts`: joins runner, stage, controls and screen. `save.ts`: progress in `localStorage`.
 
 In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight as in free flight, with Kael in the saddle (`src/characters/rider.ts`).
+
+Act IV fights by `src/combat`, the same rules as free flight: `fight.ts` (who hurts whom), `mind.ts` (what a drake does next), `storm.ts` (the charge), `tyrant.ts` (Ignis-Maw), and
+`skirmish.ts`, which draws and plays it all. The cast is fetched when the act begins, in its scenes' first step, `FETCH`, while the curtain is down.
 
 ## Light and sound
 

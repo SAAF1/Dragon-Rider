@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Figure } from '../characters/figure';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { Figure, type PlayOptions } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HERO_LAYER } from '../rendering/atmosphere';
-import { loadAsset } from '../world/assets';
+import { loadAsset, pickLod } from '../world/assets';
 
 /** Close things need the sharp shadow map as well. */
 function heroShadows(object: THREE.Object3D): void {
@@ -36,12 +37,44 @@ export function solidMesh(pieces: THREE.BufferGeometry[], side: THREE.Side = THR
   return mesh;
 }
 
-/** Kael's canvas glider: snaps open, then soars. */
-export async function loadGlider(): Promise<Figure> {
-  const glider = await Figure.load('kael_glider');
-  if (!glider) throw new Error('No model of the glider');
-  glider.detail = 0.4;
-  return glider;
+/** Kael's canvas glider: snaps open, then soars. Folded, it is a pack on the back: two furled wings, strapped side by side. */
+export class Glider extends Figure {
+  private readonly wings: THREE.Object3D;
+  private spread = 0.5;
+  private closing = false;
+
+  constructor(model: GLTF, private readonly pack: THREE.Object3D) {
+    super('kael_glider', model);
+    this.wings = this.object.children[0]!;
+    this.detail = 1.8; // spread wide above Kael, it is what the picture shows
+    heroShadows(pack);
+    this.object.add(pack);
+  }
+
+  override play(name: string, options: PlayOptions = {}): void {
+    this.closing = (options.rate ?? 1) < 0;
+    super.play(name, options);
+  }
+
+  override update(dt: number, camera: THREE.Camera): void {
+    const folded = this.playing === 'folded', { wings, pack } = this;
+    // The wings come out of the pack small, and grow to their span as they open
+    this.spread = folded ? 0.5 : this.spread + ((this.closing ? 0.5 : 1) - this.spread) * (1 - Math.exp(-9 * dt));
+    wings.scale.setScalar(this.spread);
+    wings.position.y = (this.spread - 1) * 0.62;
+    wings.visible = !folded;
+    pack.visible = folded;
+    super.update(dt, camera);
+    if (!folded) return;
+    const level = pickLod(pack.getWorldPosition(spot).distanceTo(camera.position), PACK_AT);
+    pack.traverse((node) => { const l = /_LOD(\d)$/.exec(node.name); if (l) node.visible = +l[1]! === level; });
+  }
+}
+const PACK_AT = [3.4, 14] as const, spot = new THREE.Vector3();
+
+export async function loadGlider(): Promise<Glider> {
+  const [wings, pack] = await Promise.all([loadAsset('kael_glider'), loadAsset('glider_pack')]);
+  return new Glider(wings, pack.scene);
 }
 
 const turn = new THREE.Quaternion();

@@ -4,7 +4,7 @@ import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { plainFace, type Expression } from '../../../src/characters/expression';
 import { Figure } from '../../../src/characters/figure';
-import { Egg, loadFish } from '../../../src/story/figures';
+import { Egg, loadFish, loadGlider } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
@@ -73,7 +73,7 @@ window.drawViews = async (name, views, columns, width, height) => {
   figure.object.position.copy(PLACE);
   scene.add(figure.object);
   const worn = views.find((v) => v.wear)?.wear?.[0];
-  const pack = worn ? await Figure.load(worn) : undefined;
+  const pack = worn === 'kael_glider' ? await loadGlider() : worn ? await Figure.load(worn) : undefined;
   if (pack) figure.socket('back')!.add(pack.object);
   const sheet = document.createElement('canvas');
   sheet.width = width * columns;

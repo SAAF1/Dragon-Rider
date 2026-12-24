@@ -1,5 +1,65 @@
 # Quality audit of the story
 
+## Second report: as a player, 24 December 2026, on `b0339e4`
+
+Ranked by how much a player minds, not by how a picture looks. The first report, on `21626ba`, follows below unchanged. Pictures: `docs/audit/second/`.
+
+**Verdict.** Nothing stops a player from finishing any scene. What they will mind most is a camera that jumps onto Kael's head on the deck, light beams that look like solid sheets, and Act II and III scenes where they only watch for up to 55 seconds.
+
+### The list
+
+| # | Fault | Evidence | Owner |
+|---|---|---|---|
+| 1 | The camera leaps onto Kael's head while walking to the rail, and Kael vanishes from the picture | 4.07 m in one frame while Kael moves 3 cm, then 0.61 m twice, at x -1600.4, z 526.2 to 526.6. Three runs of three, in `a2_lanterns` and `a2_first_catch`. `camera_leap.jpg` | lead |
+| 2 | Lantern beams, updrafts and the shaft of light in the cave look like solid sheets with black shreds in them. In `a2_lanterns` they hide the way | `beams_and_wings.jpg`. The blind reviewer called three of them broken | effects, lead |
+| 3 | The player only watches, if they do not skip lines with E | `a3_welcome` 54.9 s, `a2_tithe` 48.6 s, `a2_horn` 43.4 s, `a3_armory` 10.6 + 14.6 s, `a1_hatch` 16.9 and 10.0 s, `a1_nest` 15.5 s, `a3_awakening` up to 14.3 s | act-one, act-three, dialogue |
+| 4 | `a2_growing`: the scene that should make us love Vael hides Vael. At the first meal a small dark shape stands behind Kael's leg; none of the pictures taken of the meals is a close-up | `growing.jpg` | dragons, dialogue |
+| 5 | Wings: ragged patches and swollen skin on Astrid's dragon in close-up; Vael's folded wings stick out like a plank under the line "Look at your wingspan now" | `beams_and_wings.jpg`, `strip_spar_10_strip.jpg` | dragons |
+| 6 | Voices from nowhere: Halvard speaks in `a2_raid` steps 0 to 2 without being on stage; Soren is in the picture for 42 % of their last 17.7 s in `a3_welcome` | `--checks` | act-three, dialogue |
+| 7 | The folded glider is a tangle of flaps over Kael's head and back, seen from behind for the whole walk | `catch.jpg` | characters |
+| 8 | In the last shot of `a2_growing` the shaft of light starts at Vael's mouth, as if Vael breathed it, and Kael is cut off by the edge | `beams_and_wings.jpg` | lead |
+| 9 | The trials open on tiny, stiff figures on a big empty floor | `trial_rings.jpg` | act-three, places |
+| 10 | Catch trial, step 5: 5.0 s without a word, a mark or a key, and 8.8 s of only watching | `--checks` | act-three |
+| 11 | The second volume slider has no name. Twelve texts in `content/copy.json` are still placeholders, this one (`ui.settings.volume_creatures`) among them | `menus.jpg` | menus, writer |
+| 12 | Kael's planted foot slides at 100 % of walking speed in `a1_defend` and 93 % in `a2_growing`, against 4 to 15 % elsewhere. Few samples: 20 and 14 | `--checks` | characters |
+| 13 | Dive trial: the spray at a waterfall's foot ends in a hard cut edge, and sparks are squares | `trial_dive.jpg` | water, effects |
+| 14 | Trembling on the deck at 120 fps: Kael turns back and forth by 1 to 6 mm while walking | `shake.mjs` | lead |
+
+**Likely causes, read in the code and not tested.** No. 1: in `src/play/footCamera.ts` the camera pulls in at once (`this.reach = Math.min(free, ...)`) and `free` bottoms out at 0.25 m; 4.3 - 0.25 is about the leap, so the sweep probably starts inside something beside or above Kael. No. 2: `picture.ts` darkens creases of the solid world last. Water tells it to keep off with `overSolid` (`src/rendering/behind.ts`); the beams in `stage.ts` and the updraft streaks in `flightEffects.ts` do not, so creases of the rock behind are drawn over them.
+
+### Looked at and found good
+
+- Vael does not hover. The toe joints read 13 to 16 cm above the ground, but that is the thickness of a toe: in close pictures the soles that can be seen rest on the grass and the boards.
+- No panels cover each other at 1280x720 in the nine scenes that were checked at that size.
+- 12 of 17 scenes are steady over their first 12 s at 120 fps. `a1_defend` has only six camera jolts, in the fight, and `a1_nest` moves by about 1 mm.
+
+### Image scores next to the first report
+
+| Scene | First | Now |
+|---|---|---|
+| `a2_first_catch` | 6 | 5.5: better deck and sea, spoiled by the updraft sheets |
+| `a2_growing` | 3 | 5: light and grass are good, Vael is still hidden |
+| Title | 6.5 | 6.5 |
+| Pause, settings | 3.5 | 7: a finished look, one name missing |
+| `a2_lanterns` | – | 3.5 |
+| `a3_spar` | – | 5.5 |
+| `a3_trials` | – | 6 |
+
+### Blind second opinion
+
+A reviewer who knew nothing of the project scored twelve of our pictures and eight plates, mixed, without names. Overall: **ours 4.5 on average (2 to 6), the plates 8.6 (8 to 9)**. Every plate ranked above every picture of ours. The twelve were partly chosen to show faults, so 4.5 is not an average of the game. Best of ours: the dive trial (6), the title and the sparring rings (5.5). Worst: the lantern beams (2) and the updraft (3). Their five worst faults, in order: beams drawn as solid objects; wings and body shape of dragons; subjects dark, tiny or hidden; crude rock and stone; things that do not sit in the same world.
+
+### What was not done
+
+- Trembling was measured only in the first 12 s of each scene.
+- Motion strips are 0.8 s long, not the 2 s that were asked for.
+- New pictures on `b0339e4` cover `growing` (the browser ran out of memory near its end), `lanterns`, `catch`, `spar`, the dive, rings and thermal trials and the menus. The other scenes were only played through by the checks, so they have no new score.
+- Random free flights were not repeated.
+
+---
+
+# First report
+
 First report, 24 December 2026, on `21626ba` (the merge of the raid and the horn scene).
 
 **Verdict.** The open air already looks like a game people pay for. The scenes with people do not. They fail for five reasons that return in every one: people who do not act, a camera that does not direct, story sets built apart from the good landscape, effects made of simple shapes, and near lights that turn the air into coloured fog. Cure these five once and most of the list below goes away.

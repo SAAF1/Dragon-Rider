@@ -28,6 +28,8 @@ export interface HudState {
   bars?: readonly Bar[];
   /** On the sly: whether light is about, and how sure the watch is, 0..1. */
   watch?: { near: boolean; seen: number } | undefined;
+  /** The one great foe: its strength stands across the top, marked where each part of the battle ends. */
+  boss?: { name: CopyKey; left: number } | undefined;
 }
 export interface Bar { name: CopyKey; left: number; foe: boolean }
 
@@ -75,6 +77,23 @@ class WorldMark {
   }
 }
 
+/** The strength of the one great foe, marked where each part of the battle ends, after plate 24. */
+class BossBar {
+  private readonly name = el('span');
+  private readonly fill = el('i');
+  readonly node = el('div', 'great', undefined, this.name, el('b', '', undefined, this.fill));
+  private readonly fade = new Fade(this.node);
+  private left = -1;
+
+  show(boss: { name: CopyKey; left: number } | undefined): void {
+    this.fade.set(!!boss);
+    if (!boss) return;
+    if (!this.name.textContent) this.name.textContent = t(boss.name);
+    const left = Math.round(boss.left * 200) / 200;
+    if (left !== this.left) this.fill.style.transform = `scaleX(${this.left = left})`;
+  }
+}
+
 /** Everything on screen during the story. It is empty unless there is something to say. After plates 23 and 24. */
 export class StoryHud {
   private readonly mission = el('section', 'mission');
@@ -118,6 +137,7 @@ export class StoryHud {
   private lit = false;
 
   private cardLeft = 0;
+  private readonly boss = new BossBar();
   private tallied = '';
   private readonly stopSpark: () => void;
 
@@ -127,7 +147,7 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.lesson.node, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.notices.node, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.boss.node, this.notices.node, low, side, this.curtain, this.card));
     this.eye.setAttribute('role', 'img');
     this.eyeFade = new Fade(this.eye);
     this.boutFade = new Fade(this.bout);
@@ -235,7 +255,7 @@ export class StoryHud {
     this.notices.show(news && !quiet && (danger || told) ? news.key : undefined, danger ? 'danger' : 'news', danger ? warned : told);
     if (news && (danger || told ? (news.left -= dt) <= 0 : (news.waited += dt) > STALE)) this.news.shift();
 
-    const guided = floor.ask('mission', this.missionLeft > 0 && !quiet && !covered);
+    const guided = floor.ask('mission', this.missionLeft > 0 && !state.boss && !quiet && !covered);
     if (guided) this.missionLeft -= dt;
     this.missionFade.set(guided);
 
@@ -255,6 +275,7 @@ export class StoryHud {
     this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted), floor.talking && !this.lesson.wanted);
     floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
+    this.boss.show(quiet || covered ? undefined : state.boss);
     this.showBout(quiet ? undefined : state.bars);
     this.showWatch(quiet || covered ? undefined : state.watch);
     this.instruments.show(quiet || covered ? undefined : state.flying || undefined, dt);

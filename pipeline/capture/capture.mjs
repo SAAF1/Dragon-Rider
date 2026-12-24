@@ -13,7 +13,7 @@ import { checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' }, eye: { type: 'string' }, vael: { type: 'string' }, dragon: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, settle: { type: 'string', default: '10' }, dist: { type: 'string', default: 'dist' }, duel: { type: 'string', default: '' } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' }, eye: { type: 'string' }, vael: { type: 'string' }, dragon: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, settle: { type: 'string', default: '10' }, dist: { type: 'string', default: 'dist' }, tear: { type: 'string', default: '' }, duel: { type: 'string', default: '' } },
 });
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const { shots, extraViews, currentMilestone } = json('src/core/shots.json');
@@ -49,7 +49,7 @@ async function capture(shot) {
   page.on('pageerror', (e) => errors.push(String(e)));
   let probe = null;
   try {
-    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&settle=${args.settle}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}${shot.eye ? `&eye=${shot.eye}` : ''}${args.vael ? `&vael=${args.vael}` : ''}${args.dragon ? `&dragon=${args.dragon}` : ''}${args.duel ? `&duel=${args.duel}` : ''}`, { timeout: 180_000 });
+    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&settle=${args.settle}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}${shot.eye ? `&eye=${shot.eye}` : ''}${args.vael ? `&vael=${args.vael}` : ''}${args.dragon ? `&dragon=${args.dragon}` : ''}${args.tear ? `&tear=${args.tear}` : ''}${args.duel ? `&duel=${args.duel}` : ''}`, { timeout: 180_000 });
     await page.waitForFunction(() => window.__DRAGONSKY__, null, { timeout: 400_000 });
     probe = await page.evaluate(() => window.__DRAGONSKY__ ?? null);
     await page.screenshot({ path: join(out, `${shot.id}.png`), timeout: 120_000 });

@@ -4,7 +4,7 @@
  *   npx vite build && node pipeline/capture/look.mjs --views deck,stairs [--light day,blue,storm] [--burst] [--renderer webgpu] [--out renders/look] [--dist dist]
  *   node pipeline/capture/look.mjs --size 960x540 --settle 3 --eye=-1601,285.1,518.6,-1590,284.6,525
  *
- * --aside turns the sun, in degrees from the middle of the view. --cost lists what each picture is made of. --burst takes four pictures 0.1 s apart. Views are listed in places.json: the numbers are where the eye is and what it looks at.
+ * --aside turns the sun, in degrees from the middle of the view. --quality is the player's graphics setting. --cost lists what each picture is made of. --burst takes four pictures 0.1 s apart. Views are listed in places.json: the numbers are where the eye is and what it looks at.
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,13 +12,13 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { checkBudget } from './budget.mjs';
+import { budgetFor, checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
   options: {
     views: { type: 'string', default: '' }, eye: { type: 'string' }, light: { type: 'string', default: 'day' }, burst: { type: 'boolean', default: false }, renderer: { type: 'string', default: 'webgl' },
-    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, act: { type: 'string' }, after: { type: 'string', default: '0' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' },
+    out: { type: 'string', default: 'renders/look' }, dist: { type: 'string', default: 'dist' }, size: { type: 'string', default: '1280x720' }, settle: { type: 'string', default: '5' }, time: { type: 'string', default: '60' }, act: { type: 'string' }, after: { type: 'string', default: '0' }, workers: { type: 'string', default: '4' }, cost: { type: 'boolean', default: false }, aside: { type: 'string' }, quality: { type: 'string', default: 'balanced' },
   },
 });
 /** The story's own moods, as in src/light/moods.ts. aside: degrees from the middle of the view to the sun. */
@@ -40,7 +40,7 @@ const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Num
 mkdirSync(out, { recursive: true });
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const WEBGPU = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
-const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
+const budgets = budgetFor(JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8')), args.quality);
 const started = Date.now(), since = () => `${((Date.now() - started) / 1000).toFixed(0)} s`;
 const queue = args.light.split(',').flatMap((light) => chosen.map(([id, eye]) => ({ light, id, eye })));
 let failed = false;
@@ -49,6 +49,7 @@ async function work() {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(args.renderer === 'webgpu' ? WEBGPU : [])] });
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(600_000);
+  await page.addInitScript((quality) => localStorage.setItem('dragonsky.settings', JSON.stringify({ quality })), args.quality);
   let errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 600)));
   page.on('pageerror', (e) => errors.push(String(e)));
