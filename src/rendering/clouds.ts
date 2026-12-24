@@ -422,13 +422,14 @@ export class Clouds {
         If(t.greaterThan(end).or(clear.lessThan(0.015)), () => { Break(); });
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).mul(u.short).toVar();
-        // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
+        // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line. What is close by keeps some
+        // cloud before it, or a wing would cut a clear hole into the white
         const place = this.field.heaped(p);
         const bank = { floor: place.floor.toVar(), tall: place.tall.toVar(), cover: place.cover.toVar() } as unknown as Bank;
         // Inside a thunderhead the nearest cloud is a thin veil, or there would be nothing to see but grey: its billows show some way off
         const veil = mix(float(1), smoothstep(-60, 420, t).pow(1.6), this.field.tempest.mul(smoothstep(1500, 2000, p.y)));
         const field = this.field.field(p, true, t, bank).toVar();
-        const thick = clamp(field, 0, 1).mul(smoothstep(0, 90, stop.sub(t))).mul(veil).toVar();
+        const thick = clamp(field, 0, 1).mul(smoothstep(0, min(stop.mul(0.7), 90), stop.sub(t))).mul(veil).toVar();
         If(thick.greaterThan(0.004), () => {
           // The nearest billows shade each other, so they are read in full; further off the outline is enough
           const near = this.field.thickness(p.add(SUN.direction.mul(9)) as Vec3, true, t, bank).toVar();
