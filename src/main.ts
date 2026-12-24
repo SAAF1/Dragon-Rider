@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
-  const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
@@ -64,13 +64,12 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
+  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load('vael').then(async (dragon) => [dragon, await Rider.load(dragon)] as const), CloudField.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
-  const rider = await Rider.load(vael);
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
@@ -330,7 +329,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf() }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf(), wild }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Footprint } from './terrainMeadow';
-import type { RockInstance, RockLods } from './terrainRocks';
+import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
 export const CLOSE_TILE = 17;
@@ -21,7 +21,7 @@ const PATIENCE = 2.5;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
 interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean }
-interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[] }
+interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; /** How far blocks may stand out: little on small rocks. */ relief: number }
 interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeometry; index: THREE.BufferAttribute; mesh: THREE.Mesh; cells: Set<Cell>; changed: boolean }
 export interface Near { print: Footprint; centre: THREE.Vector3; radius: number }
 
@@ -80,7 +80,7 @@ export class CloseRock extends THREE.Group {
       mesh.receiveShadow = true;
       this.add(mesh);
       this.formations.push(formation);
-      for (const instance of rock.instances) this.rocks.push({ formation, instance });
+      for (const instance of rock.instances) this.rocks.push({ formation, instance, relief: 1 });
     }
   }
 
@@ -119,7 +119,9 @@ export class CloseRock extends THREE.Group {
     this.busy = false;
 
     const near: { cell: Cell; far: number }[] = [];
+    const hollow = hollowRound(eye, this.rocks.map((r) => r.instance));
     for (const rock of this.rocks) {
+      if (hollow && rock.instance !== hollow) continue;
       if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE_REACH) continue;
       if (!rock.cells) {
         if (performance.now() > until) {
@@ -146,7 +148,15 @@ export class CloseRock extends THREE.Group {
         break;
       }
       if (cell.level >= 0) this.drop(cell);
-      if (!this.build(cell, level)) break; // full: the furthest go without
+      // When it is full the furthest go without
+      let built = this.build(cell, level);
+      while (!built && near.at(-1)!.cell !== cell) {
+        const last = near.pop()!.cell;
+        if (last.level < 0) continue;
+        this.drop(last);
+        built = this.build(cell, level);
+      }
+      if (!built) break;
       this.shown.add(cell);
       cell.rock.formation.cells.add(cell);
       cell.rock.formation.changed = true;
@@ -208,7 +218,7 @@ export class CloseRock extends THREE.Group {
           for (let m = 0; m < 3; m++) out[k + 8 + m] = mix(colour, 3, m);
           out[k + 11] = turn[0]; out[k + 12] = turn[1]; out[k + 13] = turn[2];
           // Level ground belongs to the grass, and nothing may grow through a floor or a wall
-          let rise = heightAt(this.heights, x, y, z, nx, ny, nz) * DEPTH * smooth(0.78, 0.5, ny);
+          let rise = heightAt(this.heights, x, y, z, nx, ny, nz) * DEPTH * cell.rock.relief * smooth(0.78, 0.5, ny);
           for (const { print: { inverse, low, high } } of cell.prints) {
             q.set(x, y, z).applyMatrix4(inverse);
             rise *= smooth(0.3, 2.8, Math.hypot(Math.max(low.x - q.x, 0, q.x - high.x), Math.max(low.y - q.y, 0, q.y - high.y), Math.max(low.z - q.z, 0, q.z - high.z)));
@@ -275,6 +285,7 @@ export class Space {
 function cut(rock: Rock): void {
   const { source } = rock.formation, { matrix } = rock.instance;
   const position = source.getAttribute('position'), normal = source.getAttribute('normal'), map = source.getAttribute('uv'), tint = source.getAttribute('color'), index = source.getIndex()!;
+  rock.relief = Math.min(matrix.getMaxScaleOnAxis() * 3.5, 1);
   const count = position.count, turned = new THREE.Matrix3().getNormalMatrix(matrix);
   const shell: Shell = { points: new Float32Array(count * 3), normals: new Float32Array(count * 3), uv: new Float32Array(count * 2), colour: new Float32Array(count * 3), index: Uint32Array.from(index.array) };
   for (let i = 0; i < count; i++) {

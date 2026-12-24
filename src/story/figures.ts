@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Figure } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, mx_noise_float, mx_worley_noise_float, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
@@ -18,7 +19,10 @@ function heroShadows(object: THREE.Object3D): void {
 async function finished(name: string): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[] } | undefined> {
   if (!hasAsset(name)) return undefined;
   const { scene, animations } = await loadAsset(name);
-  scene.traverse((node) => { if (/_LOD[1-9]$/.test(node.name)) node.visible = false; });
+  // The camera is seldom close enough for the finest level, and the shadows never are
+  const lod = new THREE.LOD(), levels = [0, 1, 2].map((i) => scene.getObjectByName(`${name}_LOD${i}`)).filter((node) => node !== undefined);
+  levels.forEach((node, i) => lod.addLevel(node, [0, 4.5, 25][i]));
+  scene.add(lod);
   heroShadows(scene);
   return { object: scene, clips: animations };
 }
@@ -45,32 +49,12 @@ export function solidMesh(pieces: THREE.BufferGeometry[], side: THREE.Side = THR
   return mesh;
 }
 
-/** Bat-like canvas wings on brass spars, 6 m across, with the bar that Kael holds. Origin at the harness, nose towards +z. */
-export async function loadGlider(): Promise<THREE.Object3D> {
-  const model = await finished('kael_glider');
-  if (model) return model.object;
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const pieces: THREE.BufferGeometry[] = [];
-  const BRASS = 0x8a6a34;
-  for (const s of [1, -1]) {
-    const root = v(s * 0.12, 0, 0.1), wrist = v(s * 1.15, 0.3, 0.55);
-    const tips = [v(s * 3.05, 0.42, 0.25), v(s * 2.85, 0.3, -0.55), v(s * 2.2, 0.18, -1.15), v(s * 1.25, 0.06, -1.45), v(s * 0.1, -0.02, -1.25)];
-    pieces.push(rod(root, wrist, 0.035, BRASS), ...tips.slice(0, 4).map((t) => rod(wrist, t, 0.022, BRASS)));
-    const cloth: number[] = [];
-    const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => cloth.push(...a.toArray(), ...b.toArray(), ...c.toArray());
-    for (let i = 0; i + 1 < tips.length; i++) {
-      // Canvas hangs in a shallow curve between two spars
-      const edge = tips[i]!.clone().lerp(tips[i + 1]!, 0.5).lerp(wrist, 0.16);
-      edge.y += 0.06;
-      tri(wrist, tips[i]!, edge); tri(wrist, edge, tips[i + 1]!);
-    }
-    tri(wrist, tips[4]!, root);
-    const sheet = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cloth, 3));
-    pieces.push(paint(sheet, 0xb79a6b));
-    pieces.push(rod(v(s * 0.55, 0.12, 0.35), v(s * 0.28, -0.62, 0.62), 0.008, 0x3a2f22));
-  }
-  pieces.push(rod(v(-0.36, -0.62, 0.62), v(0.36, -0.62, 0.62), 0.02, 0x5a3a22), rod(v(0, 0, 0.35), v(0, 0, -1.25), 0.03, 0x5a3a22));
-  return solidMesh(pieces, THREE.DoubleSide);
+/** Kael's canvas glider: snaps open, then soars. */
+export async function loadGlider(): Promise<Figure> {
+  const glider = await Figure.load('kael_glider');
+  if (!glider) throw new Error('No model of the glider');
+  glider.detail = 0.4;
+  return glider;
 }
 
 /** The obsidian egg with its glowing veins. glow is how bright they are, crack how far it has opened. */

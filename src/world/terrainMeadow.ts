@@ -18,6 +18,8 @@ export interface Cell {
   /** Running total of area, for picking an even spread of places. */
   areas: Float32Array;
   seed: number;
+  /** 1 in a hollow that never dries, where moss and ferns grow and grass hardly does. */
+  damp: number;
   scattered: (Float32Array | undefined)[];
 }
 
@@ -50,10 +52,12 @@ function split(a: Corner, b: Corner, c: Corner, flat: THREE.Vector3, bins: Map<s
 
 /** The level ground of one copy of a rock, cut into cells. */
 export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance): Cell[] {
-  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal'), index = geometry.getIndex()!;
+  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal'), index = geometry.getIndex()!, tint = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
   const turn = new THREE.Matrix3().getNormalMatrix(rock.matrix);
   const count = position.count;
   const points = new Float32Array(count * 3), ups = new Float32Array(count);
+  let soaked = 0;
+  for (let i = 0; tint && i < count; i++) soaked = Math.max(soaked, tint.getZ(i));
   const p = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i).applyMatrix4(rock.matrix).toArray(points, i * 3);
@@ -85,7 +89,7 @@ export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance):
       areas[t] = total;
     }
     const seed = [...key].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    return { centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(p).length() / 2 + 0.6, area: total, triangles, areas, seed, scattered: [] };
+    return { centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(p).length() / 2 + 0.6, area: total, triangles, areas, seed, damp: soaked, scattered: [] };
   });
 }
 

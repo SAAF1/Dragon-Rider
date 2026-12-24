@@ -3,6 +3,7 @@ import { stillAir, windAt } from '../physics/wind';
 import { Buildings } from './architecture';
 import type { WorldPart } from './index';
 import { CloseRock } from './closeRock';
+import { gladePrints } from './glade';
 import { Grass } from './terrainGrass';
 import { cliffHeights, grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint } from './terrainMeadow';
@@ -77,7 +78,7 @@ export async function buildMeadows(): Promise<WorldPart> {
           if (o instanceof RockLods) lods.push(o);
           if (o instanceof RockLods) for (const rock of o.instances) hosts!.push({ rock, geometry: (o.children[0] as THREE.InstancedMesh).geometry });
         });
-        prints = footprints(world);
+        prints = [...footprints(world), ...gladePrints()];
         object.add(close = new CloseRock(lods, heights, prints));
       }
       close!.update(camera);
@@ -92,8 +93,10 @@ export async function buildMeadows(): Promise<WorldPart> {
         }
       }
       seen.sort((a, b) => a.distance - b.distance);
-      grass.update(seen, blocked);
-      undergrowth.update(camera.position, frustum, cards, seen, blocked);
+      const shade = (x: number, y: number, z: number) => cards?.shade(x, y, z) ?? 0;
+      // The undergrowth goes first: it finds the trees, and grass grows thin under those.
+      undergrowth.update(camera.position, frustum, cards, seen, blocked, shade);
+      grass.update(seen, blocked, shade);
     },
   };
 }
