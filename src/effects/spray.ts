@@ -18,19 +18,25 @@ const at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vect
 const off = () => (Math.random() - 0.5) * 2;
 const { smoothstep, lerp } = THREE.MathUtils;
 
+/** The falls that throw off spray for an eye, and with how much of their might. terrainWater.ts leaves the foot of these to it. */
+export function sprayed(falls: readonly Course[], eye: Vec3): { fall: Course; strength: number }[] {
+  const found: { fall: Course; strength: number }[] = [];
+  for (const fall of falls) {
+    if (fall.half[0]! * 2 < 4) continue; // brook.ts has those
+    const strength = 1 - smoothstep(distanceTo(fall, eye), SPRAY_WHOLE, SPRAY_SEEN);
+    if (strength > 0.02) found.push({ fall, strength });
+  }
+  found.sort((a, b) => b.strength - a.strength).splice(MOST);
+  return found;
+}
+
 /** What leaves a great waterfall on its way: it is this that makes it stand in the air, and not hang there like a curtain. */
 export class FallSpray {
   private readonly near = new Map<Course, { owed: number[]; strength: number }>();
 
   /** One second of a fall's spray counts as four purses, which are emptied piece by piece, however long a picture takes. */
   update(pool: Pool, falls: readonly Course[], eye: Vec3, dt: number): void {
-    const found: { fall: Course; strength: number }[] = [];
-    for (const fall of falls) {
-      if (fall.half[0]! * 2 < 4) continue; // brook.ts has those
-      const strength = 1 - smoothstep(distanceTo(fall, eye), SPRAY_WHOLE, SPRAY_SEEN);
-      if (strength > 0.02) found.push({ fall, strength });
-    }
-    found.sort((a, b) => b.strength - a.strength).splice(MOST);
+    const found = sprayed(falls, eye);
     for (const fall of this.near.keys()) if (!found.some((f) => f.fall === fall)) this.near.delete(fall);
     for (const { fall, strength } of found) {
       const known = this.near.get(fall), owed = known?.owed ?? [Math.random(), Math.random(), Math.random(), Math.random()];

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
-import { THRIFT } from './thrift';
+import { FILM, THRIFT } from './thrift';
 import { Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
@@ -25,8 +25,8 @@ export const CLOSE = { share: 1, reach: uniform(CLOSE_REACH) };
 const ROOM = 108_000, CELL_ROOM = [7000, 2600, 2600, 2600] as const;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
-/** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
-const PATIENCE = 2;
+/** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall, and right after a cut to another view. */
+const PATIENCE = 2, AT_A_CUT = 70;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
 /** Coarse triangles with longer edges than this are cut into pieces, which are sorted into cells one by one: a cliff has triangles of thirty metres, and
@@ -213,10 +213,12 @@ export class CloseRock extends THREE.Group {
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
     const share = THRIFT.share * CLOSE.share;
+    const { cut: jumped } = FILM;
+    FILM.cut = false;
     if (moved < 1.5 && !this.busy && Math.abs(share - this.share) < 0.12) return;
     this.share = share;
     // After a cut to another place everything is built at once
-    const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
+    const until = moved > 40 ? Infinity : performance.now() + (jumped ? AT_A_CUT : PATIENCE);
     this.at.copy(eye);
     this.busy = false;
     if (this.job && this.goOn(until) === 'later') return;

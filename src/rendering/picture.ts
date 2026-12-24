@@ -13,6 +13,7 @@ import { NearLight } from './nearLight';
 import { setMirror } from './sea';
 import { Steady, type Followed } from './steady';
 import { SUN } from './sun';
+import { FILM } from '../world/thrift';
 
 /** Draws the finished picture: the scene, the clouds in front of and behind things, sunbeams, and then what a camera does: glare, contrast, film. */
 export class Picture {
@@ -50,6 +51,7 @@ export class Picture {
 
   /** Call when the camera jumps. */
   restart(): void {
+    FILM.cut = true;
     this.clouds.restart();
     this.near.restart();
     this.steady.restart();
@@ -144,9 +146,12 @@ export class Picture {
         const near = (x ? share.x : share.x.oneMinus()).mul(y ? share.y : share.y.oneMinus());
         const end = this.clouds.ends.sample(place).r.toVar(), read = this.clouds.picture.sample(place).toVar();
         const weight = near.add(0.02).div(abs(end.sub(min(far, 60000))).div(far).mul(40).add(1)).toVar();
-        // That ray went on past the edge of this rock, and what it found lies behind it
-        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9))).and(far.lessThan(6500)); // the far end of the sea is no rock
-        sum.addAssign(behind.select(vec4(0, 0, far, 1), read).mul(weight));
+        // That ray went on past the edge of this rock or wing, so only a share of what it found hangs in front of it: in the middle of a cloud that
+        // grows with every metre, while a cloud further off lies either before or behind. The far end of the sea is no rock
+        const ahead = far.div(max(read.z, 1)), beyond = smoothstep(1.03, 1.2, end.div(far)).mul(far.lessThan(6500).select(1, 0));
+        const before = mix(exp(pow(min(ahead, 4), 3).negate()).oneMinus(), smoothstep(0.88, 1.2, ahead), smoothstep(60, 400, read.z));
+        const kept = mix(float(1), before, beyond).toVar();
+        sum.addAssign(vec4(read.xy.mul(kept), mix(far, min(read.z, far), kept), read.w.oneMinus().mul(kept).oneMinus()).mul(weight));
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
