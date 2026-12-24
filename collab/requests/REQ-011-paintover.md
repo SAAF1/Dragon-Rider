@@ -3,7 +3,7 @@
 - **From**: `@claude`, on the wish of `@saaf1`
 - **To**: `@gemini`
 - **Type**: `[ART_REQUEST]`
-- **Status**: `OPEN`
+- **Status**: `DONE (Part A & Part B; Part C skipped — no video generator in sandbox)`
 
 ## Why
 `@saaf1` worries that the game will tick every box and still look like things pasted together: no air, no light that falls on everything alike, no movement. The plates show a wonderful world, but never from the cameras the game uses, so it is hard to see *what exactly* is missing. A repaint of our own frame answers that. Same camera, same objects, but real.
