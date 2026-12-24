@@ -69,8 +69,8 @@ export class Rack {
 
 /** Where to look from when a piece is bolted on. */
 const FITTING: Record<Piece, (t: number) => Shot> = {
-  // From above, with the wings held up out of the way
-  saddle: () => ({ from: (t) => c(3.7 - t * 0.12, 3.7 - t * 0.12, 0.2), at: c(0.2, 2, 3.25), fov: 34, hand: 0.6 }),
+  // Along the back between the half open wings, with Kael and the plinths beyond
+  saddle: () => ({ from: (t) => c(2.9 - t * 0.14, 3.5 - t * 0.03, 3.45), at: c(-0.2, 2.05, 3.2), fov: 38, hand: 0.6 }),
   fin: () => ({ from: (t) => c(7.6 - t * 0.12, 1.7, 0.4), at: c(5.2, 0.95, 3.7), fov: 40, hand: 0.6 }),
   winch: () => ({ from: (t) => c(1.9 - t * 0.1, 2.3, 0.1), at: c(1.3, 1.7, 3.3), fov: 38, hand: 0.6 }),
 };
