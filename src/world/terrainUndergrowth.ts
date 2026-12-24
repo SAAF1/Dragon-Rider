@@ -10,22 +10,14 @@ import { AIR } from '../light/worldField';
 import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
-import { HANDOVER, PlantCards, plantKind, REAL_WITHIN, stature } from './terrainPlants';
+import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, stature, treeKind } from './terrainPlants';
 import { MOSS, type Sod } from './terrainSod';
-import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, treeShape, type TreeKind } from './terrainSprigs';
+import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind } from './terrainSprigs';
 
 /** Trees closer than this have every branch. */
 const TREE_DETAIL = 42;
 /** Fallen leaves lie under trees closer than this. */
 const LITTER = 40, LITTER_KIND = 15;
-/** The way the wind has bent the trees, as a turn from +x. */
-const BENT = -Math.atan2(AIR.wind.value.y, AIR.wind.value.x);
-/** Which tree stands for which card. On bare tops the wind leaves more pines and dead wood. */
-const KINDS: readonly TreeKind[] = ['oak', 'pine', 'birch', 'snag'];
-function treeKind(card: number, seed: number): TreeKind {
-  const luck = (seed * 37.7) % 1;
-  return luck < 0.08 ? 'snag' : card % 4 === 3 || luck > 0.86 ? 'pine' : card % 4 === 2 ? 'birch' : 'oak';
-}
 /** Numbers per plant: x, y, z, size, turn, seed, tone, glow. */
 const PLANT = 8;
 
@@ -116,11 +108,11 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   const place = varying(attribute<'vec2'>('uv', 'vec2').add(vec2(flower, 0)));
   const image = texture(sheet, place);
   // Mipmaps wear leaves away with distance, so the cut loosens to keep crowns full.
-  const cut = varying(mix(float(0.5), float(0.2), smoothstep(10, 110, range)));
+  const cut = varying(mix(float(0.5), float(0.27), smoothstep(14, 120, range)));
   const wood = varying(step(0.5, nature.z).mul(step(nature.z, 1.5)));
   const view = normalize(positionWorld.sub(cameraPosition));
   const broadside = dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), view).abs();
-  const loose = crown ? cut.add(float(1).sub(smoothstep(0.12, 0.42, broadside)).mul(0.6)).add(smoothstep(0.015, 0.04, length(fwidth(place))).mul(3)) : cut;
+  const loose = crown ? cut.add(float(1).sub(smoothstep(0.2, 0.55, broadside)).mul(0.6)).add(smoothstep(0.015, 0.04, length(fwidth(place))).mul(3)) : cut;
   material.opacityNode = max(image.a.sub(loose).div(fwidth(image.a).max(0.03)).add(0.5).clamp(0, 1), step(0.5, wood));
 
   const normal = normalize(varying(spin(attribute<'vec3'>('normal', 'vec3'))));
@@ -128,10 +120,12 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   // Every plant leans to straw or to blue-green, and every spray in it differs a little.
   const warm = fract(seed.mul(7.3)).mul(crown ? 0.75 : 0.25), tone = nature.w;
   const varied = varying(vec3(warm.mul(0.26).add(0.84), tone.mul(0.1).add(0.9), float(1.06).sub(warm.mul(0.3))).mul(tone.mul(0.5).add(0.7)).mul(look.z));
-  const light = varying(nature.y);
+  // Deep in a crown it is about four times as dark as on top of it.
+  const light = varying(crown ? pow(nature.y, 1.35) : nature.y);
   const petal = varying(step(HEAD - 0.5, nature.z));
   // The scans are of glossy southern leaves. These stand in salt wind.
-  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, crown ? 0.52 : 0.68).mul(crown ? vec3(0.94, 0.9, 0.74) : vec3(1.08, 1, 0.84));
+  const crisp = crown ? image.rgb.mul(image.rgb.dot(vec3(0.3, 0.6, 0.1)).mul(5).add(0.45).min(1.5)) : image.rgb;
+  const dull = mix(vec3(dot(crisp, vec3(0.3, 0.6, 0.1))), crisp, crown ? 0.56 : 0.6).mul(crown ? vec3(0.94, 0.9, 0.74) : vec3(0.86, 0.84, 0.72));
   const colour = mix(dull, image.rgb, petal).mul(mix(mix(varied, vec3(1), petal.mul(0.85)), vec3(0.62, 0.6, 0.6), wood)).mul(light).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.78);
@@ -191,7 +185,7 @@ export class Undergrowth extends THREE.Group {
   constructor(sheet: THREE.Texture, grain: Grain, sod: Sod) {
     super();
     const wood = leafMaterial(sheet, grain, 1, true), soft = leafMaterial(sheet, grain, 2.2, false);
-    this.trees = Object.fromEntries(KINDS.map((kind, i) => [kind, [new Stand(treeShape(kind, 31 + i * 10, false), wood, 6), new Stand(treeShape(kind, 31 + i * 10, true), wood, 40)]])) as Record<TreeKind, Stand[]>;
+    this.trees = Object.fromEntries(TREE_KINDS.map((kind) => [kind, [new Stand(treeShape(kind, TREE_SEED[kind], false), wood, 6), new Stand(treeShape(kind, TREE_SEED[kind], true), wood, 40)]])) as Record<TreeKind, Stand[]>;
     this.shrubs = [71, 72].map((seed, i) => new Stand(shrubShape(seed, i === 1), wood, 70));
     this.litter = new Stand(litterShape(), leafMaterial(sheet, grain, 0, false, true), 170);
     this.low = {
@@ -213,10 +207,10 @@ export class Undergrowth extends THREE.Group {
       const until = REAL_WITHIN[kind];
       if (distance >= until || !frustum.intersectsSphere(sphere.set(sphere.center.set(x, y + tall / 2, z), tall * 0.8))) return;
       const size = tall * (1 - THREE.MathUtils.smoothstep(distance, until * (1 - HANDOVER), until));
-      const seed = Math.abs(x * 12.9898 + z * 78.233) % 1, glow = card >= 100 ? 1 : 0;
+      const seed = placeSeed(x, z), glow = card >= 100 ? 1 : 0;
       near.push({ distance, put: () => {
         if (kind === 'tree') {
-          const [full, simple] = this.trees[treeKind(card, seed)], bent = BENT + (seed - 0.5) * 1.1;
+          const [full, simple] = this.trees[treeKind(card, seed)], bent = bentAt(seed);
           if (distance > TREE_DETAIL || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
         } else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
         // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.

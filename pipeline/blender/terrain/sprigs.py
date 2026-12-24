@@ -32,12 +32,19 @@ SPRIGS = [
     ("pink", (768, 1024, 256, 256)),
     ("daisy", (1024, 1024, 256, 256)),
     ("clover", (1280, 1024, 256, 256)),
+    ("oak", (512, 1280, 256, 256)),
+    ("pine", (768, 1280, 256, 256)),
+    ("birch_tree", (1024, 1280, 256, 256)),
+    ("snag", (1280, 1280, 256, 256)),
     ("needles", (1536, 1024, 512, 512)),
     ("birch", (0, 1536, 512, 512)),
     ("twigs", (512, 1536, 512, 512)),
     ("litter", (1024, 1536, 512, 512)),
     ("pale", (1536, 1536, 512, 512)),
 ]
+
+# Taken by pipeline/capture/treeCards.mjs, from trees that wear the rest of this sheet.
+TREES = ["oak", "pine", "birch_tree", "snag"]
 
 
 def scan(slug, colour, alpha, resolution="2k"):
@@ -258,6 +265,8 @@ def build():
         "daisy": tint(crop(daisies, (0.46, 0.2, 0.79, 0.5)), (1.5, 1.5, 1.42), 0.8), "clover": crop(sorrel, (0.0, 0.4, 0.43, 0.84)),
         "needles": needles(9), "birch": spray(little, 14, 260, 19, twigs=9, bark=(92, 74, 62)), "twigs": bare(11), "litter": litter(big, 12),
     }
+    taken = common.RAW / "tree_cards.png"
+    trees = Image.open(taken).convert("RGBA") if taken.exists() else Image.new("RGBA", (1024, 256))
     sheet = np.zeros((SHEET, SHEET, 4), np.float32)
     for name, (x, y, w, h) in SPRIGS:
         if name in ("bark", "pale"):
@@ -267,8 +276,12 @@ def build():
             if name == "pale":  # Birch: chalky, with dark scars.
                 card[..., :3] = np.clip((card[..., :3] - 0.16) * 3.1, 0.05, 0.86)
         else:
-            picture, card = pictures[name], Image.new("RGBA", (w, h))
-            k = min((w - 8) / picture.width, (h - 4) / picture.height)
+            if name in TREES:  # Photographs of the game's own trees, which already fill their squares.
+                picture = trees.crop((TREES.index(name) * 256, 0, (TREES.index(name) + 1) * 256, 256))
+            else:
+                picture = pictures[name]
+            card = Image.new("RGBA", (w, h))
+            k = 1 if name in TREES else min((w - 8) / picture.width, (h - 4) / picture.height)
             picture = picture.resize((int(picture.width * k), int(picture.height * k)), Image.LANCZOS)
             flat = name in ("cream", "pink", "daisy", "clover", "litter")
             card.paste(picture, ((w - picture.width) // 2, (h - picture.height) // 2 if flat else h - picture.height))

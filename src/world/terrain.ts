@@ -29,10 +29,11 @@ async function loadDressing(name: Formation): Promise<Dressing> {
 export async function buildTerrain(): Promise<WorldPart> {
   const object = new THREE.Group();
   const names = Object.keys(formationPlacements(() => 0, rng(1))) as Formation[];
-  const [grain, sod, plantSheet, ...loaded] = await Promise.all([
+  const [grain, sod, plantSheet, sprigs, ...loaded] = await Promise.all([
     grainTextures(),
     sodTextures(),
     loadTexture('terrain_plants'),
+    loadTexture('terrain_sprigs'),
     ...names.map(async (name) => {
       const [gltf, baked, dressing] = await Promise.all([loadAsset(name), loadTexture(`terrain_${name}`), loadDressing(name)]);
       return { name, gltf, baked, dressing };
@@ -55,7 +56,7 @@ export async function buildTerrain(): Promise<WorldPart> {
   };
   const layout = formationPlacements(reach, rng(7));
 
-  const plants = new PlantCards(plantSheet);
+  const plants = new PlantCards(plantSheet, sprigs);
   const falls: { fall: Fall; at: Placement }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
     const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod), rockMaterial(baked, grain, sod, true));

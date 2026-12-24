@@ -7,6 +7,7 @@ export const SPRIG = {
   fern_a: [1024, 0, 256, 1024], fern_b: [1280, 0, 256, 1024], bark: [1536, 0, 512, 1024],
   heather_a: [0, 1024, 256, 512], heather_b: [256, 1024, 256, 512],
   cream: [512, 1024, 256, 256], pink: [768, 1024, 256, 256], daisy: [1024, 1024, 256, 256], clover: [1280, 1024, 256, 256],
+  oak: [512, 1280, 256, 256], pine: [768, 1280, 256, 256], birch_tree: [1024, 1280, 256, 256], snag: [1280, 1280, 256, 256],
   needles: [1536, 1024, 512, 512], birch: [0, 1536, 512, 512], twigs: [512, 1536, 512, 512], litter: [1024, 1536, 512, 512], pale: [1536, 1536, 512, 512],
 } as const;
 type Sprig = keyof typeof SPRIG;
@@ -153,6 +154,14 @@ export const HABITS = {
   },
 } satisfies Record<string, Habit>;
 export type TreeKind = keyof typeof HABITS;
+export const TREE_KINDS: readonly TreeKind[] = ['oak', 'pine', 'birch', 'snag'];
+export const TREE_SEED: Record<TreeKind, number> = { oak: 31, pine: 41, birch: 51, snag: 61 };
+/** How much of the world a tree's photograph shows, for a tree one unit tall. */
+export const TREE_CARD = { wide: 1.44, tall: 1.04 } as const;
+/** The photograph of a tree in terrain_sprigs: x, y, width, height as shares. Taken by pipeline/capture/treeCards.mjs. */
+export function treePicture(kind: TreeKind): [number, number, number, number] {
+  return SPRIG[kind === 'birch' ? 'birch_tree' : kind].map((n) => n / SHEET) as [number, number, number, number];
+}
 
 /**
  * A tree about one unit tall. Branches leave along the wood they grow from and bend away from it, thinning at every fork so
