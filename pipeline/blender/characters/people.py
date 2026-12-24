@@ -14,6 +14,7 @@ import numpy as np
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import build_dragon as build
 import common
+import faces
 import finish
 import hair
 import kael
@@ -401,7 +402,7 @@ def animate(name, only=None, looks=()):
     grip = lambda s: (f"hand_{s}", palm[s] * k, person.spread[s], person.way[f"hand_{s}"])
     sockets = finish.add_sockets(rig, {"hand_R": grip("R"), "hand_L": grip("L"), **{n: (b, np.multiply(at, k), y, z) for n, (b, at, y, z) in who.get("sockets", {}).items()}})
     finish.tell(rig, told)
-    common.export([rig, *(bpy.data.objects[f"{name}_LOD{i}"] for i in range(3)), *sockets], name, animations=True)
+    common.export([rig, *faces.open_up(name), *(bpy.data.objects[f"{name}_LOD{i}"] for i in range(3)), *sockets], name, animations=True)
 
 
 if __name__ == "__main__":
