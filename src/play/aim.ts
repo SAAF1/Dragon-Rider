@@ -54,7 +54,7 @@ export class Aim {
       this.heading = wrap(s.heading + off);
       // The bank whose pull turns it that fast. Its roll takes a moment, so it levels out a little before it is there
       const rate = (off - s.headingRate * 0.24) / TURN;
-      pilot.roll = clamp(-Math.atan((rate * Math.max(s.airspeed, 8)) / G) / T.bank, -1, 1);
+      pilot.roll = clamp(-Math.atan((rate * Math.max(s.airspeed, 8)) / (G * (T.carve ?? 1))) / T.bank, -1, 1);
     }
     if (this.climbing) {
       this.climb = clamp(this.climb + look.y, -T.dive, T.climb);

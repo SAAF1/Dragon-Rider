@@ -5,7 +5,7 @@ import type { Rider } from '../characters/rider';
 import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
-import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
+import { RIDDEN, idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt, type Jet, type Thermal } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
@@ -117,7 +117,7 @@ export class FlightSession {
     const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.jets = [...JETS, ...(from?.jets ?? [])];
     this.thermals = [...THERMALS, ...(from?.thermals ?? [])];
-    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning);
+    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning ?? RIDDEN);
     this.state = this.flyer.state;
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
@@ -208,7 +208,7 @@ export class FlightSession {
     const { wish, state: s } = this;
     Object.assign(wish, pilot);
     if (this.flyer.guided !== undefined) wish.look = undefined;
-    this.chase.aim.steer(wish, s, passed);
+    this.chase.aim.steer(wish, s, passed, this.flyer.tuning);
     if (this.flyer.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);

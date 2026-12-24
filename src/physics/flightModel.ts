@@ -80,6 +80,8 @@ export interface Tuning {
   trim: number;
   /** Push of the wind behind a canvas wing that is slower than its cruise, in m/s per second. None while it pulls up. */
   tailwind?: number;
+  /** How much harder it turns than its bank alone would make it. */
+  carve?: number;
   /** 1 for wings that beat, 0 for a frame that can only glide. */
   beats: number;
   /** How quickly it rolls into a turn, where 1 is a bare dragon, and what share of a blow it shrugs off. */
@@ -106,12 +108,14 @@ export const TUNING: Tuning = {
   trim: 0,
   beats: 1,
 };
+/** Vael with Kael on their back: quicker into a turn than any wild dragon, because a player feels every tenth of a second. */
+export const RIDDEN: Tuning = { ...TUNING, agile: 2, carve: 1.25 };
 /**
  * Kael's canvas glider: about 10 m forwards for each metre down, and nothing to climb with but rising air. The wind fills the canvas from behind
  * and has it at 27 m/s within a few seconds, so that nobody has to wait on the way.
  */
 export const GLIDER: Tuning = {
-  lift: 0.13, maxLoad: 3.2, drag: 0.0014, induced: 1, thrust: 0, thrustEnds: 56, cruise: 28, tailwind: 7,
+  lift: 0.13, maxLoad: 3.2, drag: 0.0014, induced: 1, thrust: 0, thrustEnds: 56, cruise: 28, tailwind: 7, carve: 1.8,
   climb: 28 * DEG, dive: 40 * DEG, bank: 60 * DEG, ceiling: 3300, trim: -6 * DEG, beats: 0, agile: 1.5,
 };
 
@@ -225,7 +229,7 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
     + (T.induced * lift * lift) / Math.max(speed * speed, 60)
     + s.flare * 0.0075 * density * speed * speed + s.stall * 0.9;
 
-  const lx = ux * cosBank + rx * Math.sin(s.bank), ly = uy * cosBank, lz = uz * cosBank + rz * Math.sin(s.bank);
+  const aside = Math.sin(s.bank) * (T.carve ?? 1), lx = ux * cosBank + rx * aside, ly = uy * cosBank, lz = uz * cosBank + rz * aside;
   air.x += (fx * (thrust - drag) + lx * lift) * dt;
   air.y += (fy * (thrust - drag) + ly * lift - G) * dt;
   air.z += (fz * (thrust - drag) + lz * lift) * dt;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLIDER, idlePilot, startFlight, STEP, stepFlight, TUNING, wrap, type Tuning } from '../src/physics/flightModel';
+import { GLIDER, idlePilot, startFlight, STEP, stepFlight, RIDDEN, TUNING, wrap, type Tuning } from '../src/physics/flightModel';
 import { Aim } from '../src/play/aim';
 
 const FRAME = 1 / 60, calm = { x: 0, y: 0, z: 0 };
@@ -25,7 +25,7 @@ describe('the mouse', () => {
     for (const x of [0.05, -0.4, 1]) expect(fly(TUNING, x, 0, 1.1).viewAtOnce).toBeCloseTo(x, 5);
   });
   it('is followed by whoever flies, who gets there soon and does not weave about', () => {
-    for (const T of [TUNING, GLIDER]) for (const x of [0.3, -0.8]) {
+    for (const T of [TUNING, RIDDEN, GLIDER]) for (const x of [0.3, -0.8]) {
       const { trace, aim } = fly(T, x, 0, 8);
       expect(aim.turning).toBe(true);
       const arrived = trace.find(({ t, off }) => t > 0 && Math.abs(off) < 0.06)!;

@@ -80,7 +80,7 @@ const STRIKES = [0.14, 0.24];
 /** Middle of the fish from the middle of the palm, in metres: away from the palm, towards the thumb, towards the fingertips. */
 const FISH_IN_HAND = { x: 0.034, y: 0, z: 0.075 };
 /** Metres that the hook flies from the glider to a fish. */
-const REACH = 17;
+const REACH = 30;
 
 const v = new THREE.Vector3(), way = new THREE.Vector3();
 const shade = new THREE.Color();
