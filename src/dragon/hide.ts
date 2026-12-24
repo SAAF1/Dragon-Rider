@@ -17,9 +17,7 @@ type Float = THREE.Node<'float'>;
 export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722)).toVar();
-  // Files whose blue is full have lost red on export (older ones: build_dragon.finish() now keeps it). There a point counts as open when it is lighter than the scales round it
-  const round = dot(texture(source.map!).level(float(6)).rgb, vec3(0.2126, 0.7152, 0.0722));
-  const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
+  const open = data.r.toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
   const wet = max(AIR.soaked(normalWorldGeometry.y as Float, open), AIR.drenched(positionWorld as Vec3)).toVar();

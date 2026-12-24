@@ -10,7 +10,7 @@ describe.each(['vael', 'vael_hatchling', 'ignis_maw', 'crimson_drake', 'cinder_b
   /** Square metres of each material. */
   const areas = (level: number) => {
     const node = doc.getRoot().listNodes().find((n) => n.getName() === `${name}_LOD${level}`)!, out: Record<string, number> = {};
-    const [x, y, z] = node.getSkin()!.getInverseBindMatrices()!.getElement(0, []) as [number, number, number], metres = Math.hypot(x, y, z);
+    const [x, y, z] = node.getSkin()!.getInverseBindMatrices()!.getElement(0, new Array<number>(16)), metres = Math.hypot(x!, y!, z!);
     const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()], corners = new Triangle(a, b, c);
     for (const part of node.getMesh()!.listPrimitives()) {
       const at = part.getAttribute('POSITION')!, index = part.getIndices()!.getArray()!, kind = part.getMaterial()!.getName();
