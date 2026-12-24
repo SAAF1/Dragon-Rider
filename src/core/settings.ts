@@ -5,12 +5,16 @@ export type Quality = (typeof QUALITIES)[number];
 export const DPR_CAP: Record<Quality, number> = { performance: 1, balanced: 1.5, cinematic: 2 };
 export const SHADOW_SIZE: Record<Quality, number> = { performance: 1024, balanced: 2048, cinematic: 4096 };
 
+/** Slider positions from 0 to 1. */
+export interface Volumes { music: number; effects: number; ambience: number }
+
 export interface Settings {
   quality: Quality;
   invertPitch: boolean;
+  volumes: Volumes;
 }
 
-export const DEFAULTS: Settings = { quality: 'balanced', invertPitch: false };
+export const DEFAULTS: Settings = { quality: 'balanced', invertPitch: false, volumes: { music: 0.7, effects: 0.9, ambience: 0.85 } };
 const KEY = 'dragonsky.settings';
 
 /** Accepts anything, including damaged or outdated saves, and returns valid settings. */
@@ -21,9 +25,14 @@ export function parseSettings(raw: string | null): Settings {
   } catch {
     // Damaged save: fall through to the defaults.
   }
+  const volume = (bus: keyof Volumes) => {
+    const saved: unknown = data?.volumes?.[bus];
+    return typeof saved === 'number' && saved >= 0 && saved <= 1 ? saved : DEFAULTS.volumes[bus];
+  };
   return {
     quality: QUALITIES.includes(data?.quality as Quality) ? (data!.quality as Quality) : DEFAULTS.quality,
     invertPitch: typeof data?.invertPitch === 'boolean' ? data.invertPitch : DEFAULTS.invertPitch,
+    volumes: { music: volume('music'), effects: volume('effects'), ambience: volume('ambience') },
   };
 }
 
@@ -31,7 +40,7 @@ export function loadSettings(): Settings {
   try {
     return parseSettings(localStorage.getItem(KEY));
   } catch {
-    return { ...DEFAULTS }; // Storage can be blocked in private windows.
+    return parseSettings(null); // Storage can be blocked in private windows.
   }
 }
 

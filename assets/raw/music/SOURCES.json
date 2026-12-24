@@ -1,0 +1,106 @@
+{
+  "files": {
+    "calm_flight.ogg": {
+      "loop": [
+        6.66,
+        146.3236
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/shades-of-a-forest",
+          "title": "Shades of a Forest",
+          "author": "Tsorthan Grove",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/shades_of_a_forest_loop.flac"
+        }
+      ]
+    },
+    "fight.ogg": {
+      "loop": [
+        25.26,
+        97.26
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/determined-pursuit-epic-orchestra-loop",
+          "title": "Determined Pursuit (epic orchestra loop)",
+          "author": "Emma_MA",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/determined_pursuit_loop.wav"
+        }
+      ]
+    },
+    "grotto.ogg": {
+      "loop": [
+        0.0,
+        76.8
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/lonely-echoes",
+          "title": "Lonely Echoes",
+          "author": "Tsorthan Grove",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/lonely_echoes_loop_0.flac"
+        }
+      ]
+    },
+    "last_fight.ogg": {
+      "loop": [
+        0.0,
+        123.4286
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/boss-battle-music",
+          "title": "Boss Battle Music",
+          "author": "Juhani Junkala (SubspaceAudio)",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/Juhani%20Junkala%20-%20Epic%20Boss%20Battle%20%5BSeamlessly%20Looping%5D.wav"
+        }
+      ]
+    },
+    "title.ogg": {
+      "loop": [
+        7.92,
+        85.57
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/fantasy-orchestral-theme",
+          "title": "Fantasy Orchestral Theme",
+          "author": "Joth",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/FantasyOrchestralTheme_1.mp3"
+        }
+      ]
+    },
+    "village_night.ogg": {
+      "loop": [
+        0.0,
+        78.5472
+      ],
+      "changes": "trimmed, blended at the loop, level set to -18 LUFS",
+      "sources": [
+        {
+          "page": "https://opengameart.org/content/medieval-exploration",
+          "title": "Medieval: Exploration",
+          "author": "RandomMind",
+          "licence": "CC0 1.0",
+          "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+          "file": "https://opengameart.org/sites/default/files/Exploration_0.mp3"
+        }
+      ]
+    }
+  }
+}

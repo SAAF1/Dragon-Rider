@@ -1,7 +1,10 @@
 import * as THREE from 'three/webgpu';
 import './ui/style.css';
+import { audio } from './audio';
+import { findFalls, VILLAGE } from './audio/places';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
+import { strayView } from './core/stray';
 import { Dragon } from './dragon/dragon';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -28,7 +31,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void> }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -38,8 +41,9 @@ async function main(): Promise<void> {
   bootScreen(ui, 'ui.boot.loading');
   const settings = loadSettings();
   const shotId = params.get('shot');
-  const shot = shotId ? viewById(shotId) : undefined;
-  if (shotId && !shot) throw new Error(`Unknown or unavailable shot: ${shotId}`);
+  let shot = shotId ? viewById(shotId) : undefined;
+  const stray = params.get('stray');
+  if (shotId && !shot && !stray) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
@@ -83,13 +87,24 @@ async function main(): Promise<void> {
   resize();
   addEventListener('resize', resize);
 
-  if (shot) {
+  if (stray) {
+    // A random place, hour and weather, as a flight would meet it
+    shot = strayView(Number(stray), gatherSolids(world.object));
     show(shot);
+    const [x, y, z] = shot.camera.position, weather = new Weather(regionsOf(), MOODS.arches_golden, Number(stray) * 2.4);
+    for (let t = shot.time - 30; t < shot.time; t++) weather.update(x, y, z, t);
+    atmosphere.follow(weather.now, weather.heading);
+    atmosphere.light.become(weather.now, true);
+  }
+  if (shot) {
+    if (!stray) show(shot);
     ui.replaceChildren();
     await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position);
     return;
   }
 
+  audio.world(findFalls(world.object), VILLAGE);
+  audio.start(settings.volumes);
   await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show });
 }
 
@@ -110,6 +125,9 @@ interface Stage extends View3D {
   show: (view: View) => void;
 }
 
+/** Each part of the world with the weather of its plate. */
+const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
+
 /** The title screen and the flights that start from it. */
 async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -121,7 +139,6 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   let rocks: Collider | undefined;
   const effects = new FlightEffects();
   scene.add(effects.object);
-  const regions = Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
   let weather: Weather | undefined;
 
   const look = (id: ZoneId) => {
@@ -133,34 +150,41 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     flight?.controls.dispose();
     flight = weather = undefined;
     effects.clear();
+    audio.pause(false);
+    audio.flight(null);
+    audio.mood('title');
     look(zone);
     titleScreen(ui, settings, zone, {
       zone: look,
       settings: (s) => {
         saveSettings(s);
         applySettings(s);
+        audio.setVolumes(s.volumes);
       },
       fly: take,
     });
   };
   const take = () => {
     rocks ??= gatherSolids(world);
-    weather = new Weather(regions, atmosphere.mood, atmosphere.heading, clock);
+    weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
     const session = new FlightSession(camera, vael, rocks, effects, still.matches);
     const controls = new Controls(canvas, () => {
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
       controls.setActive(false);
+      audio.pause(true);
       flight.pause = pauseDialog(ui, settings.invertPitch, {
         resume: () => {
           flight!.pause = undefined;
           controls.setActive(true);
+          audio.pause(false);
         },
         title,
       });
     });
     flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
     controls.setActive(true);
+    audio.mood('calm_flight');
   };
 
   look(zone);
@@ -168,6 +192,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   title();
 
   if (params.has('probe') || params.has('film')) {
+    window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
@@ -231,6 +256,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
     else advance(dt);
     draw();
+    audio.listen(camera);
   });
 }
 

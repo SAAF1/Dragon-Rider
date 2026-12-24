@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
 import type { Dragon, FlightAttitude } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { steadyMotion } from '../dragon/flight';
@@ -178,6 +179,7 @@ export class FlightSession {
     motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
     motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
     this.dragon.fly(drawn, motion, passed, spin);
+    audio.flight(s);
     this.chase.update(drawn, s, this.impact, (x, z) => swellHeight(x, z, time), time, passed);
     this.impact = 0;
     const sea = swellHeight(drawn.x, drawn.z, time);
