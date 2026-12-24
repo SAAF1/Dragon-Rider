@@ -101,13 +101,14 @@ const point = new THREE.Vector3();
 export function project(at: THREE.Vector3, camera: THREE.PerspectiveCamera, out: Seen): Seen {
   out.away = camera.position.distanceTo(at);
   point.copy(at).applyMatrix4(camera.matrixWorldInverse);
-  const behind = point.z > -0.1;
+  const behind = point.z > -0.1, side = point.x < 0 ? -1 : 1;
   point.applyMatrix4(camera.projectionMatrix);
   let { x, y } = point;
-  if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
+  // What lies behind is shown at the left or right, where the player has to turn, and never at the bottom, where speech is
+  if (behind) { x = side; y = -0.2; }
   const reach = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.88);
-  out.outside = behind ? true : reach > 1;
-  if (out.outside && reach > 0) { x /= reach; y /= reach; }
+  out.outside = behind || reach > 1;
+  if (out.outside) { x /= reach; y /= reach; }
   out.turn = Math.atan2(x * view.width, y * view.height);
   out.x = (x + 1) * 0.5 * view.width;
   out.y = (1 - y) * 0.5 * view.height;
@@ -146,7 +147,7 @@ export class Shy {
     }
     const room = 0.03 * view.height;
     for (const { fade, box } of this.parts) {
-      fade.set(!box || !places.some(({ x, y, outside }) => !outside && x > box.left - room && x < box.right + room && y > box.top - room && y < box.bottom + room));
+      fade.set(!box || !places.some(({ x, y }) => x > box.left - room && x < box.right + room && y > box.top - room && y < box.bottom + room));
     }
   }
 }

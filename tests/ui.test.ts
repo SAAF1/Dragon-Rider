@@ -1,3 +1,4 @@
+import { PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { afterEach, describe, expect, it } from 'vitest';
 import copy from '../content/copy.json';
 import { lookup } from '../src/core/copy';
@@ -5,6 +6,7 @@ import { parseSettings } from '../src/core/settings';
 import { bindKeys, changedKeys, FOOT_KEYS, KEYS, rebind, STEER_KEYS } from '../src/play/controls';
 import { byAuthor, CREDITS } from '../src/ui/credits';
 import { zoneAt } from '../src/ui/flightScreens';
+import { nowhere, project, view } from '../src/ui/hudParts';
 import { nextBox, type Box } from '../src/ui/menus';
 import { hasRoost, journalText, roostOf, sceneIndex } from '../src/ui/roostState';
 import { ACTS, SCENES } from '../src/story/session';
@@ -72,6 +74,26 @@ describe('moving through a menu', () => {
   it('prefers what lies straight ahead', () => {
     const from = box(0, 100), all = [box(200, 40), box(260, 100)];
     expect(nextBox(from, all, 'right')).toBe(1);
+  });
+});
+
+describe('marks in the world', () => {
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.3, 1000);
+  camera.updateMatrixWorld();
+  const at = (x: number, y: number, z: number) => project(new Vector3(x, y, z), camera, nowhere());
+  it('stand on what they mark', () => {
+    const seen = at(0, 0, -50);
+    expect([seen.x, seen.y, seen.outside, seen.away]).toEqual([view.width / 2, view.height / 2, false, 50]);
+  });
+  it('wait at the edge on the side to turn to', () => {
+    for (const z of [-5, 0, 50]) {
+      expect(at(80, 0, z)).toMatchObject({ outside: true });
+      expect(at(80, 0, z).x).toBeGreaterThan(view.width * 0.9);
+      expect(at(-80, 0, z).x).toBeLessThan(view.width * 0.1);
+    }
+  });
+  it('never cover the speech when the goal is behind', () => {
+    for (const [x, y] of [[0, 0], [3, -40], [-3, 40]] as const) expect(at(x, y, 60).y).toBeLessThan(view.height * 0.7);
   });
 });
 

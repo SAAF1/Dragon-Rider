@@ -65,6 +65,7 @@ await Promise.all([0, 1].map(async () => {
       for (const size of args.size.split(',')) {
         const [width, height] = size.split('x').map(Number);
         await page.setViewportSize({ width, height });
+        if (go) await page.evaluate(() => window.__ADVANCE__(1)); // places the marks for the new size
         await pace(0, 1);
         await page.evaluate(async () => {
           const gl = document.querySelector('canvas').getContext('webgl2');
