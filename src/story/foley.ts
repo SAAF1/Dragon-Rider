@@ -19,7 +19,7 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
   // The growl in the dark comes first, then the fight; and when the last lynx is gone, only the hum of the egg
   a1_defend: (w) => (!w.fight ? { mood: 'tension', level: 0.55 } : w.fight.repelled < w.fight.pack.length ? { mood: 'fight', fade: 1 } : { mood: null, fade: 4 }),
   a1_hatch: (w) => (w.egg.heat.value > 0.02 ? { mood: null, fade: 1.5 } : { mood: 'grotto', level: w.chick.shown ? 0.9 : 0.6 }),
-  a2_tithe: () => ({ mood: 'village_night', level: 1 }),
+  a2_tithe: () => ({ mood: 'village_night', level: 1.2 }),
   a2_first_catch: () => ({ mood: 'calm_flight' }),
   a2_growing: () => ({ mood: 'grotto' }),
   a2_lanterns: (w) => ({ mood: 'tension', level: 0.6 + 0.6 * (w.watch?.seen ?? 0) }),
@@ -27,7 +27,7 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
   a2_raid: (w) => (w.raid && w.routed > 1 ? { mood: null, fade: 5 } : { mood: 'fight', fade: 1.5 }),
   a2_horn: (w) => ({ mood: 'village_night', level: w.ride ? 0.5 : 0.7, fade: 4 }),
   a3_ascent: (w) => (w.hero.position.y < 1440 && w.ride ? { mood: 'calm_flight', level: 0.55 } : { mood: 'academy', now: true, fade: 2 }),
-  a3_welcome: () => ({ mood: 'academy', level: 1 }),
+  a3_welcome: () => ({ mood: 'academy', level: 1.2 }),
   a3_trials: (w) => (w.ride ? { mood: 'soar', fade: 2 } : { mood: 'academy', level: 0.75 }),
   a3_armory: () => ({ mood: 'academy', level: 0.6 }),
   a3_spar: (w) => (w.rain.strength > 0.3 ? { mood: 'tension', fade: 5, level: 1.1 } : w.run || w.skirmish.fight ? { mood: 'duel', fade: 1.5 } : { mood: 'academy', level: 0.5 }),
@@ -171,7 +171,7 @@ export class Foley {
     // Scenes set a tune when they begin; the score has the last word
     const { mood, level = 1, ...change } = cue;
     audio.mood(mood, change);
-    audio.score(level * (w.hud.speaking ? 0.68 : 1));
+    audio.score(level * (w.hud.speaking ? 0.8 : 1));
   }
 
   /** Echoes, and cloud round the head. */
