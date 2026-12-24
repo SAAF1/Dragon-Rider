@@ -30,6 +30,7 @@ import sculpt
 from creatures.paint import Canvas, smooth
 from maw import Maw, dress_lids, eye_parts, marked_eye
 from photo import Camera, Projection, canvas_blur, matched
+from weights import Volume
 
 SIZE = 4096  # of the raw sculpt's texture once the picture is on it
 # file: camera (photo.guessed() and photo.fitted()), picture, whether its backdrop is plain grey
@@ -308,7 +309,10 @@ RAGGED = ("ignis_maw",)     # with torn wings
 # Where the right horn is broken off, and which way it went on from there, in the rest pose
 BROKEN = {"ignis_maw": ((-0.66, -1.22, 2.73), (-0.55, 0.75, 0.35))}
 EMBERS = ("ignis_maw",)     # fire shows through their hide
+BLUNT = ("ignis_maw",)      # wing fingers that the sculpt ends without claws
 CLUB = ("ignis_maw",)       # a tail that ends in spikes, not in skin like Vael's
+# Whose trunk and legs get weights of their own. Not tried on Ignis-Maw, who stands askew
+FOLDING = ("crimson_drake", "cinder_blood")
 plain = importer.paint
 
 
@@ -448,6 +452,10 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
         data[..., 2] = fire
         build.save(folder, "skin_orm", data)
         return paths
+    # Torn spots of the sculpt measure as thin as wing skin and would glow with the light behind them. An arm is never thin
+    for a, z in ARM:
+        t = np.clip((v - a) @ (z - a) / ((z - a) @ (z - a)), 0, 1)
+        deep = np.maximum(deep, 1.2 * importer.THIN[1] * smooth(0.30, 0.17, np.linalg.norm(v - a - t[:, None] * (z - a), axis=1)))
     paths = plain(baked, uv, v, f, n, deep, slot, folder, None)  # for its veins, thickness and surface
     dark, vein_colour = LOOK[rival]
     size = len(baked["DIFFUSE"])
@@ -474,6 +482,32 @@ TARGETS, model, fitted = (importer.TARGET, importer.HEAD_TARGET), build.model, i
 
 
 find_eye, plain_eye, material, unwrap, bake, reduced, finish = importer.find_eye, importer.eye_parts, build.material, importer.unwrap, importer.bake, importer.reduced, build.finish
+
+
+def pointed(out, rig, long=0.6):
+    """Let the fingers of the wings run out into claws, where the sculpt ends them blunt. long: metres that taper off."""
+    for bone in [b for b in rig.names if b.startswith("wing_finger")]:
+        mine = np.flatnonzero((out["w"][:, rig.names.index(bone)] > 0.5) & (out["slot_v"] == 1))
+        a, z = (np.asarray(x, float) for x in rig.bones[bone][:2])
+        way = (z - a) / np.linalg.norm(z - a)
+        p = out["v"][mine]
+        far = p[np.argmax(p @ way)]
+        near = p[np.linalg.norm(p - far, axis=1) < 1.1 * long]
+        back = near[(far - near) @ way > 0.6 * long]
+        end = near[(far - near) @ way < 0.12].mean(0)
+        if len(back) < 3:
+            continue
+        axis = end - back.mean(0)
+        axis /= np.linalg.norm(axis)
+        q = p - end
+        along = q @ axis
+        off = q - along[:, None] * axis
+        share = np.clip(1 + along / long, 0, 1)  # 0 where it begins to taper, 1 at the end
+        # Only the finger itself: skin that hangs further from its line stays
+        held = smooth(0.42, 0.24, np.linalg.norm(off, axis=1)) * (share > 0)
+        thin = 1 - held * (1 - np.sqrt(np.clip(1 - share, 0.0015, 1)))
+        out["v"][mine] = np.where((held > 0)[:, None], end + (along + held * share ** 2 * 0.22)[:, None] * axis + off * thin[:, None], p)
+        print(f"{bone}: {(held > 0.5).sum()} points drawn out to a claw")
 
 
 def broken_horn(out, start, along, rough=0.05):
@@ -568,6 +602,44 @@ def marked(mat, fire, ragged):
     return mat
 
 
+BLUR = {"spine": 0.16, "pelvis": 0.16, "tail": 0.16, "leg_front": 0.11, "leg_rear": 0.13, "leg_front_lower": 0.07, "leg_rear_lower": 0.08, "leg_rear_hock": 0.06, "leg_front_foot": 0.05, "leg_rear_foot": 0.05, "talon": 0.03}
+
+
+ARM = []  # upper arm and forearm of the left wing in the rest pose, from reweigh()
+
+
+def reweigh(v, n, f, w, bones, rig):
+    """Weights of trunk and legs, measured through the body. Taken from the nearest point of the template, the thighs got hold of the belly
+    and tore it when the legs fold back. Neck, head, wings and the rest of the tail keep theirs."""
+    joints = [np.asarray(bones[f"wing_{b}_L"][0], float) for b in ("shoulder", "elbow", "wrist")]
+    ARM[:] = zip(joints, joints[1:])
+    ours = [b for b in rig.names if b.startswith(("spine", "pelvis", "leg_", "talon_", "tail_01"))]
+    lines = {b: [bones[b][:2]] for b in ours}
+    other = np.flatnonzero(v[:, 0] > 0)
+    index = np.arange(len(v))
+    index[other] = len(v) + np.arange(len(other))
+    whole = np.concatenate([v, v[other] * [-1, 1, 1]]), np.concatenate([f, index[f][:, ::-1]])
+    # The trunk is far wider than its bones: ribs, belly and back get lines of their own
+    trunk = [b for b in ours if b.startswith(("spine", "pelvis", "tail_01"))]
+    middle = v[(v[:, 0] < 0.08)]
+    for b in trunk:
+        a, z = np.asarray(bones[b][0], float), np.asarray(bones[b][1], float)
+        ends = []
+        for p in (a, z):
+            here = middle[abs(middle[:, 1] - p[1]) < 0.12]
+            low = np.percentile(here[:, 2], 3) if len(here) else p[2] - 0.4
+            ends.append((p, max(p[2] - low, 0.1)))
+        for x, down in ((0, 0.75), (0.30, 0.70), (0.50, 0.40), (0, -0.30), (0.25, -0.22)):
+            for side in (1, -1):
+                lines[b].append(tuple(p + np.array([side * x * deep, 0, -down * deep]) for p, deep in ends))
+    kind = lambda b: next(BLUR[k] for k in sorted(BLUR, key=len, reverse=True) if b.startswith(k))
+    volume = Volume(*whole, lines, {b: kind(b) for b in lines}, cell=0.032, gaps=2)
+    new, col = volume.at(v, n), [rig.column[b] for b in volume.names]
+    out = w.copy()
+    out[:, col] = w[:, col].sum(1, keepdims=True) * new / np.maximum(new.sum(1, keepdims=True), 1e-6)
+    return out
+
+
 def make(name):
     for path in (common.RAW / f"{name}_base.glb", common.RAW / f"{name}_head_base.glb"):
         if path.exists():
@@ -587,6 +659,7 @@ def make(name):
     if name in HEAD:
         importer.LAP = head_graft.LAP = 0.15  # large triangles need a longer overlap, or the neck gapes at the join
     importer.scaly = lining
+    importer.reweigh = reweigh if name in FOLDING else None
     marks = common.RAW / f"{name}_base.marks.json"
     facts = name, TIPS[name], RIGHT.get(name), Fit.spine, marks.read_text() if marks.exists() else ""
     build.model = lambda *a, **k: kept("template", (), lambda: template(*a, **k))
@@ -607,6 +680,8 @@ def make(name):
 
     def finished(label, rig, out, mats):
         dress_lids(out, common.ROOT / ".cache" / f"{name}_sculpt" / "skin_colour.png", importer.LID_GRAIN)
+        if name in BLUNT:
+            pointed(out, rig)
         if name in BROKEN:
             global HEAD_BONE
             HEAD_BONE = rig.names.index("head")

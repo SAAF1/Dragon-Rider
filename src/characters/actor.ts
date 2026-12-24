@@ -192,7 +192,6 @@ export class Actor {
     }
     figure.object.position.copy(at);
     figure.object.rotation.set(0, this.heading, 0);
-    this.acting.undo();
     figure.step(dt);
     this.acting.update(this.heading, dt, time);
   }

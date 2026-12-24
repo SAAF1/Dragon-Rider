@@ -13,8 +13,10 @@ const BEATS = { idle: 0.2, work: 0.21 };
 /** How hot the fire inside is, 0..1. */
 const HEAT = { rest: 0.24, angry: 0.5, roar: 0.85, breath: 1, slam: 0.72, tired: 0.1, calm: 0.03 };
 /** When something comes of a move, in seconds of its own time: the breath burns from the first to the second, and the wings are down. */
-const FLAME = [0.55, 1.8] as const;
-const DOWN = 1.08;
+export const FLAME = [0.55, 1.8] as const;
+export const DOWN = 1.08;
+/** Seconds of its own time until its tail comes across. */
+export const LASH = 0.62;
 
 const turned = new THREE.Vector3();
 

@@ -7,7 +7,7 @@ import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { LIGHT } from '../light/surroundings';
-import { cleared } from './clearings';
+import { Gaze } from './gaze';
 import { FoliageMaterial } from './foliageMaterial';
 import type { RockInstance } from './terrainRocks';
 import { TREE_CARD, treePicture, type TreeKind } from './terrainSprigs';
@@ -106,6 +106,10 @@ export class PlantCards extends THREE.Group {
   /** Trees by the plots of ground their crowns reach over: x, y, z, how far. */
   private readonly trunks = new Map<string, [number, number, number, number][]>();
   private readonly drawn: THREE.InstancedMesh;
+  /** Every plant that is shown somewhere, and how many: x, y, z, size, and within which distance it is hidden. drawn holds those in the picture. */
+  private readonly placed: THREE.InstancedMesh;
+  private readonly gaze = new Gaze();
+  private shown = 0;
   private readonly casters: THREE.InstancedMesh;
   private readonly time = uniform(0);
   private assigned = '';
@@ -172,13 +176,15 @@ export class PlantCards extends THREE.Group {
     };
     this.drawn = build(LIMIT, material);
     this.drawn.receiveShadow = true;
+    this.placed = build(LIMIT, material);
+    this.placed.removeFromParent();
     this.casters = build(SHADOW_LIMIT, caster);
     this.casters.castShadow = true;
     this.casters.layers.set(SHADOW_ONLY_LAYER);
   }
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
-    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows: rows.filter(([, x, y, z]) => !cleared(local.set(x, y, z).applyMatrix4(rock.matrix))), shown: 0 })));
+    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows, shown: 0 })));
   }
 
   /** Nothing grows here any more: a drum round a point, so many metres high above and below. For floors that are built on rock. */
@@ -248,13 +254,18 @@ export class PlantCards extends THREE.Group {
   }
 
   /** Call after the rocks have been updated: it uses their distance and visibility. */
-  update(_camera: THREE.Camera, time: number): void {
+  update(camera: THREE.Camera, time: number): void {
     this.time.value = time;
     const shares = this.hosts.map(({ rock }) => (rock.visible ? plantShare(Math.max(rock.distance - rock.radius * 0.6, 0)) : 0));
     const key = shares.join();
-    if (key === this.assigned) return;
+    const fresh = key !== this.assigned;
+    if (fresh) this.spread(shares);
     this.assigned = key;
+    if (this.gaze.moved(camera) || fresh) this.pick();
+  }
 
+  /** Choose which plants of every rock are shown. */
+  private spread(shares: readonly number[]): void {
     const wanted = this.hosts.reduce((sum, { rows }, i) => sum + Math.ceil(rows.length * shares[i]!), 0);
     const squeeze = Math.min(1, (LIMIT - this.hosts.length) / wanted);
     let shown = 0, cast = 0;
@@ -266,17 +277,34 @@ export class PlantCards extends THREE.Group {
       this.hosts[i]!.shown = share > 0 ? count : 0;
       const grow = Math.min(1.9, share ** -0.22);
       for (let k = 0; k < count && share > 0; k++) {
-        place(this.drawn, shown++, rock, rows[k]!, grow);
+        place(this.placed, shown++, rock, rows[k]!, grow);
         if (cast < SHADOW_LIMIT && rock.distance < 1500 && rows[k]![0] < VINES) place(this.casters, cast++, rock, rows[k]!, grow);
       }
     }
-    finish(this.drawn, shown);
+    this.shown = shown;
     finish(this.casters, cast);
+  }
+
+  /** Draw those of them that lie in the picture, and not so near that they are drawn with real shape. */
+  private pick(): void {
+    const { eye } = this.gaze, [from, to] = [this.placed, this.drawn], matrices = from.instanceMatrix.array, root = from.geometry.attributes.root!.array;
+    const copy = ['root', 'rect', 'look'].map((name) => ({ size: name === 'look' ? 2 : 4, from: from.geometry.attributes[name]!.array, to: to.geometry.attributes[name]!.array }));
+    let used = 0;
+    for (let i = 0; i < this.shown; i++) {
+      const wide = matrices[i * 16 + 5]!;
+      centre.set(root[i * 4]!, root[i * 4 + 1]! + wide / 2, root[i * 4 + 2]!);
+      const hidden = root[i * 4 + 3]! * (1 - HANDOVER) - 3;
+      if (Math.hypot(root[i * 4]! - eye.x, root[i * 4 + 1]! - eye.y, root[i * 4 + 2]! - eye.z) < hidden || !this.gaze.sees(centre, wide)) continue;
+      for (let k = 0; k < 16; k++) to.instanceMatrix.array[used * 16 + k] = matrices[i * 16 + k]!;
+      for (const c of copy) for (let k = 0; k < c.size; k++) c.to[used * c.size + k] = c.from[i * c.size + k]!;
+      used++;
+    }
+    finish(to, used);
   }
 }
 
 const helper = new THREE.Object3D();
-const local = new THREE.Vector3();
+const local = new THREE.Vector3(), centre = new THREE.Vector3();
 
 function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, row: PlantRow, grow: number): void {
   const [card, x, y, z, tall, turn, bright] = row;

@@ -241,11 +241,6 @@ export class Performance {
     return ahead(0, 6, -0.1);
   }
 
-  /** Before the clips move on. */
-  before(): void {
-    this.kael.acting.undo();
-  }
-
   /** After Kael has moved, and before anybody else does. */
   update(talk: Talk, dt: number, time: number): void {
     const { kael } = this, { cue } = talk;
@@ -286,6 +281,7 @@ export class Performance {
       if (acting.gaze) acting.gaze.at = look;
       // Kael's head is turned by Person, which knows more poses
       else if (!led && (this.spoke.size || look)) { acting.eyes = look; kael.hero.gaze = look; }
+      if (party === kael) this.handsTalk = party === speaker && acting.gesture === 'none' && !acting.lead && line!.voice !== 'whisper';
       if (party instanceof ActorParty) party.actor.speaking = party === speaker && acting.gesture === 'none' && line!.voice !== 'whisper';
     }
     // Kael's feet follow when the neck cannot
@@ -302,6 +298,9 @@ export class Performance {
     // In the end everybody looks after their own business again
     if (!this.filming && this.quiet > 2.5 && this.eyes.size) this.eyes.clear();
   }
+
+  /** Kael speaks, and the hands have nothing else to do. */
+  handsTalk = false;
 
   private get kaelActs(): boolean {
     const { hero } = this.kael;
@@ -438,14 +437,12 @@ export class Performance {
     const face = s.face;
     let best: Shot | undefined, most = -1;
     for (const [turn, near] of [[angle, 1], [angle * 0.6, 1], [angle * 1.5, 1], [angle, 0.75], [angle * 0.35, 0.85], [-angle * 0.4, 1], [-angle, 1]] as const) {
-      const shot = closeUp({ face, heading: toward }, right * turn, distance * near * s.size, { fov, low, drop });
+      const shot = closeUp({ get face() { return s.face; }, heading: toward }, right * turn, distance * near * s.size, { fov, low, drop });
       const eye = (shot.from as (t: number) => THREE.Vector3)(0), clear = this.free(face, eye, others);
       if (clear > most + 0.02) [best, most] = [shot, clear];
       if (clear >= 0.999) break;
     }
-    // It keeps up with a head that moves, a little late, like a hand that follows
-    const { at } = best!, start = face.clone();
-    return { ...best!, at: () => (at as THREE.Vector3).clone().addScaledVector(s.face.sub(start), 0.85), lag: 5 };
+    return best!;
   }
 
   private shoot(cue: Cue): void {

@@ -5,14 +5,15 @@ import type { Rider } from '../characters/rider';
 import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
-import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
-import { JETS, stillAir, THERMALS, windAt, type Jet, type Thermal } from '../physics/wind';
+import { RIDDEN, idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
+import { JETS, stillAir, THERMALS, windAt, type Air, type Jet, type Thermal } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
 import type { FlightEffects } from './flightEffects';
+import { WASH_REACH, WingWash } from '../effects/wash';
 import { Flyer } from './flyer';
 import type { Grapple } from './grapple';
 import type { Leap } from './leap';
@@ -27,8 +28,8 @@ const EDGE = WORLD_SIZE * 0.72;
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
 function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: number; but: string }): Solid[] {
   const solids: Solid[] = [];
-  const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
-    solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements });
+  const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, moves = false) => {
+    solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements, moves });
   };
   world.traverse((node) => {
     if (node instanceof RockLods) {
@@ -39,7 +40,7 @@ function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: numb
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
     } else if (node instanceof THREE.Mesh && node.userData.solid) {
       node.updateWorldMatrix(true, false);
-      add(node.geometry, node.matrixWorld);
+      add(node.geometry, node.matrixWorld, !!node.userData.moves);
     }
   });
   return solids;
@@ -54,7 +55,7 @@ export const gatherSolids = (world: THREE.Object3D, more: readonly { geometry: T
 
 /** Every rock and building as plain triangles where they stand, nine numbers each. */
 export function solidTriangles(world: THREE.Object3D): Float32Array {
-  const solids = solidsOf(world), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
+  const solids = solidsOf(world).filter((s) => !s.moves), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
   let at = 0;
   for (const { position, index, matrix: m } of solids) {
     for (let i = 0; i < index.length; i++) {
@@ -89,7 +90,7 @@ const facing = new THREE.Quaternion(), angles = new THREE.Euler();
 export class FlightSession {
   readonly state: FlightState;
   readonly notice: FlightNotice = { stall: false, edge: false, crash: false, thermal: false, jet: false };
-  private readonly flyer: Flyer;
+  readonly flyer: Flyer;
   private chase: ChaseCamera;
   /** Lets Kael jump off and be caught. Flights without one have no vault. */
   leap?: Leap | undefined;
@@ -101,6 +102,7 @@ export class FlightSession {
   private readonly wish = idlePilot();
   private gusting = false;
   private sore = 0;
+  private readonly wash: WingWash;
   private crashed = -Infinity;
   private impact = 0;
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
@@ -108,7 +110,7 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, private readonly calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[]; thermals?: readonly Thermal[]; tuning?: Tuning },
+    private readonly effects: FlightEffects, private readonly calm: boolean, private readonly from?: { at: Vec3; heading: number; jets?: readonly Jet[]; thermals?: readonly Thermal[]; tuning?: Tuning; /** More wind than the world has, added to what is there. */ gale?: ((at: Vec3, air: Air) => void) | undefined },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
@@ -117,8 +119,10 @@ export class FlightSession {
     const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.jets = [...JETS, ...(from?.jets ?? [])];
     this.thermals = [...THERMALS, ...(from?.thermals ?? [])];
-    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning);
+    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning ?? RIDDEN);
     this.state = this.flyer.state;
+    // Only rock and boards give dust and straw. What the sea gives is in flightEffects.ts
+    this.wash = new WingWash((p) => { const share = rocks.sweep(p, { x: p.x, y: p.y - WASH_REACH, z: p.z }, 0.05); return share < 1 ? p.y - share * WASH_REACH : undefined; });
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
 
@@ -128,14 +132,14 @@ export class FlightSession {
     const passed = Math.min(dt, LONGEST_FRAME);
     flyer.begin(passed);
     const { leap } = this, apart = leap?.away ? leap : undefined;
-    this.guide(apart ? apart.alone(s, passed) : pilot);
+    this.guide(apart ? apart.alone(s, passed) : pilot, passed);
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
     const line = apart ? undefined : this.grapple;
     line?.aim(s, flyer.guided === undefined, passed);
     if (line?.held) wish.roll = THREE.MathUtils.clamp(wish.roll + line.side * 1.2, -1, 1);
-    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => windAt(at, air, this.thermals, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => { windAt(at, air, this.thermals, this.jets); this.from?.gale?.(at, air); return air.wind; }, (x, z) => swellHeight(x, z, time))) {
       line?.pull(s);
       this.impact = Math.max(this.impact, bumper.impact);
       if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
@@ -146,6 +150,7 @@ export class FlightSession {
     const strength = Math.min(1, flyer.knock.length() / 24) * (bumper.wet ? 0.5 : 1);
     if (strength > 0.12 && strength > this.sore + 0.1) {
       this.sore = strength;
+      audio.play(bumper.wet ? 'splash' : 'knock', s.position, { gain: 0.3 + strength });
       s.stagger = Math.max(s.stagger, strength * 0.7);
       this.shaken(flyer.knock, strength);
     }
@@ -168,7 +173,9 @@ export class FlightSession {
     else this.chase.update(drawn, s, this.impact, water, time, passed);
     this.impact = 0;
     const sea = swellHeight(drawn.x, drawn.z, time);
-    this.effects.update(s, this.dragon.wingtips(), drawn.y - sea, sea, this.camera.position, time, passed);
+    const tips = this.dragon.wingtips();
+    this.effects.update(s, tips, drawn.y - sea, sea, this.camera.position, time, passed);
+    this.wash.update(s, drawn, tips, passed);
   }
 
   private accompany(leap: Leap, pilot: Pilot, water: (x: number, z: number) => number, time: number, passed: number): void {
@@ -204,9 +211,11 @@ export class FlightSession {
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
-  private guide(pilot: Pilot): void {
+  private guide(pilot: Pilot, passed: number): void {
     const { wish, state: s } = this;
     Object.assign(wish, pilot);
+    if (this.flyer.guided !== undefined) wish.look = undefined;
+    this.chase.aim.steer(wish, s, passed, this.flyer.tuning);
     if (this.flyer.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);
@@ -234,9 +243,15 @@ export class FlightSession {
     return this.flyer.guided;
   }
 
-  /** Keep something else in view as well. */
-  watch(at: Vec3 | undefined): void {
+  /** Keep something else in view as well. back: 0..1, how far to step back for it, for something huge. */
+  watch(at: Vec3 | undefined, back = 0): void {
     this.chase.interest = at;
+    this.chase.back = back;
+  }
+
+  /** Look past the dragon from so many metres to its right. */
+  peer(aside: number): void {
+    this.chase.aside = aside;
   }
 
   /** Begin a move, such as an attack. */

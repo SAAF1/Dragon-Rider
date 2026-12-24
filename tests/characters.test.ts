@@ -14,9 +14,9 @@ interface Cast { triangles: number[]; megabytes: number; clips: string[]; socket
 const CAST: Record<string, Cast> = {
   kael: {
     triangles: [62_000, 16_000, 1300], megabytes: 15.5,
-    clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
+    clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
     sockets: ['hand_R', 'hand_L', 'back', 'belt'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'],
-    grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw'], tall: ['head', 1.45, 1.55],
+    grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
     triangles: [12_000, 4100, 1000], megabytes: 6,
@@ -36,10 +36,15 @@ const VILLAGER = {
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
 CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
 /** Seen up close in the story, so their first level is richer. Astrid's counts her separate head, brows and lashes. */
-const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger'] };
+const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch', 'nod', 'offer'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger', 'nod', 'offer'] };
 CAST.astrid = { ...RIDER, triangles: [62_000, 15_500, 1200], megabytes: 16, tall: ['head', 1.47, 1.58] };
 CAST.soren = { ...RIDER, triangles: [42_000, 14_000, 1200], tall: ['head', 1.55, 1.68] };
 CAST.halvard = { ...VILLAGER, triangles: [45_000, 15_500, 1200], megabytes: 10, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
+
+/** In the background only, under goggles, so their faces never move. */
+const CADET = { ...RIDER, triangles: [10_100, 4300, 1200], megabytes: 4, clips: [...RIDER.clips, 'cheer'] };
+CAST.cadet_a = { ...CADET, tall: ['head', 1.55, 1.68] };
+CAST.cadet_b = { ...CADET, tall: ['head', 1.47, 1.58] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {
@@ -118,7 +123,7 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
     expect(loose).toBe(0);
   });
   it('has a face with every shape that moods and speech use, if it is a person', () => {
-    if (name.startsWith('crag')) return;
+    if (/^(crag|cadet)/.test(name)) return;
     for (const level of [0, 1]) {
       const mesh = node(`${name}_FACE${level}`).getMesh()!;
       const shapes = mesh.getExtras().targetNames as string[];
@@ -235,7 +240,7 @@ describe('Figure', () => {
 });
 
 describe("Vael's gear", () => {
-  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
+  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_saddle_cinder', 16_000, ['socket_seat', 'socket_horn']], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
     await MeshoptDecoder.ready;
     const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`);
     const nodes = doc.getRoot().listNodes();
@@ -256,7 +261,7 @@ describe('Things', () => {
     expect(nodes.sort()).toEqual(['storm_egg_cup', ...[1, 2, 3, 4, 5, 6].map((i) => `storm_egg_piece_${i}`)]);
   });
 
-  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
+  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['glider_pack', [11_000, 2700, 550]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
     const nodes = (await read(name)).listNodes();
     limits.forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
   });
@@ -284,6 +289,21 @@ describe.each(['crimson_drake', 'cinder_blood'])('%s flies with the same code as
     const stages = (root: typeof rival, own: string) => root.listNodes().find((n) => n.getName() === `${own}_rig`)!.getExtras().stages;
     expect(stages(rival, name)).toEqual(stages(vael, 'vael'));
     expect(rival.listMaterials().map((m) => m.getName()).filter((m) => m.endsWith('_membrane'))).toEqual([`${name}_membrane`]);
+  });
+  it('keeps its belly when the legs fold back', async () => {
+    const root = await read(name);
+    const joints = root.listSkins()[0]!.listJoints().map((j) => /^(leg|talon)_/.test(j.getName()));
+    const body = root.listNodes().find((n) => n.getName() === `${name}_LOD0`)!.getMesh()!.listPrimitives().find((p) => p.getMaterial()!.getName().endsWith('_skin'))!;
+    const [at, bones, shares] = ['POSITION', 'JOINTS_0', 'WEIGHTS_0'].map((k) => body.getAttribute(k)!);
+    let middle = 0, held = 0;
+    for (let i = 0; i < at!.getCount(); i++) {
+      if (Math.abs(at!.getElement(i, [])[0]!) > 0.004) continue;
+      const share = shares!.getElement(i, []);
+      middle++;
+      if (bones!.getElement(i, []).reduce((sum, j, k) => sum + (joints[j] ? share[k]! : 0), 0) > 0.35) held++;
+    }
+    expect(middle).toBeGreaterThan(100);
+    expect(held / middle).toBeLessThan(0.02);
   });
   it('fits the triangle budget', async () => {
     const nodes = (await read(name)).listNodes();

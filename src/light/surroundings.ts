@@ -21,6 +21,8 @@ const AROUND = 48, UP = 32;
 const ROCK: Rgb = [0.17, 0.152, 0.13], CLOUD = 0.82, WATER: Rgb = [0.006, 0.036, 0.041];
 /** On a print, grey cloth on a hero's shaded side comes out this many stops below the middle, never darker. */
 const BOARD = 2.1;
+/** And the edge that a lamp behind and above draws round a hero in the shade comes out this many stops below it. */
+const EDGE = 0.4;
 const HAZES = [0.7, 1.5, 3, 6, 12];
 const ROWS_PER_FRAME = 4;
 
@@ -92,7 +94,15 @@ export class Surroundings {
   private askedSun = new THREE.Vector3();
   private asking = false;
   /** Resolves when the map of open sky has been measured. */
-  ready: Promise<void> = Promise.resolve();
+  private ready: Promise<void> = Promise.resolve();
+  private answered = () => {};
+
+  /** Wait until the maps of open sky and of sunlight belong to the sun as it stands now. */
+  async settled(): Promise<void> {
+    await this.ready;
+    this.update();
+    while (this.asking) await new Promise<void>((resolve) => { this.answered = resolve; });
+  }
 
   constructor() {
     this.picture.wrapS = this.picture.wrapT = THREE.ClampToEdgeWrapping;
@@ -277,6 +287,7 @@ export class Surroundings {
           fill(this.sunlit, data.sunlit);
           this.asking = false;
           resolve();
+          this.answered();
         }
       };
     });
@@ -368,6 +379,14 @@ export class Surroundings {
     return hue.mul(max(enough.sub(here), 0).mul(0.8)) as Vec3;
   }
 
+  /** The light behind a hero: a thin bright edge in the colour of the sky that parts a dark shape from a dark ground. Fades where there is light enough. */
+  edge(p: Vec3, n: Vec3, present: Vec3): Vec3 {
+    const here = max(dot(present, vec3(0.2126, 0.7152, 0.0722)), 1e-4).toVar(), toEye = normalize(cameraPosition.sub(p)).toVar();
+    const rim = pow(max(dot(n, toEye), 0).oneMinus(), 3).mul(smoothstep(0, 0.75, dot(n, normalize(vec3(0, 1.1, 0).sub(toEye)))));
+    const enough = this.middle.mul(2 ** -EDGE).mul(this.openness(p).a.mul(0.7).add(0.3));
+    return mix(present.div(here), vec3(0.86, 0.96, 1.16), 0.5).mul(max(enough.sub(here.mul(0.045)), 0)).mul(rim) as Vec3;
+  }
+
   /** What a glossy surface at p mirrors from a direction. */
   mirror(p: Vec3, way: Vec3, roughness: Float): Vec3 {
     return Fn(() => {
@@ -408,7 +427,7 @@ export class SkyLight extends THREE.Light {
 
 type Builder = THREE.NodeBuilder & {
   material: THREE.Material;
-  context: { reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3 }; irradiance: Vec3 & { addAssign(n: unknown): void }; lightingModel: { indirectRadiance?(at: (way: Vec3, roughness: Float) => Vec3, b: unknown): void } };
+  context: { reflectedLight: { directDiffuse: Vec3; directSpecular: Vec3; indirectSpecular: Vec3 & { addAssign(n: unknown): void } }; irradiance: Vec3 & { addAssign(n: unknown): void }; lightingModel: { indirectRadiance?(at: (way: Vec3, roughness: Float) => Vec3, b: unknown): void } };
 };
 
 class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
@@ -420,7 +439,11 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
-    if (material.userData.hero) context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, context.irradiance));
+    if (material.userData.hero) {
+      const present = vec3(context.irradiance).toVar();
+      context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));
+      context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present).mul((material.userData.edge as number | undefined) ?? 1));
+    }
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
     if (!material.transparent && !material.userData.cut) {

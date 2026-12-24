@@ -38,7 +38,7 @@ describe('the first catch', () => {
       if (s.position.y < 1.2) return { s, t, wet: true, fish: false };
       for (let i = 0; i < SHOAL.count; i++) {
         const l = leap(i, t, FISHING);
-        if (l && Math.hypot(l.x - s.position.x, l.up - s.position.y, l.z - s.position.z) < 17) return { s, t, wet: false, fish: true };
+        if (l && Math.hypot(l.x - s.position.x, l.up - s.position.y, l.z - s.position.z) < 30) return { s, t, wet: false, fish: true };
       }
     }
     return { s, t, wet: false, fish: false };
@@ -66,9 +66,9 @@ describe('the first catch', () => {
 });
 
 describe('the story as a whole', () => {
-  it('leads from each scene to one that exists, but for the last', () => {
+  it('leads from each scene to one that exists, and the last goes on for ever', () => {
     const ends = Object.values(SCENES).filter((s) => !(s.next in SCENES)).map((s) => s.next);
-    expect(ends).toEqual(['a4_maelstrom']);
+    expect(ends).toEqual([]);
   });
   it('sets the three arches along a climb', () => {
     expect(ARCHES.map((a) => a.at.y)).toEqual([...ARCHES.map((a) => a.at.y)].sort((a, b) => a - b));

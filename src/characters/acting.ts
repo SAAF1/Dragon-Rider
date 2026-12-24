@@ -32,8 +32,7 @@ type Bone = (typeof FROM_CLIP)[number];
  * What a body adds to its clip while somebody talks or listens: a bearing that follows the mood, breath, small beats of the head with the words,
  * gestures of the hands, and eyes, then head, that go to whoever matters.
  *
- *   acting.undo();        // before the clip moves on: a clip at rest does not set its bones again, so ours would add up
- *   figure.step(dt);
+ *   figure.step(dt);      // takes away what was added last time
  *   acting.update(...);
  */
 export class Acting {
@@ -63,14 +62,13 @@ export class Acting {
   private readonly holding = { right: false, left: false };
   private beat = 0;
   private time = Math.random() * 60;
-  private readonly bones = new Map<Bone, { bone: THREE.Object3D; rest: THREE.Quaternion }>();
-  private changed = false;
+  private readonly bones = new Map<Bone, THREE.Object3D>();
 
   /** gaze is left out for a body whose head is turned by somebody else. */
   constructor(readonly body: THREE.Object3D, private readonly face: Expression, readonly gaze: Gaze | undefined, readonly right: Reach, readonly left: Reach) {
     for (const name of FROM_CLIP) {
       const bone = body.getObjectByName(name);
-      if (bone) this.bones.set(name, { bone, rest: bone.quaternion.clone() });
+      if (bone) this.bones.set(name, bone);
     }
   }
 
@@ -93,14 +91,9 @@ export class Acting {
     Object.assign(this.face, { mood: 'calm', strength: 0, speaking: 0, line: undefined, look: undefined });
   }
 
-  undo(): void {
-    if (this.changed) for (const { bone, rest } of this.bones.values()) bone.quaternion.copy(rest);
-    this.changed = false;
-  }
-
   private bow(name: Bone, x: number, y: number, z: number): void {
     const found = this.bones.get(name);
-    if (found) bend(this.body, found.bone, x, y, z);
+    if (found) bend(this.body, found, x, y, z);
   }
 
   /** A place beside the body: metres to its left, up and ahead. */
@@ -113,8 +106,6 @@ export class Acting {
     const { body, now, gesture } = this;
     this.time += dt;
     this.t += dt;
-    for (const { bone, rest } of this.bones.values()) rest.copy(bone.quaternion);
-    this.changed = true;
     body.updateMatrixWorld(true);
     const { time, t } = this, aim = BEARINGS[this.mood], share = 1 - Math.exp(-2.6 * dt);
     for (const key of Object.keys(now) as (keyof Bearing)[]) now[key] += (aim[key] * (key === 'breath' || key === 'sway' ? 1 : this.strength) - now[key]) * share;
@@ -144,7 +135,7 @@ export class Acting {
     if (!this.lead && live > 0.05 && t < Math.max(long - 0.4, 0.1) || gesture === 'arms_crossed') {
       if (gesture === 'point' && this.toward) {
         // An arm's length from the shoulder, not at full stretch
-        this.bones.get('upper_arm_R')!.bone.getWorldPosition(other);
+        this.bones.get('upper_arm_R')!.getWorldPosition(other);
         right = spot.copy(this.toward).sub(other).setLength(0.52).add(other).clone();
       } else if (gesture === 'offer') { right = this.place(spot, -0.1, 1.08, 0.46).clone(); palm = 1; }
       else if (gesture === 'hand_to_chest') right = this.place(spot, 0.03, 1.27, 0.22).clone();
@@ -166,7 +157,7 @@ export class Acting {
 
   /** Turn an open hand so that something could lie on it. */
   private turnUp(hand: 'L' | 'R', share: number): void {
-    const bone = this.bones.get(`hand_${hand}`)?.bone, socket = this.body.getObjectByName(`socket_hand_${hand}`) ?? bone;
+    const bone = this.bones.get(`hand_${hand}`), socket = this.body.getObjectByName(`socket_hand_${hand}`) ?? bone;
     if (!bone || !socket) return;
     // +y of the socket runs out of the thumb side, +z along the fingers: fingers ahead and a little up, the thumb outwards
     socket.getWorldQuaternion(have);

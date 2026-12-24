@@ -419,6 +419,22 @@
       ],
       "status": "queued",
       "notes": "Astrid, head and shoulders. Joined to the full figure for detail."
+    },
+    {
+      "id": "skarhold_hound",
+      "priority": 27,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/skarhold_hound_three_quarter.jpg",
+      "output_glb": "assets/raw/skarhold_hound_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seeds": [
+        42,
+        7
+      ],
+      "status": "waiting_for_input",
+      "notes": "Village dog, all four paws apart. Waits for the picture of REQ-014; set to queued once it is there."
     }
   ]
 }

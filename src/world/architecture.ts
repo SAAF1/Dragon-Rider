@@ -2,20 +2,20 @@ import { FILM } from './thrift';
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
 import {
-  attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
-  positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3, type vec4,
+  attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
+  positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3,
 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
 import { SWELL } from '../rendering/sea';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { LIGHT } from '../light/surroundings';
 import { loadAsset, pickLod } from './assets';
 import { LAMPS } from './lamps';
 import { RockLods } from './terrainRocks';
 
 /** The building kits: timber and stone for what is seen from the air, near, court and props for what people stand next to. Each is one file with one set of textures, shared by every piece in it. */
-type KitName = 'arch_timber' | 'arch_stone' | 'arch_near' | 'arch_court' | 'arch_props';
+type KitName = 'arch_timber' | 'arch_stone' | 'arch_near' | 'arch_house' | 'arch_court' | 'arch_props';
 
 /** All sheets but the one of the props keep their glowing strip (windows, lanterns, coals) at the very bottom of the picture (texture v). */
 const GLOW_BELOW = 0.984;
@@ -82,9 +82,9 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const masks = attribute<'vec4'>('color', 'vec4');
   const base = texture(source.map!).rgb;
   const orm = texture(source.roughnessMap!);
-  const wooden = name !== 'arch_stone' && name !== 'arch_court', close = name === 'arch_near' || name === 'arch_court' || name === 'arch_props';
+  const wooden = name !== 'arch_stone' && name !== 'arch_court', close = name === 'arch_near' || name === 'arch_house' || name === 'arch_court' || name === 'arch_props';
   /** Sheets whose metal channel holds height. */
-  const relief = name === 'arch_near' || name === 'arch_court';
+  const relief = name === 'arch_near' || name === 'arch_court' || name === 'arch_house';
   const scale = wooden || close ? 0.9 : 0.24;
   const patch = mx_noise_float(positionWorld.mul(scale)).mul(0.35)
     .add(mx_noise_float(positionWorld.mul(scale * 0.21)).mul(0.35)).add(0.5);
@@ -98,7 +98,7 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   // Sun and salt bleach what is exposed, in the same downward streaks. AO keeps it out of the corners.
   const bleached = clamp(rain.mul(3.2).sub(1.15), 0, 1).mul(masks.r).mul(name === 'arch_timber' ? 0.4 : name === 'arch_props' ? 0.15 : 0.3);
   const aged = mix(varied, vec3(1.36, 1.3, 1.18).mul(luminance(varied)), bleached);
-  const lift = name === 'arch_timber' ? vec3(0.96, 0.81, 0.66) : name === 'arch_near' ? vec3(1.02, 0.9, 0.76) : vec3(1);
+  const lift = name === 'arch_timber' ? vec3(0.96, 0.81, 0.66) : name === 'arch_near' ? vec3(1.02, 0.9, 0.76) : name === 'arch_house' ? vec3(1, 0.9, 0.78) : vec3(1);
   const weathered = name === 'arch_timber' ? mix(aged, vec3(luminance(aged)), 0.3) : aged;
   const worn = weathered.mul(lift).mul(shade).mul(masks.b.mul(1.9).add(0.25)).mul(patch.mul(0.8).add(0.7)).mul(rain.mul(0.64).add(0.78));
   const grow = masks.g.mul(normalWorldGeometry.y.mul(0.45).add(0.55)).add(patch.mul(1.6).sub(0.8));
@@ -114,7 +114,7 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const rained = max(AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open as THREE.Node<'float'>), washed(SWELL, patch as THREE.Node<'float'>).mul(0.85));
   // Decks where fish is landed never quite dry: water stands in the joints and in worn hollows
   const spilt = mx_noise_float(positionWorld.mul(0.31).add(7.3)).add(mx_noise_float(positionWorld.mul(1.7)).mul(0.3));
-  const wet = close ? clamp(max(rained, smoothstep(0.08, 0.42, spilt.add(low.mul(relief ? 0.12 : 0))).mul(smoothstep(0.8, 0.97, normalWorldGeometry.y)).mul(name === 'arch_court' ? 0.4 : 0.62)), 0, 1) : rained;
+  const wet = close ? clamp(max(rained, smoothstep(0.08, 0.42, spilt.add(low.mul(relief ? 0.12 : 0))).mul(smoothstep(0.8, 0.97, normalWorldGeometry.y)).mul(name === 'arch_house' ? 0 : name === 'arch_court' ? 0.4 : 0.62)), 0, 1) : rained;
   const grained = normalMap(texture(source.normalMap!)).transformDirection(cameraViewMatrix);
   const film = wetted({
     colour: albedo as unknown as THREE.Node<'vec3'>, rough: mix(orm.g, float(0.95), mossy) as THREE.Node<'float'>, normal: grained as unknown as THREE.Node<'vec3'>, smooth: normalWorldGeometry,
@@ -217,11 +217,15 @@ function shadowOnly<T extends THREE.Object3D>(object: T): T {
   return object;
 }
 
+interface Close { kit: Kit; pieces: ReadonlySet<string>; within: number }
+
 export interface BuildingOptions {
+  /** Pieces whose sharp shadow somebody else casts. */
+  shaded?: (piece: string) => boolean;
   /** Pieces under a few pixels, at this many times their size, are skipped. */
   hideAt?: number;
-  /** Better models of the same pieces from another kit, for as near as this many metres. */
-  close?: { kit: Kit; pieces: ReadonlySet<string>; within: number };
+  /** Better models of the same pieces from other kits, for as near as so many metres. */
+  close?: readonly Close[];
   /** Metres after which nothing is drawn. */
   until?: number;
   /** Too small for the landscape's shadow map. */
@@ -234,16 +238,21 @@ export interface BuildingOptions {
 const SLIGHT = new Set(['rail', 'lantern', 'bridge', 'rack', 'props', 'flagpole', 'stair']);
 
 /** Metres round the eye in which things throw sharp shadows. */
-const SHARP = 13;
+export const SHARP = 13;
 /** Metres from which a group's shadows on the landscape are seen no more. */
 const SHADED = 1500;
-const CASTER = new THREE.MeshBasicNodeMaterial();
+/** For meshes that only cast a shadow. */
+export const CASTER = new THREE.MeshBasicNodeMaterial();
 
 /** These hold most triangles, so they give up their finest level sooner. */
-const HOUSES = new Set(['hall', 'longhouse']);
+const HOUSES = new Set(['hall', 'longhouse', 'hut', 'shed']);
 const THIN = new Set(['rail', 'stair', 'lantern', 'flagpole', 'bridge', 'bridge_post']);
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
+
+/** Groups with more pieces than this draw all their simplest models at once. */
+const MANY = 40;
+interface Far { mesh: THREE.Mesh; all: Uint32Array; runs: [number, number][]; index: THREE.BufferAttribute }
 
 /**
  * All the buildings of a zone, one instanced mesh per model and level of detail. Each piece is culled and picks its
@@ -252,24 +261,23 @@ const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = 
  * Not a BatchedMesh: WebGPU has no multi-draw, so three.js would issue one draw call for every visible piece.
  */
 export class Buildings extends THREE.Group {
-  private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; haste: number; lamp: THREE.Vector4 }[] = [];
+  private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; haste: number; within: number; lamp: THREE.Vector4 }[] = [];
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
   private readonly caster?: THREE.Mesh;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
   private filmed = false;
 
+  private readonly far?: Far;
   private readonly hideAt: number;
   private readonly until: number;
-  /** Metres below which the models of the close kit are drawn. */
-  private readonly within: number;
 
   /** switchAt: metres at which the next level starts. */
-  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], { hideAt = 260, close, until = Infinity, slight = false, material }: BuildingOptions = {}) {
+  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], { hideAt = 260, close, until = Infinity, slight = false, material, shaded }: BuildingOptions = {}) {
     super();
     this.hideAt = hideAt;
     this.until = until;
-    this.within = close?.within ?? 0;
+    const closer = (piece: string) => close?.find((c) => c.pieces.has(piece));
     const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
     const plan = items.map(({ piece, matrix }) => {
       // Mirrored pieces need their own copy with the faces turned round.
@@ -297,11 +305,12 @@ export class Buildings extends THREE.Group {
         model = [...switchAt, 0].map((_, lod) => made(kit, lod));
         if (kit.name === 'arch_timber' && THIN.has(piece)) model[1] = model[2]!;
         // Level 0 is the close one, or the finest there is
-        model.unshift(close?.pieces.has(piece) ? made(close.kit, 0) : model[0]!);
+        const better = closer(piece);
+        model.unshift(better ? made(better.kit, 0) : model[0]!);
         models.set(key, model);
         // What stands round the player throws sharp shadows too, from a simpler model. A floor only catches them
-        const from = close?.pieces.has(piece) ? close.kit : kit.name !== 'arch_timber' && kit.name !== 'arch_stone' ? kit : undefined;
-        if (from && piece !== 'deck' && piece !== 'court') {
+        const from = better ? (HOUSES.has(piece) ? undefined : better.kit) : kit.name !== 'arch_timber' && kit.name !== 'arch_stone' ? kit : undefined;
+        if (from && !shaded?.(piece) && piece !== 'deck' && piece !== 'court') {
           const twin = new THREE.InstancedMesh(mergePieces(from, [self], 1, new THREE.Vector3()), material ?? CASTER, copies);
           twin.name = `${key}_shadow`;
           twin.castShadow = true;
@@ -313,16 +322,41 @@ export class Buildings extends THREE.Group {
         this.drawn.push(...new Set(model));
       }
       const bounds = model[0]!.geometry.boundingSphere!.clone().applyMatrix4(matrix);
-      this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, haste: HOUSES.has(piece) ? 1.8 : 1, lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
+      this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, haste: HOUSES.has(piece) ? 1.8 : 1, within: (closer(piece)?.within ?? 0) * (piece === 'deck' ? 1 / 3 : 1), lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
     }
     if (this.drawn.length) this.add(...this.drawn);
+    this.far = !material && this.pieces.length > MANY ? this.merge(kit, items) : undefined;
     if (slight) return;
     const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3());
     // A deck's shadow is that of a board: the close kit has it in fewer triangles
-    const plainer: Kit = { ...kit, piece: (piece, lod) => (piece === 'deck' && close ? close.kit : kit).piece(piece, lod) };
+    const plainer: Kit = { ...kit, piece: (piece, lod) => ((piece === 'deck' && closer(piece)?.kit) || kit).piece(piece, lod) };
     const caster = shadowOnly(new THREE.Mesh(mergePieces(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
     this.add(this.caster = caster);
+  }
+
+  /** All pieces at their simplest in one mesh, of which each frame draws a choice: one draw call where there would be one for every model. */
+  private merge(kit: Kit, items: readonly Placed[]): Far {
+    const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3()), lod = this.switchAt.length;
+    const geometry = mergePieces(kit, [...items], lod, middle), all = geometry.index!.array as Uint32Array, runs: [number, number][] = [];
+    const lamps = new Float32Array(geometry.attributes.position!.count * 4);
+    let first = 0, corner = 0;
+    items.forEach(({ piece }, i) => {
+      const { index, attributes } = kit.piece(piece, lod).geometry, { lamp } = this.pieces[i]!;
+      runs.push([first, first + index!.count]);
+      first += index!.count;
+      for (let k = 0; k < attributes.position!.count; k++) lamp.toArray(lamps, corner++ * 4);
+    });
+    geometry.setAttribute('lamp', new THREE.BufferAttribute(lamps, 4));
+    const index = new THREE.BufferAttribute(new Uint32Array(all.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+    geometry.setIndex(index);
+    const mesh = new THREE.Mesh(geometry, kit.material);
+    mesh.name = 'far';
+    mesh.position.copy(middle);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = mesh.visible = false; // Chosen piece by piece
+    this.add(mesh);
+    return { mesh, all, runs, index };
   }
 
   /** Every piece at its simplest, for collisions. */
@@ -361,13 +395,20 @@ export class Buildings extends THREE.Group {
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
       const seen = distance <= p.radius * hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
-      const level = !seen ? -1 : distance < (p.radius > 6 ? this.within / 3 : this.within) ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
+      const level = !seen ? -1 : distance < p.within ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;
     }
     if (!changed) return;
     for (const mesh of this.drawn) mesh.count = 0;
-    for (const p of this.pieces) {
+    let used = 0;
+    for (const [i, p] of this.pieces.entries()) {
+      if (this.far && p.level >= 0 && p.model[p.level] === p.model.at(-1)) {
+        const run = this.far.all.subarray(...this.far.runs[i]!);
+        (this.far.index.array as Uint32Array).set(run, used);
+        used += run.length;
+        continue;
+      }
       const mesh = p.model[p.level];
       if (!mesh) continue;
       (mesh.geometry.attributes.lamp as THREE.InstancedBufferAttribute).setXYZW(mesh.count, p.lamp.x, p.lamp.y, p.lamp.z, p.lamp.w);
@@ -376,6 +417,14 @@ export class Buildings extends THREE.Group {
     for (const mesh of this.drawn) {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = (mesh.geometry.attributes.lamp as THREE.InstancedBufferAttribute).needsUpdate = true;
+    }
+    if (this.far) {
+      const { mesh, index } = this.far;
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, Math.max(used, 3));
+      index.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, used);
+      mesh.visible = used > 0;
     }
   }
 }
@@ -470,34 +519,9 @@ export function fireMaterial(options: { low: number; high: number; blue: number;
   const ends = smoothstep(0, 0.05, h).mul(smoothstep(1, 0.35, h));
   const shape = mix(tongues.mul(body), strands.mul(0.9).add(0.16).mul(body), twist).mul(ends);
   const hot = mix(color(high), color(low), smoothstep(0.05, 0.75, shape));
-  const material = new THREE.MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-  });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const tint = mix(hot, color(blue), smoothstep(0.35, 0.75, h).mul(1 - twist));
-  material.colorNode = tint.mul(shape).mul(2.4);
+  shines(material, tint.mul(shape).mul(2.4) as unknown as THREE.Node<'vec3'>);
   return material;
 }
 
-/** Slow smoke from chimneys: soft puffs that rise, spread and thin out. One draw call for all of them. */
-export function smoke(sources: THREE.Vector3[], puffs = 14): THREE.Sprite {
-  const count = sources.length * puffs;
-  const place = new Float32Array(count * 4);
-  sources.forEach((s, i) => {
-    for (let k = 0; k < puffs; k++) place.set([s.x, s.y, s.z, k / puffs + i * 0.37], (i * puffs + k) * 4);
-  });
-  const at = instancedBufferAttribute(new THREE.InstancedBufferAttribute(place, 4)) as unknown as ReturnType<typeof vec4>;
-  const age = fract(at.w.add(windTime.mul(0.045)));
-  const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  const blown = AIR.gust(at.xz as THREE.Node<'vec2'>), wash = AIR.wash(at.xyz as THREE.Node<'vec3'>).mul(age).mul(1.4);
-  const drift = vec3(age.mul(-9).mul(blown.mul(1.3).add(0.4)).add(wash.x), age.pow(0.8).mul(blown.mul(-9).add(27)), age.mul(4).mul(blown.mul(1.3).add(0.4)).add(wash.y)).add(vec3(sin(age.mul(9).add(at.w.mul(20))).mul(age).mul(1.6), 0, 0));
-  material.positionNode = at.xyz.add(drift);
-  material.scaleNode = age.mul(13).add(1.8);
-  const d = length(uv().sub(0.5)).mul(2);
-  const wisps = mx_noise_float(vec3(uv().mul(3.2), at.w.mul(13).add(windTime.mul(0.12)))).mul(0.55).add(0.6);
-  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(vec3(0.62, 0.6, 0.58));
-  material.opacityNode = smoothstep(1, 0.1, d).mul(wisps).mul(smoothstep(0, 0.08, age)).mul(float(1).sub(age).pow(1.3)).mul(0.3);
-  const sprite = new THREE.Sprite(material);
-  sprite.count = count;
-  sprite.frustumCulled = false;
-  return sprite;
-}

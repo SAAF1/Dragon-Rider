@@ -13,6 +13,7 @@ export const KEYS = {
   breath: ['KeyR'],
   lock: ['KeyC'],
   vault: ['KeyV'],
+  siphon: ['KeyG'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -78,20 +79,31 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], pause: 9 } as const;
+export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], siphon: [4], pause: 9 } as const;
 export const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
-const LOOK = { mouse: 0.0024, stick: 2.8 };
+const PIXEL = 0.0024, LOOK = { mouse: PIXEL, stick: 2.8 };
+/** How far the view turns for the same movement of the mouse: 1 is as made. It acts at once. */
+export function setSensitivity(share: number): void {
+  LOOK.mouse = PIXEL * share;
+}
 const DEAD = 0.14;
-/** Mouse travel in pixels from the middle to the edge of the unseen stick, and how fast that stick drifts back per second. */
-const MOUSE_TRAVEL = 260;
-const MOUSE_RETURN = { x: 1.1, y: 0.6 };
 
 /** A stick axis without its dead zone, gentler near the middle. */
 export function stickAxis(raw: number): number {
   const size = Math.abs(raw);
   if (size < DEAD) return 0;
   return Math.sign(raw) * Math.min(1, (size - DEAD) / (1 - DEAD)) ** 1.5;
+}
+
+/** Ask the browser for the mouse. It only agrees shortly after a click or a key, so ask then and not after loading. */
+export function holdMouse(surface: HTMLElement, refused?: () => void): void {
+  if (document.pointerLockElement === surface) return;
+  try {
+    void Promise.resolve(surface.requestPointerLock()).catch(() => refused?.());
+  } catch {
+    // No pointer lock here: keyboard and gamepad still work.
+  }
 }
 
 /** Keyboard, mouse and gamepad in one place. read() gives what the pilot wants now. */
@@ -108,6 +120,8 @@ export class Controls {
   /** Breath is held in flight, and the target key went down since the last read(). */
   fire = false;
   aimed = false;
+  /** Vael holds the wings open to the storm. */
+  siphon = false;
   /** Pressed since the last read(): jump off, whistle (the use key), and open or fold the glider (the beat key). */
   vaulted = false;
   whistled = false;
@@ -116,7 +130,8 @@ export class Controls {
   hooking = false;
   /** Wings are held spread. */
   spread = false;
-  private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
+  private readonly mouse = { beat: false, tuck: false };
+  private readonly turned = { x: 0, y: 0 };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
   private readonly stop = new AbortController();
@@ -137,8 +152,6 @@ export class Controls {
       if (!this.active || document.pointerLockElement !== surface) return;
       this.look.x += e.movementX;
       this.look.y += e.movementY;
-      this.mouse.x = Math.max(-1, Math.min(1, this.mouse.x + e.movementX / MOUSE_TRAVEL));
-      this.mouse.y = Math.max(-1, Math.min(1, this.mouse.y - e.movementY / MOUSE_TRAVEL));
     }, { signal });
     surface.addEventListener('mousedown', (e) => {
       if (!this.active) return;
@@ -167,7 +180,7 @@ export class Controls {
     this.held.clear();
     this.tapped.clear();
     this.look.x = this.look.y = 0;
-    Object.assign(this.mouse, { x: 0, y: 0, beat: false, tuck: false });
+    Object.assign(this.mouse, { beat: false, tuck: false });
     this.keys.x = this.keys.y = 0;
     if (active) this.lock();
     else if (document.pointerLockElement === this.surface) document.exitPointerLock();
@@ -180,12 +193,17 @@ export class Controls {
 
   /** The mouse only steers while the page holds it. Browsers may refuse, and then the next click asks again. */
   private lock(): void {
-    if (document.pointerLockElement === this.surface) return;
-    try {
-      void Promise.resolve(this.surface.requestPointerLock()).catch(() => undefined);
-    } catch {
-      // No pointer lock here: keyboard and gamepad still work.
-    }
+    clearTimeout(this.again);
+    holdMouse(this.surface, () => {
+      // Browsers refuse for a second or so after Escape. The click that led back into the game still counts a little later
+      this.again = window.setTimeout(() => { if (this.active) holdMouse(this.surface); }, 1350);
+    });
+  }
+  private again = 0;
+
+  /** The mouse should turn the view, but the browser has not handed it over. The next click on the picture asks again. */
+  get mouseless(): boolean {
+    return this.active && document.pointerLockElement !== this.surface;
   }
 
   private press(code: string, repeat: boolean): void {
@@ -202,6 +220,11 @@ export class Controls {
     if (this.padSeen && !pad && this.active) this.onPause(); // unplugged in the air
     this.padSeen = !!pad;
     return pad;
+  }
+
+  /** The use key is down, for as long as it is. */
+  get pressing(): boolean {
+    return this.active && (FOOT_KEYS.use.some((code) => this.held.has(code)) || FOOT_PAD.use.some((i) => !!this.pad()?.buttons[i]?.pressed));
   }
 
   /** What the walker wants now. */
@@ -252,19 +275,21 @@ export class Controls {
     this.spread = this.active && (held.has('flare') || PAD.flare.some((i) => !!pad?.buttons[i]?.pressed));
     this.hooking = this.active && (this.held.has(FOOT_KEYS.tool[0]) || pressed);
     this.fire = this.active && (KEYS.breath.some((code) => this.held.has(code) || this.tapped.has(code)) || PAD.breath.some((i) => !!pad?.buttons[i]?.pressed));
+    this.siphon = this.active && (KEYS.siphon.some((code) => this.held.has(code)) || PAD.siphon.some((i) => !!pad?.buttons[i]?.pressed));
     this.tapped.clear();
+    this.turned.x = -this.look.x * LOOK.mouse;
+    this.turned.y = -this.look.y * LOOK.mouse * (invertPitch ? -1 : 1);
     this.look.x = this.look.y = 0;
     if (!this.active) return Object.assign(pilot, idlePilot());
 
     const axis = (now: number, goal: number) => now + Math.max(-dt * 5, Math.min(dt * 5, goal - now));
     keys.x = axis(keys.x, +held.has('right') - +held.has('left'));
     keys.y = axis(keys.y, +held.has('up') - +held.has('down'));
-    mouse.x *= Math.exp(-MOUSE_RETURN.x * dt);
-    mouse.y *= Math.exp(-MOUSE_RETURN.y * dt);
     const button = (list: readonly number[]) => (pad ? Math.max(...list.map((i) => pad.buttons[i]?.value ?? 0)) : 0);
     const limit = (v: number) => Math.max(-1, Math.min(1, v));
-    pilot.roll = limit(keys.x + mouse.x + stickAxis(pad?.axes[0] ?? 0));
-    pilot.pitch = limit(keys.y + mouse.y - stickAxis(pad?.axes[1] ?? 0)) * (invertPitch ? -1 : 1);
+    pilot.roll = limit(keys.x + stickAxis(pad?.axes[0] ?? 0));
+    pilot.pitch = limit(keys.y - stickAxis(pad?.axes[1] ?? 0)) * (invertPitch ? -1 : 1);
+    pilot.look = this.turned;
     pilot.beat = Math.max(+(held.has('beat') || mouse.beat), button(PAD.beat));
     pilot.tuck = Math.max(+(held.has('tuck') || mouse.tuck), button(PAD.tuck));
     pilot.flare = Math.max(+held.has('flare'), button(PAD.flare));

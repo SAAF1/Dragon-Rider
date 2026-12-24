@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, float, fract, fwidth, hash, length, max, min, mix, normalMap, positionLocal, positionWorld, screenCoordinate, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { AIR } from '../light/worldField';
 import { mergePieces, placed, windTime, type Kit, type Placed } from './architecture';
@@ -104,10 +105,20 @@ export function trayAt(time: number): number {
 
 const matrix = new THREE.Matrix4(), turned = new THREE.Matrix4(), hung = new THREE.Matrix4();
 
+/** What feet meet on a tray: its floor, the barrel, the crate and the basket. */
+function trayShape(): THREE.BufferGeometry {
+  return mergeGeometries([
+    new THREE.BoxGeometry(2.16, 0.18, 1.7).translate(0, -0.09, 0), new THREE.BoxGeometry(0.62, 0.9, 0.62).translate(-0.45, 0.45, -0.25),
+    new THREE.BoxGeometry(0.75, 0.42, 0.55).translate(0.5, 0.21, 0), new THREE.BoxGeometry(0.45, 0.3, 0.45).translate(-0.4, 0.15, 0.45),
+  ])!;
+}
+
 /** What moves on every crane: drum, wheel, tray and rope. The rope really runs: its strands travel, over the wheel and round the drum. */
 export class Cranes extends THREE.Group {
   private readonly parts: { drum: THREE.InstancedMesh; sheave: THREE.InstancedMesh; load: THREE.InstancedMesh; cargo: THREE.InstancedMesh; line: THREE.InstancedMesh; fall: THREE.InstancedMesh };
   private readonly runs: THREE.InstancedBufferAttribute;
+  /** Never drawn. The collider looks where they are. */
+  private readonly solids: THREE.Mesh[];
 
   constructor(near: Kit, props: Kit, private readonly at: readonly THREE.Matrix4[]) {
     super();
@@ -121,6 +132,15 @@ export class Cranes extends THREE.Group {
       this.add(mesh);
       return mesh;
     };
+    const shape = trayShape();
+    this.solids = at.map((crane) => {
+      const solid = new THREE.Mesh(shape);
+      solid.visible = solid.matrixAutoUpdate = false;
+      solid.matrix.multiplyMatrices(crane, turned.makeTranslation(HOOK.x, HIGH, HOOK.z));
+      solid.userData.solid = solid.userData.moves = true;
+      this.add(solid);
+      return solid;
+    });
     this.runs = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
     const strand = ropeMaterial(near);
     const cargo = mergePieces(props, ([['BARREL', -0.45, 0.03, -0.25, 0], ['CRATE', 0.5, 0.03, 0, 5], ['BASKET', -0.4, 0.03, 0.45, 80]] as const).map((i) => lie(i)), 1, v(0, 0, 0));
@@ -138,9 +158,10 @@ export class Cranes extends THREE.Group {
 
   update(time: number, camera: THREE.Camera): void {
     const { drum, sheave, load, cargo, line, fall } = this.parts, all = [drum, sheave, load, cargo, line, fall];
-    let shown = 0;
+    let shown = 0, nearest = Infinity;
     this.at.forEach((crane, i) => {
       const far = Math.hypot(crane.elements[12]! - camera.position.x, crane.elements[13]! - camera.position.y, crane.elements[14]! - camera.position.z);
+      nearest = Math.min(nearest, far);
       if (far > 140) return;
       const height = trayAt(time + i * 23), out = height - HIGH, k = shown++;
       const put = (mesh: THREE.InstancedMesh, local: THREE.Matrix4) => mesh.setMatrixAt(k, matrix.multiplyMatrices(crane, local));
@@ -152,13 +173,16 @@ export class Cranes extends THREE.Group {
       hung.makeRotationFromEuler(new THREE.Euler(Math.sin(time * slow) * sway, Math.sin(time * 0.21 + i) * 0.22, Math.cos(time * slow * 0.93 + 1) * sway * 0.8, 'XZY')).setPosition(HOOK.x, top, HOOK.z);
       put(load, turned.copy(hung).multiply(new THREE.Matrix4().makeTranslation(0, -long, 0)));
       put(cargo, turned);
+      const solid = this.solids[i]!;
+      solid.matrixWorld.copy(solid.matrix.copy(matrix));
       const rope = long - 2.66;
       put(fall, turned.copy(hung).multiply(new THREE.Matrix4().makeScale(1, rope, 1)));
       this.runs.setXY(k, out, rope);
     });
     for (const mesh of all) {
-      mesh.count = shown;
-      mesh.visible = shown > 0;
+      // From the air only the tray on its rope is seen to move
+      mesh.count = nearest > 45 && mesh !== load && mesh !== fall ? 0 : shown;
+      mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.runs.needsUpdate = true;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { tornWater, vapour } from '../src/rendering/froth';
+import { washOn } from '../src/play/flightEffects';
 import { Wake } from '../src/rendering/wake';
+import { WorldField } from '../src/light/worldField';
 import { fallCourse, STEPS } from '../src/world/fallCourse';
 import { findShore } from '../src/world/shore';
 import { findFalls } from '../src/audio/places';
-import { buildFalls, buildSurf } from '../src/world/terrainWater';
+import { buildFalls, buildSurf, underFall } from '../src/world/terrainWater';
 
 const path = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector3(x, y, 0));
 
@@ -44,6 +46,26 @@ describe('course of a waterfall', () => {
   });
 });
 
+describe('getting wet', () => {
+  it('happens in a fall and in the spray at its foot, not beside it higher up', () => {
+    const falls = [fallCourse(path([[0, 201], [6, 200], [7, 150], [8, 80], [9, -20]]), 12)];
+    const at = (y: number, off: number) => { const { points } = falls[0]!, p = points.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a)); return underFall({ x: p.x, y: p.y, z: p.z + off }, falls); };
+    expect(at(100, 0)).toBe(1);
+    expect(at(100, 14)).toBe(0);
+    expect(at(1, 14)).toBeGreaterThan(0.05);
+    expect(at(1, 80)).toBe(0);
+  });
+  it('dries off again in about twenty seconds', () => {
+    const air = new WorldField(), here = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 60; i++) air.drip(here, 1, 1 / 30);
+    expect(air.dripping.value.w).toBeGreaterThan(0.95);
+    for (let i = 0; i < 300; i++) air.drip(here, 0, 1 / 30);
+    expect(air.dripping.value.w).toBeCloseTo(0.5, 1);
+    for (let i = 0; i < 330; i++) air.drip(here, 0, 1 / 30);
+    expect(air.dripping.value.w).toBe(0);
+  });
+});
+
 describe('torn water', () => {
   it.each([['water', tornWater], ['vapour', vapour]] as const)('joins up at its edges: %s', (_, make) => {
     const n = 128, data = make(n).image.data as Uint8Array;
@@ -70,6 +92,13 @@ describe('surf', () => {
 });
 
 describe('wake', () => {
+  it('is struck by the air under a low, fast flight, and by nothing from high up', () => {
+    expect(washOn(2, 50)).toBe(1);
+    expect(washOn(3, 50)).toBeGreaterThan(washOn(6, 50));
+    expect(washOn(6, 50)).toBeGreaterThan(0.2);
+    for (const height of [9, 30, 300]) expect(washOn(height, 60)).toBe(0);
+    expect(washOn(2, 5)).toBe(0);
+  });
   it('remembers where a low flight went, newest first, and ends where it rose', () => {
     const wake = new Wake();
     for (let i = 0; i < 60; i++) wake.stir(i * 1.5, 0, i < 40 ? 0.8 : 0, 10 + i / 30);

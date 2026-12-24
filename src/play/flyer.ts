@@ -23,10 +23,12 @@ export class Flyer {
   /** The dragon one step ago, to draw it between steps. */
   private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
   private spun = 0;
+  /** The wingbeat one step ago. */
+  private beaten = 0;
   private left = 0;
   flown = 0;
 
-  constructor(rocks: Collider, start: Vec3, heading: number, speed: number, private readonly tuning = TUNING) {
+  constructor(rocks: Collider, start: Vec3, heading: number, speed: number, readonly tuning = TUNING) {
     this.state = startFlight(start, heading, speed);
     this.bumper = new Bumper(rocks, start);
     this.remember();
@@ -88,8 +90,10 @@ export class Flyer {
     s.bank = ease(s.bank, bank, 6);
     s.bankRate = passed > 0 ? (s.bank - was) / passed : 0;
     const slow = 1 - Math.min(flat / 7, 1), course = flat > 0.5 ? Math.atan2(v.x, v.z) : s.heading;
-    const goal = way.facing === undefined ? course : course + wrap(way.facing - course) * slow;
-    s.heading += wrap(goal - s.heading) * near(9);
+    let turn = wrap(course - s.heading);
+    // Slow and with a way to face, it drifts backwards without turning round
+    if (way.facing !== undefined) turn = turn * (1 - slow) * (1 - Math.max(-Math.cos(turn), 0) * Math.min(slow * 12, 1)) + wrap(way.facing - s.heading) * slow;
+    s.heading += turn * near(9);
     s.pitch = ease(s.pitch, speed > 1 ? Math.asin(Math.max(-1, Math.min(1, v.y / speed))) * (1 - s.flare) + s.flare * 0.42 * Math.min(speed / 9, 1) : 0, 8);
     s.aim = s.pitch;
     s.load = Math.min(3.4, Math.hypot(a.x, a.y + 9.81, a.z) / 9.81);
@@ -111,7 +115,7 @@ export class Flyer {
     drawn.pitch = mix(before.pitch, s.pitch);
     drawn.bank = mix(before.bank, s.bank);
 
-    motion.beat = s.beat;
+    motion.beat = mix(this.beaten, s.beat);
     motion.effort = s.effort;
     motion.time = time;
     motion.tuck = s.tuck;
@@ -131,9 +135,24 @@ export class Flyer {
   }
 
   private remember(): void {
+    this.beaten = this.state.beat;
     const { before, state: s } = this;
     before.x = s.position.x; before.y = s.position.y; before.z = s.position.z;
     before.heading = s.heading; before.pitch = s.pitch; before.bank = s.bank;
     this.spun = s.spin;
+  }
+}
+
+/**
+ * Do something while the state of these flyers says where they are drawn. Physics moves in steps of a fixed length, so a camera that
+ * followed the state itself would stand still for a frame now and then, and in every other one when time runs slowly.
+ */
+export function asDrawn<T>(flyers: readonly (Flyer | undefined)[], look: () => T): T {
+  const kept = flyers.map((f) => f && { s: f.state, x: f.state.position.x, y: f.state.position.y, z: f.state.position.z, heading: f.state.heading, drawn: f.drawn });
+  for (const k of kept) if (k) { Object.assign(k.s.position, { x: k.drawn.x, y: k.drawn.y, z: k.drawn.z }); k.s.heading = k.drawn.heading; }
+  try {
+    return look();
+  } finally {
+    for (const k of kept) if (k) { Object.assign(k.s.position, { x: k.x, y: k.y, z: k.z }); k.s.heading = k.heading; }
   }
 }

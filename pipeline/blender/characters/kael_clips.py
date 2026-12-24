@@ -194,6 +194,77 @@ def kneel_offer():
     return curve([(0, down), (0.32, turn), (0.75, {**out, "handR": (-0.02, 0.45, -0.22)}), (1.0, out)], False, 1.0, lag={"head": -0.05})
 
 
+def kneel_throw():
+    """From what kneel_offer ends in: a dip of the open hand, a short toss, and back to what kneel ends in."""
+    out = kneel_offer()(9)
+    dip = {"handR": (0.03, 0.33, -0.36), "pointR": (-0.05, 0.98, -0.18), "spine": (20, 0, 9), "pos": (0.015, 0.02, -0.435), "gripR": (0.3,)}
+    toss = {"handR": (0.0, 0.46, -0.06), "pointR": (-0.05, 0.78, 0.62), "palmR": (-0.2, -0.6, 0.78), "spine": (13, 0, 14), "head": (14, 0, -8), "pos": (0.015, 0.05, -0.42), "gripR": (0.05,), "shrugR": (6, 14)}
+    after = {**toss, "handR": (0.03, 0.38, 0.08), "pointR": (0.0, 0.55, 0.84), "head": (10, 0, -6)}
+    return curve([(0, out), (0.22, dip), (0.42, toss), (0.58, after), (0.78, after), (1.35, kneel()(9))], False, 1.35, lag={"head": -0.03})
+
+
+def still(*beats, seconds, loop=False):
+    """Standing: from IDLE through (seconds, pose) beats and back to it."""
+    return curve([(0, IDLE), *((t, {**IDLE, **pose}) for t, pose in beats), (seconds, IDLE)], loop, seconds, lag={"hand": 0.05, "wrist": 0.08, "head": -0.04})
+
+
+def talk():
+    """Small and low, for a talk at arm's length: one hand opens, then the other, then a shrug."""
+    palm = lambda s, **more: {f"elbow{s}": (0.35, -1, -0.5), f"aim{s}": (0.55,), f"point{s}": (0.0, 0.95, -0.1), f"palm{s}": (-0.8, 0.0, 0.6), f"grip{s}": (0.22,), **{f"{k}{s}": v for k, v in more.items()}}
+    right = {**palm("R", hand=(0.07, 0.22, -0.36)), "spine": (1, -2, -5), "head": (4, 0, -3)}
+    left = {**palm("L", hand=(0.08, 0.20, -0.37)), "spine": (0, 0, 2), "head": (1, 3, 4), "pos": (-0.006, 0, -0.012)}
+    both_ = {**palm("L", hand=(0.13, 0.18, -0.38)), **palm("R", hand=(0.13, 0.18, -0.38)), **both(shrug=(7, 0)), "head": (3, -5, 0)}
+    return still((0.7, right), (1.25, {**right, "handR": (0.10, 0.24, -0.34), "head": (7, 0, -3)}), (2.1, {"head": (2, 0, 0)}), (2.9, left), (3.4, {**left, "handL": (0.11, 0.22, -0.35), "head": (5, 3, 4)}), (4.2, both_), (4.6, both_), seconds=5.6, loop=True)
+
+
+def nod():
+    return still((0.22, {"head": (-3, 0, 0)}), (0.50, {"head": (22, 0, 0), "spine": (3, -2, -3)}), (0.76, {"head": (2, 0, 0)}), (1.0, {"head": (14, 0, 0)}), seconds=1.4)
+
+
+PALM_UP = {"elbowR": (0.35, -0.8, -0.8), "aimR": (1,), "pointR": (-0.08, 0.99, 0.05), "palmR": (-0.10, -0.03, 0.99), "gripR": (0.06,)}
+
+
+def offer():
+    """The arm goes out with the palm open and flat, and stays out."""
+    out = {**PALM_UP, "handR": (0.0, 0.45, -0.16), "spine": (5, 0, 12), "hip": (4, 0, 4), "head": (6, 0, -8), "shrugR": (2, 14), "pos": (0.0, 0.03, -0.022)}
+    lift = {**PALM_UP, "handR": (0.09, 0.27, -0.33), "aimR": (0.7,), "spine": (2, 0, 4), "head": (8, 0, -3)}
+    return curve([(0, IDLE), (0.35, {**IDLE, **lift}), (0.80, {**IDLE, **out, "handR": (0.0, 0.46, -0.15)}), (1.1, {**IDLE, **out})], False, 1.1, lag={"head": -0.04})
+
+
+def throw():
+    """Underarm, easy and high, as to somebody who catches with the mouth."""
+    feet = {"footL": (0.0, 0.17, 0), "footR": (0.0, -0.13, 0), "stepL": (0, 6), "stepR": (10, 18)}
+    back = {**feet, "pos": (0, -0.04, -0.085), "hip": (10, 0, -10), "spine": (8, -3, -14), "head": (-6, 0, 10), "handR": (0.10, -0.26, -0.40), "elbowR": (0.2, -1, 0.2), "aimR": (0.8,), "pointR": (0, -0.45, -0.9), "palmR": (-0.2, 0.9, -0.4), "gripR": (0.8,), "shrugR": (0, -10), "handL": (0.08, 0.20, -0.42)}
+    go = {**feet, "pos": (0, 0.09, -0.04), "hip": (3, 0, 6), "spine": (1, 2, 10), "head": (-10, 0, -4), "handR": (0.03, 0.40, -0.12), "elbowR": (0.4, -0.7, -0.6), "aimR": (0.9,), "pointR": (0, 0.85, 0.5), "palmR": (-0.1, -0.5, 0.85), "gripR": (0.1,), "shrugR": (6, 12), "stepR": (26, 18)}
+    after = {**go, "pos": (0, 0.10, -0.03), "spine": (-3, 2, 13), "head": (-15, 0, -5), "handR": (0.05, 0.33, 0.13), "pointR": (0, 0.6, 0.8), "shrugR": (14, 10), "stepR": (32, 18)}
+    return curve([(0, IDLE), (0.42, {**IDLE, **back}), (0.68, {**IDLE, **go}), (0.86, {**IDLE, **after}), (1.10, {**IDLE, **after}), (1.6, IDLE)], False, 1.6, lag={"hip": -0.03, "handR": 0.02})
+
+
+LOW = {"pos": (0.0, -0.10, -0.46), "hip": (50, 0, 5), "spine": (24, -4, 12), "head": (40, 0, -4), "footL": (0.01, 0.17, 0), "footR": (0.01, -0.15, 0), "stepL": (0, 6), "stepR": (34, 12), "handR": (0.02, 0.47, -0.08), "elbowR": (0.7, -0.3, -0.5),
+       "aimR": (0.9,), "pointR": (-0.1, 0.95, -0.1), "palmR": (-0.8, -0.1, -0.5), "handL": (0.06, 0.25, -0.30), "elbowL": (0.7, -0.8, 0), "aimL": (0.5,), "pointL": (-0.3, 0.8, -0.5), "palmL": (-0.4, -0.2, -0.9)}
+CARRY = {"handR": (0.03, 0.27, -0.27), "elbowR": (0.45, -0.9, -0.3), "aimR": (0.8,), "pointR": (-0.35, 0.9, 0.1), "palmR": (-0.6, -0.1, 0.75), "gripR": (0.75,), "head": (7, 0, -4)}
+
+
+def pick_up():
+    """Down on bent knees to something small, and up with it held before the belt."""
+    down = {**LOW, "gripR": (0.05,)}
+    return curve([(0, IDLE), (0.55, {**IDLE, **down}), (0.66, {**IDLE, **down}), (0.82, {**IDLE, **LOW, "gripR": (0.75,)}), (0.92, {**IDLE, **LOW, "gripR": (0.75,)}), (1.6, {**IDLE, **CARRY})], False, 1.6, lag={"head": -0.05, "handR": 0.03})
+
+
+def put_down():
+    """The other way round, from what pick_up ends in."""
+    down = {**LOW, "gripR": (0.75,)}
+    return curve([(0, {**IDLE, **CARRY}), (0.65, {**IDLE, **down}), (0.76, {**IDLE, **down}), (0.92, {**IDLE, **LOW, "gripR": (0.05,)}), (1.02, {**IDLE, **LOW, "gripR": (0.05,)}), (1.65, IDLE)], False, 1.65, lag={"head": -0.05, "handR": 0.03})
+
+
+def touch():
+    """A hand laid on a dragon's neck at the height of her chest, stroking slowly. The first second brings it there; the clip then goes round from 1 s to its end."""
+    there = {"pos": (0.0, 0.05, -0.03), "hip": (5, 0, 4), "spine": (3, 0, 12), "head": (4, -5, -6), "handR": (0.02, 0.44, 0.0), "elbowR": (0.7, -0.5, -0.7), "aimR": (1,), "pointR": (-0.35, 0.35, 0.88), "palmR": (-0.15, 0.97, -0.3), "gripR": (0.03,), "shrugR": (5, 14)}
+    along = {**there, "handR": (0.13, 0.42, -0.07), "pointR": (-0.15, 0.4, 0.9), "spine": (4, 0, 8), "head": (8, -7, -9), "pos": (-0.006, 0.05, -0.035)}
+    near = {**there, "handR": (0.06, 0.30, -0.12), "head": (3, -2, -4), "spine": (2, 0, 6)}
+    return curve([(0, IDLE), (0.5, {**IDLE, **near}), (1.0, {**IDLE, **there}), (2.2, {**IDLE, **along}), (2.6, {**IDLE, **along}), (3.6, {**IDLE, **there}), (4.0, {**IDLE, **there})], False, 4.0, lag={"head": 0.05})
+
+
 def hook_throw():
     ready = {**GUARD, "hip": (3, 0, -20), "handR": (0.12, 0.24, -0.26), "aimR": (0.6,)}
     wind = {"pos": (-0.05, -0.12, -0.11), "hip": (-3, -3, -44), "spine": (-12, -8, -34), "head": (-14, 0, -4), "handR": (0.28, -0.14, 0.16), "elbowR": (0.8, -0.6, -0.4), "pointR": (0.35, -0.55, 0.75), "palmR": (-0.4, 0.7, 0.6), "aimR": (0.7,),
@@ -241,10 +312,18 @@ CLIPS = {
     "reach": (1.7, False, reach(), {"at": 0.84}),
     "kneel": (1.25, False, kneel(), {}),
     "kneel_offer": (1.0, False, kneel_offer(), {}),
+    "kneel_throw": (1.35, False, kneel_throw(), {"at": 0.42}),
+    "talk": (5.6, True, talk(), {}),
+    "nod": (1.4, False, nod(), {}),
+    "offer": (1.1, False, offer(), {}),
+    "throw": (1.6, False, throw(), {"at": 0.70}),
+    "pick_up": (1.6, False, pick_up(), {"at": 0.82}),
+    "put_down": (1.65, False, put_down(), {"at": 0.92}),
+    "touch": (4.0, False, touch(), {"at": 1.0}),
     "hook_throw": (1.35, False, hook_throw(), {"at": 0.62}),
     "ride": (2.4, True, ride(), {}),
     "ride_lean_left": (2.4, True, lean(1), {}),
     "ride_lean_right": (2.4, True, lean(-1), {}),
     "ride_crouch": (2.4, True, ride({"hip": (32, 0, 0), "spine": (32, 0, 0), "head": (16, 0, 0), "pos": (0, -0.05, SEAT + 0.05), **both(elbow=(1.0, -0.2, -0.2))}, 0.6), {}),
 }
-GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "kneel_offer", "hook_throw")
+GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "kneel_offer", "kneel_throw", "talk", "nod", "offer", "throw", "pick_up", "put_down", "touch", "hook_throw")

@@ -19,6 +19,12 @@
 
 *(All initial Act I–IV, UI, HUD, Gear, Combat, and Codex keys in `/content/copy.json` are currently **FILLED** by `@gemini`. Append new keys below as Milestone 1–5 progresses!)*
 
+### Act IV (requested by `@claude`, 2026-12-24) — `OPEN`
+
+| Key | Screen / Context | Max Length | Tone | Status |
+|---|---|---|---|---|
+| `tutorial.clear_ice` | `a4_beacon_2`: Kael stands in the gale on the lantern floor of the Northern Beacon, before a crust of storm-ice that locks the hearth. Two swings of the torch break one of four. Must contain `{key}`. Until it is written the game shows `ui.controls.torch` | 80 chars, 1 line | Terse, urgent | `OPEN` |
+
 ### Milestone 1 (requested by `@claude`, 2026-12-23) — `DONE` by `@gemini` (2026-12-23), see `collab/requests/REQ-001-m1-copy-keys.md`
 
 | Key | Screen / Context | Max Length | Tone | Status |
@@ -372,3 +378,16 @@ Until these are written, the game leaves the words out (the sliders have icons, 
 | `ui.credits.fonts` | Credits heading over the typefaces | 24 | `OPEN` |
 | `ui.credits.tools` | Credits heading over the software that the game is built with | 24 | `OPEN` |
 | `hud.village_lost` | Shown for three seconds in `a2_raid` when the drakes have set the decks on fire five times and the fight starts again. Same voice as `hud.spotted` | 40 | `OPEN` |
+| `hud.hurry` | Shown once, when a player has watched a scene for four seconds without being able to do anything: holding the use key (E) makes it run by faster | 40 | `OPEN` |
+
+### Mouse (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.settings.mouse_sensitivity` | Settings, slider under "Flight": how far the view turns when the mouse moves, on foot and in flight. Until then "Flight Sensitivity" is shown, which only names half of it | 20 | `OPEN` |
+
+### A setting for strong computers (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.settings.quality_ultra` | Settings, "Visual Quality": the fourth and highest choice, above "Cinematic", for desktop gaming computers. It is chosen by itself on the first start there. Until then "Cinematic +" is shown | 24 | `OPEN` |

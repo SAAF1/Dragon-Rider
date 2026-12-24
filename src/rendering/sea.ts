@@ -4,8 +4,10 @@ import {
   positionLocal, positionView, positionWorld, pow, reflect, screenUV, sin, smoothstep, sqrt, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
+import { FIRES } from '../light/fires';
 import { solidAway, solidLight } from './behind';
 import { vapour } from './froth';
+import { makeSpindrift } from './spindrift';
 import { rippleTexture, SLOPE_RANGE } from './ripples';
 import { flicker } from './steady';
 import { heave, phaseOf, surge, SWELL, swellHeight, SWELLS, WIND } from './surge';
@@ -107,6 +109,7 @@ function rings(first = 1.2, growth = 1.095, count = 104, around = 144): THREE.Bu
 /** How far the search for a mirrored thing goes: steps along the ray, how much longer each is than the last, and halvings once it is found. */
 export const MIRROR: Record<Quality, { steps: number; growth: number; halvings: number }> = {
   performance: { steps: 0, growth: 2, halvings: 0 }, balanced: { steps: 8, growth: 2.25, halvings: 2 }, cinematic: { steps: 15, growth: 1.55, halvings: 4 },
+  ultra: { steps: 30, growth: 1.26, halvings: 5 },
 };
 const mirror = { steps: uniform(MIRROR.balanced.steps, 'int'), growth: uniform(MIRROR.balanced.growth), halvings: uniform(MIRROR.balanced.halvings, 'int'), /** 1 where long steps may miss a cliff, so that the map is asked as well. */ doubt: uniform(1) };
 export function setMirror(quality: Quality): void {
@@ -114,7 +117,7 @@ export function setMirror(quality: Quality): void {
   mirror.steps.value = steps;
   mirror.growth.value = growth;
   mirror.halvings.value = halvings;
-  mirror.doubt.value = quality === 'cinematic' ? 0 : 1;
+  mirror.doubt.value = quality === 'cinematic' || quality === 'ultra' ? 0 : 1;
 }
 
 /** What the water mirrors of the solid things on the screen. Alpha: how surely it was found. Below zero: the ray left the screen before it met anything. */
@@ -153,7 +156,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const { time, cover, light } = shared;
   const white = rgb(color(0xdfe8e6));
   const at = uniform(new THREE.Vector2());
-  const ripples = rippleTexture(), wander = vapour();
+  const ripples = rippleTexture(512, 8), wander = vapour();
 
   // Swells. Each one fades out where the rings get too wide to carry it; from there on it only bends the light.
   const rest = positionLocal.xz.add(at);
@@ -208,12 +211,12 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Wind waves: one texture at several sizes, turned and sliding at different speeds so no pattern shows
   const layer = (metres: number, off: number, speed: number) => {
     const c = Math.cos(WIND + off), s = Math.sin(WIND + off);
-    const q = p.add(bend.mul(Math.min(metres / 130, 0.8)));
+    const q = p.add(bend.mul(0.75));
     const place = vec2(q.x.mul(c).add(q.y.mul(s)).sub(time.mul(speed)), q.y.mul(c).sub(q.x.mul(s))).div(metres);
     const read = texture(ripples, place).toVar();
     const lean = read.xy.sub(0.5).mul(SLOPE_RANGE * 2);
-    // Every size of ripple between a third of the square and a hundred-and-fiftieth of it brings about the same share of the slopes
-    const lost = clamp(log2(grain.mul(300 / metres).add(1)).div(6), 0, 1);
+    // Every size of ripple between an eighth of the square and a hundred-and-fiftieth of it brings about the same share of the slopes
+    const lost = clamp(log2(grain.mul(300 / metres).add(1)).div(4.4), 0, 1);
     return { slope: vec2(lean.x.mul(c).sub(lean.y.mul(s)), lean.x.mul(s).add(lean.y.mul(c))), fold: read.z.sub(0.3), lost, place, c, s };
   };
   // The wind lies on the sea in patches: broad regions, cat's paws running through them, and slicks that stay smooth and drawn out along the wind
@@ -223,9 +226,13 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const slick = smoothstep(0.52, 0.74, patchy(windward.mul(vec2(0.17, 1)) as Vec2, 150, 0.77).r).toVar();
   const gust = clamp(region.mul(0.5).add(paws.mul(0.95)).add(0.5), 0.3, 1.8).mul(slick.mul(0.55).oneMinus()).toVar();
   const chop = SWELL.mul(gust).toVar();
+  // Slicks and wind lanes calm the short waves far more than the long ones, and every size has places of its own where it is high
+  const ruffled = chop.mul(slick.mul(0.75).oneMinus()).mul(paws.mul(0.7).add(0.62)).toVar(), uneven = patchy(p, 610, 0.09).r.mul(1.1).add(0.42).toVar();
+  /** 0 in fair weather, 1 in a storm at sea. */
+  const heavy = smoothstep(0.95, 1.35, SWELL).toVar();
   const parts = [
-    { ...layer(263, -0.22, 5.5), much: chop.mul(0.66) }, { ...layer(71, 0.27, 3.1), much: chop.mul(0.78) },
-    { ...layer(19.7, -0.4, 1.7), much: chop.mul(0.72) }, { ...layer(5.3, 0.5, 0.9), much: chop.mul(0.44).add(0.06) }, { ...layer(1.63, -0.15, 0.55), much: chop.mul(0.34).add(0.05) },
+    { ...layer(640, -0.34, 8), much: chop.mul(region.mul(0.3).add(0.62)) }, { ...layer(173, 0.47, 4.4), much: chop.mul(uneven).mul(0.86) }, { ...layer(47, -0.78, 2.4), much: ruffled.mul(uneven.oneMinus().mul(0.6).add(0.72)) },
+    { ...layer(12.9, 0.21, 1.3), much: ruffled.mul(0.62).add(0.03) }, { ...layer(3.9, -0.52, 0.7), much: ruffled.mul(0.44).add(0.05) },
   ] as const;
   for (const { slope: lean, lost, much } of parts) {
     slope = slope.add(lean.mul(much));
@@ -273,8 +280,8 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Surf: every crest that strikes the rock leaves a white apron, which spreads, tears into lace and fades until the next one comes
   const { since, force } = strike(p as Vec2), ragged = patchy(p, 15, 0.05, 0.004).r.mul(2).sub(1).toVar();
   const spread = exp(since.div(-2.8)).oneMinus();
-  const apron = force.mul(spread.mul(25).add(9)).add(2).mul(ragged.mul(0.75).add(1)).toVar();
-  const surf = pow(clamp(float(1).sub(toRock.sub(1).div(apron)), 0, 1), 0.8).mul(exp(since.div(-7.5)).mul(force.mul(0.7).add(0.65)).add(0.24)).toVar();
+  const apron = force.mul(spread.mul(25).add(9)).add(heavy.mul(7).add(2)).mul(ragged.mul(0.75).add(1)).toVar();
+  const surf = pow(clamp(float(1).sub(toRock.sub(1).div(apron)), 0, 1), 0.8).mul(exp(since.div(-7.5)).mul(force.mul(0.7).add(0.65)).add(heavy.mul(0.34).add(0.24))).toVar();
   // What lies under the water, bent by the waves, and lost in the green the deeper it lies
   const tilt = transformNormalToView(vec3(slope.x.negate(), 0, slope.y.negate())).xy.mul(vec2(1, -1)).mul(float(1.4).div(distance.add(6)));
   const own = positionView.z.negate(), bent = screenUV.add(tilt.clamp(-0.05, 0.05)).toVar() as unknown as Vec2;
@@ -290,57 +297,73 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const shelf = exp(toRock.mul(-0.011)).toVar(), milk = clamp(exp(toRock.mul(-0.05)).mul(SWELL).mul(0.3).add(surf.mul(0.12)).add(pool.mul(0.8)).add(trailing.mul(0.12)), 0, 0.9);
   const deep = mix(mix(vec3(0.004, 0.024, 0.038), vec3(0.006, 0.034, 0.037), region.mul(0.5).add(0.5)), vec3(0.011, 0.043, 0.041), shelf);
   const body = mix(mix(deep, vec3(0.045, 0.105, 0.1), milk), vec3(0.016, 0.086, 0.079), crest.mul(smoothstep(0.75, 0.15, view.y)).mul(nearby).mul(0.75));
+  // Under a storm little light goes down, and only the thin tops of the waves pass it on
+  const gloom = mix(float(1), crest.mul(1.1).add(0.25), heavy);
   const towards = max(dot(normalize(view.negate().xz.add(1e-5)), normalize(SUN.direction.xz)), 0);
-  const glow = rgb(SUN.colour).mul(light.sunShare(positionWorld)).mul(vec3(0.003, 0.026, 0.02)).mul(crest).mul(pow(towards, 3)).mul(smoothstep(0.6, 0.1, view.y)).mul(nearby.mul(0.85).add(0.15));
+  const glow = rgb(SUN.colour).mul(light.sunShare(positionWorld)).mul(vec3(0.003, 0.026, 0.02)).mul(crest).mul(pow(towards, 3)).mul(smoothstep(0.6, 0.1, view.y)).mul(nearby.mul(0.85).add(0.15))
+    .add(rgb(light.down).mul(vec3(0.0015, 0.013, 0.0115)).mul(crest).mul(crest).mul(heavy).mul(smoothstep(0.7, 0.15, view.y)));
 
   // Foam. It drifts with the water, bends with the currents and is stretched along the wind; how much of the net shows depends on how fresh it is
   const net = (q: Vec2, metres: number, seed: number) => texture(ripples, q.div(metres).add(seed)).a;
-  const adrift = p.add(bend.mul(0.3)).sub(AIR.travel.mul(0.03)) as Vec2, drawn = windward.sub(vec2(time.mul(0.35), 0)) as Vec2;
+  const adrift = p.add(bend.mul(0.3)).sub(AIR.travel.mul(0.03)) as Vec2, drawn = AIR.along(p.add(bend.mul(0.22)) as Vec2).sub(vec2(time.mul(0.35), 0)) as Vec2;
   const lace = net(adrift, 21, 0.1).mul(0.6).add(net(adrift.yx as Vec2, 6.7, 0.4).mul(0.5)).toVar();
   const threads = net(drawn.mul(vec2(0.2, 1)) as Vec2, 15, 0.7).mul(0.6).add(net(drawn.mul(vec2(0.3, 1)) as Vec2, 41, 0.3).mul(0.5)).toVar();
   const afar = net(drawn.mul(vec2(0.24, 1)) as Vec2, 173, 0.55).mul(0.7).add(net(drawn.mul(vec2(0.3, 1)) as Vec2, 67, 0.15).mul(0.45)).toVar();
+  const torn0 = patchy(p, 48, 0.9, 0.0015).r.toVar();
   // Caps: where crests fold in a gust. What a crest has shed lies behind it for a while
   const upwind = vec2(Math.cos(WIND), Math.sin(WIND)).mul(7);
-  const wake2 = texture(ripples, middle.place.add(vec2(upwind.x.mul(middle.c).add(upwind.y.mul(middle.s)), upwind.y.mul(middle.c).sub(upwind.x.mul(middle.s))).div(71))).z.sub(0.3);
-  const needed = mix(float(0.4), float(0.16), smoothstep(0.35, 1.15, chop)).toVar();
+  const wake2 = texture(ripples, middle.place.add(vec2(upwind.x.mul(middle.c).add(upwind.y.mul(middle.s)), upwind.y.mul(middle.c).sub(upwind.x.mul(middle.s))).div(173))).z.sub(0.3);
+  const needed = mix(float(0.4), float(0.16), smoothstep(0.35, 1.15, chop)).sub(heavy.mul(0.05)).toVar();
   const folds = bunch.mul(1.1).add(wide.fold.mul(0.4)).toVar();
   const cap = smoothstep(needed.sub(0.03), needed.add(0.21), folds.add(middle.fold.mul(0.62)).add(fine.fold.mul(0.16))).toVar();
   const shed = smoothstep(needed.sub(0.05), needed.add(0.16), folds.add(wake2.mul(0.62))).mul(0.7);
+  // In a storm the longest crests topple over their whole width, here and there
+  const high = lift.div(2.2).toVar(), roller = smoothstep(0.42, 0.95, high.add(wide.fold.mul(0.5)).add(torn0.sub(0.5).mul(0.8))).mul(heavy);
   // Long streaks that the wind has drawn out, thick in some places and torn in others
-  const torn = patchy(p, 48, 0.9, 0.0015).r.toVar(), fields = smoothstep(0.42, 0.75, patchy(p, 420, 0.43).r).toVar();
-  const streaks = smoothstep(0.42, 0.8, patchy(drawn.mul(vec2(0.07, 1)) as Vec2, 9, 0.21).r).mul(smoothstep(0.25, 0.75, torn)).mul(fields.mul(0.38).add(0.12).add(smoothstep(0.8, 1.5, gust).mul(0.4))).mul(SWELL.mul(0.8).add(0.1)).toVar();
+  const torn = torn0, fields = smoothstep(0.42, 0.75, patchy(p, 420, 0.43).r).toVar();
+  const streaks = smoothstep(0.42, 0.8, patchy(drawn.add(vec2(0, torn0.mul(7))).mul(vec2(0.07, 1)) as Vec2, 9, 0.21).r).mul(smoothstep(0.25, 0.75, torn)).mul(fields.mul(0.38).add(0.12).add(smoothstep(0.8, 1.5, gust).mul(0.4))).mul(SWELL.mul(0.8).add(0.1)).mul(heavy.mul(1.5).add(1)).min(0.62).toVar();
   const drifting = pow(trailing, 0.8).mul(smoothstep(0.32, 0.72, torn.mul(0.6).add(patchy(drawn.mul(vec2(0.16, 1)) as Vec2, 23, 0.66).r.mul(0.5)))).mul(SWELL.mul(0.6).add(0.35));
-  const fresh = clamp(max(max(max(cap, surf.mul(1.15)), pool.mul(1.5)), track.z).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
+  const fresh = clamp(max(max(max(max(cap, roller), surf.mul(1.15)), pool.mul(1.5)), track.z).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
   const old = clamp(max(max(shed, streaks.mul(0.72)), drifting.mul(0.68)).add(fresh.mul(0.3)), 0, 0.95).toVar();
   const showing = (amount: Float, web: Float) => smoothstep(float(0.98).sub(amount), float(1.72).sub(amount), web).mul(smoothstep(0.03, 0.2, amount));
   // Far off the net is finer than a pixel, and only its share of white is left
   const blurred = smoothstep(0.7, 4.5, grain).toVar();
   // Up close it is made of bubbles, thick here and nearly gone there
   const bubbles = mix(net(adrift, 1.9, 0.25).mul(0.75).add(net(adrift.yx as Vec2, 4.3, 0.6).mul(0.55)), float(0.72), smoothstep(0.015, 0.11, grain));
-  const foam = clamp(bubbles.mul(0.85).add(0.36).mul(max(mix(showing(fresh, lace), fresh.mul(fresh).mul(0.62), blurred), mix(showing(old, mix(threads.mul(0.62).add(lace.mul(0.38)), afar, smoothstep(0.12, 0.7, grain)) as Float).mul(0.55), old.mul(old).mul(0.3), blurred))), 0, 1).toVar();
+  const foam = clamp(bubbles.mul(0.85).add(0.36).mul(max(mix(showing(fresh, lace), fresh.mul(fresh).mul(0.62), blurred), mix(showing(old, mix(threads.mul(0.62).add(lace.mul(0.38)), afar, smoothstep(0.12, 0.7, grain)) as Float).mul(heavy.mul(0.3).add(0.55)), old.mul(old).mul(0.3), blurred))), 0, 1).toVar();
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, blending: THREE.NoBlending });
   material.positionNode = moved;
   material.normalNode = transformNormalToView(normal);
   material.userData.ownMirror = true; // the mirror above replaces the usual sky reflection
-  material.colorNode = mix(body.mul(passes.g.oneMinus()), white, foam);
+  material.colorNode = mix(body.mul(gloom).mul(passes.g.oneMinus()), white, foam);
   // The spread of slopes, as the mirror of the sun takes it
   material.roughnessNode = mix(clamp(sqrt(sqrt(unseen.mul(2).add(0.0016))), 0.2, 0.62), float(0.9), foam);
-  material.emissiveNode = mirrored.mul(fresnel).add(under.add(glow).mul(fresnel.oneMinus())).mul(foam.oneMinus());
+  // Great fires stand in the water as long broken streaks
+  const burning = [FIRES.beacon, FIRES.lightning].map((fire) => {
+    const middle = fire.from.add(fire.to).mul(0.5), off = float(1).sub(dot(normalize(middle.sub(positionWorld)), mirrorWay)), spread = rough.mul(rough).mul(1.4).add(0.004);
+    return fire.on(positionWorld as Vec3).mul(fire === FIRES.beacon ? 2 : 1).mul(exp(off.div(spread).negate())).div(spread.mul(4.5 * Math.PI));
+  }).reduce((a, b) => a.add(b) as Vec3);
+  material.emissiveNode = mirrored.add(burning).mul(fresnel).add(under.add(glow).mul(fresnel.oneMinus())).mul(foam.oneMinus());
   // Light wanders about in water before it comes out again, so shadows on it have no hard edges
   material.receivedShadowPositionNode = positionWorld.add(vec3(flicker().sub(0.5), 0, flicker().mul(13.7).fract().sub(0.5)).mul(clamp(distance.mul(0.07), 0.3, 26)));
+  // Even in the shade of a cliff the whole sky still lights the water from within
+  material.receivedShadowNode = ((shade: Float) => mix(float(0.2), float(1), shade)) as never;
   // It covers whatever lies below: creases of the sea bed are not to be drawn on it (behind.ts)
   material.outputNode = vec4(output.rgb, -1);
 
   const mesh = new THREE.Mesh(rings(), material);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  const spindrift = makeSpindrift(at);
+  mesh.add(spindrift);
   mesh.renderOrder = -0.5; // after everything solid, before all other water and mist
   return {
     mesh,
     follow(camera) {
       mesh.position.set(camera.x, 0, camera.z);
       at.value.set(camera.x, camera.z);
+      spindrift.visible = SWELL.value > 1.05 && camera.y < 160;
     },
   };
 }

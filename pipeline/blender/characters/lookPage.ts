@@ -1,17 +1,17 @@
 import * as THREE from 'three/webgpu';
-import { Dragon } from '../../../src/dragon/dragon';
+import { Dragon, type Stage } from '../../../src/dragon/dragon';
 import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { plainFace, type Expression } from '../../../src/characters/expression';
 import { Figure } from '../../../src/characters/figure';
-import { Egg, loadFish } from '../../../src/story/figures';
+import { Egg, loadFish, loadGlider } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { loadAsset } from '../../../src/world/assets';
 import { look } from '../../../src/world/folk';
 import { Herd } from '../../../src/world/herd';
-import { MOODS, type Mood } from '../../../src/light/moods';
+import { MOODS, STORY_MOODS, type Mood } from '../../../src/light/moods';
 import { Atmosphere } from '../../../src/rendering/atmosphere';
 import { CloudField } from '../../../src/rendering/clouds';
 import { Picture } from '../../../src/rendering/picture';
@@ -19,7 +19,7 @@ import { Picture } from '../../../src/rendering/picture';
 /** One picture: which clip and moment, from where, looking at what (metres), and how wide the lens is (degrees). */
 export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number; /** Another figure on its back: its name, clip and moment. */ wear?: [string, string, number] }
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
-export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
+export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; /** How grown it is. */ stage?: Stage; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 /** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
 export interface Chick { wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 /** A person's face some seconds into an expression. look, from and at are metres from the feet; shapes are laid on top. */
@@ -36,6 +36,13 @@ const LIGHTS = {
   gold: { ...MOODS.arches_golden, height: 9, aside: 115 },
   behind: { ...MOODS.arches_golden, height: 12, aside: 25 },
   storm: { ...MOODS.storm_crown, height: 3, storm: 0.8, aside: 60 },
+  raid: { ...STORY_MOODS.raid, aside: 25 },
+  /** The same low sun, skimming over the wings: every flaw of the shadows shows. */
+  skim: { ...STORY_MOODS.raid, aside: 100 },
+  skim_front: { ...STORY_MOODS.raid, aside: 160 },
+  /** A bare sun from beside the camera, and the low one of the glade: metal and wax give themselves away in these. */
+  hard: { ...MOODS.academy_gold, height: 32, haze: 0.8, veil: 0, cover: 0.2, mist: 0, aside: 155 },
+  glade: { ...STORY_MOODS.hatched, aside: 100 },
   overcast: { ...MOODS.overcast_canyon, aside: 150 },
 } satisfies Record<string, Mood & { aside: number }>;
 
@@ -66,7 +73,7 @@ window.drawViews = async (name, views, columns, width, height) => {
   figure.object.position.copy(PLACE);
   scene.add(figure.object);
   const worn = views.find((v) => v.wear)?.wear?.[0];
-  const pack = worn ? await Figure.load(worn) : undefined;
+  const pack = worn === 'kael_glider' ? await loadGlider() : worn ? await Figure.load(worn) : undefined;
   if (pack) figure.socket('back')!.add(pack.object);
   const sheet = document.createElement('canvas');
   sheet.width = width * columns;
@@ -120,7 +127,7 @@ window.drawViews = async (name, views, columns, width, height) => {
 
 window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const vael = await Dragon.load(name);
-  const rider = name === 'vael' ? await Rider.load(vael) : undefined;
+  const rider = name === 'crimson_drake' ? undefined : await (name === 'vael' ? Rider.load(vael) : Rider.load(vael, 'astrid', ['saddle']));
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');
@@ -132,7 +139,7 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
   ahead.lookAt(0, 0, -1);
   let lit = '';
-  for (const [i, { motion = {}, pitch = 0, before = {}, after = 0, from, at = [0, 0.5, 0.4], lens = 30, light = 'noon', still = false, act, since = 0, heat, tired = 0, calm = 0, lids = 0, pupil, metres }] of rides.entries()) {
+  for (const [i, { motion = {}, pitch = 0, before = {}, after = 0, from, at = [0, 0.5, 0.4], lens = 30, light = 'noon', still = false, act, since = 0, heat, tired = 0, calm = 0, lids = 0, pupil, metres, stage }] of rides.entries()) {
     if (light !== lit) {
       const { aside, ...mood } = LIGHTS[light];
       atmosphere.apply('arches_golden', ahead, aside, mood);
@@ -145,6 +152,7 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
       vael.object.updateMatrixWorld(true);
       rider?.fly(where, m, step);
     };
+    if (stage) vael.grow(stage);
     Object.assign(vael.mood, { tired, calm });
     if (heat !== undefined) vael.hearth.heat = heat;
     vael.gaze.light = light === 'storm' ? 0.25 : light === 'overcast' ? 0.5 : 0.85;

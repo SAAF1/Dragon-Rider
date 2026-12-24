@@ -11,6 +11,7 @@ import { HIGH_MOODS } from './aether';
 import { beside, talk } from './film';
 import type { Hint, Scene } from './runner';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const spot = (s: FlightState) => v(s.position.x, s.position.y, s.position.z);
@@ -84,7 +85,7 @@ export const a3_spar: Scene<Stage> = {
     if (hersToo) hersToo.glance = near ? mine!.face : undefined;
   },
   steps: [
-    talk(['dialogue.a3_spar.01_astrid', 'dialogue.a3_spar.02_kael'], {
+    talk(lines('a3_spar', 1, 2), {
       '01': (w) => rider(w.troupe.wings[0]!.state!, () => w.troupe.wings[0]!.rider!.face, -1, 34, 4.4),
       '02': (w) => rider(w.flying!, () => w.parts.rider!.face, 1, 34, 4.4),
     }, {
@@ -127,13 +128,12 @@ export const a3_spar: Scene<Stage> = {
         pair(w, { x: 1700, y: 1790, z: -1050, heading: -2.2 });
         w.set(BREWING, SUN, 'fight');
       },
-      say: ['dialogue.a3_spar.03_astrid'],
+      say: lines('a3_spar', 3, 3),
       enter(w) {
         w.gates.show([]);
         w.run = undefined;
         bout(w);
         w.shift(BREWING, 26);
-        audio.mood('fight', 3);
       },
       update(w, dt) {
         const { fight } = w.skirmish;
@@ -164,7 +164,7 @@ export const a3_spar: Scene<Stage> = {
     },
     {
       // The sky turns on them
-      say: ['dialogue.a3_spar.04_soren', 'dialogue.a3_spar.05_astrid'],
+      say: lines('a3_spar', 4),
       enter(w) {
         const wing = w.troupe.wings[0]!, s = astrid?.state;
         w.score = undefined;
@@ -173,7 +173,8 @@ export const a3_spar: Scene<Stage> = {
         wing.launch(s ? s.position : beside(spot(me), me.heading, 20, 5, 30), s?.heading ?? me.heading, s?.airspeed ?? 30);
         w.shift(SQUALL, 9);
         w.rain.strength = 0.75;
-        audio.play('thunder', beside(spot(me), me.heading, -900, 500, 1500));
+        const far = beside(spot(me), me.heading, -900, 0, 1500);
+        audio.bolt(far.clone().setY(far.y + 900), far, 1.5);
       },
       update(w, dt, t) {
         const s = w.flying!, wing = w.troupe.wings[0]!;
@@ -186,7 +187,7 @@ export const a3_spar: Scene<Stage> = {
         if (Math.floor(t / 3.1) !== Math.floor((t - dt) / 3.1)) {
           const p = spot(s), a = t * 2.4, foot = v(p.x + Math.sin(a) * 620, p.y - 220, p.z + Math.cos(a) * 620);
           w.lightning.strike(foot.clone().add(v(90, 900, -60)), foot);
-          audio.play('thunder', foot, { speed: 1.1 });
+          audio.bolt(foot.clone().add(v(90, 900, -60)), foot, 1.5);
         }
       },
       until: (w, t) => t > 9.5 && !w.hud.speaking,

@@ -75,8 +75,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   ));
   // Project along the mesh, not the baked detail: where that leans away from the real surface, the pictures would smear.
   // The smooth normal is averaged round corners, so the true one of each face has the larger say.
-  const smooth = normalize(normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
-  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(close ? 1.1 : 1.6))).abs(), vec3(close ? 9 : 5));
+  // Near the camera closeRock.ts has worked out which way to lay the picture, by the surface as it stands once its blocks have been pushed out.
+  const smooth = normalize(close ? varying(attribute<'vec3'>('lay', 'vec3')) as unknown as typeof normalWorldGeometry : normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
+  // The skin of fine blocks near the camera is all small facets. If each chose its own way to lay the picture, rock would look like crumpled paper.
+  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(close ? 0.12 : 1.6))).abs(), vec3(close ? 7 : 5));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
   const broad = triplanar(grain.colour, 64, weight);
@@ -84,6 +86,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Within a stone's throw the same scan comes back at its true size, block by block as closeRock.ts shapes it
   const reach = length(positionWorld.sub(cameraPosition));
   const beside = smoothstep(260, 90, reach).toVar(), touching = smoothstep(75, 22, reach).toVar();
+  // An arm's length away the scans have run out of detail, and the grain takes over again
+  const arm = close ? smoothstep(9, 2, reach).toVar() : float(0);
   // From far off the eye reads great blocks and the clefts between them, and the small stones melt into one tone: the same scan, five times as large
   const afar = smoothstep(140, 1100, reach).toVar();
   const massif = triplanar(grain.normal, 331, weight), cleft = smoothstep(0.03, 0.34, massif.value.a).toVar();
@@ -92,8 +96,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Within reach of a hand the big blocks break up into stones. Every distance has detail of its own size, and the pictures made for further off step back
   const chips = close ? triplanar(grain.normal, CLOSE_TILE / CHIP, weight) : undefined, grit = close ? triplanar(grain.colour, CLOSE_TILE / CHIP, weight).value.rgb.div(vec3(0.122, 0.1143, 0.1001)) : undefined;
   const hand = close ? smoothstep(70, 9, reach).toVar() : float(0);
-  // Grain that is always a few pixels wide, however far the rock: two sizes at a time, each twice the other, sliding into the next
-  const away = max(log2(length(positionWorld.sub(cameraPosition)).div(38)), 0).toVar(), size = exp2(floor(away)).mul(7).toVar(), slide = fract(away);
+  // Grain that is always a few pixels wide, however far the rock, and within a stone's throw however near: two sizes at a time, each twice the other, sliding into the next
+  const away = max(log2(length(positionWorld.sub(cameraPosition)).div(38)), close ? -4 : 0).toVar(), size = exp2(floor(away)).mul(7).toVar(), slide = fract(away);
   const nearer = triplanar(grain.fine, size, weight), wider = triplanar(grain.fine, size.mul(2), weight);
   const fine = { value: mix(nearer.value, wider.value, slide), push: mix(nearer.push, wider.push, slide) };
   // Little light finds its way down a crack
@@ -102,6 +106,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const under = smoothstep(0.02, -0.6, massif.push.y.mul(0.6).add(broadNormal.push.y).add(chunks.push.y.mul(beside).mul(0.7))).mul(float(1).sub(weight.y));
   const occlusion = bake.a.mul(mix(float(1), smoothstep(-0.12, 0.42, stands).mul(0.6).add(0.4), beside)).mul(mix(ledges, float(1), max(beside.mul(0.5), hand.mul(0.8)))).mul(chips ? mix(float(1), smoothstep(-0.05, 0.4, chips.value.a).mul(0.65).add(0.35), hand) : float(1))
     .mul(mix(float(1), cleft, afar.mul(0.55).add(0.25))).mul(under.mul(0.6).oneMinus()).toVar();
+  // The scan's own picture has its cracks dark already, so the light may only take a part of them away once more. Light also bounces from side to side in there
+  const reached = pow(max(occlusion, 0.02), 0.5).toVar();
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
   const drift = sodDrift(positionWorld, grain, inFragment);
   const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.y.mul(0.7)), positionWorld.z.add(positionWorld.y.mul(0.9))).div(170)).g;
@@ -113,7 +119,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const beds = mix(vec3(0.84, 0.87, 0.92), vec3(1.26, 1.2, 1.1), smoothstep(0.38, 0.62, band));
 
   // Up close the scan brings its own detail, and the grain only has to roughen it
-  const speckle = mix(mix(float(0.74), float(1.26), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(0.97), max(touching.mul(0.55), afar.mul(0.72)));
+  const speckle = mix(mix(float(0.74), float(1.26), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(0.97), max(touching.mul(0.55).mul(arm.oneMinus()), afar.mul(0.72)));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
   // Photographs of rock are flat. Worn edges are pale and cracks are dark
   const crisp = broad.value.rgb.mul(clamp(pow(dot(broad.value.rgb, vec3(0.2126, 0.7152, 0.0722)).div(0.115), 0.4), 0.45, 1.5));
@@ -144,7 +150,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
-  const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)))).toVar();
+  const level = smoothstep(0.7, 0.92, smooth.y);
+  const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)).add(level.mul(0.45)))).toVar();
   const mossShare = max(max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9)), breaks(climbing, mossy.a.mul(1.1)));
   const soilShare = breaks(smoothstep(0.35, 0.8, hold).mul(hollow.mul(0.62).oneMinus()), soil.a);
   const turfShare = breaks(swardShare(hold).mul(hollow.mul(0.85).oneMinus()), sward.a);
@@ -156,6 +163,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const hue = turfHue(positionWorld, grain, inFragment);
   const turf = hue.mul(pow(sward.rgb.mul(2), vec3(1.5))).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
   const cushion = MOSS.mul(mix(vec3(1), vec3(1.3, 1.5, 0.95), hollow)).mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
+  // As pale as weathered basalt with lichen on it really is, and as pale as light/surroundings.ts takes it to be
+  stone = stone.mul(1.4);
   let ground = mix(stone, cushion, mossShare.mul(0.92));
   ground = mix(ground, SOIL.mul(soil.rgb.mul(2)), soilShare);
   ground = mix(ground, turf, turfShare);
@@ -164,11 +173,11 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   // Grottos are dark, with light only from the moss inside.
   const grotto = vertexColor().r;
-  const dry = ground.mul(mix(float(0.7), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
-  material.aoNode = occlusion;
+  const dry = ground.mul(mix(float(0.88), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
+  material.aoNode = reached;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
-  const push = massif.push.mul(afar.mul(0.7).add(0.42)).add(broadNormal.push.mul(mix(mix(float(0.85), float(0.45), max(beside, afar)), float(0.16), hand))).add(chunks.push.add(chips ? chips.push.mul(hand).mul(0.9) : vec3(0)).mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.3), max(touching, afar)))).mul(mix(float(1), float(0.3), cover))
+  const push = massif.push.mul(afar.mul(0.7).add(0.42)).add(broadNormal.push.mul(mix(mix(float(0.85), float(0.45), max(beside, afar)), float(0.16), hand))).add(chunks.push.add(chips ? chips.push.mul(hand).mul(0.9) : vec3(0)).mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.3), max(touching.mul(arm.oneMinus()), afar)))).mul(mix(float(1), float(0.3), cover))
     .add(lying(texture(sod.normal, positionWorld.zx.div(14)).yx).mul(vec3(-1, 0, -1)).mul(turfShare).mul(canopy.mul(1.2).add(0.3)))
     .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.7));
   // The bake is too coarse to be seen from close by, and stretched in places. By then the scans have taken over
@@ -182,6 +191,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   pour(material, wetted({
     colour: dry, rough, normal: bumpy, smooth: normalize(shape.add(broadNormal.push.mul(0.7)).add(fine.push.mul(0.2))), porous: mix(float(1), float(0.45), cover),
   }, wet.mul(mix(float(1), float(0.55), cover)) as THREE.Node<'float'>), { sun, facing: facing as THREE.Node<'float'> });
+  // Moss, soil and grass are too rough to mirror a low sun, however flat it falls on them. Neither does level ground in a hollow that
+  // never dries: the water has soaked in, and only the stones and walls shine
+  material.specularIntensityNode = mix(float(1), float(0.12), cover);
+  material.clearcoatNode = (material.clearcoatNode as unknown as THREE.Node<'float'>).mul(cover.mul(0.9).oneMinus()).mul(hollow.mul(level).mul(0.8).oneMinus());
   material.colorNode = mix(material.colorNode as unknown as Vec3, vec3(0.72, 0.78, 0.77).mul(wave.web.mul(0.75).add(0.42)), wave.white);
   material.roughnessNode = mix(material.roughnessNode as unknown as THREE.Node<'float'>, float(0.85), wave.white);
   if (close) {
@@ -189,13 +202,16 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE.reach, CLOSE.reach.mul(0.62), length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the hollows. It grows in clumps, thickest in cracks and on small shelves, and only the tips of its
-  // cushions burn. The stone round it just catches some of its light
-  const deep = smoothstep(0.85, 0.35, bake.a).mul(pow(grotto, 1.5)).toVar();
-  const clumps = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(9)).level(float(2)).b;
-  const grows = smoothstep(0.42, 0.78, clumps.add(shelf.mul(0.2)).add(stands.oneMinus().mul(0.3)).add(chips ? chips.value.a.oneMinus().mul(0.18) : float(0.1)).sub(0.12)).toVar();
-  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.12);
-  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.3), float(2.4), afar));
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(grows.mul(0.7).add(0.22)).add(grows.mul(tips).mul(deep).mul(0.42)).add(lodes.mul(0.4)));
+  // The moss that glows sits deep in the hollows. It needs a crack, a damp spot and the dark all at once, so it runs in thin broken veins. Only
+  // the tips of its cushions burn, and the stone right beside it catches a little. A wall that glowed all over would show the outline of the
+  // hollow's mouth, and look like a lit window
+  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a)).toVar();
+  const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
+  // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
+  const joints = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.5, 0.1, stands), beside);
+  const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
+  const vein = seams.mul(clumps).mul(deep).toVar();
+  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
   return material;
 }

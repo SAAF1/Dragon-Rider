@@ -39,6 +39,14 @@ export class Fire {
     return vec3(this.glow as unknown as Vec3).mul(strength.mul(long)).mul(facing) as Vec3;
   }
 
+  /** Where a line of sight passes it closest: how far along the line, and how far beside the fire. */
+  passes(eye: Vec3, way: Vec3): { along: Float; aside: Float } {
+    let at = max(dot(this.nearest(eye).sub(eye), way), 0) as Float;
+    for (let i = 0; i < 3; i++) at = max(dot(this.nearest(eye.add(way.mul(at)) as Vec3).sub(eye), way), 0) as Float;
+    const p = eye.add(way.mul(at)).toVar() as unknown as Vec3;
+    return { along: at, aside: length(this.nearest(p).sub(p)) as Float };
+  }
+
   /** Light that thin mist between the eye and a point catches from it: the glow round a fire. */
   halo(eye: Vec3, way: Vec3, far: Float): Vec3 {
     // Where the line of sight passes nearest: twice from one line to the other is close enough
@@ -72,13 +80,51 @@ const chance = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.545
 /** Seconds in which at most one stroke falls. */
 const TURN = 4.7;
 let placed = -1;
-const VIOLET = new THREE.Color(0.5, 0.42, 1);
+const VIOLET = new THREE.Color(0.5, 0.42, 1), STEEL = new THREE.Color(0.5, 0.64, 1);
 
 /** Brightness of a stroke, seconds after it falls: a flash, a weaker second one, and an afterglow. Never faster than two in a second. */
 export const flash = (since: number): number => since < 0 ? 0 : Math.min(since / 0.03, 1) * Math.exp(-since * 9) + (since > 0.34 ? 0.55 * Math.min((since - 0.34) / 0.04, 1) * Math.exp(-(since - 0.34) * 5) : 0);
 
+/** The last stroke that a scene called down, and when it was first seen. */
+let called: { from: THREE.Vector3; to: THREE.Vector3; sheet: boolean; power: number; at?: number } | undefined;
+/** A great bolt falls here, and lights rock, cloud and mist all round. The storm's own strokes wait until it has gone, and so does the next call.
+ * power: how much light it gives. sheet: violet light inside the clouds, without a bolt to be seen. A bolt takes over from it.
+ */
+export function callDown(from: THREE.Vector3, to: THREE.Vector3, sheet = false, power = 1): void {
+  if (!called || (called.sheet && !sheet)) called = { from: from.clone(), to: to.clone(), sheet, power };
+}
+
+/** A stroke in a fight in the storm: it falls now, whatever else does. size: how far round it the clouds light up. */
+let struck: { from: THREE.Vector3; to: THREE.Vector3; at: number; power: number; size: number } | undefined;
+export function summon(from: THREE.Vector3, to: THREE.Vector3, at: number, power = 1, size = 40): void {
+  struck = { from: from.clone(), to: to.clone(), at, power, size };
+}
+
 /** Lightning inside the clouds round the eye, as often as the storm is strong. calm: a slow swell of light in place of flashes. */
 export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: boolean): void {
+  if (called) {
+    const since = clock - (called.at ??= clock);
+    if (since >= 0 && since < 1.4) {
+      // A bolt itself is drawn, so the mist round it need not glow like a pillar
+      FIRES.lightning.haze.value = called.sheet ? 0.4 : 0.16;
+      FIRES.lightning.set(called.from, called.to, called.sheet ? 90 : 45).glow.value.copy(called.sheet ? VIOLET : STEEL).multiplyScalar((calm ? Math.exp(-(((since - 0.5) / 0.35) ** 2)) * 0.25 : flash(since)) * 22 * called.power);
+      placed = -1; // the storm finds itself a new place afterwards
+      return;
+    }
+    called = undefined;
+    FIRES.lightning.haze.value = 1;
+  }
+  const age = struck ? clock - struck.at : -1;
+  if (struck && age >= 0 && age < 0.9) {
+    FIRES.lightning.haze.value = 0.16;
+    FIRES.lightning.set(struck.from, struck.to, struck.size).glow.value.copy(VIOLET).multiplyScalar((calm ? Math.exp(-(((age - 0.4) / 0.25) ** 2)) * 0.25 : flash(age)) * 1.5 * struck.power);
+    placed = -1;
+    return;
+  }
+  if (struck) {
+    struck = undefined;
+    FIRES.lightning.haze.value = 1;
+  }
   const { lightning } = FIRES, turn = Math.floor(clock / TURN), falls = chance(turn) < (storm - 0.45) * 1.7;
   const since = clock - turn * TURN - chance(turn + 0.3) * (TURN - 2);
   const bright = !falls ? 0 : calm ? Math.exp(-(((since - 1) / 0.6) ** 2)) * 0.25 : flash(since);

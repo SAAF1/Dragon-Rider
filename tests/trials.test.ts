@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { GLIDER, idlePilot, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
+import { GLIDER, idlePilot, RIDDEN, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt } from '../src/physics/wind';
 import { curve, motionOn } from '../src/play/rail';
+import { asDrawn, Flyer } from '../src/play/flyer';
+import type { Collider } from '../src/physics/collider';
 import { fallStep } from '../src/play/leap';
 import { COURSES, MISSED, Run, TRIALS, type Gate, type TrialId } from '../src/play/trials';
 import { swing } from '../src/play/grapple';
@@ -24,12 +26,12 @@ function pilot(s: FlightState, g: Gate, skill: number, id: TrialId, out: Pilot):
   out.tuck = steep && skill > 0.3 ? 1 : 0;
   out.beat = id !== 'thermal' && !steep && s.airspeed < 34 + 14 * skill ? 1 : 0;
 }
-function fly(id: TrialId, skill: number): Run {
+function fly(id: TrialId, skill: number, tuning = RIDDEN): Run {
   const course = COURSES[id], run = new Run(course), s = startFlight(course.start, course.start.heading, 30), wish = idlePilot(), air = stillAir(), thermals = [...THERMALS, ...(course.thermals ?? [])];
   for (let t = 0; t < 200 && !run.done && !run.lost; t += STEP) {
     if (run.gate) pilot(s, run.gate, skill, id, wish);
     windAt(s.position, air, thermals, JETS);
-    stepFlight(s, wish, air.wind, s.position.y);
+    stepFlight(s, wish, air.wind, s.position.y, tuning);
     run.step(s.position, s.effort, STEP);
   }
   return run;
@@ -61,11 +63,15 @@ describe('the trials', () => {
   it.each(['rings', 'dive', 'thermal'] as const)('%s: gold for a master, a pass for whoever just heads for the gates', (id) => {
     const master = fly(id, id === 'dive' ? 0.6 : 1), plain = fly(id, 0);
     if (process.env.TIMES) console.log(id, [1, 0.6, 0.3, 0].map((k) => { const r = fly(id, k); return `${k}: ${r.time.toFixed(1)} s, missed ${r.missed}, clean ${r.clean}, medal ${r.medal}`; }).join(' | '));
+    if (process.env.TIMES) console.log(id, 'geared', [1, 0.6, 0].map((k) => { const r = fly(id, k, tuned(['saddle', 'fin'])); return `${k}: ${r.time.toFixed(1)} s, missed ${r.missed}`; }).join(' | '));
     expect(master.missed).toBe(0);
     expect(master.medal).toBe(3);
     // Not a gift either
     expect(master.time).toBeGreaterThan(COURSES[id].times[0] * 0.8);
     expect(plain.medal).toBeGreaterThan(0);
+    // Gold is for those who line up early. In the thermal every pilot of this test flies the same rounds, so there the margin counts
+    if (id === 'thermal') expect(COURSES[id].times[0] - master.time).toBeLessThan(5);
+    else expect(fly(id, 0.3).medal).toBeLessThan(3);
   });
   it('catch: gold for a quick whistle, silver or bronze for a late one', () => {
     if (process.env.TIMES) console.log('catch', [1.6, 5, 12].map((k) => `${k}: ${leap(k).time.toFixed(1)} medal ${leap(k).medal}`).join(' | '));
@@ -153,5 +159,44 @@ describe('what has been won', () => {
     expect(w.buy('saddle')).toBe(false);
     expect(w.marks).toBe(3 - PRICES.saddle);
     expect(marksOf({ medals: { rings: 3, dive: 3, thermal: 3, catch: 3 }, gear: ['saddle', 'fin', 'winch'] })).toBe(3);
+  });
+});
+
+describe('cameras in flight', () => {
+  it('see a flyer move evenly, however short the frames are', () => {
+    const f = new Flyer({ sweep: () => 1, nearest: () => false } as unknown as Collider, { x: 0, y: 1700, z: 0 }, 0, 30), wish = idlePilot(), still = { x: 0, y: 0, z: 0 };
+    const seen: number[] = [], raw: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      f.begin(1 / 170);
+      while (f.step(wish, () => still, () => 0)) { /* the whole frame */ }
+      f.settle(wish, i / 170, 1 / 170);
+      raw.push(f.state.position.z);
+      seen.push(asDrawn([f, undefined], () => f.state.position.z));
+      expect(f.state.position.z).toBe(raw.at(-1));
+    }
+    const least = (z: number[]) => Math.min(...z.slice(20).map((v, i) => v - z[i + 19]!));
+    expect(least(raw)).toBe(0);
+    expect(least(seen)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('rails', () => {
+  const open = { sweep: () => 1, nearest: () => false } as unknown as Collider;
+  it.each([2.66, 0.5, -1.2])('a dragon that drifts backwards on a short rail keeps facing where it should (%s)', (heading) => {
+    const f = new Flyer(open, { x: 0, y: 1700, z: 0 }, heading, 30), s = f.state, p = s.position, on = { x: Math.sin(heading) * 3.2, z: Math.cos(heading) * 3.2 };
+    f.follow(curve(p, s.air, { x: p.x + on.x * 2.3, y: p.y + 2.53, z: p.z + on.z * 2.3 }, { x: on.x, y: 1.1, z: on.z }, 2.3, { facing: heading }));
+    let most = 0;
+    for (let i = 0; i < 270; i++) {
+      f.begin(1 / 120);
+      f.glide(1 / 120);
+      most = Math.max(most, Math.abs(wrap(s.heading - heading)));
+    }
+    expect(most).toBeLessThan(0.12);
+  });
+  it('turns to fly the way it goes, even when it starts out the wrong way', () => {
+    const f = new Flyer(open, { x: 0, y: 1700, z: 0 }, 0, 25), s = f.state;
+    f.follow(curve(s.position, { x: 0, y: 0, z: 25 }, { x: 80, y: 1700, z: -60 }, { x: 0, y: 0, z: -2 }, 8, { facing: Math.PI }));
+    for (let i = 0; i < 950; i++) { f.begin(1 / 120); f.glide(1 / 120); }
+    expect(Math.abs(wrap(s.heading - Math.PI))).toBeLessThan(0.25);
   });
 });

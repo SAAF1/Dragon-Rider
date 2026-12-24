@@ -15,6 +15,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `sculpt.py` | Removes hidden inner walls, reduces, unwraps, bakes, makes levels of detail |
 | `photo.py` | Finds where the reference picture was taken from and lays its detail on the model |
 | `weights.py` | Skin weights measured through the inside of the body |
+| `cadets.py` | `cadet_a`, `cadet_b`: two academy riders for the background, made of Soren's and Astrid's coats dyed blue and Kael's helmet with the goggles pulled down. 10,000 / 4,200 / 1,150 triangles, one draw each, no moving face. Needs the cached models of all three; run it after they change |
 | `hair.py` | Brows, lashes and stray hairs as strands, and irises, for Kael and Astrid; moist eyes for Soren and Halvard |
 | `faces.py`, `marks.py` | Cuts eyes and mouth open in a finished model, puts eyeballs, teeth and tongue in, and makes jaw, eye bones and 30 shapes. `marks.py` holds where the features of each head are, and draws the views that they are read from |
 | `face.mjs` | Sheets of a face in the game's light: `node .../face.mjs kael moods`, `speech`, `eyes`, `light`, or `shapes smile_L+cheek_L,jaw:9` |
@@ -71,7 +72,7 @@ In the game, `src/characters/face.ts` belongs to a `Figure` and reads `figure.ex
 
 | What | From | Licence |
 |---|---|---|
-| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `ignis_maw_base`, `ignis_maw_head_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
+| Sculpts `gear_*` (`gear_saddle` twice, for Vael and for Cinder-Blood), `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `ignis_maw_base`, `ignis_maw_head_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 

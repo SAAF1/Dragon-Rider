@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
 import { THRIFT } from './thrift';
+import { facingOf, Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
@@ -21,13 +22,13 @@ const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
 export const CLOSE = { share: 1, reach: uniform(CLOSE_REACH) };
 /** Room for this many corners in all, and at most this many in one cell. */
 const ROOM = 108_000, CELL_ROOM = 2600;
-/** x y z, normal, uv, colour, turn, rise. */
-const STRIDE = 15;
+/** x y z, normal, uv, colour, turn, rise, lay. */
+const STRIDE = 18;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
 const PATIENCE = 2.5;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
-interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean }
+interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing }
 interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; /** How far blocks may stand out: little on small rocks. */ relief: number }
 interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeometry; index: THREE.BufferAttribute; mesh: THREE.Mesh; cells: Set<Cell>; changed: boolean }
 export interface Near { print: Footprint; centre: THREE.Vector3; radius: number }
@@ -68,8 +69,22 @@ const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
 };
-const v = new THREE.Vector3(), q = new THREE.Vector3();
-const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), ball = new THREE.Sphere();
+const v = new THREE.Vector3(), q = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3();
+
+/** Add the way that a triangle of the finished surface looks to what its corners know of it, by its size. */
+function lean(out: Float32Array, a: number, b: number, c: number): void {
+  const at = (i: number, into: THREE.Vector3) => {
+    const k = i * STRIDE, rise = out[k + 14]!;
+    return into.set(out[k]! + out[k + 3]! * rise, out[k + 1]! + out[k + 4]! * rise, out[k + 2]! + out[k + 5]! * rise);
+  };
+  at(a, v);
+  at(c, side).sub(v);
+  at(b, flat).sub(v).cross(side);
+  for (const i of [a, b, c]) {
+    const k = i * STRIDE + 15;
+    out[k]! += flat.x; out[k + 1]! += flat.y; out[k + 2]! += flat.z;
+  }
+}
 
 /** Real relief for whatever rock is near the camera. Seen from afar the formations are coarse; close by, this grows blocks, ledges and cracks out of them. */
 export class CloseRock extends THREE.Group {
@@ -82,9 +97,7 @@ export class CloseRock extends THREE.Group {
   private busy = true;
   /** The part of its usual triangles that it was last built for. */
   private share = 1;
-  /** Where the camera stood and looked when what it sees was last worked out. */
-  private readonly from = new THREE.Vector3();
-  private readonly way = new THREE.Quaternion();
+  private readonly gaze = new Gaze();
   private settled = false;
   private frames = 0;
 
@@ -93,7 +106,7 @@ export class CloseRock extends THREE.Group {
     for (const rock of lods) {
       const source = (rock.children[0] as THREE.InstancedMesh).geometry, geometry = new THREE.BufferGeometry();
       let offset = 0;
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1]] as const) {
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1], ['lay', 3]] as const) {
         geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, size, offset));
         offset += size;
       }
@@ -123,13 +136,11 @@ export class CloseRock extends THREE.Group {
 
   /** Leave out what lies outside the picture. Looks again once the camera has turned or moved a little, and leaves a margin for that. */
   private look(camera: THREE.Camera): void {
-    if (this.settled && camera.quaternion.angleTo(this.way) < 0.06 && camera.position.distanceTo(this.from) < 3) return;
+    if (!this.gaze.moved(camera) && this.settled) return;
     this.settled = true;
-    this.way.copy(camera.quaternion);
-    this.from.copy(camera.position);
-    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const cell of this.shown) {
-      const seen = frustum.intersectsSphere(ball.set(cell.centre, cell.radius + 11));
+      // Blocks stand out of the coarse face at all angles, so it must be turned well away before none of them can be seen
+      const seen = this.gaze.sees(cell.centre, cell.radius + 1.6) && !turnedAway(cell.facing, cell.centre, cell.radius + 1.6, this.gaze.eye, 0.35);
       if (seen === cell.seen) continue;
       cell.seen = seen;
       cell.rock.formation.changed = true;
@@ -256,14 +267,25 @@ export class CloseRock extends THREE.Group {
           }
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
+          out[k + 15] = out[k + 16] = out[k + 17] = 0;
         }
       }
       for (let i = 0; i < n; i++) {
         for (let j = 0; j < n - i; j++) {
           const p = start + row(i) + j, up = start + row(i + 1) + j;
           faces.push(p, p + 1, up);
-          if (j < n - i - 1) faces.push(p + 1, up + 1, up);
+          lean(out, p, p + 1, up);
+          if (j < n - i - 1) {
+            faces.push(p + 1, up + 1, up);
+            lean(out, p + 1, up + 1, up);
+          }
         }
+      }
+      // Pushed out by metres on one side and not on the other, a slope ends up looking quite another way than the coarse rock. The pictures are laid
+      // by where it looks now, or they would run down it in streaks
+      for (let i = 0, k = start * STRIDE; i < ((n + 1) * (n + 2)) / 2; i++, k += STRIDE) {
+        const [x, y, z, nx, ny, nz] = [out[k + 15]!, out[k + 16]!, out[k + 17]!, out[k + 3]!, out[k + 4]!, out[k + 5]!], long = Math.hypot(x, y, z) || 1, way = x * nx + y * ny + z * nz < 0 ? -1 : 1;
+        out[k + 15] = (x / long) * way + nx * 0.3; out[k + 16] = (y / long) * way + ny * 0.3; out[k + 17] = (z / long) * way + nz * 0.3;
       }
       used += ((n + 1) * (n + 2)) / 2;
     }
@@ -341,7 +363,7 @@ function cut(rock: Rock): void {
   rock.cells = [...bins.values()].map((triangles) => {
     box.makeEmpty();
     for (const t of triangles) for (let k = 0; k < 3; k++) box.expandByPoint(v.fromArray(shell.points, shell.index[t + k]! * 3));
-    return { rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(v).length() / 2, triangles: Uint32Array.from(triangles), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true };
+    return { rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(v).length() / 2, triangles: Uint32Array.from(triangles), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true, facing: facingOf(triangles, (i, out) => out.fromArray(shell.points, shell.index[i]! * 3)) };
   });
 }
 

@@ -10,21 +10,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { budgetFor } from '../pipeline/capture/budget.mjs';
 import { follow } from './pilot.mjs';
+import { missing } from './heard.mjs';
+import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
-const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
+const budgets = budgetFor(JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8')), args.quality);
 const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machine
 /** Out in the air past the gap in the railing. */
 const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export { FROM, LEGS, towards };
+export { FROM, HAS, LEGS, towards };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -207,7 +210,7 @@ const LEGS = {
       if (process.env.TRACE) console.log('home', n.clock.toFixed(1), n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight?.speed.toFixed(0), n.flight?.lift.toFixed(2));
       if (n.mode !== 'glide' || !n.goal) return hold();
       // Into the warm air first, round and round, then to the door
-      const column = { x: -1548, z: 600 }, d = flat(n.at, n.goal);
+      const column = { x: -1527, z: 642 }, d = flat(n.at, n.goal);
       if (n.at.y > n.goal.y + 14) risen = true;
       if (n.at.y < n.goal.y - 6) risen = false;
       if (risen) return hold(...fly(n, n.goal, n.goal.y + 2 + d * 0.15), ...(d < 45 ? ['KeyE'] : []));
@@ -266,6 +269,11 @@ const LEGS = {
     }
     await watch(5);
     await picture('growing_scout');
+    s = await watch(30, (n) => n.step === 9);
+    s = await watch(9, (n) => n.still === 'touch');
+    check(s.still === 'touch', 'and lays a hand on Vael');
+    await watch(1.6);
+    await picture('growing_touch');
     s = await watch(30, (n) => n.scene !== 'a2_growing');
     check(s.scene === 'a2_lanterns', `goes on to ${s.scene}`);
   },
@@ -332,7 +340,8 @@ const LEGS = {
       if (up < n.flight.pitch - 0.3) keys.push('KeyS');
       if (n.flight.speed < 38) keys.push('Space');
       if (Math.abs(off) < 0.45 && far(foe) < 170 && (far(foe) < 55 || Math.floor(n.clock / 0.3) % 2)) keys.push('KeyR');
-      if (raid.incoming && Math.floor(n.clock / 0.9) % 2) keys.push('KeyQ');
+      // No ace: two warnings out of three go unanswered
+      if (raid.incoming && Math.floor(n.clock / 1.3) % 3 === 0) keys.push('KeyQ');
       if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), raid.vigour.toFixed(2), raid.rivals.map((r) => `${r.plan} ${r.vigour.toFixed(2)} ${far(r).toFixed(0)} c${r.clear.toFixed(0)}`).join(' | '), keys.join());
       await hold(...keys);
       if (raid.incoming && far(foe) < 90) await show('wildfire');
@@ -458,10 +467,77 @@ const LEGS = {
     check(saved.scene === 'a4_maelstrom', `saves ${saved.scene}`);
   },
 };
+/** Flies a storm scene of Act IV as a fair player would: after whoever is nearest, or the goal; breathes when it lies ahead, drinks where there is cloud, rolls when fire comes. */
+function stormy({ page, hold }) {
+  let away = false;
+  return async (n) => {
+    const s = n.storm;
+    if (process.env.TRACE && Math.floor(n.clock) !== Math.floor(n.clock - 0.1)) console.log(n.clock.toFixed(0), n.scene, n.step, n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), s && `ice ${s.ice} charge ${s.charge?.toFixed(2)} vigour ${s.vigour?.toFixed(2)} downs ${s.downs} locks ${s.locks}`, s?.rivals?.map((r) => `${r.plan} ${r.vigour.toFixed(2)}`).join(' | '), s?.tyrant && `${s.tyrant.move} ${s.tyrant.vigour.toFixed(2)}`);
+    if (!s || n.phase !== 'playing') return hold();
+    if (n.mode === 'walk' && s.locks !== null && s.landed) {
+      if (!n.goal) return hold();
+      const d = flat(n.at, n.goal);
+      await hold(...(d > (s.locks ? 2.6 : 0.5) ? towards(n, n.goal) : []));
+      if (s.locks && d < 3.4 && Math.floor(n.clock * 2) % 2 === 0) await page.keyboard.press('KeyF');
+      if (!s.locks) await page.keyboard.press('KeyE');
+      return;
+    }
+    if (n.mode !== 'ride' || !n.flight) return hold();
+    if (s.incoming && Math.floor(n.clock * 4) % 3 === 0) return hold('KeyQ');
+    const gap = (p) => Math.hypot(p.x - n.at.x, p.y - n.at.y, p.z - n.at.z), foe = s.rivals?.filter((r) => r.vigour > 0).sort((a, b) => gap(a) - gap(b))[0];
+    let to = s.target ?? foe ?? n.goal;
+    if (!to) return hold('Space', ...(s.here > 0.1 ? ['KeyG'] : []));
+    // Close to the northern spire, once its pack has fled, only Kael can go on
+    if (n.scene === 'a4_beacon_2' && n.step === 3 && gap(to) < 105) return hold(...(Math.floor(n.clock * 5) % 2 ? ['KeyV'] : []));
+    const h = n.flight.heading, bearing = (p) => wrap(Math.atan2(p.x - n.at.x, p.z - n.at.z) - h);
+    // At a tower: past it, out, round, and at it again
+    if (!foe && s.lit < 3) {
+      if (gap(to) < 42) away = true;
+      if (gap(to) > 170) away = false;
+      if (away) to = Math.abs(bearing(to)) < 1 ? { x: n.at.x + Math.cos(h) * 80 + Math.sin(h) * 30, y: to.y + 25, z: n.at.z - Math.sin(h) * 80 + Math.cos(h) * 30 } : { x: n.at.x + Math.sin(h) * 100, y: to.y + 25, z: n.at.z + Math.cos(h) * 100 };
+    }
+    const off = bearing(to), up = Math.atan2(to.y - n.at.y, flat(to, n.at)), keys = n.flight.speed < 42 ? ['Space'] : [];
+    if (off > 0.08) keys.push('KeyA');
+    if (off < -0.08) keys.push('KeyD');
+    if (up > n.flight.pitch + 0.06) keys.push('KeyW');
+    if (up < n.flight.pitch - 0.16) keys.push('KeyS');
+    const fights = (foe && foe.plan !== 'lead') || (!foe && n.goal && !away && s.lit < 3 && n.scene !== 'a4_maelstrom');
+    if (fights && gap(to) < 165 && Math.abs(off) < 0.5 && (s.tempest || s.charge > 0.3 || Math.floor(n.clock / 0.4) % 2 === 0)) keys.push('KeyR');
+    else if (s.here > 0.1 || s.lit === 1 || (s.tyrant && s.charge < 0.9) || n.scene === 'a4_apex') keys.push('KeyG');
+    await hold(...keys);
+  };
+}
+/** One leg for each scene of Act IV: it must be won without a defeat too many, and hand over to the next. */
+const storm = (scene, next, seconds, shots = {}) => async (kit) => {
+  const { watch, check, picture, hold } = kit, fly = stormy(kit), taken = new Set();
+  const s = await watch(seconds, (n) => n.scene !== scene || n.failures > 2, async (n) => {
+    await fly(n);
+    for (const [name, when] of Object.entries(shots)) if (!taken.has(name) && when(n)) { taken.add(name); await picture(`${scene}_${name}`); }
+  });
+  await hold();
+  check(s.scene === next && s.failures <= 2, `reaches ${s.scene} at ${s.clock.toFixed(0)} s after ${s.failures} defeats, in step ${s.step}`);
+};
+Object.assign(LEGS, {
+  maelstrom: storm('a4_maelstrom', 'a4_beacon_1', 140, { start: (n) => n.step === 1 && n.clock > 6 }),
+  beacon1: storm('a4_beacon_1', 'a4_beacon_2', 420, { chase: (n) => n.step === 1 && n.clock > 10, fight: (n) => n.step === 2 && n.storm.incoming, lit: (n) => n.storm.lit === 1 }),
+  beacon2: storm('a4_beacon_2', 'a4_beacon_3', 480, { road: (n) => n.step === 1 && n.clock > 6, spire: (n) => n.storm?.locks === 3 }),
+  beacon3: storm('a4_beacon_3', 'a4_apex', 600, { siege: (n) => n.storm?.rivals?.some((r) => r.plan === 'breathe') }),
+  apex: storm('a4_apex', 'a4_ignis', 150),
+  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest }),
+  dawn: storm('a4_dawn', 'a4_open_sky', 260),
+  async open_sky({ watch, check, hold }) {
+    await watch(4, (n) => n.step === 1);
+    await hold('Space');
+    const s = await watch(20);
+    check(s.scene === 'a4_open_sky' && s.mode === 'ride' && s.phase === 'playing', `flies on and on, at ${s.flight?.speed.toFixed(0)} m/s`);
+    await hold();
+  },
+});
+const STORM = { maelstrom: 1, beacon1: 1, beacon2: 1, beacon3: 1, apex: 1, ignis: 1, dawn: 1, open_sky: 1 };
 /** What has been won before a leg begins. */
 const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
 const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
+const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -485,7 +561,8 @@ async function play(leg) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  let looks = 0;
+  let looks = 0, tape;
+  const waits = [], wait = { at: '', for: 0 };
   /**
    * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
    * steps of 1/20 s at a time, so every run goes the same way however slow the machine is.
@@ -494,17 +571,25 @@ async function play(leg) {
     let s = await read();
     const from = s.clock;
     while (s.clock - from < seconds && !done(s)) {
+      if (args.record) await tape.keepTime(s.clock);
       await steer?.(s);
       const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
       s = next;
+      // Every stretch in which the player can only watch
+      if (s.watching) wait.for += 0.1;
+      if (!s.watching || wait.at !== `${s.scene} ${s.step}`) {
+        if (wait.for > 6) waits.push(`${wait.at}: ${wait.for.toFixed(1)} s`);
+        if (!s.watching) wait.for = 0;
+        wait.at = `${s.scene} ${s.step}`;
+      }
       if (s.phase === 'playing') {
         worst.looks++;
         if (s.cameraClear < 0.15) worst.inside++;
         if (s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
       }
       // Draw now and then, to count what is drawn
-      if (++looks % 60 === 0) {
+      if (!args.quick && ++looks % 60 === 0) {
         await pace(0, 1);
         // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
         await settle(3);
@@ -512,7 +597,7 @@ async function play(leg) {
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
         // Over the limit, the report says what the dearest picture was made of
-        if (triangles > budgets.triangles && triangles > worst.triangles) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 60));
+        if ((triangles > budgets.triangles && triangles > worst.triangles) || (drawCalls > budgets.drawCalls && drawCalls > worst.drawCalls)) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 160));
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
@@ -529,12 +614,18 @@ async function play(leg) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     }
   }, n);
+  /** Show or hide the interface. */
+  const seen = (on) => page.evaluate((hide) => document.body.classList.toggle('unseen', hide), !on);
   const picture = async (name) => {
+    if (args.quick) return;
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.__ADVANCE__(1)); // marks on screen are placed for the size of the last step
     await settle(3);
     await pace(0, 1e9);
+    await seen(true);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
+    await seen(false);
     await page.setViewportSize(SMALL);
     await pace(0, 1e9);
   };
@@ -548,27 +639,37 @@ async function play(leg) {
         gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       });
     });
-    await page.addInitScript(([scene, won]) => {
-      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
+    await page.addInitScript(([scene, won, quality]) => {
+      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
       if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene, ...won }));
       else localStorage.removeItem('dragonsky.story');
-    }, [FROM[leg], HAS[leg] ?? {}]);
+    }, [FROM[leg], HAS[leg] ?? {}, args.quality]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+    // While a picture takes seconds to draw in software, Chrome piles up a frame for every change of the interface, until all memory is
+    // full. So it stays hidden but for the pictures, and nothing in it moves by itself
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important } .unseen #ui { display: none !important }' });
     await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
+    await page.mouse.click(2, 2); // sound may begin
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];
     await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), start);
+    await seen(false);
     await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
     // The software renderer builds every shader on the first few frames
     await pace(0, 1);
     await settle(4);
     await pace(0, 1e9);
+    if (args.record) tape = await record(page, join(ROOT, args.record), leg);
     const s = await watch(1.5);
-    check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride'), `starts in ${s.scene}`);
+    check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride' || leg in STORM), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
+    await tape?.stop();
+    const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));
+    check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
+    for (const w of waits) console.log(`wait    ${leg}: ${w}`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
     for (const { name, layers, triangles } of worst.cost ?? []) console.log(`        ${Math.round(triangles).toString().padStart(7)} layers ${layers} ${name}`);
   } catch (e) {
