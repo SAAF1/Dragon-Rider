@@ -345,5 +345,223 @@
     "astrid": "Astrid",
     "villager": "Skarhold Villager",
     "cadet": "Academy Cadet"
+  },
+  "dialogue": {
+    "a1_hum": {
+      "01_villager": "East lift lines are frayed again, Kael. Don't linger past the lower stacks.",
+      "02_kael": "Two knots and a splice — I'll be back before the mist rises.",
+      "03_kael": "Wait... hear that low thrumming? That's not wind humming in the hemp.",
+      "04_kael": "It's coming from that glowing overhang under the Lumen Arches.",
+      "05_kael": "Just a quick glide across the gap. Keep the wings level."
+    },
+    "a1_nest": {
+      "01_kael": "Lumen-Moss everywhere... and claw marks old as the Sundering.",
+      "02_kael": "An egg. Still warm as a forge coal — and those blue veins are pulsing.",
+      "03_kael": "Halvard says every wild egg belongs to the Ring. Leave it here and it freezes.",
+      "04_kael": "Easy... wait. Something's scraping up the rock behind me."
+    },
+    "a1_defend": {
+      "01_kael": "Crag-Lynx — three of them! They smelled the egg's heat.",
+      "02_kael": "Stay back! Pitch-torch is still hot — come any closer and you eat sparks!",
+      "03_kael": "That's one backing off. Keep between them and the nest!",
+      "04_kael": "Go on — back up the crags! This egg isn't yours tonight.",
+      "05_kael": "Gone. Come on, little shell — let's get you behind the falls where no one looks."
+    },
+    "a1_hatch": {
+      "01_kael": "Safe behind the waterfall. Nobody from Skarhold ever climbs down this far.",
+      "02_kael": "Whoa — the blue lines just flared bright! You're cracking already?",
+      "03_kael": "Easy, little spark... you're safe now.",
+      "04_kael": "Look at those amber eyes. And did you just sneeze blue lightning?",
+      "05_kael": "Hungry already? Here — catch this dried silverfin.",
+      "06_kael": "Vael. That's what the old riggers call the breath before thunder. Welcome, Vael."
+    },
+    "a2_tithe": {
+      "01_halvard": "Listen well, Skarhold! Crimson wings were sighted over the outer stacks at dawn.",
+      "02_villager": "Two years since the last raid! Are they coming down from the Storm Crown?",
+      "03_halvard": "When the upper beacons dim, wild drakes turn restless and hungry.",
+      "04_halvard": "You know the Tithe of the Ring — any wild egg or stray hatchling goes to the Academy.",
+      "05_halvard": "Not because I love their marble rings, but because a hidden dragon draws wildfire.",
+      "06_villager": "Three longhouses burned the winter someone tried keeping a wild clutch.",
+      "07_halvard": "Double the lantern watch tonight. Sweep every ledge below the lower deck.",
+      "08_halvard": "Kael — your rigging stays sharp. Keep your eyes on the cloud line, not the rocks.",
+      "09_kael": "Understood, Elder. I'll check the lower nets before dusk.",
+      "10_kael": "Halvard isn't cruel — he's terrified. I can't let anyone find the grotto."
+    },
+    "a2_first_catch": {
+      "01_kael": "You're growing like wildfire, Vael. Dried scraps won't cut it anymore.",
+      "02_kael": "Silverfins are leaping down in the Cloudsea swells. Sit tight behind the falls.",
+      "03_kael": "There's a shoal flashing silver! Swoop low and scoop clean.",
+      "04_kael": "Got one! Still wriggling — wait till Vael sees dinner."
+    },
+    "a2_growing": {
+      "01_kael": "Here you go, Vael — fresh off the swells! Catch!",
+      "02_kael": "Careful with those sparks! You nearly singed my cuff.",
+      "03_kael": "Bigger every single day... the fish barrels won't keep up with that appetite.",
+      "04_kael": "The glowing Glimmer-Rays under the arches pack real strength. One more big hunt.",
+      "05_kael": "Look at your wingspan now, Vael. Tall as my shoulder... and steady.",
+      "06_kael": "No more hiding in the dark forever. Tonight we test the dusk wind."
+    },
+    "a2_lanterns": {
+      "01_kael": "Watchtower beams are sweeping low over the rope bridges.",
+      "02_villager": "Hold that lantern steady! Thought I saw turquoise glow under the south arch.",
+      "03_kael": "Keep tucked behind the basalt ribs. Wait for the amber cone to swing past.",
+      "04_kael": "Clear! Slide behind the waterfall curtain — Vael's waiting."
+    },
+    "a2_first_flight": {
+      "01_kael": "Harness is tight. Watchtowers are looking north. Ready to leave the ledge, Vael?",
+      "02_kael": "Whoa — easy! Catch the wind... YES! We're flying!",
+      "03_kael": "Look at the Lumen Arches glowing below us — the whole Veyr just opened up!",
+      "04_kael": "Tuck in and dive toward the swells! Let's see how fast you really are!",
+      "05_kael": "Wait — smoke over Skarhold! And those aren't hearth fires..."
+    },
+    "a2_raid": {
+      "01_villager": "Crimson Drakes! They're burning the upper rope bridges — ring the bell!",
+      "02_halvard": "Get the villagers inside the stone halls! Shields up!",
+      "03_kael": "They'll torch the whole spire if we stay hidden. Up through the chasm, Vael!",
+      "04_kael": "Hit them with an Ember Burst before they dive on the main deck!",
+      "05_halvard": "By the Old Winds... is that Kael riding a charcoal dragon?!",
+      "06_kael": "One drake's breaking off! Push the second one back above the mist!",
+      "07_kael": "They're fleeing! Skarhold's bridges are still standing!"
+    },
+    "a2_horn": {
+      "01_villager": "Kael saved the upper deck... and look how calm that dragon stands.",
+      "02_halvard": "Lower your spears. No wild beast fights like that for a timber village.",
+      "03_kael": "I broke the Tithe, Halvard. If you want to banish me, leave Vael out of it.",
+      "04_halvard": "Foolish cliff-rat... that's a true Rider's Bond. Even an old man knows it on sight.",
+      "05_halvard": "Skarhold is too small for wings like those. Sound the brass horn for the Ring!",
+      "06_halvard": "Climb above the clouds, Kael. Show the Aether Ring what Skarhold raised."
+    },
+    "a3_ascent": {
+      "01_kael": "Halvard's horn echoed all the way into the cloud deck. Up we go, Vael.",
+      "02_kael": "Ride the warm thermals off the arches — higher than any glider ever climbed.",
+      "03_kael": "Breaking through the mist... look at that golden sun!",
+      "04_cadet": "Unmarked rider rising from the south! Clear the outer ring for approach!",
+      "05_kael": "Three floating stone rings... we made it to the Aether Ring, Vael."
+    },
+    "a3_welcome": {
+      "01_cadet": "Make way! Master Soren is coming down to the amphitheater.",
+      "02_astrid": "A village cliff-rigger on a wild charcoal stray? Halvard must have lost his nerve.",
+      "03_kael": "Vael drove two Crimson Drakes off Skarhold's roofs last night.",
+      "04_astrid": "Luck and smoke. Real flying happens up here in thin air, not dodging fishing nets.",
+      "05_soren": "Enough, Astrid. Step back and look at the creature's eyes.",
+      "06_soren": "No chains, no fear... and did you hear that crackle of blue static along the frills?",
+      "07_soren": "The Creed of the Ring is simple: no gold or rank opens these arches. Only a true bond.",
+      "08_soren": "You have a bond, Kael of Skarhold. Whether you have discipline remains to be seen.",
+      "09_astrid": "Put them through the four mastery trials, Master. Let the wind judge.",
+      "10_soren": "Fair enough. Earn your Wind-Marks on the courses, Kael — then earn your gear.",
+      "11_kael": "We'll fly every ring you put in front of us, Master Soren."
+    },
+    "a3_trials": {
+      "01_soren": "Four courses: stone-ring weave, canyon plunge, thermal climb, and the whistle-catch.",
+      "02_soren": "Bank with the dragon's weight, never against it. Begin whenever you're ready.",
+      "03_cadet": "Clean turn through the lower stone arch! That Skarhold rider has nerve.",
+      "04_soren": "Sharp pull-out! You saved real momentum off the swells.",
+      "05_soren": "All four trials passed. Bring your Wind-Marks to the Armory terrace."
+    },
+    "a3_armory": {
+      "01_soren": "Every Wind-Mark buys forged leather and brass built to survive upper-sky shear.",
+      "02_soren": "Bolt on a Sky-Warden Saddle first — bareback won't hold you in a storm dive.",
+      "03_kael": "Feels solid, Vael. And look how your shoulders broadened after those climbs.",
+      "04_soren": "A true Thermal Soarer now. Astrid is waiting at the outer sparring ring."
+    },
+    "a3_spar": {
+      "01_astrid": "Nice new leather, Skarhold. Let's see if you can keep pace with a Cinder-Blood!",
+      "02_kael": "Lead the way, Astrid — Vael loves a race!",
+      "03_astrid": "Not bad! Now parry this flame arc before the wind shifts!",
+      "04_soren": "Break off! A squall front is rolling off the Storm Crown far too fast!",
+      "05_astrid": "My bronze wings are losing lift in this shear! Watch out — lightning on the ring!"
+    },
+    "a3_awakening": {
+      "01_kael": "Astrid's stalling right beneath that thunderbolt — dive in front, Vael!",
+      "02_astrid": "Kael, NO — that bolt will tear straight through both of you!",
+      "03_kael": "Spread your wings and drink it, Vael! Hold steady!",
+      "04_kael": "Your veins... they're blazing electric blue! Shatter that falling ice!",
+      "05_astrid": "Blue-white lightning fire... what in the skies IS your dragon?!",
+      "06_soren": "By the Old Winds... blue lightning in the membranes. A Tempest-Vein has returned."
+    },
+    "a4_maelstrom": {
+      "01_soren": "Three centuries since a Tempest-Vein flew the Veyr. And never were they needed more.",
+      "02_soren": "The three upper Wind-Beacons have gone dark under storm-ice. The Maelstrom is swelling.",
+      "03_astrid": "My Cinder-Bloods will guard Skarhold and the arches. Only Vael can fly up there.",
+      "04_astrid": "Don't get yourself knocked out of the sky, Skarhold. I owe you a rematch.",
+      "05_kael": "Keep Skarhold safe, Astrid. We'll light every beacon in the Crown."
+    },
+    "a4_beacon_1": {
+      "01_kael": "There's the Western Beacon — choked in blue storm-ice and guarded by a Crimson Drake.",
+      "02_kael": "Siphon the lightning off those clouds, Vael. Show it what Tempest-Fire feels like!",
+      "03_kael": "Ice is shattered! Light the brazier!",
+      "04_soren": "Golden fire on the western horizon! One jetstream highway is open — push north!"
+    },
+    "a4_beacon_2": {
+      "01_kael": "Riding that golden jetstream feels unreal! Northern Spire straight ahead.",
+      "02_kael": "Two Crimson raiders flanking from the cloud wall — stay tight and parry!",
+      "03_kael": "Both drakes routed! Pour flame into the Northern brazier, Vael!",
+      "04_astrid": "We see the second pillar from the arches! The wind down here is already steadying!"
+    },
+    "a4_beacon_3": {
+      "01_kael": "Last spire — Crown Summit. The shear up here would snap a ship's mast.",
+      "02_kael": "Tail-fin's holding steady! Dive-strike those two guards and clear the crown!",
+      "03_kael": "Third beacon lit! All three golden beams are cutting straight into the Eye!",
+      "04_soren": "Brace yourself, Kael — something ancient just woke inside the Maelstrom!"
+    },
+    "a4_apex": {
+      "01_kael": "The Eye of the Maelstrom... stars overhead and walls of lightning all around.",
+      "02_kael": "Feel all three beacons feeding the storm? Drink it all in, Vael!",
+      "03_kael": "Storm-Forged Apex... every scale glowing like forged thunder.",
+      "04_soren": "Ignis-Maw! The Scourge of the Crown is breaking out of the storm wall!"
+    },
+    "a4_ignis": {
+      "01_kael": "Look at that broken horn crown and magma scars — that's Ignis-Maw!",
+      "02_kael": "Parry its wildfire plume and hit that glowing flank with full Tempest-Fire!",
+      "03_kael": "It's plunging down through the cloud deck! After it into the Lumen Arches!",
+      "04_astrid": "Ignis-Maw is tearing through the arches! Drive it away from the village, Kael!",
+      "05_kael": "Tuck wings through the stone spans — dive-strike it down to the Cloudsea!",
+      "06_kael": "Low over the swells! One last charged Tempest-Fire beam — end the storm, Vael!",
+      "07_kael": "It's breaking off! Ignis-Maw is fleeing past the outer cloud line!"
+    },
+    "a4_dawn": {
+      "01_kael": "Look up, Vael... the dark storm wall is tearing apart. Sunrise is breaking through.",
+      "02_villager": "The Maelstrom is gone! Look down from the bridges — it's Kael and Vael!",
+      "03_halvard": "Skarhold stands whole under a clear golden sky. Well flown, cliff-rat.",
+      "04_astrid": "Coming up on your port wing, Skarhold. Care to race back to the Ring?",
+      "05_kael": "Thought you'd never ask, Astrid! Let's show them a clean climb.",
+      "06_astrid": "Not bad for a village stray... alright, fine. Best flyer in the Veyr.",
+      "07_soren": "Three beacons blazing, and the first Tempest-Vein in three hundred years soaring home.",
+      "08_soren": "Every reach from the Cloudsea to the Crown knows your wings today, Kael.",
+      "09_soren": "The Aether Ring will always keep a roost warm for you both.",
+      "10_kael": "We started behind a waterfall with a single spark, Vael.",
+      "11_kael": "Now the whole Veyr belongs to the wind — and to us."
+    },
+    "a4_open_sky": {
+      "01_kael": "No alarms, no storms closing in — just golden clouds and open sky.",
+      "02_kael": "Where to next, Vael? Let the thermals decide."
+    },
+    "barks": {
+      "kael_hit": {
+        "01_kael": "Whoa — hold steady, Vael! Shake that hit off!",
+        "02_kael": "Tight bank — don't give them a second clean shot!",
+        "03_kael": "Clipped our wing! Catch the updraft and climb!"
+      },
+      "gate_missed": {
+        "01_kael": "Clipped wide of that ring — roll tighter on the next one!",
+        "02_kael": "Missed the gate! Flare the wings and line it back up.",
+        "03_kael": "Wind pushed us off mark — keep the momentum and push on!"
+      },
+      "prey_spotted": {
+        "01_kael": "There! Silver flashes in the swells — ready to swoop!",
+        "02_kael": "Look under that arch — glowing Glimmer-Rays drifting slow!",
+        "03_kael": "Fresh catch right ahead! Easy now, line up the pass."
+      },
+      "vael_hurt": {
+        "01_kael": "Easy, Vael — I've got you! Pull clear of the fire!",
+        "02_kael": "Find a storm cloud or clean thermal — catch your breath!",
+        "03_kael": "Stay with me, partner! Roll out and reset the distance!"
+      },
+      "beacon_sight": {
+        "01_kael": "There's the Wind-Beacon spire cutting through the mist!",
+        "02_kael": "Beacon crown dead ahead — let's clear that storm-ice!",
+        "03_kael": "I see the dark brazier! Bank in and light the sky!"
+      }
+    }
   }
 }
