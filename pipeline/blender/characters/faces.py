@@ -20,12 +20,13 @@ from scipy.spatial import cKDTree
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import common
+import sculpt
 from creatures import build as rigging
 from creatures.paint import Canvas, Noise, save, smooth
 from marks import MARKS, Marks
 
 MM = 0.001
-FINE = (1.4, 5.0)  # length of edges in mm along lids and lips, and over the rest of the face, at the closest level
+FINE = (1.7, 6.5)  # length of edges in mm along lids and lips, and over the rest of the face, at the closest level
 COARSE = (3.4, 11.0)
 
 
@@ -398,7 +399,6 @@ def facing_out(v, f, away):
 
 
 def smooth_normals(v, f):
-    import sculpt
     return sculpt.normals(v, f)
 
 
@@ -504,7 +504,7 @@ def mouth_parts(marks, shapes, fine):
                 a, b = start / total, (start + wide) / total
                 start += wide
                 for side in (1, -1):
-                    s = np.linspace(-1, 1, 7)
+                    s = np.linspace(-1, 1, 5)
                     t = (a + b) / 2 + (b - a) / 2 * s * 0.965
                     at = arch(marks, shapes, side * t, setback, narrow)
                     way = arch(marks, shapes, side * (t + 0.01), setback, narrow) - arch(marks, shapes, side * (t - 0.01), setback, narrow)
@@ -518,8 +518,8 @@ def mouth_parts(marks, shapes, fine):
                     rows = []
                     for q, d in zip(up, thick):
                         z = bite + sign * (edge * (1 - q) + q * height)
-                        p = at + normal * ((d * rounded if d > 0 else np.full(7, d)) * MM)[:, None]
-                        rows.append(np.c_[p, np.full(7, 0) + z * MM])
+                        p = at + normal * ((d * rounded if d > 0 else np.full(5, d)) * MM)[:, None]
+                        rows.append(np.c_[p, np.full(5, 0) + z * MM])
                     part(np.array(rows), TOOTH, jaw)
         else:
             t = np.linspace(-1, 1, 15)
@@ -549,7 +549,7 @@ def mouth_parts(marks, shapes, fine):
 
 # --- Putting a face on -------------------------------------------------------------------------------------------------
 
-def repaint(material, skin, shapes, eyes, marks, slot):
+def repaint(material, skin, shapes, eyes, marks, slot, paint):
     """What the picture painted on the closed, unmoving face and is wrong once it moves: the shadow between the lips, grey smears where the
     backdrop shone through, and lids without a line of lashes."""
     image = colour_image(material)
@@ -648,8 +648,16 @@ def repaint(material, skin, shapes, eyes, marks, slot):
         line = np.where(up, np.exp(-(np.maximum(s, 0) / (np.interp(across, [0, 0.3, 0.8, 1], [0.15, 0.8, 1.25, 0.7]) * marks.lash_line * MM)) ** 2), 0.42 * np.exp(-(np.maximum(s - 0.4 * MM, 0) / (0.6 * MM)) ** 2) * smooth(0.1, 0.6, across))
         line = line * (s > -2 * MM) * marks.lash_dark
         colour[at] = colour[at] * (1 - line[:, None]) + np.array([0.10, 0.065, 0.055]) * line[:, None]
+        if marks.crowd:  # in a crowd nothing is cut open, so the eye is painted on
+            opening = s < -0.6 * MM
+            q = (p[at[opening]][:, [0, 2]] - e.iris) / e.size
+            away = np.linalg.norm(q, axis=1)
+            q *= (np.arcsin(np.clip(away, 0, 1)) / np.maximum(away, 1e-6) / (np.pi / 2) * EYE_R)[:, None]
+            u, w = ((q + EYE_AT) * len(paint)).astype(int).clip(0, len(paint) - 1).T
+            colour[at[opening]] = paint[len(paint) - 1 - w, u] * np.interp(s[opening], [-4 * MM, -0.6 * MM], [0.85, 0.5])[:, None]
+            is_skin[at[opening]] = 0
     pixels[canvas.mask, :3] = np.clip(colour, 0, 1)
-    pixels[canvas.mask, 3] = np.maximum(pixels[canvas.mask, 3], 0.5 + 0.5 * is_skin)
+    pixels[canvas.mask, 3] = 0.5 + 0.5 * is_skin
     replace_image(material, image, pixels, f"{material.name}_face")
 
 
@@ -1055,7 +1063,7 @@ def assemble(name, level, source, marks, rig, bones, materials, eyes_material, s
         moves = {s: np.where(lash[which][:, None], by_root[s], d[s]) for s in SHAPES}
         parts.append((hairs.v, hairs.n, hairs.f, hairs.uv, np.full(len(hairs.f), hair_slot), solid(len(hairs.v), head=1.0), moves))
     eye_slot, shade_slot = len(materials), len(materials) + 1
-    rows, columns = (15, 28) if fine else (7, 14)
+    rows, columns = (11, 20) if fine else (7, 14)
     for e in eyes:
         v, n, f, uv = eye_ball(e, marks.iris_size * MM, rows, columns)
         parts.append((v, n, f, uv, np.full(len(f), shade_slot + 1 if e.side == marks.blind else eye_slot), solid(len(v), **{f"eye_{e.side}": 1.0}), none(len(v))))
@@ -1117,6 +1125,40 @@ def keep_islands(v, f, fine):
     return uv, fine.m[of]
 
 
+def for_crowds(bare, marks):
+    """The whole figure in few triangles. Head and body share them out separately, or the clothes with their many layers eat up the head."""
+    from fast_simplification import simplify
+    v, f = [], []
+    height = bare.v[bare.f].mean(1)[:, 2] / MM - marks.chin
+    for part, share in ((height > -30, 0.36), (height < -10, 0.64)):  # they overlap inside the collar
+        ids, index = np.unique(bare.f[part], return_inverse=True)
+        p, t = bare.v[ids], index.reshape(-1, 3)
+        # Loose tufts cannot be simplified, only left out
+        bit = connected_components(csr_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), shape=(len(p),) * 2), directed=False)[1][t[:, 0]]
+        area = np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1)
+        t = t[np.bincount(bit, area)[bit] > 0.004 * area.sum()]
+        ids, index = np.unique(t, return_inverse=True)
+        few, tris = simplify(p[ids].astype(np.float32), index.reshape(-1, 3).astype(np.int32), target_count=int(marks.crowd * share))
+        f.append(tris + sum(map(len, v)))
+        v.append(few)
+    return rigging.make_mesh("few", np.concatenate(v).astype(float), np.concatenate(f))
+
+
+def lighter(obj, label, fine, rig, bones, weights, materials):
+    """Finish a simplified copy of the whole figure: which way its triangles face, where they lie on the texture, and its weights."""
+    v, f, _ = rigging.read_mesh(obj)
+    bpy.data.objects.remove(obj)
+    # Simplifying folds a few slivers over. Seen from behind they are drawn as the dark inside
+    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    over = (cross * smooth_normals(v, f)[f].mean(1)).sum(1) < 0
+    f = np.where(over[:, None], f[:, ::-1], f)
+    uv, slot = keep_islands(v, f, fine)
+    out = rigging.make_mesh(label, v, f, uv, smooth_normals(v, f), material_ids=slot, materials=materials)
+    rigging.bind(out, rig, bones, weights[cKDTree(fine.v).query(v)[1]])
+    print(f"{label}: {len(f)} triangles, {over.sum()} slivers turned round")
+    return out
+
+
 def add_bones(rig, marks, eyes):
     rigging.only(rig)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -1168,19 +1210,14 @@ def open_up(name):
     ahead = lambda v: smooth(marks.front + 60, marks.front + 40, v[:, 1] / MM) * smooth(marks.chin - 12, marks.chin, v[:, 2] / MM) * smooth(marks.brow_top + 12, marks.brow_top, v[:, 2] / MM) * (np.abs(v[:, 0]) < 0.075)
     old = bpy.data.objects[f"{name}_LOD1"]
     target = common.triangles(old) + 900
+    few = for_crowds(bare, marks) if marks.crowd else None
     bpy.data.objects.remove(old)
     rigging.reduce(middle, target, keep=0.85 * ahead(bare.v))
-    v, f, _ = rigging.read_mesh(middle)
-    bpy.data.objects.remove(middle)
-    # Simplifying folds a few slivers over. Seen from behind they are drawn as the dark inside
-    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    over = (cross * smooth_normals(v, f)[f].mean(1)).sum(1) < 0
-    f = np.where(over[:, None], f[:, ::-1], f)
-    print(f"{over.sum()} slivers turned round")
-    uv, slot = keep_islands(v, f, bare)
-    near_to = cKDTree(bare.v).query(v)[1]
-    middle = rigging.make_mesh(f"{name}_LOD1", v, f, uv, smooth_normals(v, f), material_ids=slot, materials=[m for m in materials if m.name != "hair"])
-    rigging.bind(middle, rig, bones, bare.w[near_to])
+    plain = [m for m in materials if m.name != "hair"]
+    lighter(middle, f"{name}_LOD1", bare, rig, bones, bare.w, plain)
+    made = []
+    if marks.crowd:  # as many are seen in the background: one skin with the painted eyes
+        made.append(lighter(few, f"{name}_CROWD", bare, rig, bones, to_head(bare.v, bare.w, marks, bones), plain))
     bones += ["jaw", "eye_L", "eye_R"]
     brow = [Eye(marks, s, None, None) for s in "LR"]
     folder = rigging.WORK
@@ -1192,11 +1229,12 @@ def open_up(name):
     shapes = Shapes(marks, brow)
     for e in brow:
         e.deep = (marks.front + 45) * MM
-    repaint(materials[0], bare, shapes, brow, marks, 0)
+    repaint(materials[0], bare, shapes, brow, marks, 0, paint)
     thin_places(materials[0], bare, marks, 0)
     pictures = [paint] + ([eye_picture(marks, brow[0], blind=True)] if marks.blind else [])
     patches = eye_patch(materials[0], bare, 0, pictures)
-    made = []
+    import json
+    rig["eyes"] = json.dumps([[round(float(x), 6) for x in patch] for patch in patches])  # for crowds, src/characters/oneSkin.ts
     for level, fine in ((0, True), (1, False)):
         obj, eyes, _ = assemble(name, level, bpy.data.objects[f"{name}_LOD{level}"], marks, rig, bones, materials, eyes_material, shade_material, hair_slot, fine, blind_material, patches)
         made.append(obj)
@@ -1282,7 +1320,6 @@ def sheet(name, poses, views=((0, 2), (38, 4), (88, 2)), level=0, size=360, clay
 
 if __name__ == "__main__":
     import json
-    import sculpt
     who = sys.argv[1]
     option = lambda key, other: json.loads(sys.argv[sys.argv.index(key) + 1]) if key in sys.argv else other
     kept = sculpt.CACHE / f"{who}_face.blend"

@@ -13,7 +13,7 @@ interface Cast { triangles: number[]; megabytes: number; clips: string[]; socket
 /** What the game relies on. The first level of people is above the usual budget on purpose: a face that moves is seen from 1.5 m. */
 const CAST: Record<string, Cast> = {
   kael: {
-    triangles: [68_000, 16_500, 1300], megabytes: 15.5,
+    triangles: [62_000, 16_000, 1300], megabytes: 15.5,
     clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
     sockets: ['hand_R', 'hand_L', 'back', 'belt'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'],
     grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw'], tall: ['head', 1.45, 1.55],
@@ -30,16 +30,16 @@ const CAST: Record<string, Cast> = {
 };
 
 const VILLAGER = {
-  triangles: [38_000, 12_500, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
+  triangles: [30_000, 11_000, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
   sockets: ['hand_R', 'hand_L'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'haul', 'hammer'],
 };
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
 CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
 /** Seen up close in the story, so their first level is richer. Astrid's counts her separate head, brows and lashes. */
 const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger'] };
-CAST.astrid = { ...RIDER, triangles: [68_000, 16_500, 1200], megabytes: 16, tall: ['head', 1.47, 1.58] };
-CAST.soren = { ...RIDER, triangles: [50_000, 15_500, 1200], tall: ['head', 1.55, 1.68] };
-CAST.halvard = { ...VILLAGER, triangles: [53_000, 16_500, 1200], megabytes: 10, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
+CAST.astrid = { ...RIDER, triangles: [62_000, 15_500, 1200], megabytes: 16, tall: ['head', 1.47, 1.58] };
+CAST.soren = { ...RIDER, triangles: [42_000, 14_000, 1200], tall: ['head', 1.55, 1.68] };
+CAST.halvard = { ...VILLAGER, triangles: [45_000, 15_500, 1200], megabytes: 10, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {

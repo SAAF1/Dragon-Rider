@@ -2,11 +2,15 @@ import * as THREE from 'three/webgpu';
 import { Dragon } from '../../../src/dragon/dragon';
 import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
-import { calmly, type Expression } from '../../../src/characters/expression';
+import { plainFace, type Expression } from '../../../src/characters/expression';
 import { Figure } from '../../../src/characters/figure';
 import { Egg, loadFish } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { loadAsset } from '../../../src/world/assets';
+import { look } from '../../../src/world/folk';
+import { Herd } from '../../../src/world/herd';
 import { MOODS, type Mood } from '../../../src/light/moods';
 import { Atmosphere } from '../../../src/rendering/atmosphere';
 import { CloudField } from '../../../src/rendering/clouds';
@@ -187,7 +191,8 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
 };
 
 window.drawFaces = async (views, columns, width, height) => {
-  const people = new Map<string, Figure>();
+  const people = new Map<string, Figure>(), crowd = new Map<string, Herd>();
+  await MeshoptSimplifier.ready;
   const sheet = document.createElement('canvas');
   sheet.width = width * columns;
   sheet.height = height * Math.ceil(views.length / columns);
@@ -198,20 +203,30 @@ window.drawFaces = async (views, columns, width, height) => {
   const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
   ahead.lookAt(0, 0, -1);
   let lit = '';
-  for (const [i, { name = 'kael', wants = {}, line, look, shapes = {}, clip = 'idle', from, at, lens = 20, light = 'noon', level }] of views.entries()) {
+  for (let [i, { name = 'kael', wants = {}, line, look, shapes = {}, clip = 'idle', from, at, lens = 20, light = 'noon', level }] of views.entries()) {
     if (light !== lit) {
       const { aside, ...mood } = LIGHTS[light];
       atmosphere.apply('arches_golden', ahead, aside, mood);
       lit = light;
     }
-    if (!people.has(name)) {
+    const shownName = name;
+    if (name.endsWith('_crowd') && !crowd.has(name)) { // as the villagers in the background are drawn
+      const model = name.replace('_crowd', ''), herd = new Herd(model, await loadAsset(model), 1, { look });
+      herd.join().position.copy(PLACE);
+      herd.members[0]!.play('idle', { fade: 0 });
+      crowd.set(name, herd);
+      scene.add(herd);
+    }
+    if (!people.has(name.replace('_crowd', ''))) {
+      name = name.replace('_crowd', '');
       const made = (await Figure.load(name.replace(/\d$/, '')))!; // villager_a2 is a second villager_a
       made.object.position.copy(PLACE);
       scene.add(made.object);
       people.set(name, made);
     }
-    for (const [n, p] of people) p.object.visible = n === name;
-    const figure = people.get(name)!;
+    for (const [n, p] of people) p.object.visible = n === shownName;
+    for (const [n, h] of crowd) h.visible = n === shownName;
+    const figure = people.get(shownName.replace('_crowd', ''))!;
     target.set(...at).add(PLACE);
     camera.position.set(...from).add(PLACE);
     if (level) camera.position.sub(target).multiplyScalar(6).add(target);
@@ -219,7 +234,7 @@ window.drawFaces = async (views, columns, width, height) => {
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    Object.assign(figure.expression, calmly(), { line: undefined, look: look ? new THREE.Vector3(...look).add(PLACE) : camera.position.clone() }, wants);
+    Object.assign(figure.expression, plainFace(), { strength: 1, line: undefined, look: look ? new THREE.Vector3(...look).add(PLACE) : camera.position.clone() }, wants);
     if (line) figure.expression.line = { text: line[0], seconds: line[1], at: line[2] };
     const face = figure.face;
     if (face) face.still = true;
@@ -228,6 +243,8 @@ window.drawFaces = async (views, columns, width, height) => {
     for (let t = 0; t < 90; t++) { figure.object.updateMatrixWorld(true); figure.step(1 / 60); }
     for (const [shape, share] of Object.entries(shapes)) face?.put(shape, share);
     figure.choose(camera);
+    if (shownName.endsWith('_crowd')) figure.object.visible = false;
+    crowd.get(shownName)?.update(1 / 60, camera);
     atmosphere.update(camera, 40, target);
     await new Promise<void>((done) => {
       let frame = 0;

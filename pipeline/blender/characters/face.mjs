@@ -5,6 +5,7 @@
  *   node pipeline/blender/characters/face.mjs kael speech           the shapes of the mouth, then moments of a spoken line
  *   node pipeline/blender/characters/face.mjs kael eyes             blinking and looking about
  *   node pipeline/blender/characters/face.mjs kael crowd            several people one after another, to see that none wears another's face
+ *   node pipeline/blender/characters/face.mjs villager_a folk       as the crowd in the background draws them
  *   node pipeline/blender/characters/face.mjs kael far              the second level of detail, enlarged
  *   node pipeline/blender/characters/face.mjs kael light            rest in several lights, near and at the second level of detail
  *   node pipeline/blender/characters/face.mjs kael shapes a,b,c     single shapes
@@ -60,6 +61,9 @@ if (kind === 'moods') {
 } else if (kind === 'far') { // the second level of detail, enlarged
   columns = 4;
   views = [{ wants: { strength: 0 } }, { wants: { strength: 0 }, shapes: { smile_L: 1, smile_R: 1 } }, { shapes: { jaw: 8 } }, { wants: { mood: 'amused' } }].map((v) => ({ ...view(25), level: 1, ...v }));
+} else if (kind === 'folk') { // villagers as the crowd in the background draws them
+  columns = 4;
+  views = [[25, 1.5], [90, 2.2], [25, 1.5, 1], [25, 5]].map(([turn, far, level]) => ({ ...view(turn, far, 3.5, (9.5 * 1.5) / far), level, name: `${name}_crowd` }));
 } else if (kind === 'crowd') {
   columns = 4;
   const tall = { kael: 1.567, astrid: 1.613, halvard: 1.713, villager_a: 1.681 };
@@ -68,7 +72,7 @@ if (kind === 'moods') {
     return { ...v, from: [v.from[0], v.from[1] + up, v.from[2]], at: [0, v.at[1] + up, v.at[2]], name: n, wants: { mood }, level };
   });
 }
-if (kind !== 'crowd') for (const v of views) v.name = name;
+if (!['crowd', 'folk'].includes(kind)) for (const v of views) v.name = name;
 if (!readFileSync(`${ROOT}assets/processed/${name}.glb`)) process.exit(1);
 
 const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });

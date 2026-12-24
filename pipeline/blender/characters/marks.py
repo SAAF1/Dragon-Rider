@@ -41,6 +41,7 @@ class Marks:
     chin_dark: bool = False      # the picture shows a scarf where the underside of the chin is
     mend: tuple = ()             # spots (x, z, radius) where the paint is wrong
     blind: str = ""              # side of an eye that is clouded over
+    crowd: int = 0               # triangles of the version for crowds in the background
     beard: tuple | None = None   # heights between which hair on the face starts to move with the skin
 
 
@@ -96,7 +97,7 @@ MARKS = {
         brows={"L": ((12, 45), (1697, 1695)), "R": ((-12, -45), (1697, 1694))},
         brow_low={"L": [(8, 1693), (20, 1693), (30, 1692), (40, 1691), (52, 1689)], "R": [(-8, 1693), (-20, 1692), (-30, 1691.5), (-40, 1690), (-52, 1688)]},
         nose=(0, 1650), chin=1552, front=-139, hinge=(-52, 1652), throat=1545, brow_top=1738, ball=12.2, iris_size=5.9, eye_colour=(0.19, 0.20, 0.18), eye_warm=0.25, rest=(-0.02, 0),
-        lash_line=0.7, lash_dark=0.7, lid_clean=8, lid_tone=(0.94, 0.89, 0.88), teeth=(0.72, 0.65, 0.54), lip_fat=(4, 6.5), smile=0.8, beard=(1535, 1555)),
+        lash_line=0.7, lash_dark=0.7, lid_clean=8, lid_tone=(0.94, 0.89, 0.88), teeth=(0.72, 0.65, 0.54), lip_fat=(4, 6.5), smile=0.8, beard=(1535, 1555), crowd=2000),
     "villager_b": Marks(
         lids={"L": ([(21.5, 1554), (24, 1557.6), (28, 1560.2), (33, 1561.4), (38, 1561.2), (43, 1559.6), (47, 1557.2), (50, 1554.6)],
                     [(21.5, 1554), (26, 1551.6), (31, 1549.9), (36, 1549.2), (41, 1549.8), (46, 1551.8), (50, 1554.6)]),
@@ -107,7 +108,7 @@ MARKS = {
         brows={"L": ((13, 46), (1574, 1574)), "R": ((-13, -46), (1574, 1573))},
         brow_low={"L": [(8, 1569), (20, 1569), (30, 1569), (40, 1568.5), (52, 1566)], "R": [(-8, 1569), (-20, 1569), (-30, 1569), (-40, 1567.5), (-52, 1565)]},
         nose=(0, 1533), chin=1452, front=-110, hinge=(-23, 1540), throat=1448, brow_top=1606, ball=12.6, iris_size=6.0, eye_colour=(0.16, 0.16, 0.145), eye_warm=0.35, rest=(0.06, 0.02),
-        lash_line=0.8, lash_dark=0.8, lid_clean=7, lid_tone=(0.95, 0.90, 0.89), teeth=(0.74, 0.68, 0.58), lip_fat=(5.5, 6), smile=0.68),
+        lash_line=0.8, lash_dark=0.8, lid_clean=7, lid_tone=(0.95, 0.90, 0.89), teeth=(0.74, 0.68, 0.58), lip_fat=(5.5, 6), smile=0.68, crowd=2000),
 }
 
 

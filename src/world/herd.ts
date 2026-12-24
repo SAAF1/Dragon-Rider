@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, Fn, int, ivec2, normalLocal, positionGeometry, normalGeometry, textureLoad, vec3, vec4 } from 'three/tsl';
+import { skinFor, wholeLevel } from '../characters/oneSkin';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -135,12 +136,7 @@ function posed(name: string, model: GLTF, extras: Record<string, Extra>, points:
   const body = clone(model.scene);
   body.updateMatrixWorld(true);
   const facts = JSON.parse((body.getObjectByName(`${name}_rig`)?.userData.clips as string | undefined) ?? '{}') as Record<string, { seconds: number; loop: boolean; speed?: number }>;
-  const skins = [0, 1, 2].map((i) => {
-    const node = body.getObjectByName(`${name}_LOD${i}`)!;
-    let found: THREE.SkinnedMesh | undefined;
-    node.traverse((n) => { if (n instanceof THREE.SkinnedMesh) found = n; });
-    return found!;
-  });
+  const skins = [0, 1, 2].map((i) => wholeLevel(body, name, i));
   const { skeleton } = skins[0]!, count = skeleton.bones.length;
 
   // Pose every clip at every moment and note where the bones are
@@ -180,7 +176,8 @@ function posed(name: string, model: GLTF, extras: Record<string, Extra>, points:
   const map = new THREE.DataTexture(data, count * 3, height, THREE.RGBAFormat, THREE.FloatType);
   map.needsUpdate = true;
   // Between the textured models and the one for afar, one with a fifth of the triangles: it shares the corners of the second
-  skins.splice(2, 0, thinned(skins[1]!, 0.22));
+  const light = body.getObjectByName(`${name}_CROWD`);
+  skins.splice(2, 0, light ? skinFor(skins[0]!, light) : thinned(skins[1]!, 0.22));
   const made = { clips, points: marks, map, skins };
   POSED.set(name, made);
   return made;

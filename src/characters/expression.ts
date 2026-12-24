@@ -1,30 +1,21 @@
 import type * as THREE from 'three/webgpu';
 
-/** What a talk or a scene asks of a person's face. src/characters/face.ts turns it into lids, brows, mouth and eyes. */
+export const MOODS = ['calm', 'warm', 'amused', 'awed', 'proud', 'afraid', 'angry', 'grieving', 'strained'] as const;
+export type Mood = (typeof MOODS)[number];
 
-export const MOODS_OF_PEOPLE = ['calm', 'warm', 'amused', 'awed', 'proud', 'afraid', 'angry', 'grieving', 'strained'] as const;
-export type Mood = (typeof MOODS_OF_PEOPLE)[number];
-
-/** The subtitle being spoken. The mouth follows its letters. */
-export interface Line {
-  text: string;
-  /** How long it lasts in all. */
-  seconds: number;
-  /** How many seconds into it we are now. */
-  at: number;
-}
-
+/** What a face should show. Whoever stages a scene writes it, and the model shows as much of it as it has bones for. */
 export interface Expression {
   mood: Mood;
-  /** 0..1 */
+  /** How much of the mood shows, 0 to 1. */
   strength: number;
-  /** 0..1: how loud, or with a recorded voice its volume at this moment. Without a line it opens the jaw by itself. */
+  /** How far the mouth is open for the syllable being spoken now, 0 to 1. */
   speaking: number;
-  line?: Line;
-  /** What the eyes rest on, in the world. Without it they wander a little. */
-  look?: THREE.Vector3;
-  /** 0..1, 1 is shut. Comes on top of the blinking that the face does by itself. */
+  /** The words being spoken, how long they take in all, and how many seconds of that have passed. They shape the mouth; speaking is then how loud. */
+  line?: { text: string; seconds: number; at: number } | undefined;
+  /** What the eyes rest on, in the world. */
+  look?: THREE.Vector3 | undefined;
+  /** 1 is shut. Comes on top of the blinking that a face does by itself. */
   blink: number;
 }
 
-export const calmly = (): Expression => ({ mood: 'calm', strength: 1, speaking: 0, blink: 0 });
+export const plainFace = (): Expression => ({ mood: 'calm', strength: 0, speaking: 0, look: undefined, blink: 0 });

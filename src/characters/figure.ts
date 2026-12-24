@@ -5,9 +5,10 @@ import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosp
 import { inView, loadAsset, pickLod } from '../world/assets';
 import { fur } from '../world/fur';
 import { COATS } from '../world/wildlife';
-import { calmly, type Expression } from './expression';
+import { plainFace, type Expression } from './expression';
 import { humanEyeMaterial, lidShadeMaterial } from './eyes';
 import { Face } from './face';
+import { oneSkin, skinsOf } from './oneSkin';
 import { personMaterial } from './skin';
 
 /**
@@ -62,39 +63,15 @@ function ownShapes(geometry: THREE.BufferGeometry): void {
     });
   }
 }
-const merged = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const shadows = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const SHADOW = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); // collars are open and show their inside
 /** One mesh, and so one draw, for the shadow of a body and its face, which are several each with several materials. */
 function oneShadow(...levels: THREE.Object3D[]): THREE.SkinnedMesh {
-  const parts: THREE.SkinnedMesh[] = [];
-  for (const level of levels) level.traverse((node) => { if (node instanceof THREE.SkinnedMesh) parts.push(node); });
-  const first = parts[0]!, { skeleton } = first;
-  let geometry = merged.get(first.geometry);
-  if (!geometry) {
-    const at: number[] = [], bones: number[] = [], weights: number[] = [], index: number[] = [];
-    const p = new THREE.Vector3(), into = new THREE.Matrix4();
-    for (const { geometry: { attributes, index: triangles }, skeleton: own } of parts) {
-      const [position, joint, weight] = [attributes.position!, attributes.skinIndex!, attributes.skinWeight!];
-      // Each part is packed into units of its own, which its bones undo. Undo them here, into the units of the first
-      const place = own.bones.map((bone) => skeleton.bones.findIndex((b) => b.name === bone.name));
-      into.copy(skeleton.boneInverses[place[0]!]!).invert().multiply(own.boneInverses[0]!);
-      const start = at.length / 3;
-      for (let i = 0; i < position.count; i++) {
-        p.fromBufferAttribute(position as THREE.BufferAttribute, i).applyMatrix4(into);
-        at.push(p.x, p.y, p.z);
-        for (let k = 0; k < 4; k++) { bones.push(place[joint.getComponent(i, k)]!); weights.push(weight.getComponent(i, k)); }
-      }
-      for (let i = 0; i < triangles!.count; i++) index.push(start + triangles!.getX(i));
-    }
-    geometry = new THREE.BufferGeometry().setIndex(index)
-      .setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
-      .setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4))
-      .setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-    geometry.computeVertexNormals();
-    merged.set(first.geometry, geometry);
-  }
+  const parts = levels.flatMap(skinsOf), first = parts[0]!;
+  const geometry = shadows.get(first.geometry) ?? oneSkin(parts, []);
+  shadows.set(first.geometry, geometry);
   const mesh = new THREE.SkinnedMesh(geometry, SHADOW);
-  mesh.bind(skeleton, first.bindMatrix);
+  mesh.bind(first.skeleton, first.bindMatrix);
   return mesh;
 }
 /** How many figures of each model there are. The strengths of the shapes belong to the shader too, so each needs its own. */
@@ -107,7 +84,7 @@ export class Figure {
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   /** What the face shows. Without a face in the model nothing happens. */
-  readonly expression: Expression = calmly();
+  readonly expression: Expression = plainFace();
   readonly face?: Face;
   private readonly levels: THREE.Object3D[];
   /** The parts of the two nearest levels that move with the face. */
@@ -147,6 +124,7 @@ export class Figure {
       this.actions.set(clip.name, action);
     }
     this.levels = [0, 1, 2].map((i) => body.getObjectByName(`${name}_LOD${i}`)).filter((o) => o !== undefined);
+    body.getObjectByName(`${name}_CROWD`)?.removeFromParent(); // see src/world/herd.ts
     this.faces = [0, 1].map((i) => body.getObjectByName(`${name}_FACE${i}`));
     // The simplest level also stands in for the figure in the landscape's shadow map
     const stand = this.levels.at(-1)?.clone();
