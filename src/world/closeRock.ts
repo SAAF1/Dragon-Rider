@@ -38,6 +38,8 @@ const STRIDE = 18;
  * stay coarse for a minute. The setting says how long it may take otherwise. */
 const AT_A_CUT = 70, PART = 0.1, MOST_PATIENCE = 500;
 
+/** Edges that stand out less than this need no skirt. */
+const SKIRTED = 0.12;
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
 /** Coarse triangles with longer edges than this are cut into pieces, which are sorted into cells one by one: a cliff has triangles of thirty metres, and
  * detail should go where the camera is and not to a whole face. A piece is only a number: its triangle's, times MOST, and its own in there. */
@@ -385,6 +387,27 @@ export class CloseRock extends THREE.Group {
       flat.fromArray(at, 3).sub(v).cross(side.fromArray(at, 6).sub(v)).normalize().toArray(ways, i * 3);
       axis.add(flat);
     }
+    // Edges that no other piece of this cell shares. The cell beyond may be cut more or less finely, and then the two do not quite meet
+    const corner = new Map<number, number>(), lone = new Map<number, number>(), name = (k: number) => {
+      const key = Math.round(bit.at[k]! * 100) * 73856093 + Math.round(bit.at[k + 1]! * 100) * 19349663 + Math.round(bit.at[k + 2]! * 100) * 83492791;
+      let id = corner.get(key);
+      if (id === undefined) corner.set(key, id = corner.size);
+      return id;
+    };
+    for (let i = 0; i < pieces.length; i++) {
+      if (i % 150 === 149) yield;
+      take(cell.rock.shell!, pieces[i]!, bit);
+      const ids = [name(0), name(3), name(6)] as const;
+      for (let k = 0; k < 3; k++) {
+        const [p, q] = [ids[k]!, ids[(k + 1) % 3]!];
+        if (p === q) continue;
+        const key = Math.min(p, q) * 1e6 + Math.max(p, q);
+        if (lone.has(key)) lone.set(key, -1);
+        else lone.set(key, i * 3 + k);
+      }
+    }
+    const border = new Uint8Array(pieces.length * 3);
+    for (const side of lone.values()) if (side >= 0) border[side] = 1;
     if (!cell.facing) {
       let least = axis.lengthSq() < 1e-6 ? 0 : 1;
       axis.normalize();
@@ -400,6 +423,9 @@ export class CloseRock extends THREE.Group {
         const n = steps(Math.max(sides[i]!, sides[i + 1]!, sides[i + 2]!));
         corners += ((n + 1) * (n + 2)) / 2;
         triangles += n * n;
+        const edges = border[i]! + border[i + 1]! + border[i + 2]!;
+        corners += edges * (n + 1);
+        triangles += edges * 2 * n;
       }
       return corners <= detail.cell[level]!;
     };
@@ -479,13 +505,34 @@ export class CloseRock extends THREE.Group {
         const [x, y, z, nx, ny, nz] = [out[k + 15]!, out[k + 16]!, out[k + 17]!, out[k + 3]!, out[k + 4]!, out[k + 5]!], long = Math.hypot(x, y, z) || 1, mine = long === 1 && !x && !y && !z ? 1 : 0.3, way = x * nx + y * ny + z * nz < 0 ? -1 : 1;
         out[k + 15] = (x / long) * way + nx * mine; out[k + 16] = (y / long) * way + ny * mine; out[k + 17] = (z / long) * way + nz * mine;
       }
+      const top = used;
       used += ((n + 1) * (n + 2)) / 2;
+      // A skirt from such an edge down into the coarse rock, or the sky would shine through the slit
+      for (let k = 0; k < 3; k++) {
+        if (!border[piece * 3 + k]) continue;
+        const on = (m: number) => (k === 0 ? m : k === 1 ? m * (n + 1) - (m * (m - 1)) / 2 + n - m : (n - m) * (n + 1) - ((n - m) * (n - m - 1)) / 2);
+        let high = 0;
+        for (let m = 0; m <= n; m++) high = Math.max(high, out[(start + top + on(m)) * STRIDE + 14]!);
+        if (high < SKIRTED) continue;
+        const low = start + used;
+        for (let m = 0; m <= n; m++) {
+          const from = (start + top + on(m)) * STRIDE, to = (low + m) * STRIDE;
+          out.copyWithin(to, from, from + STRIDE);
+          out[to + 14] = -0.1;
+        }
+        for (let m = 0; m < n; m++) {
+          const p = start + top + on(m), q = start + top + on(m + 1);
+          faces[filled++] = p; faces[filled++] = low + m; faces[filled++] = q;
+          faces[filled++] = q; faces[filled++] = low + m; faces[filled++] = low + m + 1;
+        }
+        used += n + 1;
+      }
     }
     yield;
     yield* this.weld(first, used);
     this.buffer.addUpdateRange(first * STRIDE, used * STRIDE);
     this.buffer.needsUpdate = true;
-    return { level, start: first, vertices: used, faces };
+    return { level, start: first, vertices: corners, faces: faces.subarray(0, filled) };
   }
 }
 
