@@ -5,7 +5,7 @@ import type { WorldPart } from './index';
 import { closeRise, CloseRock } from './closeRock';
 import { courtPrints } from './academy';
 import { gladePrints } from './glade';
-import { Grass } from './terrainGrass';
+import { Grass, grassReach } from './terrainGrass';
 import { cliffHeights, grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint, type Lift } from './terrainMeadow';
 import { PlantCards } from './terrainPlants';
@@ -14,9 +14,6 @@ import { loadTexture } from '../rendering/ktx2';
 import { AIR } from '../light/worldField';
 import { sodTextures } from './terrainSod';
 import { RockLods, type RockInstance } from './terrainRocks';
-
-/** Nothing on the ground is drawn beyond this. */
-const REACH = 190;
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
@@ -89,13 +86,14 @@ export async function buildMeadows(): Promise<WorldPart> {
       }
       close!.update(camera);
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const reach = grassReach();
       const seen: { cell: Cell; distance: number }[] = [];
       for (const host of hosts) {
-        if (host.rock.centre.distanceTo(camera.position) > host.rock.radius + REACH) continue;
+        if (host.rock.centre.distanceTo(camera.position) > host.rock.radius + reach) continue;
         host.cells ??= meadowCells(host.geometry, host.rock);
         for (const cell of host.cells) {
           const distance = Math.max(0, cell.centre.distanceTo(camera.position) - cell.radius);
-          if (distance < REACH && frustum.intersectsSphere(sphere.set(cell.centre, cell.radius + 1))) seen.push({ cell, distance });
+          if (distance < reach && frustum.intersectsSphere(sphere.set(cell.centre, cell.radius + 1))) seen.push({ cell, distance });
         }
       }
       seen.sort((a, b) => a.distance - b.distance);

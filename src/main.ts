@@ -7,6 +7,7 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
+import { setGrass } from './world/terrainGrass';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
+    setGrass(s.quality);
     EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
   };
   const resize = () => {

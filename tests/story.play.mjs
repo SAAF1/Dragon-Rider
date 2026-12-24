@@ -15,7 +15,7 @@ import { missing } from './heard.mjs';
 import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -556,11 +556,11 @@ async function play(leg) {
         gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       });
     });
-    await page.addInitScript(([scene, won]) => {
-      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
+    await page.addInitScript(([scene, won, quality]) => {
+      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
       if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene, ...won }));
       else localStorage.removeItem('dragonsky.story');
-    }, [FROM[leg], HAS[leg] ?? {}]);
+    }, [FROM[leg], HAS[leg] ?? {}, args.quality]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
     // While a picture takes seconds to draw in software, Chrome piles up a frame for every change of the interface, until all memory is
     // full. So it stays hidden but for the pictures, and nothing in it moves by itself

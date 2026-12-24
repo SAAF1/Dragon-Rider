@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { GRASS, QUALITIES } from '../src/core/settings';
 import { clumpTriangles, GRASS_LIMIT } from '../src/world/terrainGrass';
 import { meadowCells, scatter, SPOT } from '../src/world/terrainMeadow';
 import { plantKind } from '../src/world/terrainPlants';
@@ -60,4 +61,10 @@ describe('plants with real shape', () => {
 it('has room for a useful amount of grass', () => {
   expect(GRASS_LIMIT).toBeLessThanOrEqual(100_000);
   for (const t of clumpTriangles) expect(t).toBeLessThan(GRASS_LIMIT / 1000);
+});
+
+it('grows more and further with every step up in quality', () => {
+  const steps = QUALITIES.map((q) => GRASS[q]);
+  for (let i = 1; i < steps.length; i++) for (const k of ['triangles', 'reach', 'density'] as const) expect(steps[i]![k]).toBeGreaterThan(steps[i - 1]![k]);
+  expect(GRASS_LIMIT).toBe(GRASS.cinematic.triangles);
 });
