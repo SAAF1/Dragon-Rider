@@ -148,8 +148,9 @@ export function hearFalls(falls: readonly Fall[], ear: Ear): { level: number; pa
       if (d < nearest) [nearest, at] = [d, p];
     }
     const d = Math.sqrt(nearest);
-    if (d > 600) continue;
-    const share = ((width / (d + width * 1.5)) * (1 - smooth(300, 600, d))) ** 2;
+    const far = 300 + 25 * width; // a great fall carries a long way
+    if (d > far) continue;
+    const share = ((width / (d + width * 1.5)) * (1 - smooth(far * 0.4, far, d))) ** 2;
     power += share;
     side += share * panOf(ear, at);
   }

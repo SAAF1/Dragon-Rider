@@ -171,7 +171,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Water: dark from above, and green where light comes through the thin top of a wave
   const height = lift.mul(SWELL).add(wide.fold.mul(1.4)).toVar();
   const through = smoothstep(0.1, 2.4, height).mul(pow(max(dot(view.negate(), SUN.direction), 0), 2).mul(0.7).add(0.3)).mul(smoothstep(0.75, 0.15, view.y)).mul(exp(distance.mul(-0.0035)));
-  const body = mix(sky.sea.mul(vec3(0.3, 0.52, 0.5)), sky.sea.mul(vec3(0.8, 2.3, 2.05)), through);
+  const body = mix(sky.sea.mul(vec3(0.2, 0.42, 0.5)), sky.sea.mul(vec3(0.6, 2.1, 2.05)), through);
 
   // Foam: caps on folding crests, thin drifting streaks, and surf that swells and drains against the rocks
   const net = texture(ripples, vec2(p.x.add(p.y.mul(0.35)), p.y.sub(p.x.mul(0.35))).div(23).sub(time.mul(0.011))).a;

@@ -1,15 +1,16 @@
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
-  positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3, vertexColor,
+  abs, cameraPosition, clamp, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
+  positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3,
 } from 'three/tsl';
+import type { CloudField } from './clouds';
 import { getLook, type LookName } from './looks';
-import { makeCloudDeck } from './cloudDeck';
-import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '../world/zones';
 import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
+/** Height in metres over which the mist above the sea thins to a third. */
+const MIST = 230;
 /** Simplified stand-ins that only cast shadows live on this layer. */
 export const SHADOW_ONLY_LAYER = 1;
 /** Things that also need fine shadows on themselves and each other: the dragon, the rider and nearby creatures. */
@@ -29,8 +30,7 @@ function aim(shadow: THREE.DirectionalLightShadow, range: number, ...layers: num
 }
 
 /**
- * Sky, sun, sea, fog and a placeholder cloud deck, all coloured from art_bible_spec.json.
- * Milestone 4 replaces the deck and the painted sky clouds with ray-marched volumes.
+ * Sky, sun, sea and haze, all coloured from art_bible_spec.json. The thin high clouds are painted on the sky; the ones with volume are in clouds.ts.
  */
 export class Atmosphere {
   readonly group = new THREE.Group();
@@ -46,10 +46,14 @@ export class Atmosphere {
     fogDensity: uniform(0.0002),
     time: uniform(0),
   };
+  /** For drawing clouds in the same light and haze as the rest. */
+  readonly colours = {
+    zenith: this.u.zenith, cloud: this.u.cloud, fogDensity: this.u.fogDensity,
+    haze: (way: THREE.Node<'vec3'>) => mix(this.u.horizon, this.u.glow, pow(max(dot(way, this.u.sunDir), 0), 6).mul(0.8)),
+  };
   private readonly sun = new THREE.DirectionalLight();
   private readonly ambient = new THREE.HemisphereLight();
   private readonly dome: THREE.Mesh;
-  private readonly decks: THREE.Mesh[];
   private readonly sea = makeSea(this.u);
   private readonly renderer: THREE.WebGPURenderer;
   private readonly scene: THREE.Scene;
@@ -58,26 +62,28 @@ export class Atmosphere {
   private readonly hero = new THREE.DirectionalLight();
   private skyLight?: THREE.RenderTarget;
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene) {
+  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, private readonly field: CloudField) {
     this.renderer = renderer;
     this.scene = scene;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.dome = this.makeDome();
-    this.decks = this.makeDecks();
     this.sun.castShadow = true;
     aim(this.sun.shadow, SHADOW_RANGE, SHADOW_ONLY_LAYER);
     aim(this.hero.shadow, HERO_RANGE, HERO_LAYER);
     // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
     const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
-    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero));
-    this.group.add(this.dome, this.sea.mesh, ...this.decks, this.sun, this.sun.target, this.ambient);
+    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero)).mul(field.sunlight(positionWorld));
+    this.group.add(this.dome, this.sea.mesh, this.sun, this.sun.target, this.ambient);
     scene.add(this.group);
 
     // Distance haze takes the sky's colour in each direction, warmer towards the sun.
     const viewDir = normalize(positionWorld.sub(cameraPosition));
-    const haze = mix(this.u.horizon, this.u.glow, pow(max(dot(viewDir, this.u.sunDir), 0), 6).mul(0.8));
-    const dist = length(positionWorld.sub(cameraPosition)).mul(this.u.fogDensity);
-    scene.fogNode = fog(haze, float(1).sub(exp(dist.negate())));
+    // It lies thickest over the sea: this is its average between the two heights
+    const low = exp(cameraPosition.y.div(-MIST)), high = exp(max(positionWorld.y, 0).div(-MIST));
+    const fall = positionWorld.y.sub(cameraPosition.y).div(MIST);
+    const mist = abs(fall).greaterThan(0.02).select(low.sub(high).div(fall), low);
+    const dist = length(positionWorld.sub(cameraPosition)).mul(this.u.fogDensity).mul(mist.mul(2.4).add(0.55));
+    scene.fogNode = fog(this.colours.haze(viewDir), float(1).sub(exp(dist.negate())));
   }
 
   setShadowSize(size: number): void {
@@ -103,18 +109,19 @@ export class Atmosphere {
     );
     u.zenith.value.set(look.zenith);
     // Plates only show sky near the horizon, so overhead is a bluer, darker version of what was measured.
-    u.deep.value.set(look.zenith).multiply(new THREE.Color(0.5, 0.68, 0.95));
+    u.deep.value.set(look.zenith).multiply(new THREE.Color(0.34, 0.58, 0.98));
     u.horizon.value.set(look.horizon);
-    u.glow.value.set(look.glow);
+    u.glow.value.set(look.glow).multiply(new THREE.Color(1, 0.86, 0.62));
     u.sea.value.set(look.sea);
     u.cloud.value.set(look.cloud);
-    u.cover.value = look.cloud_cover;
+    u.cover.value = this.field.cover.value = look.cloud_cover;
     u.fogDensity.value = look.fog_density;
     SWELL.value = look.swell;
 
-    this.sun.color.set(look.glow);
+    // Low sun is gold; the plates' brightest swatch has already been bleached by the camera
+    this.sun.color.set(look.glow).multiply(new THREE.Color(1.06, 0.84, 0.56));
     this.sun.intensity = look.sun_intensity;
-    SUN.colour.value.set(look.glow).multiplyScalar(look.sun_intensity);
+    SUN.colour.value.copy(this.sun.color).multiplyScalar(look.sun_intensity);
     this.ambient.color.set(look.zenith);
     this.ambient.groundColor.set(look.horizon).multiplyScalar(0.45);
     // Most fill light now comes from the painted sky itself, so shiny and curved surfaces pick up its colours.
@@ -137,10 +144,9 @@ export class Atmosphere {
   /** hero is what the sharp shadow map follows. */
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.u.time.value = time;
+    this.field.update(time);
     this.dome.position.copy(camera.position);
     this.sea.follow(camera.position);
-    // The placeholder decks are flat sheets, so they only hold up when seen from above.
-    for (const deck of this.decks) deck.visible = camera.position.y > deck.position.y + 60;
     // Keep the landscape's shadow map centred ahead of the camera, moving in steps so edges do not shimmer.
     const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
     this.sun.target.position.copy(ahead.divideScalar(20).round().multiplyScalar(20));
@@ -157,7 +163,7 @@ export class Atmosphere {
     const dir = normalize(positionWorld.sub(cameraPosition));
     const up = clamp(dir.y, 0, 1);
     const toSun = max(dot(dir, u.sunDir), 0);
-    const base = mix(u.horizon, u.deep, pow(up, 0.55));
+    const base = mix(u.horizon, u.deep, pow(up, 0.5).mul(toSun.mul(-0.25).add(1.15)).min(1));
     const glow = u.glow.mul(pow(toSun, 10).mul(0.45).add(pow(toSun, 600).mul(3)));
     const plane = dir.xz.div(up.add(0.12)).mul(1.3).add(vec2(u.time.mul(0.002), 0));
     const density = mx_fractal_noise_float(vec3(plane, 3.7), 5, 2.1, 0.52).mul(0.5).add(0.5);
@@ -172,22 +178,5 @@ export class Atmosphere {
     dome.renderOrder = -1;
     dome.frustumCulled = false;
     return dome;
-  }
-
-  private makeDecks(): THREE.Mesh[] {
-    const material = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 1 });
-    material.colorNode = mix(this.u.cloud, vec3(1, 1, 1), 0.35);
-    material.emissiveNode = this.u.cloud.mul(0.12);
-    material.opacityNode = vertexColor().r;
-    const deck = (altitude: number, centre: [number, number], radius: number, seed: number) => {
-      const mesh = new THREE.Mesh(makeCloudDeck(radius, seed), material);
-      mesh.position.set(centre[0], altitude, centre[1]);
-      return mesh;
-    };
-    return [
-      deck(CLOUD_DECK_ALTITUDE, [1500, -1500], 2600, 11),
-      deck(HIGH_DECK_ALTITUDE, [1500, -2200], 2300, 23),
-      deck(CROWN_DECK_ALTITUDE, [-1000, -2600], 2600, 37),
-    ];
   }
 }
