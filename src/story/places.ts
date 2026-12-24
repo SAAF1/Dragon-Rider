@@ -6,11 +6,11 @@ import { NEST, Site } from './sets';
 
 /** The fishers' deck at the foot of Skarhold's great spire, 283 m up. The sea arch is in full view from its rail. */
 export const DECK = {
-  spawn: new THREE.Vector3(-1602, 283.4, 513.5),
-  heading: 0.62,
+  spawn: new THREE.Vector3(-1601, 283.4, 518.6),
+  heading: 0.5,
   /** The gap in the railing beside the crane. */
   rail: new THREE.Vector3(-1599.4, 284.6, 527.5),
-  villager: new THREE.Vector3(-1605.6, 283.4, 516.6),
+  villager: new THREE.Vector3(-1605.2, 283.4, 520.2),
   villagerTurn: 2.1,
 };
 

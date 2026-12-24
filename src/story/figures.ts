@@ -138,9 +138,9 @@ export class Egg extends THREE.Group {
     const shell = new THREE.MeshStandardNodeMaterial({ roughness: 0.32, metalness: 0.1, side: THREE.DoubleSide });
     // Veins run along the borders between plates
     const cells = mx_worley_noise_float(positionLocal.mul(6.5));
-    const plates = smoothstep(0.42, 0.72, cells.add(mx_noise_float(positionLocal.mul(17)).mul(0.12)));
+    const plates = smoothstep(0.66, 0.9, cells.add(mx_noise_float(positionLocal.mul(17)).mul(0.12)));
     shell.colorNode = mix(vec3(0.05, 0.052, 0.062), vec3(0.022, 0.024, 0.03), plates);
-    shell.emissiveNode = blue.mul(plates.mul(glow).mul(3.4).add(float(0.02))).add(blue.mul(heat));
+    shell.emissiveNode = blue.mul(plates.mul(glow).mul(2.2).add(float(0.02))).add(blue.mul(plates.mul(0.8).add(0.12)).mul(heat));
     const shape = (from: number, size: number) => {
       const g = new THREE.SphereGeometry(0.34, 40, 28, 0, Math.PI * 2, from, size);
       const p = g.attributes.position!;

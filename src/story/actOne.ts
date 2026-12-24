@@ -153,10 +153,10 @@ const a1_defend: Scene<Stage> = {
 
 const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 const cradle = g(0, 0.06, 0);
-const seat = g(0.15, 0, 1.95);
-const face = g(0.15, 1.05, 1.9);
-const offer = g(0.02, 0.55, 1.25);
-const hatched = g(0, 0.08, 0.98);
+const seat = g(0.15, 0, 2.75);
+const face = g(0.1, 1.05, 2.65);
+const offer = g(0, 0.55, 2.1);
+const hatched = g(0, 0.03, 1.42);
 
 const a1_hatch: Scene<Stage> = {
   place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a1_hatch', next: 'a2_tithe',
@@ -164,6 +164,7 @@ const a1_hatch: Scene<Stage> = {
     w.light('skarhold_dusk', 0, 0.95);
     w.clear('grotto');
     w.putEgg(cradle);
+    w.warm = { at: g(1.6, 2.1, 3.4), strength: 7 };
     w.hero.put(g(0.8, 0, 6), Math.PI + 0.1);
   },
   steps: [
@@ -176,7 +177,7 @@ const a1_hatch: Scene<Stage> = {
       say: ['dialogue.a1_hatch.02_kael'],
       enter(w) {
         w.hero.still = 'idle';
-        w.hero.camera.shot = { from: g(2.5, 1.15, 2.7), at: g(0, 0.5, 0.2) };
+        w.hero.camera.shot = { from: g(1.9, 1.2, 2.5), at: g(0, 0.5, 0.2) };
         w.sounds.play('crack');
       },
       update(w, dt, t) {
@@ -203,7 +204,7 @@ const a1_hatch: Scene<Stage> = {
           // Down to its height, slowly
           w.hero.still = 'kneel';
           w.hero.walker.put(seat, Math.PI);
-          w.hero.camera.shot = { from: g(1.75, 0.62, 2.1), at: g(0.03, 0.38, 1.1) };
+          w.hero.camera.shot = { from: g(1.75, 0.72, 2.7), at: g(0.02, 0.4, 1.75) };
         }
         if (t > 1.6 && t < 1.7) w.chick.goal = hatched;
         w.chick.wants.crouch = t > 1.6 ? 0 : 1;
@@ -265,8 +266,8 @@ const a1_hatch: Scene<Stage> = {
       enter(w) {
         w.sounds.play('chirp');
         w.chick.watch = undefined;
-        w.chick.goal = g(0.62, 0.05, 1.5);
-        w.hero.camera.shot = { from: g(2.35, 0.8, 1.35), at: g(0.35, 0.42, 1.6) };
+        w.chick.goal = g(0.72, 0.03, 2.15);
+        w.hero.camera.shot = { from: g(2.3, 0.95, 1.5), at: g(0.4, 0.38, 2.35) };
       },
       update(w, _, t) {
         if (w.chick.walking) return;

@@ -157,7 +157,7 @@ export class StoryHud {
       const reach = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.8);
       const outside = behind || reach > 1;
       if (outside && reach > 0) { x /= reach; y /= reach; }
-      node.className = `mark ${mark.kind}${outside ? ' edge' : ''}`;
+      node.className = `mark is-${mark.kind}${outside ? ' edge' : ''}`;
       node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;
       node.style.top = `${((1 - y) * 50).toFixed(2)}vh`;
       const far = mark.kind === 'goal' && away > 12;

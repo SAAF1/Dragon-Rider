@@ -60,6 +60,7 @@ export class Sounds {
     for (const [voice, level] of [[this.hum, hum * 0.55], [this.wind, wind * 0.5]] as const) {
       if (!voice || Math.abs(voice.goal - level) < 0.004) continue;
       voice.goal = level;
+      voice.gain.gain.cancelScheduledValues(ctx.currentTime); // or the list of changes grows for ever
       voice.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.06);
     }
   }

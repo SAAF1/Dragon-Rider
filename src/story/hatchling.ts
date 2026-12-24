@@ -5,8 +5,12 @@ import { wrap } from '../physics/flightModel';
 
 /** What the hatchling is doing, each from 0 to 1. They mix, and ease in and out by themselves. */
 export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number }
+/** Metres that all four feet cover in one round. */
+const STEP = 0.34;
 const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0 };
 const PACE = 0.55;
+/** The stage's own size is 0.6 m from nose to tail, which is lost beside Kael. This is a big cat. */
+const SIZE = 1.55;
 
 /** Newly hatched Vael on the ground: walks to places, looks at things and shows feelings. */
 export class Hatchling {
@@ -97,7 +101,7 @@ export class Hatchling {
     // Opposite corners step together. Lying down folds everything
     const down = Math.max(now.crouch * 0.6, sleep);
     for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-      const a = (this.stride / 0.22) * Math.PI * 2;
+      const a = (this.stride / STEP) * Math.PI * 2;
       const front = Math.sin(a) * s * this.gait, rear = -front;
       const liftF = Math.max(0, Math.cos(a) * s) * this.gait, liftR = Math.max(0, -Math.cos(a) * s) * this.gait;
       set(`leg_front_${side}`, -front * 24 + down * 44, 0, 0);
@@ -108,8 +112,8 @@ export class Hatchling {
       set(`leg_rear_hock_${side}`, -liftR * 24 - down * 48, 0, 0);
       set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
     }
-    const drop = down * 0.055 - Math.abs(Math.sin((this.stride / 0.22) * Math.PI * 2)) * 0.012 * this.gait;
-    this.dragon.stand('stage_0_hatchling', spot.copy(at).setY(at.y - drop), this.heading, turns);
+    const drop = down * 0.085 - Math.abs(Math.sin((this.stride / STEP) * Math.PI * 2)) * 0.018 * this.gait;
+    this.dragon.stand('stage_0_hatchling', spot.copy(at).setY(at.y - drop), this.heading, turns, SIZE);
   }
 }
 

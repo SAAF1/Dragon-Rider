@@ -89,6 +89,7 @@ export function human(o: Outfit): Puppet {
     { bone: 'chest', shape: new THREE.TorusGeometry(0.1, 0.035, 6, 14), colour: o.cap, at: [0, 0.3, 0], turn: [90, 0, 0] },
     { bone: 'head', shape: new THREE.SphereGeometry(0.108, 16, 12).scale(0.92, 1.14, 1), colour: o.skin, at: [0, 0.1, 0] },
     { bone: 'head', shape: new THREE.SphereGeometry(0.122, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.95, 1.1, 1.02), colour: o.cap, at: [0, 0.115, -0.012] },
+    { bone: 'head', shape: new THREE.SphereGeometry(0.104, 14, 10).scale(1, 1.15, 0.8), colour: o.cap, at: [0, 0.075, -0.042] },
     { bone: 'head', shape: rod(0.03, 0.05), colour: o.cap, at: [0.1, 0.07, -0.02] }, { bone: 'head', shape: rod(0.03, 0.05), colour: o.cap, at: [-0.1, 0.07, -0.02] },
   ];
   if (o.goggles) for (const s of [1, -1]) parts.push({ bone: 'head', shape: new THREE.TorusGeometry(0.033, 0.012, 6, 12), colour: o.strap, at: [s * 0.045, 0.185, 0.092], turn: [-25, s * 18, 0] });
@@ -98,8 +99,8 @@ export function human(o: Outfit): Puppet {
       { bone: `arm${side}`, shape: rod(0.056, 0.2), colour: o.jacket, at: [s * 0.01, -0.13, 0] },
       { bone: `fore${side}`, shape: rod(0.045, 0.17), colour: o.jacket, at: [0, -0.11, 0] },
       { bone: `fore${side}`, shape: new THREE.SphereGeometry(0.05, 10, 8), colour: o.boots, at: [0, -0.26, 0] },
-      { bone: `leg${side}`, shape: rod(0.078, 0.29), colour: o.trousers, at: [0, -0.19, 0] },
-      { bone: `shin${side}`, shape: rod(0.064, 0.28), colour: o.boots, at: [0, -0.2, 0] },
+      { bone: `leg${side}`, shape: rod(0.084, 0.36), colour: o.trousers, at: [0, -0.19, 0] },
+      { bone: `shin${side}`, shape: rod(0.068, 0.34), colour: o.boots, at: [0, -0.2, 0] },
       { bone: `shin${side}`, shape: new THREE.BoxGeometry(0.1, 0.08, 0.26), colour: o.boots, at: [0, -0.43, 0.05] },
     );
   }

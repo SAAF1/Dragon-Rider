@@ -26,7 +26,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STORY__?: () => object | undefined }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STORY__?: () => object | undefined; __PACE__?: { steps: number; turns: number } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -171,7 +171,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   };
   /** Play the story from a scene. The first time, its cast and sets have to be loaded. */
   const tell = async (first: string) => {
-    if (loading) return;
+    if (loading || turn++ % pace.turns) return;
     loading = true;
     bootScreen(ui, 'ui.boot.loading');
     vael.place(undefined, undefined, false);
@@ -235,12 +235,15 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
+  // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture
+  const pace = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
+  let turn = 0;
   renderer.setAnimationLoop((ms: number) => {
     const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
     last = ms / 1000;
-    if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
+    if (stepsPerPicture > 0) for (let i = 0; i < pace.steps; i++) advance(1 / 20);
     else advance(dt);
-    if (loading) return;
+    if (loading || turn++ % pace.turns) return;
     if (story) stage!.draw();
     atmosphere.update(camera, clock, story ? stage!.hero.position : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);

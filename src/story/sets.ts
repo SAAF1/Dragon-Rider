@@ -50,7 +50,7 @@ function rockMaterial(): Promise<THREE.MeshStandardNodeMaterial> {
     material.colorNode = mix(sides.mul(float(0.8).add(speck.mul(0.2))), green, moss.mul(0.8));
     const glow = attribute<'float'>('glow', 'float');
     const specks = smoothstep(0.25, 0.62, mx_noise_float(positionWorld.mul(3.7)).add(mx_noise_float(positionWorld.mul(11)).mul(0.5)));
-    material.emissiveNode = vec3(0.05, 0.62, 0.52).mul(glow.mul(specks.mul(0.75).add(0.07)));
+    material.emissiveNode = vec3(0.05, 0.62, 0.52).mul(glow.mul(specks.mul(0.6).add(0.04)));
     return material;
   })();
 }
@@ -86,15 +86,17 @@ function slab([cx, cz]: [number, number], [w, d]: [number, number], thick: numbe
 /** Little cushions of Lumen-Moss and mushrooms of light, on whatever surface is nearest to random points in a region. */
 function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: number, size: number): THREE.InstancedMesh {
   const random = rng(77);
+  // Moss grows in colonies
+  const spots = [...points].flatMap((p) => Array.from({ length: 5 }, () => p.clone().add(new THREE.Vector3(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).multiplyScalar(1.3))));
   const helper = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
   const matrices: THREE.Matrix4[] = [];
   const hit = { distance: 0, x: 0, y: 0, z: 0 };
-  for (const p of points) {
+  for (const p of spots) {
     if (!solids.nearest(p, reach, hit) || hit.distance < 0) continue;
     n.set(hit.x, hit.y, hit.z);
     helper.position.copy(p).addScaledVector(n, -hit.distance);
     helper.quaternion.setFromUnitVectors(up, n);
-    const s = size * (0.35 + random() ** 2);
+    const s = size * (0.25 + random() ** 3);
     helper.scale.set(s, s * 0.45, s);
     helper.updateMatrix();
     matrices.push(helper.matrix.clone());
@@ -102,7 +104,7 @@ function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: num
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
   const speck = mx_noise_float(positionWorld.mul(9)).mul(0.5).add(0.5);
   material.colorNode = vec3(0.02, 0.11, 0.09);
-  material.emissiveNode = mix(vec3(0.01, 0.2, 0.18), vec3(0.12, 1.15, 0.95), speck.mul(speck)).mul(0.9);
+  material.emissiveNode = mix(vec3(0, 0.07, 0.065), vec3(0.05, 0.85, 0.7), speck.mul(speck).mul(speck)).mul(0.9);
   const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, Math.max(matrices.length, 1));
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.count = matrices.length;
@@ -170,7 +172,7 @@ export function sowLedge(set: Set, solids: Collider): void {
     const x = inner ? 8 + random() * 34 : -48 + random() * 54;
     return set.site.at(x, 0.1 + random() ** 2 * 7, -9 + random() * (inner ? 11 : 8));
   });
-  const moss = lumenMoss(solids, points, 2.4, 0.3);
+  const moss = lumenMoss(solids, points, 2.4, 0.22);
   // Placed in world metres, so take the set's own place out again
   moss.applyMatrix4(set.object.matrixWorld.clone().invert());
   set.object.add(moss);
@@ -241,7 +243,7 @@ export function sowGrotto(set: Set, solids: Collider): void {
     const a = random() * Math.PI * 2, r = 0.72 + random() * 0.2;
     return set.site.at(Math.cos(a) * CAVE.x * r, 0.15 + random() ** 2 * 4, Math.sin(a) * CAVE.z * r);
   });
-  const moss = lumenMoss(solids, points, 2.2, 0.24);
+  const moss = lumenMoss(solids, points, 2.2, 0.11);
   moss.applyMatrix4(set.object.matrixWorld.clone().invert());
   set.object.add(moss);
 }
@@ -251,14 +253,14 @@ export function updraftColumns(thermals: readonly Thermal[]): { object: THREE.Ob
   const time = uniform(0);
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const u = uv();
-  const streak = mx_noise_float(vec3(u.x.mul(46), u.y.mul(5).sub(time.mul(0.55)), 2));
+  const streak = mx_noise_float(vec3(u.x.mul(34), u.y.mul(5).sub(time.mul(0.55)), 2));
   const wide = mx_noise_float(vec3(u.x.mul(11), u.y.mul(3).sub(time.mul(0.35)), 7)).mul(0.5).add(0.5);
   const ends = smoothstep(0, 0.2, u.y).mul(smoothstep(0, 0.25, float(1).sub(u.y)));
   // Softer where the column is seen edge on, and close to the camera
   const face = abs(normalWorldGeometry.dot(normalize(positionWorld.sub(cameraPosition))));
   const near = smoothstep(4, 30, length(positionWorld.sub(cameraPosition)));
   material.colorNode = vec3(1, 0.8, 0.46);
-  material.opacityNode = smoothstep(0.12, 0.6, streak).mul(wide).mul(ends).mul(smoothstep(0, 0.4, face)).mul(near).mul(0.62);
+  material.opacityNode = smoothstep(0.05, 0.75, streak).mul(wide).mul(ends).mul(smoothstep(0, 0.4, face)).mul(near).mul(0.4);
   const pieces = thermals.flatMap(({ x, z, radius, low, high }) => [0.75, 0.42].map((k) =>
     new THREE.CylinderGeometry(radius * k * 1.1, radius * k * 0.85, high - low, 40, 1, true).translate(x, (high + low) / 2, z)));
   const object = new THREE.Mesh(mergeGeometries(pieces), material);

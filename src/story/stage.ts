@@ -55,6 +55,8 @@ export class Stage {
   private beat = 0;
   private inUpdraft = false;
   private flare = 0;
+  /** How loud the hum and the wind are. */
+  private loud: [number, number] = [0, 0];
   private readonly columns = updraftColumns(UPDRAFTS);
   private readonly trail: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicNodeMaterial>;
   /** One light for the glow of moss and egg, one for the torch. They stay in the scene, because adding lights rebuilds every shader. */
@@ -124,7 +126,7 @@ export class Stage {
     this.grotto.object.visible = !outside;
     this.columns.object.visible = this.villager.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
-    this.fishAt = undefined;
+    this.fishAt = this.warm = undefined;
     this.strikes = [];
     this.flare = 0;
     this.chick.hide();
@@ -132,9 +134,12 @@ export class Stage {
     this.egg.visible = true;
     this.hero.thermals = [];
     this.root.attach(this.torch);
-    this.setGlow(outside ? LEDGE.at(24, 3.4, -1) : GROTTO.at(0, 3.2, -2.5), outside ? 60 : 85);
+    this.setGlow(outside ? LEDGE.at(24, 3.4, -1) : GROTTO.at(0, 3.2, -2.5), outside ? 40 : 16);
     this.hum = undefined;
   }
+
+  /** Soft warm light on the hatching. The torch uses the same lamp. */
+  warm?: { at: THREE.Vector3; strength: number };
 
   setGlow(at: THREE.Vector3, strength: number): void {
     this.glow.position.copy(at);
@@ -245,7 +250,7 @@ export class Stage {
     egg.update(dt, this.beat, THREE.MathUtils.lerp(1.5, 0.7, THREE.MathUtils.smoothstep(away, 2, 16)), time);
     const pulse = 0.45 + 0.55 * Math.max(0, Math.sin(this.beat * Math.PI * 2)) ** 2;
     const speed = hero.flight?.state.airspeed ?? 0;
-    this.sounds.levels(this.hum ? Math.max(0, 1 - away / HEARD) ** 1.6 * pulse : 0, Math.min(speed / 22, 1) ** 2);
+    this.loud = [this.hum ? Math.max(0, 1 - away / HEARD) ** 1.6 * pulse : 0, Math.min(speed / 22, 1) ** 2];
     this.chick.update(dt, time);
     this.sparks.update(dt);
     if (this.fishAt) this.fish.position.copy(this.fishAt);
@@ -298,6 +303,7 @@ export class Stage {
 
   /** The parts of the picture that only need doing once per frame. */
   draw(): void {
+    this.sounds.levels(...this.loud);
     const { hero, torch, fire } = this;
     this.columns.update(this.time);
     this.grotto.update(this.time);
@@ -306,7 +312,10 @@ export class Stage {
       torch.updateWorldMatrix(true, false);
       fire.position.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld);
       fire.intensity = 26 + Math.sin(this.time * 17) * 2.5 + Math.sin(this.time * 29) * 1.8 + this.flare * 90;
-    } else fire.intensity = 0;
+    } else {
+      fire.intensity = this.warm?.strength ?? 0;
+      if (this.warm) fire.position.copy(this.warm.at);
+    }
     if (!hero.armed) this.trail.visible = false;
   }
 

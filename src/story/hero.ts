@@ -234,6 +234,8 @@ export class Hero {
       body.rotation.set(0, this.heading, 0, 'YXZ');
       body.position.copy(this.position);
     }
+    // Backed into a corner, the camera would look at the inside of Kael's jacket
+    body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
     line.visible = this.mode === 'hook';
     if (line.visible) {
       body.updateMatrixWorld(true);
