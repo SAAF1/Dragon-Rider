@@ -74,8 +74,8 @@ export async function buildTerrain(): Promise<WorldPart> {
     update(camera, time) {
       for (const r of rocks) r.update(camera);
       plants.update(camera, time);
-      water.update(time);
-      surf.update(time);
+      water.update(time, camera.position);
+      surf.update(time, camera.position);
     },
   };
 }
