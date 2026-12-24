@@ -49,6 +49,7 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const material = new THREE.MeshStandardNodeMaterial({ map: source.map, metalness: 0 });
   material.userData.hero = true;
+  material.userData.edge = 0.2; // seen at a flat angle a whole wing is edge, and would look like plastic
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());

@@ -150,15 +150,15 @@ export class Flames {
   }
 
   /** The tail that a flying bolt leaves in one frame. */
-  bolt(who: object, at: Vec3, going: Vec3, dt: number): void {
-    const n = this.due(who, 105, dt);
+  bolt(who: object, at: Vec3, going: Vec3, dt: number, big = 1): void {
+    const n = this.due(who, 105 * big, dt);
     for (let k = 0; k < n; k++) {
       const before = ((k + Math.random()) / n) * dt;
       v.set(at.x - going.x * before, at.y - going.y * before, at.z - going.z * before);
-      w.set(going.x * 0.55 + off() * 3, going.y * 0.55 + off() * 3, going.z * 0.55 + off() * 3);
-      this.puff(v, w, Math.random() < 0.15 ? SPARK : TRAIL, before);
+      w.set(going.x * 0.55 + off() * 3 * big, going.y * 0.55 + off() * 3 * big, going.z * 0.55 + off() * 3 * big);
+      this.puff(v, w, Math.random() < 0.15 ? SPARK : TRAIL, before, big);
     }
-    this.shine(v.copy(at as THREE.Vector3), v, 0.55, 3);
+    this.shine(v.copy(at as THREE.Vector3), v, 0.55 * big, 3 * big);
   }
 
   /** Fire bursts against something. */

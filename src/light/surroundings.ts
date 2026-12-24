@@ -433,7 +433,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
       context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));
-      context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present));
+      context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present).mul((material.userData.edge as number | undefined) ?? 1));
     }
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
