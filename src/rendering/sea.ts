@@ -3,6 +3,7 @@ import {
   cameraPosition, clamp, color, cos, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, positionLocal, positionWorld, pow, reflect, sin,
   smoothstep, texture, transformNormalToView, uniform, varying, vec2, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { rippleTexture, SLOPE_RANGE } from './ripples';
 import { SHORE_REACH, type Shore } from '../world/shore';
 import { SUN } from './sun';
@@ -130,9 +131,9 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   };
   // The wind lies on the sea in patches: broad regions, cat's paws running through them, and slicks that stay smooth and drawn out along the wind
   const region = mx_noise_float(vec3(p.mul(0.00085), time.mul(0.004))).toVar();
-  const paws = mx_noise_float(vec3(p.sub(time.mul(6)).mul(vec2(0.0062, 0.0039)), time.mul(0.03))).toVar();
-  const slick = smoothstep(0.1, 0.42, mx_noise_float(vec3(p.add(bend).mul(vec2(0.0011, 0.0068)), time.mul(0.006)))).toVar();
-  const gust = clamp(region.mul(0.75).add(paws.mul(0.6)).add(1), 0.3, 1.7).mul(slick.mul(0.62).oneMinus()).toVar();
+  const paws = AIR.gust(p).toVar(), wake = length(AIR.wash(vec3(p.x, 0, p.y))).toVar();
+  const slick = smoothstep(0.1, 0.42, mx_noise_float(vec3(AIR.along(p.add(bend) as THREE.Node<'vec2'>).mul(vec2(0.0011, 0.0068)), time.mul(0.006)))).toVar();
+  const gust = clamp(region.mul(0.7).add(paws.mul(0.95)).add(0.5), 0.3, 1.8).mul(slick.mul(0.62).oneMinus()).toVar();
   const long = layer(1130, 0.45, 8), wide = layer(263, 0.2, 5.5), middle = layer(71, -0.5, 3.1), fine = layer(17.3, 0.75, 1.5);
   const chop = SWELL.mul(gust).toVar();
   slope = slope.add(long.slope.mul(SWELL).mul(0.3)).add(wide.slope.mul(chop).mul(0.62)).add(middle.slope.mul(chop).mul(0.6)).add(fine.slope.mul(chop).mul(0.5));
@@ -188,12 +189,13 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const reach = ragged.mul(16).add(27).add(breath.mul(9)).mul(SWELL.mul(0.6).add(0.4));
   const surf = pow(clamp(float(1).sub(toRock.sub(2.5).div(reach)), 0, 1), 1.15).mul(mix(float(1.2), breath.mul(0.45).add(0.6), smoothstep(3, 12, toRock)));
   // Long lines of old foam that the wind and currents have drawn out, bending round each other
-  const lines = mx_noise_float(vec3(p.add(bend).mul(vec2(0.0052, 0.0125)), time.mul(0.012))).abs();
+  const lines = mx_noise_float(vec3(AIR.along(p.add(bend) as THREE.Node<'vec2'>).mul(vec2(0.0036, 0.0135)), time.mul(0.012))).abs();
   const patches = smoothstep(0.02, 0.34, mx_noise_float(vec3(p.mul(0.0024), 7)));
   // Broken where the wind has torn them, and spread wide in some places
   const torn = mx_noise_float(vec3(p.mul(0.021), time.mul(0.03))).mul(0.5).add(0.5).toVar();
   const trail = smoothstep(torn.mul(0.2).add(0.05), 0, lines).mul(patches).mul(smoothstep(0.28, 0.62, torn)).mul(SWELL.mul(0.5).add(0.5)).mul(0.92);
-  const amount = clamp(max(max(cap.mul(0.95), surf.mul(1.1)), trail).add(streak), 0, 1.25).toVar();
+  // Wings beating low whip the water white
+  const amount = clamp(max(max(cap.mul(0.95), surf.mul(1.1)), trail).add(streak).add(smoothstep(3, 15, wake).mul(0.75)), 0, 1.25).toVar();
   const foam = smoothstep(float(1).sub(amount), float(1.62).sub(amount), lace).mul(smoothstep(0.02, 0.2, amount)).toVar();
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });

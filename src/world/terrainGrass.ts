@@ -3,6 +3,7 @@ import { LIGHT } from '../light/surroundings';
 import {
   attribute, cameraPosition, cross, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
 import { noise3, rng } from './noise';
@@ -55,20 +56,12 @@ function clump({ strips, joints, spread }: Ring, seed: number): THREE.InstancedB
   return geometry;
 }
 
-/** What moves everything that grows. */
-export interface Breeze {
-  time: THREE.Node<'float'>;
-  /** Metres per second, level. */
-  wind: THREE.Node<'vec2'>;
-  /** How far the wind has carried its gusts so far. */
-  travel: THREE.Node<'vec2'>;
-}
-
 const TAU = Math.PI * 2;
 
-/** How hard the wind pushes at a place, from 0 to about 1: gusts that travel over the ground. */
-export function gust(p: THREE.Node<'vec3'>, grain: Grain, { travel }: Breeze): THREE.Node<'float'> {
-  return inVertex(grain.fine, p.xz.sub(travel).div(34)).b.sub(0.3).mul(1.9).max(0.08) as unknown as THREE.Node<'float'>;
+/** How hard the wind pushes at a place, from 0 to about 1: the world's gusts, and the ripples that each one sends through the blades. */
+export function gust(p: THREE.Node<'vec3'>, grain: Grain): THREE.Node<'float'> {
+  const ripple = inVertex(grain.fine, p.xz.sub(AIR.travel).div(34)).b.sub(0.3).mul(1.9).max(0.08);
+  return AIR.gust(p.xz as THREE.Node<'vec2'>).mul(ripple.mul(1.1).add(0.35)) as unknown as THREE.Node<'float'>;
 }
 
 /** Long tussocks, short cropped places, and thin or bald spots between them. */
@@ -84,7 +77,7 @@ export class Grass extends THREE.Group {
   /** Below 1 where there is more grass than the budget allows: it grows thinner, and not as far out. */
   private readonly plenty = uniform(1);
 
-  constructor(grain: Grain, blades: THREE.Texture, breeze: Breeze) {
+  constructor(grain: Grain, blades: THREE.Texture) {
     super();
     this.rings = RINGS.map((ring, i) => {
       const geometry = clump(ring, 400 + i);
@@ -94,7 +87,7 @@ export class Grass extends THREE.Group {
       geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
       geometry.setAttribute('lie', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
       geometry.instanceCount = 0;
-      const mesh = new THREE.Mesh(geometry, this.material(ring, grain, blades, breeze));
+      const mesh = new THREE.Mesh(geometry, this.material(ring, grain, blades));
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       this.add(mesh);
@@ -102,8 +95,8 @@ export class Grass extends THREE.Group {
     });
   }
 
-  private material(ring: Ring, grain: Grain, blades: THREE.Texture, breeze: Breeze): THREE.Material {
-    const { time, wind } = breeze;
+  private material(ring: Ring, grain: Grain, blades: THREE.Texture): THREE.Material {
+    const { time, wind } = AIR;
     const spot = attribute<'vec4'>('spot', 'vec4'), lie = attribute<'vec4'>('lie', 'vec4');
     const root = attribute<'vec4'>('root', 'vec4'), along = attribute<'vec2'>('along', 'vec2');
     const seed = fract(spot.w), rank = floor(spot.w).div(1000);
@@ -128,10 +121,10 @@ export class Grass extends THREE.Group {
     // The tip leans over in its own direction, and the wind pushes the whole blade further.
     const heading = root.z.add(turn);
     const lean = vec2(heading.cos(), heading.sin());
-    const push = gust(foot, grain, breeze);
+    const push = gust(foot, grain);
     const flutter = sin(time.mul(other.mul(3).add(5)).add(seed.mul(40))).mul(0.1).mul(push);
     const speed = length(wind);
-    const blow = wind.div(speed.add(0.01)).mul(push.mul(speed.mul(0.11).min(1.1)).add(flutter));
+    const blow = wind.div(speed.add(0.01)).mul(push.mul(speed.mul(0.11).min(1.1)).add(flutter)).add(AIR.wash(foot).mul(0.16));
     const bend = lean.mul(other.mul(0.75).add(0.18)).add(blow).toVar();
     const swing = bend.div(max(length(bend).div(1.25), 1)); // Never flat on the ground.
     const over = length(swing);

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, clamp, dot, float, fog, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { LIGHT, SkyLight } from '../light/surroundings';
 import { fireOn, strike } from '../light/fires';
@@ -81,6 +82,7 @@ export class Atmosphere {
     this.heading = Math.atan2(forward.x, forward.z) + THREE.MathUtils.degToRad(sunAside);
     this.light.aim(this.heading);
     this.sun.color.copy(SUN.colour.value);
+    AIR.settle(this.mood);
   }
 
   /** Follow weather that moves a little every frame. */
@@ -101,10 +103,11 @@ export class Atmosphere {
   /** hero is what the sharp shadow map follows. */
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.time.value = time;
+    AIR.update(time, this.mood);
     this.light.update();
     strike(camera.position, time, this.mood.storm, this.calm);
     this.sun.color.copy(SUN.colour.value);
-    this.field.update(time);
+    this.field.update();
     this.dome.position.copy(camera.position);
     this.sea.follow(camera.position);
     // Keep the landscape's shadow map centred ahead of the camera, moving in steps so edges do not shimmer.

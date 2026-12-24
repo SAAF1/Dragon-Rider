@@ -6,6 +6,9 @@ import {
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
 import { SUN } from '../rendering/sun';
+import { SWELL } from '../rendering/sea';
+import { pour, washed, wetted } from '../light/wetness';
+import { AIR } from '../light/worldField';
 import { inFragment, MOSS, SOIL, sodDamp, sodDrift, sodHold, swardShare, turfHue, type Sod } from './terrainSod';
 
 export interface Grain {
@@ -85,15 +88,15 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
 
   const speckle = mix(float(0.55), float(1.45), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b)));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.3), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
+  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.55), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 
   // Wet at the waterline and wherever a waterfall passes.
   const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
   // Rain still runs down some of the dark stains
-  const seeping = smoothstep(0.58, 0.78, stain).mul(float(1).sub(weight.y)).mul(0.45);
-  const damp = max(max(sodDamp(positionWorld, drift), sprayed.mul(0.85)), seeping);
+  const seeping = smoothstep(0.56, 0.76, stain).mul(float(1).sub(weight.y)).mul(0.62);
+  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), washed(SWELL, drift)), max(sprayed.mul(1.15), seeping));
 
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
@@ -120,12 +123,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   ground = mix(ground, turf, turfShare);
   const cover = max(max(mossShare, soilShare), turfShare);
 
-  const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   // Grottos are dark, with light only from the moss inside.
   const grotto = vertexColor().r;
   const dry = ground.mul(mix(float(0.42), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
-  material.colorNode = dry.mul(mix(float(1), float(0.34), damp));
-  material.roughnessNode = clamp(mix(broadNormal.value.b.add(0.12), float(0.95), cover).sub(damp.mul(0.5)), 0.28, 1);
   material.aoNode = occlusion;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
@@ -137,6 +138,11 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.
   const facing = smoothstep(-0.12, 0.22, dot(normalize(normalWorldGeometry), sun)).mul(smoothstep(0.12, 0.42, occlusion));
   material.normalNode = transformNormalToView(normalize(bumpy.sub(sun.mul(max(dot(bumpy, sun), 0)).mul(float(1).sub(facing)))));
+  const rough = clamp(mix(broadNormal.value.b.add(0.12), float(0.95), cover), 0.3, 1);
+  const wet = max(damp, AIR.soaked(shape.y as THREE.Node<'float'>, occlusion.mul(0.6).add(0.3) as THREE.Node<'float'>)).mul(grotto.oneMinus());
+  pour(material, wetted({
+    colour: dry, rough, normal: bumpy, smooth: normalize(shape.add(broadNormal.push.mul(0.7)).add(fine.push.mul(0.2))), porous: mix(float(1), float(0.45), cover),
+  }, wet.mul(mix(float(1), float(0.55), cover)) as THREE.Node<'float'>), { sun, facing: facing as THREE.Node<'float'> });
   material.emissiveNode = color(swatch('biolum_turquoise')).mul(pow(grotto, 2)).mul(smoothstep(0.5, 0.8, fine.value.b).mul(0.7).add(0.2));
   return material;
 }

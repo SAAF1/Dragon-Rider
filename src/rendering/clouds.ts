@@ -3,6 +3,7 @@ import {
   abs, Break, clamp, dot, exp, float, Fn, getScreenPosition, getViewPosition, If, int, interleavedGradientNoise, length, Loop, max, min, mix, normalize,
   pow, screenCoordinate, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import noiseUrl from '../../assets/processed/cloud_noise.bin?url';
 import type { Quality } from '../core/settings';
 import { ZONES } from '../world/zones';
@@ -47,8 +48,8 @@ export class CloudField {
     return texture3D(this.noise, at, int(0)) as unknown as THREE.Node<'vec4'>;
   }
 
-  update(time: number): void {
-    this.wind.value.set(time * 5, 0, time * 2.4);
+  update(): void {
+    this.wind.value.set(AIR.aloft.value.x, 0, AIR.aloft.value.y);
   }
 
   /** The bank of cloud over or under a place: height of its floor, how tall it stands, and how much of the sky it fills. */

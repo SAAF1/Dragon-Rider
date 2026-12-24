@@ -3,6 +3,7 @@ import {
   attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
   texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { LIGHT } from '../light/surroundings';
@@ -97,7 +98,11 @@ export class PlantCards extends THREE.Group {
     const hanging = attribute<'vec4'>('rect', 'vec4').z.lessThan(0.2);
     const free = hanging.select(float(1).sub(positionGeometry.y), positionGeometry.y);
     const phase = positionLocal.x.mul(0.05).add(positionLocal.z.mul(0.07));
-    const sway = vec3(sin(this.time.mul(1.3).add(phase)), 0, sin(this.time.mul(1.7).add(phase.mul(1.3))).mul(0.6)).mul(free.mul(free).mul(0.45));
+    // They lean with each gust that passes, swing back slowly, and tremble while it lasts
+    const blown = AIR.blow(positionLocal).mul(0.045).toVar(), strength = length(blown);
+    const swing = vec3(sin(this.time.mul(1.3).add(phase)), 0, sin(this.time.mul(1.7).add(phase.mul(1.3))).mul(0.6)).mul(strength.mul(0.55).add(0.12));
+    const tremble = vec3(sin(this.time.mul(9.1).add(positionLocal.y.mul(2.3))), sin(this.time.mul(7.3).add(positionLocal.x.mul(1.9))), sin(this.time.mul(8.3).add(positionLocal.z.mul(2.1)))).mul(strength.mul(0.1));
+    const sway = vec3(blown.x, strength.mul(-0.12), blown.y).add(swing).add(tremble).mul(free.mul(free));
 
     const material = new FoliageMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.42 });
     const root = attribute<'vec4'>('root', 'vec4');

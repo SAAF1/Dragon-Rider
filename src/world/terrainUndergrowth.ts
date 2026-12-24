@@ -6,7 +6,8 @@ import {
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
 import { fbm, noise3 } from './noise';
-import { gust, type Breeze } from './terrainGrass';
+import { AIR } from '../light/worldField';
+import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
 import { HANDOVER, PlantCards, plantKind, REAL_WITHIN } from './terrainPlants';
@@ -80,19 +81,20 @@ function placed(): { root: Vec3; size: THREE.Node<'float'>; spin: (p: Vec3) => V
 }
 
 /** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. crown: many flat sprays that must not show their edge. */
-function leafMaterial(sheet: THREE.Texture, grain: Grain, breeze: Breeze, sway: number, crown: boolean): THREE.Material {
+function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: boolean): THREE.Material {
   const { root, size, spin } = placed();
   const nature = attribute<'vec4'>('nature', 'vec4'), look = attribute<'vec4'>('look', 'vec4');
   const seed = look.y;
   const range = length(root.sub(cameraPosition));
 
   const shape = spin(positionGeometry).mul(size);
-  const speed = length(breeze.wind);
-  const push = gust(root.add(shape), grain, breeze);
+  const speed = length(AIR.wind);
+  const push = gust(root.add(shape), grain);
   const leafy = float(1).sub(step(0.5, nature.z));
-  const flutter = sin(breeze.time.mul(5.5).add(nature.w.mul(30)).add(positionGeometry.x.mul(25))).mul(leafy).mul(push).mul(0.12);
-  const blow = push.add(sin(breeze.time.mul(1.4).add(seed.mul(40))).mul(0.18)).add(flutter).mul(speed.mul(0.075).min(0.7)).mul(sway);
-  const moved = shape.add(vec3(breeze.wind.x, 0, breeze.wind.y).div(speed.add(0.01)).mul(blow).mul(nature.x).mul(size));
+  const flutter = sin(AIR.time.mul(5.5).add(nature.w.mul(30)).add(positionGeometry.x.mul(25))).mul(leafy).mul(push).mul(0.12);
+  const blow = push.add(sin(AIR.time.mul(1.4).add(seed.mul(40))).mul(0.18)).add(flutter).mul(speed.mul(0.075).min(0.7)).mul(sway);
+  const wash = AIR.wash(root).mul(0.07).mul(sway);
+  const moved = shape.add(vec3(AIR.wind.x, 0, AIR.wind.y).div(speed.add(0.01)).mul(blow).add(vec3(wash.x, 0, wash.y)).mul(nature.x).mul(size));
 
   const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
   material.positionNode = root.add(moved);
@@ -170,9 +172,9 @@ export class Undergrowth extends THREE.Group {
   private readonly low: Record<Wild['stand'], Stand>;
   private readonly all: Stand[];
 
-  constructor(sheet: THREE.Texture, grain: Grain, sod: Sod, breeze: Breeze) {
+  constructor(sheet: THREE.Texture, grain: Grain, sod: Sod) {
     super();
-    const wood = leafMaterial(sheet, grain, breeze, 1, true), soft = leafMaterial(sheet, grain, breeze, 2.2, false);
+    const wood = leafMaterial(sheet, grain, 1, true), soft = leafMaterial(sheet, grain, 2.2, false);
     this.trees = [31, 58].map((seed) => [new Stand(treeShape(seed, false), wood, 10), new Stand(treeShape(seed, true), wood, 44)]);
     this.shrubs = [71, 72].map((seed) => new Stand(shrubShape(seed), wood, 90));
     this.low = {

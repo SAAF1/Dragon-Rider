@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
 import { stillAir, windAt } from '../physics/wind';
 import { Buildings } from './architecture';
 import type { WorldPart } from './index';
@@ -9,13 +8,12 @@ import { meadowCells, type Cell, type Footprint } from './terrainMeadow';
 import { PlantCards } from './terrainPlants';
 import { Undergrowth } from './terrainUndergrowth';
 import { loadTexture } from '../rendering/ktx2';
+import { AIR } from '../light/worldField';
 import { sodTextures } from './terrainSod';
 import { RockLods, type RockInstance } from './terrainRocks';
 
 /** Nothing on the ground is drawn beyond this. */
 const REACH = 190;
-/** The sea breeze that always blows, in metres per second. */
-const BREEZE = new THREE.Vector2(3.1, -1.9);
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
@@ -47,9 +45,7 @@ function footprints(world: THREE.Object3D): { print: Footprint; centre: THREE.Ve
 /** Grass and everything else that grows on level ground near the camera. Needs the terrain and the buildings in place. */
 export async function buildMeadows(): Promise<WorldPart> {
   const [grain, sod, sprigs] = await Promise.all([grainTextures(), sodTextures(), loadTexture('terrain_sprigs')]);
-  const time = uniform(0), wind = uniform(BREEZE.clone()), travel = uniform(new THREE.Vector2());
-  const breeze = { time, wind, travel };
-  const grass = new Grass(grain, sod.blades, breeze), undergrowth = new Undergrowth(sprigs, grain, sod, breeze);
+  const grass = new Grass(grain, sod.blades), undergrowth = new Undergrowth(sprigs, grain, sod);
   const object = new THREE.Group();
   object.add(grass, undergrowth);
 
@@ -66,12 +62,9 @@ export async function buildMeadows(): Promise<WorldPart> {
 
   return {
     object,
-    update(camera, now) {
-      const dt = THREE.MathUtils.clamp(now - time.value, 0, 0.25);
-      time.value = now;
+    update(camera) {
       windAt(camera.position, air);
-      wind.value.set(air.wind.x, air.wind.z).multiplyScalar(0.6).add(BREEZE);
-      travel.value.addScaledVector(wind.value, dt);
+      AIR.local.set(air.wind.x, air.wind.z).multiplyScalar(0.6);
 
       if (!hosts) {
         const world = object.parent ?? object;

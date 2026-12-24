@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, float, instancedBufferAttribute, length, mix, mx_noise_float, normalize, positionWorld, smoothstep, uniform, uv, varying, vec2, vec3,
+  attribute, cameraPosition, float, instancedBufferAttribute, length, mix, mx_noise_float, normalize, positionLocal, positionWorld, smoothstep, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { rng } from './noise';
 import type { Placement } from './assets';
 import type { Shore } from './shore';
@@ -105,18 +106,23 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water {
   water.emissiveNode = LIGHT.white(positionWorld, view as THREE.Node<'vec3'>).mul(mix(vec3(0.42, 0.58, 0.6), vec3(1.12, 1.12, 1.1), smoothstep(0.25, 0.8, body)));
   water.opacityNode = smoothstep(0.12, 0.72, body.mul(rim).mul(veil).add(rim.mul(0.08)))
     .mul(float(1).sub(smoothstep(0.66, 1, at.y).mul(at.w.oneMinus()))).mul(smoothstep(0, 0.02, at.y)).mul(0.94);
+  // The further it has fallen, the more the wind has of it
+  const fallen = attribute<'vec4'>('life', 'vec4').y;
+  water.positionNode = positionLocal.add(AIR.carried(positionLocal, fallen.mul(fallen).mul(0.42) as THREE.Node<'float'>));
   const sheets = new THREE.Mesh(geometry, water);
   sheets.renderOrder = 2;
 
   const mist = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
   const centre = new THREE.InstancedBufferAttribute(new Float32Array(puffs), 3);
   const look = instancedBufferAttribute<'vec3'>(new THREE.InstancedBufferAttribute(new Float32Array(puffLook), 3), 'vec3');
-  mist.positionNode = instancedBufferAttribute<'vec3'>(centre, 'vec3').add(vec3(0, time.mul(0.12).add(look.y).fract().mul(-6), 0));
-  mist.scaleNode = vec2(look.x);
+  // Each puff is thrown up, swells and drifts off down the wind before the next one takes its place
+  const foot = instancedBufferAttribute<'vec3'>(centre, 'vec3'), age = time.mul(0.11).add(look.y).fract();
+  mist.positionNode = foot.add(vec3(0, age.mul(look.x).mul(0.4).sub(3), 0)).add(AIR.carried(foot, age.mul(2.1) as THREE.Node<'float'>));
+  mist.scaleNode = vec2(look.x.mul(age.mul(0.9).add(0.6)));
   const disc = float(1).sub(smoothstep(0, 0.5, length(uv().sub(0.5))));
   const wisps = mx_noise_float(vec3(uv().mul(3.2).add(varying(look.y)), time.mul(0.25))).mul(0.5).add(0.55);
   mist.colorNode = LIGHT.white(positionWorld, view as THREE.Node<'vec3'>);
-  mist.opacityNode = disc.mul(disc).mul(wisps).mul(varying(look.z));
+  mist.opacityNode = disc.mul(disc).mul(wisps).mul(varying(look.z.mul(smoothstep(0, 0.18, age)).mul(smoothstep(1, 0.45, age)).mul(1.5)));
   const spray = new THREE.Sprite(mist);
   spray.count = puffs.length / 3;
   spray.frustumCulled = false;
