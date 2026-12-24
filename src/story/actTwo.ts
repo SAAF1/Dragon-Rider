@@ -8,7 +8,7 @@ import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
-const THROW: Hint = { text: 'hud.grapple_prompt', keys: [FOOT_KEYS.tool[0]] };
+const THROW: Hint = { text: 'hud.grapple_prompt', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 const MOUNT: Hint = { text: 'hud.mount_prompt', keys: FOOT_KEYS.use };
 
@@ -21,6 +21,9 @@ const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 /** Where Halvard stands to speak to the village. */
 const HALL = new THREE.Vector3(-1600.6, 283.4, 523.5);
 
+/** Who plays whom on the deck. */
+const VILLAGE = { halvard: 'halvard', villager: 'villager_b', kael: 'kael' };
+
 const a2_tithe: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_tithe', next: 'a2_first_catch',
   begin(w) {
@@ -29,6 +32,7 @@ const a2_tithe: Scene<Stage> = {
     w.dressDeck();
     w.blowUp([]);
     w.crowded();
+    w.hero.glider.object.visible = false;
     w.gather({ who: 'villager_a', at: DECK.folk[0]!, facing: HALL, clip: 'listen' }, { who: 'halvard', at: HALL, facing: DECK.spawn, clip: 'talk' }, { who: 'villager_b', at: DECK.folk[1]!, facing: DECK.folk[0]!, clip: 'talk' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
@@ -38,10 +42,10 @@ const a2_tithe: Scene<Stage> = {
   // Off the edge without wings: back to the deck
   failed: (w) => w.hero.position.y < DECK.spawn.y - 25,
   steps: [
-    { say: ['dialogue.a2_tithe.01_halvard', 'dialogue.a2_tithe.02_villager', 'dialogue.a2_tithe.03_halvard'], until: (w, t) => t > 1 && !w.hud.speaking },
-    { say: ['dialogue.a2_tithe.04_halvard', 'dialogue.a2_tithe.05_halvard', 'dialogue.a2_tithe.06_villager', 'dialogue.a2_tithe.07_halvard'], until: (w, t) => t > 1 && !w.hud.speaking },
-    { say: ['dialogue.a2_tithe.08_halvard', 'dialogue.a2_tithe.09_kael'], until: (w, t) => t > 1 && !w.hud.speaking },
-    { say: ['dialogue.a2_tithe.10_kael'], goal: () => DECK.rail, until: (w, t) => t > 1 && !w.hud.speaking && w.near(DECK.rail, 4) },
+    { say: ['dialogue.a2_tithe.01_halvard', 'dialogue.a2_tithe.02_villager', 'dialogue.a2_tithe.03_halvard'], enter: (w) => { w.hero.still = 'idle'; }, update: (w, _, t) => { if (t > 4.6) w.converse(VILLAGE, 1.9); }, until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.04_halvard', 'dialogue.a2_tithe.05_halvard', 'dialogue.a2_tithe.06_villager', 'dialogue.a2_tithe.07_halvard'], enter: (w) => { w.hero.still = 'idle'; }, update: (w) => w.converse(VILLAGE, 1.9), until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.08_halvard', 'dialogue.a2_tithe.09_kael'], enter: (w) => { w.hero.still = 'idle'; }, update: (w) => w.converse(VILLAGE, 1.9), until: (w, t) => t > 1 && !w.hud.speaking },
+    { say: ['dialogue.a2_tithe.10_kael'], enter: (w) => w.cutBack(), goal: () => DECK.rail, until: (w, t) => t > 1 && !w.hud.speaking && w.near(DECK.rail, 4) },
   ],
 };
 
@@ -302,7 +306,7 @@ const a2_first_flight: Scene<Stage> = {
 };
 
 const SPIT: Hint = { text: 'tutorial.breath', keys: KEYS.breath }, ARC: Hint = { text: 'tutorial.breath_charge', keys: KEYS.breath }, LOCK: Hint = { text: 'tutorial.lock_on', keys: KEYS.lock };
-const PARRY: Hint = { text: 'tutorial.gust', keys: [KEYS.gust[0]] };
+const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
 
 const a2_raid: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_raid', next: 'a2_horn',
@@ -346,14 +350,20 @@ const a2_raid: Scene<Stage> = {
 /** Everyone on the fishers' deck, seen from the rock wall with the evening sky behind them. */
 const ELDER = new THREE.Vector3(-1603.2, 283.4, 520), HERO_STANDS = new THREE.Vector3(-1600.7, 283.4, 520.4), VAEL_LANDS = new THREE.Vector3(-1597, 283.45, 522.9);
 const facing = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
+/** All of them, with the evening behind. */
+const together = (w: Stage) => {
+  const { shot } = w.hero.camera, from = new THREE.Vector3(-1603.3, 285, 516.2);
+  if (!shot || shot.fov) w.hero.camera.shot = { from, at: new THREE.Vector3(-1600.5, 284.7, 521.2), cut: true };
+};
 const onDeck = (w: Stage) => {
   w.clear('world');
   w.egg.visible = false;
   w.timber = true;
   w.crowded();
+  w.hero.glider.object.visible = false;
   w.hero.put(HERO_STANDS, facing(HERO_STANDS, ELDER));
   w.hero.still = 'idle';
-  w.hero.camera.shot = { from: new THREE.Vector3(-1603.3, 285, 516.2), at: new THREE.Vector3(-1600.5, 284.7, 521.2) };
+  together(w);
   w.chick.put(VAEL_LANDS, facing(VAEL_LANDS, ELDER), 1);
   w.gather({ who: 'halvard', at: ELDER, facing: HERO_STANDS, clip: 'talk' }, { who: 'villager_b', at: new THREE.Vector3(-1596.4, 283.4, 520.3), facing: HERO_STANDS, clip: 'listen' });
   w.set(STORY_MOODS.after_raid, DECK.heading + 1.9, 'village_night');
@@ -387,6 +397,7 @@ const a2_horn: Scene<Stage> = {
         w.chick.watch = ELDER.clone().setY(ELDER.y + 1.6);
         // Wary at first, then the head goes down
         w.chick.wants.crouch = t < 9 ? 0.3 : 0;
+        if (t > 1.6) w.converse(VILLAGE, 1.4, () => together(w));
       },
       until: (w, t) => t > 2 && !w.hud.speaking,
     },
@@ -396,13 +407,14 @@ const a2_horn: Scene<Stage> = {
         w.chick.watch = t < 6 ? ELDER.clone().setY(ELDER.y + 1.6) : w.hero.middle.clone();
         w.chick.wants.crouch = 0.75;
         w.chick.wants.tilt = t > 6 ? 0.5 : 0;
+        w.converse(VILLAGE, 1.4, () => together(w));
       },
       until: (w, t) => t > 3 && !w.hud.speaking,
     },
     {
       // The great brass horn, and Vael answers it
-      enter(w) { w.has('halvard', 'horn'); audio.play('vael_grown_roar', ELDER, { speed: 0.42, gain: 1.5 }); },
-      update: (w, dt, t) => { if (t >= 2 && t - dt < 2) audio.vael('roar', w.chick.at); if (t < 2) return; w.chick.wants.crouch = 0; w.chick.wants.flutter = 1; w.chick.wants.gape = 1; },
+      enter(w) { w.has('halvard', 'horn'); w.film('horn', w.face('halvard'), { turn: facing(ELDER, HERO_STANDS) + 0.75, up: -0.25, far: 2.7, fov: 34, push: -0.05, lamp: 1.4 }); audio.play('vael_grown_roar', ELDER, { speed: 0.42, gain: 1.5 }); },
+      update: (w, dt, t) => { if (t >= 2.6 && t - dt < 2.6) { audio.vael('roar', w.chick.at); together(w); } if (t < 2.6) return; w.chick.wants.crouch = 0; w.chick.wants.flutter = 1; w.chick.wants.gape = 1; },
       until: (_, t) => t > 5.5,
     },
   ],

@@ -104,7 +104,6 @@ export class Spire {
       hero.swing();
       this.since = 0;
       this.struck = false;
-      stage.torch.flare.value = 1;
       audio.play('torch_whoosh', hero.position);
     }
     if (!this.struck && this.since > LANDS) {

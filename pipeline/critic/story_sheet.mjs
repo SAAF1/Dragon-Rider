@@ -5,6 +5,9 @@
  *
  *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 2] [--sheets docs/audit]
  *
+ * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
+ * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
+ * --checks plays without pictures, which is quick, and fails if somebody speaks who is not on stage or two panels cover each other.
  * --jobs 0 only lays out the contact sheets again.
  *
  * Names end in "game" for the player's own camera and in "close" for one the tool has put there. Letters a, b, c, d are 0.1 s apart.
@@ -17,11 +20,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { FROM, LEGS } from '../../tests/story.play.mjs';
+import { FROM, LEGS, towards } from '../../tests/story.play.mjs';
+import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '2' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '2' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -51,6 +55,12 @@ const world = (from, to) => (s) => {
   const near = (p) => { const [x, y, z] = [p[0] - s.at.x, p[1] - s.at.y, p[2] - s.at.z]; return [-cos * x + sin * z, y, sin * x + cos * z]; };
   return [...near(from), ...near(to)];
 };
+/** The way back: from metres beside the player to two places in the world. */
+const outside = (s, [a, b, c, d, e, f]) => {
+  const facing = s.flight?.heading ?? s.heading, [sin, cos] = [Math.sin(facing), Math.cos(facing)];
+  const far = (x, y, z) => [s.at.x - cos * x + sin * z, s.at.y + y, s.at.z + sin * x + cos * z];
+  return [far(a, b, c), far(d, e, f)];
+};
 /** Young Vael from Kael's side, turned a little. */
 const chick = (turn = 0.6, far = 1, up = 0.6) => (s) => {
   if (!s.chick) return undefined;
@@ -78,7 +88,7 @@ const SHOTS = {
     at(4, 1, 'offer_game'), at(4, 1.4, 'hand_close', () => [0.9, 1.1, 1.1, 0.2, 0.8, 0.5]), at(5, 0.1, 'throw_game', undefined, 3), at(6, 3.5, 'curl_game'), at(6, 4, 'curl_close', chick(0.5, 0.8)),
   ],
   tithe: [
-    at(0, 0.5, 'title_game'), at(0, 4, 'halvard_speaks_game'), at(0, 4.2, 'villager_a_close', world([-1602.6, 285.2, 522.6], [-1605.4, 284.6, 520.6])), at(0, 4.4, 'villager_b_close', world([-1598.6, 285.1, 520.8], [-1596.6, 284.6, 522.6])),
+    at(0, 0.5, 'title_game'), at(0, 4, 'halvard_speaks_game'), at(0, 4.1, 'halvard_close', world([-1601.3, 285.1, 521.9], [-1600.6, 284.9, 523.5])), at(0, 4.2, 'villager_a_close', world([-1602.6, 285.2, 522.6], [-1605.4, 284.6, 520.6])), at(0, 4.4, 'villager_b_close', world([-1598.6, 285.1, 520.8], [-1596.6, 284.6, 522.6])),
     at(0, 4.6, 'where_is_halvard_close', world([-1601, 286.5, 520], [-1590, 300, 500])), at(1, 9, 'speech_game'), at(1, 9.2, 'kael_face_close', KAEL.face), at(3, 0.7, 'deck_wide_close', world([-1594, 288, 531], [-1602, 284, 521])),
   ],
   catch: [at(1, 1, 'down_game'), at(1, 6, 'glide_game'), at(1, 12, 'sea_game', undefined, 3), at(2, 0.1, 'hooked_game', undefined, 2), at(2, 0.8, 'fish_close', () => [3, 0.3, 3.5, 0, -0.2, 0]), at(2, 25, 'door_game')],
@@ -95,9 +105,27 @@ const SHOTS = {
     at(1, 6.8, 'deck_close', world([-1580, 289, 540], [-1600, 284, 521])), at(2, 1, 'one_down_game'), at(3, 1, 'won_game'),
   ],
   horn: [
-    at(0, 1, 'approach_game'), at(0, 6, 'landing_game'), at(2, 1.2, 'deck_game'), at(2, 1.6, 'halvard_close', world([-1602.5, 285.2, 520.4], [-1604, 285, 519.7])), at(2, 2, 'kael_face_close', KAEL.face), at(2, 2.4, 'vael_close', chick(0.6, 0.9, 1)), at(2, 3, 'talk_game', undefined, 3),
+    at(0, 1, 'approach_game'), at(0, 6, 'landing_game'), at(2, 1.2, 'deck_game'), at(2, 1.6, 'halvard_close', world([-1601.7, 285.1, 520.9], [-1603.2, 284.9, 520])), at(2, 2, 'kael_face_close', KAEL.face), at(2, 2.4, 'vael_close', chick(0.6, 0.9, 1)), at(2, 3, 'talk_game', undefined, 3),
     at(3, 1.5, 'horn_game'), at(3, 2, 'horn_side_close', world([-1602, 285.4, 516.8], [-1602.5, 284.6, 520.4])), at(4, 0.8, 'roar_game', undefined, 3),
   ],
+};
+
+/** From a place beside the player, given as in KAEL, that stays where it is while they move on. */
+const still = (...v) => Object.assign(() => v, { still: true });
+/** The camera moves in or out from picture to picture: this is where levels of detail take over from each other. */
+const dolly = (to, from, until, up = 1.5, turn = [0.3, -0.95]) => Object.assign((s, share = 0) => { const far = from + (until - from) * share; return world([to[0] + turn[0] * far, to[1] + up, to[2] + turn[1] * far], [to[0], to[1] + 1, to[2]])(s); }, { dolly: true });
+const film = (step, seconds, name, look, frames = 8, when) => ({ step, seconds, name, look, frames, when, film: true });
+const prey = (mood) => (s) => s.fight?.pack.some((l) => l.mood === mood);
+const LEANER = [-1592.9, 283.4, 521.6];
+const MOTIONS = {
+  nest: [film(1, 0.6, 'run_still', still(3.4, 0.8, 1.6, 0, 0.7, 1.6)), film(2, 0, 'kneel_game')],
+  defend: [film(1, 1.2, 'arrive_game'), film(1, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'flee_game', undefined, 8, prey('flee'))],
+  hatch: [film(2, 1.5, 'tumble_game', undefined, 12), film(3, 3.4, 'sneeze_game'), film(5, 0, 'throw_game'), film(6, 0.2, 'walk_game', undefined, 12)],
+  tithe: [film(0, 3, 'halvard_talks', world([-1601.4, 285, 521.6], [-1600.6, 284.8, 523.5]), 12), film(1, 1, 'folk_far', dolly(LEANER, 8.2, 5.2), 10), film(1, 3, 'folk_near', dolly(LEANER, 3.3, 2.1), 8), film(3, 0.8, 'walk_still', still(3, 0.7, 1, 0, 0.7, 1), 10)],
+  growing: [film(0, 0, 'come_still', still(2.2, 1.1, 0.8, -0.3, 0.4, 3), 10), film(1, 0.25, 'pounce_game', undefined, 10), film(undefined, 0, 'new_body', chick(), 10, (s) => s.grown > 0.27), film(8, 0.1, 'walk_game', undefined, 10), film(8, 2.1, 'grow_game', undefined, 12)],
+  flight: [film(2, 3, 'wingbeat', RIDE.side, 12), film(2, 6, 'chase_game', undefined, 10)],
+  raid: [film(1, 1, 'drakes_game', undefined, 10), film(1, 6, 'fight_game', undefined, 10), film(2, 1, 'rout_game', undefined, 8)],
+  horn: [film(2, 6, 'halvard_talks', world([-1601.6, 285, 520.9], [-1603.2, 284.8, 520]), 12), film(4, 0.1, 'horn_game', undefined, 12), film(4, 2.1, 'roar_game', undefined, 12)],
 };
 
 /** Legs whose own pictures are kept as well: they catch the middle of a fight, which has no fixed time. */
@@ -107,15 +135,22 @@ const ACTION = ['defend', 'raid'];
 const SLOW = {
   async tithe({ hold, watch }) {
     await watch(90, (n) => n.step === 3);
-    await watch(40, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && Math.hypot(n.at.x - n.goal.x, n.at.z - n.goal.z) > 2.5 ? ['KeyW'] : [])));
+    await watch(40, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && Math.hypot(n.at.x - n.goal.x, n.at.z - n.goal.z) > 2.5 ? towards(n, n.goal, false) : [])));
   },
 };
 
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const base = server.resolvedUrls.local[0];
 
+/** Loading takes twice the memory of playing, so scenes load one after another. ready() lets the next one begin. */
+let gate = Promise.resolve();
+const turn = async () => { let ready; const before = gate; gate = new Promise((go) => { ready = go; }); await before; return ready; };
+
 /** A fresh browser on the title screen, and the tools to play and photograph. Each job has its own, so that one crash spoils one scene. */
 async function open(leg, scene) {
+  const ready = await turn();
+  const free = setTimeout(ready, 240_000);
+  const loaded = () => { clearTimeout(free); ready(); };
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await (await browser.newContext({ viewport: SIZE })).newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
@@ -135,12 +170,15 @@ async function open(leg, scene) {
     }
   }, n);
   let count = 0;
-  const shoot = async (name, { look, frames = 1, facts = {} } = {}) => {
+  /** again gives the camera anew for each picture of a burst: (share of the burst, 0..1) => six numbers. */
+  const shoot = async (name, { look, frames = 1, facts = {}, again, film } = {}) => {
     const number = String(++count).padStart(2, '0');
+    if (film) await page.evaluate(() => { document.getElementById('ui').style.visibility = 'hidden'; });
     for (let i = 0; i < frames; i++) {
       if (i) {
         await pace(1e9);
         await page.evaluate(() => window.__ADVANCE__(2));
+        if (again) look = await again(i / (frames - 1));
         await pace(1, look);
         await settle(1);
       } else {
@@ -148,11 +186,12 @@ async function open(leg, scene) {
         await settle(Number(args.settle));
       }
       await pace(1e9);
-      const file = `${leg}_${number}_${name}${frames > 1 ? '_' + 'abcdef'[i] : ''}.png`;
+      const file = `${leg}_${number}_${name}${frames > 1 ? '_' + 'abcdefghijkl'[i] : ''}.png`;
       await page.screenshot({ path: join(out, file), timeout: 120_000 });
       index.push({ file, leg, ...facts });
       console.log(file);
     }
+    if (film) await page.evaluate(() => { document.getElementById('ui').style.visibility = ''; });
   };
   await page.goto(`${base}?probe=1&renderer=webgl`);
   await page.waitForSelector('main.title', { timeout: 300_000 });
@@ -163,33 +202,41 @@ async function open(leg, scene) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  return { browser, page, pace, settle, shoot, press, hold };
+  return { browser, page, pace, settle, shoot, press, hold, loaded };
 }
 
 /** Thrown once the last picture is taken: how the scene ends is the play test's business. */
 const SEEN = new Error('all pictures taken');
 
 async function story(leg) {
-  const { browser, page, pace, shoot, press, hold } = await open(leg, FROM[leg]);
+  const { browser, page, pace, settle, shoot, press, hold, loaded } = await open(leg, FROM[leg]);
+  const checks = new StageChecks(page);
   try {
     await pace(1e9);
     await press(copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start']);
     await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 300_000, polling: 300 });
+    if (!args.checks) { await pace(1); await settle(1); await pace(1e9); }
+    loaded();
     const read = () => page.evaluate(() => window.__STORY__?.());
-    const shots = (SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).map((s) => ({ ...s }));
+    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).map((s) => ({ ...s }));
     const first = await read(), scene = first.scene, begun = first.clock;
-    let step = -1, since = 0;
+    let step = -1, since = 0, looks = 0;
     /** Take every picture that is due. */
     const look = async (s) => {
       if (!s || s.scene !== scene || s.phase !== 'playing') return;
       if (s.step !== step) { step = s.step; since = s.clock; }
       for (const shot of shots) {
-        if (shot.taken || (shot.step ?? step) !== step || s.clock - (shot.step === undefined ? begun : since) < shot.seconds) continue;
+        if (shot.taken || (shot.step ?? step) !== step || s.clock - (shot.step === undefined ? begun : since) < shot.seconds || (shot.when && !shot.when(s))) continue;
         shot.taken = true;
         const now = await read();
-        if (now) await shoot(shot.name, { look: shot.look?.(now), frames: shot.frames, facts: { scene, step, clock: +(now.clock - begun).toFixed(1), at: now.at, mode: now.mode } });
+        if (!now) continue;
+        const from = shot.look?.(now, 0);
+        // A camera that stands still has to be told where that is as the player moves on
+        const fixed = shot.look?.still && world(...outside(now, from));
+        const again = fixed ? async () => fixed(await read()) : shot.look && shot.frames > 1 ? async (share) => shot.look(await read(), share) : undefined;
+        await shoot(shot.name, { look: from, again, film: shot.film, frames: shot.frames, facts: { scene, step, clock: +(now.clock - begun).toFixed(1), at: now.at, mode: now.mode } });
       }
-      if (shots.every((shot) => shot.taken)) throw SEEN;
+      if (!args.checks && shots.every((shot) => shot.taken)) throw SEEN;
     };
     const watch = async (seconds, done = () => false, steer) => {
       let s = await read();
@@ -199,24 +246,32 @@ async function story(leg) {
         const next = await page.evaluate(() => window.__ADVANCE__(2));
         if (!next) break;
         await look(s = next);
+        await checks.see(next, ++looks);
         s = await read() ?? s;
       }
       return s;
     };
-    const picture = async (name) => { if (!ACTION.includes(leg) && SHOTS[leg]) return; const s = await read(); await shoot(`${name}_test_game`, { facts: { scene: s?.scene, step: s?.step, clock: s && +(s.clock - begun).toFixed(1) } }); };
+    const picture = async (name) => { if (args.checks || args.motion || (!ACTION.includes(leg) && SHOTS[leg])) return; const s = await read(); await shoot(`${name}_test_game`, { facts: { scene: s?.scene, step: s?.step, clock: s && +(s.clock - begun).toFixed(1) } }); };
     const check = (ok, what) => { if (!ok) problems.push(`${leg}: ${what}`); console.log(`${ok ? 'ok     ' : 'FAILED '} ${leg}: ${what}`); };
     await watch(1);
     await (SLOW[leg] ?? LEGS[leg])({ page, hold, watch, read, check, picture });
     for (const s of shots) if (!s.taken) problems.push(`${leg}: never came to picture ${s.name}`);
   } catch (e) {
+    loaded();
     if (e !== SEEN) problems.push(`${leg}: ${String(e).split('\n')[0]}`);
+  }
+  if (args.checks) {
+    const { said, problems: broken } = checks.report();
+    for (const line of said) console.log(`        ${leg}: ${line}`);
+    problems.push(...broken.map((b) => `${leg}: ${b}`));
   }
   await browser.close();
 }
 
 const others = {
   async menus() {
-    const { browser, page, shoot, press } = await open('menus');
+    const { browser, page, shoot, press, loaded } = await open('menus');
+    loaded();
     try {
       await shoot('title');
       for (const key of ['altitude_skarhold', 'altitude_academy', 'altitude_crown', 'altitude_cloudsea']) if (copy.hud[key]) await press(copy.hud[key]).then(() => shoot(`title_${key.slice(9)}`), () => problems.push(`menus: no ${key}`));
@@ -233,7 +288,8 @@ const others = {
     await browser.close();
   },
   async free() {
-    const { browser, page, shoot, press, hold } = await open('free');
+    const { browser, page, shoot, press, hold, loaded } = await open('free');
+    loaded();
     try {
       const go = (steps) => page.evaluate((n) => { window.__ADVANCE__(n); }, steps);
       await press(copy.ui.title_screen.cta_free_flight);
@@ -266,7 +322,7 @@ const others = {
   },
 };
 
-const all = [...Object.keys(LEGS), ...Object.keys(others)], waiting = args.only ? args.only.split(',') : all;
+const all = args.checks || args.motion ? Object.keys(LEGS).filter((leg) => args.checks || MOTIONS[leg]) : [...Object.keys(LEGS), ...Object.keys(others)], waiting = args.only ? args.only.split(',') : all;
 for (const leg of waiting) if (!all.includes(leg)) throw new Error(`No leg "${leg}": ${all.join(', ')}`);
 const asked = [...waiting];
 await Promise.all(Array.from({ length: Number(args.jobs) }, async () => { for (let leg; (leg = waiting.shift());) await (others[leg] ?? (() => story(leg)))(); }));
@@ -277,16 +333,24 @@ const known = existsSync(join(out, 'index.json')) ? JSON.parse(readFileSync(join
 const taken = new Set(index.map((k) => k.leg)), list = [...known.filter((k) => !taken.has(k.leg)), ...index].sort((a, b) => a.file.localeCompare(b.file));
 writeFileSync(join(out, 'index.json'), JSON.stringify(list, null, 1) + '\n');
 const browser = await chromium.launch();
-for (const leg of asked) {
+/** Cells side by side: whole pictures, or for a strip only the middle of each, where whoever moves is. */
+const lay = async (cells, columns, to, crop) => {
+  const page = await browser.newPage({ viewport: { width: 1640, height: 400 } });
+  await page.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:11px sans-serif;display:grid;grid-template-columns:repeat(${columns},1fr);gap:4px;padding:4px}figure{margin:0}img{width:100%;display:block${crop ? ';aspect-ratio:1;object-fit:cover' : ''}}</style>${cells.join('')}`);
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+  await page.screenshot({ path: to, type: 'jpeg', quality: crop ? 70 : 62, fullPage: true });
+  await page.close();
+};
+const cell = (file, text) => `<figure><img src="data:image/png;base64,${readFileSync(join(out, file)).toString('base64')}"><figcaption>${text}</figcaption></figure>`;
+if (args.motion) for (const leg of asked) for (const { name } of MOTIONS[leg] ?? []) {
+  const files = readdirSync(out).filter((f) => f.startsWith(`${leg}_`) && f.includes(`_${name}_`)).sort();
+  if (files.length) await lay(files.map((f, i) => cell(f, `${leg} ${name} ${(i / 10).toFixed(1)} s`)), 4, join(sheets, `motion_${leg}_${name}.jpg`), true);
+}
+if (!args.checks && !args.motion) for (const leg of asked) {
   const files = readdirSync(out).filter((f) => f.startsWith(`${leg}_`) && f.endsWith('.png')).map((file) => list.find((k) => k.file === file) ?? { file });
   if (!files.length) continue;
-  const page = await browser.newPage({ viewport: { width: 1640, height: 400 } });
-  const cells = files.map(({ file, step, clock }) => `<figure><img src="data:image/png;base64,${readFileSync(join(out, file)).toString('base64')}"><figcaption>${file.slice(0, -4)}${step === undefined ? '' : ` · step ${step} · ${clock} s`}</figcaption></figure>`);
-  await page.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:11px sans-serif;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:4px}figure{margin:0}img{width:100%;display:block}</style>${cells.join('')}`);
-  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
-  await page.screenshot({ path: join(sheets, `${leg}.jpg`), type: 'jpeg', quality: 62, fullPage: true });
-  await page.close();
+  await lay(files.map(({ file, step, clock }) => cell(file, `${file.slice(0, -4)}${step === undefined ? '' : ` · step ${step} · ${clock} s`}`)), 5, join(sheets, `${leg}.jpg`));
 }
 await browser.close();
 console.log(problems.length ? `\n${problems.length} problems:\n${problems.join('\n')}` : '\nno problems');
-process.exit(0);
+process.exit(args.checks && problems.length ? 1 : 0);

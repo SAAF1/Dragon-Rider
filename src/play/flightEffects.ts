@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, cross, float, max, instancedBufferAttribute, instanceIndex, hash, length, mod, mx_noise_float, normalize,
-  positionGeometry, positionWorld, pow, smoothstep, uniform, uv, varying, vec2, vec3,
+  attribute, cameraPosition, clamp, cross, float, instancedBufferAttribute, instanceIndex, hash, length, max, mix, mod, mx_noise_float, normalize,
+  positionGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
 import type { FlightState } from '../physics/flightModel';
 import { fireOn } from '../light/fires';
 import { AIR } from '../light/worldField';
 import { LIGHT } from '../light/surroundings';
+import { overSolid, softly } from '../rendering/behind';
+import { tornWater, vapour } from '../rendering/froth';
+import { WAKE } from '../rendering/wake';
 
 const DROPS = 420;
-const DROP_LIFE = 1.5;
+const DROP_LIFE = 1.7;
+/** The body's middle is this high above water that it touches, in metres. */
+const TOUCH = 1.6;
 /** Points along each wingtip's trail, and the time between them. */
 const TRAIL = 44, TRAIL_STEP = 1 / 36;
 const MOTES = 420, MOTE_BOX = 70;
@@ -37,6 +42,11 @@ export class FlightEffects {
   private owed = 0;
   private wetOwed = 0;
   private sinceTrail = 0;
+  private touching = false;
+  /** Seconds that the last step took. */
+  private passed = 0;
+  private owedTips = 0;
+  private sank = 0;
 
   constructor() {
     this.object.add(this.makeSpray(), this.makeRibbon(), this.makeMotes(), this.makeRain());
@@ -49,6 +59,7 @@ export class FlightEffects {
     for (const trail of this.trails) trail.points.length = trail.strength.length = 0;
     this.from.array.fill(-1e4);
     this.from.needsUpdate = true;
+    WAKE.clear();
   }
 
   /** tips are the wingtips in the world, height is the body's above the water. */
@@ -56,24 +67,43 @@ export class FlightEffects {
     this.object.visible = true;
     this.time.value = time;
     this.rain!.visible = AIR.rain.value > 0.02;
+    this.passed = dt;
     this.velocity.value.copy(s.air as THREE.Vector3).add(s.wind as THREE.Vector3);
     const pace = this.velocity.value.length();
     this.rush.value = THREE.MathUtils.smoothstep(pace, 20, 62);
 
     // Spray: the wash of the wings lifts it from a few metres up, and a tip or claw that touches throws much more
     const wash = THREE.MathUtils.smoothstep(height, 9, 2.5) * THREE.MathUtils.smoothstep(pace, 9, 26);
-    this.owed = Math.min(this.owed + dt * wash * 95, 30);
-    for (; this.owed >= 1; this.owed--) this.splash(s.position.x, water, s.position.z, 2.2, 1.6 + wash * 2.2, 0.7);
+    let stirred = wash * 0.55;
+    this.owed = Math.min(this.owed + dt * wash * 130, 40);
+    for (; this.owed >= 1; this.owed--) this.splash(s.position.x, water, s.position.z, 2.6, 2 + wash * 3, 1);
+    this.owedTips += dt * 210;
+    const each = Math.floor(this.owedTips);
+    this.owedTips -= each;
     for (const tip of tips) {
       const under = water + 0.5 - tip.y;
-      if (under > 0) for (let i = 0; i < 5; i++) this.splash(tip.x, water, tip.z, 0.5, 3 + Math.min(under, 1) * 3, 0.45);
+      if (under <= 0) continue;
+      stirred = 1;
+      // A wing cuts the water open and throws it back and up in a sheet
+      for (let i = 0; i < Math.min(each, 30); i++) this.splash(tip.x, water, tip.z, 0.35, 2.5 + Math.min(under, 1) * 4, 0.35 + Math.random() ** 2 * 0.8);
     }
+    // The body strikes the water: a crown of spray, the higher the faster it came down
+    const touching = height < TOUCH;
+    if (touching) {
+      stirred = 1.4;
+      const hard = this.touching ? 0 : THREE.MathUtils.clamp(this.sank / 9, 0.25, 1);
+      for (let i = 0; i < hard * 90; i++) this.splash(s.position.x, water, s.position.z, 1.4, 3 + hard * 6, 0.7 + hard, 2 + hard * 5);
+      for (let i = 0; i < Math.min(each, 30); i++) this.splash(s.position.x, water, s.position.z, 1.2, 2.5 + pace * 0.06, 0.8);
+    }
+    this.touching = touching;
+    this.sank = Math.max(this.sank * Math.exp(-dt * 4), -this.velocity.value.y);
+    WAKE.stir(s.position.x, s.position.z, stirred, time);
 
     // Rain runs back along the wings and streams off their ends
     this.wetOwed = Math.min(this.wetOwed + dt * AIR.rain.value * 70, 12);
     for (; this.wetOwed >= 1; this.wetOwed--) {
       const tip = tips[Math.random() < 0.5 ? 0 : 1]!, share = Math.random() * 0.75;
-      this.splash(tip.x + (s.position.x - tip.x) * share, tip.y + (s.position.y - tip.y) * share, tip.z + (s.position.z - tip.z) * share, 0.4, 0.4, 0.16, 0.72);
+      this.splash(tip.x + (s.position.x - tip.x) * share, tip.y + (s.position.y - tip.y) * share, tip.z + (s.position.z - tip.z) * share, 0.4, 0.4, 0.16, 0, 0.72);
     }
 
     // Vapour: air spills round the wingtips when the wings pull hard
@@ -94,29 +124,36 @@ export class FlightEffects {
     this.drawRibbon(camera);
   }
 
-  private splash(x: number, y: number, z: number, spread: number, up: number, size: number, along = 0.35): void {
+  /** out: metres per second away from the middle. along: how much of Vael's own speed it keeps. */
+  private splash(x: number, y: number, z: number, spread: number, up: number, size: number, out = 0, along = 0.35): void {
     const i = this.drop = (this.drop + 1) % DROPS;
     const { value: v } = this.velocity;
-    const off = () => (Math.random() - 0.5) * 2;
-    this.from.setXYZW(i, x + off() * spread, y, z + off() * spread, this.time.value + Math.random() * 0.05);
-    this.speed.setXYZW(i, v.x * along + off() * 2.4, up * (0.5 + Math.random()), v.z * along + off() * 2.4, size * (0.6 + Math.random()));
+    // Somewhere along the way since the last step, or fast flight would leave a row of dots
+    const ago = Math.random() * this.passed;
+    x -= v.x * ago;
+    z -= v.z * ago;
+    const off = () => (Math.random() - 0.5) * 2, turn = Math.random() * Math.PI * 2, [sin, cos] = [Math.sin(turn) * out, Math.cos(turn) * out];
+    this.from.setXYZW(i, x + off() * spread, y, z + off() * spread, this.time.value - ago);
+    this.speed.setXYZW(i, v.x * along + off() * 2.4 + sin, up * (0.5 + Math.random()), v.z * along + off() * 2.4 + cos, size * (0.6 + Math.random()));
     this.from.needsUpdate = this.speed.needsUpdate = true;
   }
 
   private makeSpray(): THREE.Object3D {
-    const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+    const material = overSolid(new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false })), torn = tornWater(), mist = vapour();
     const from = instancedBufferAttribute<'vec4'>(this.from, 'vec4'), speed = instancedBufferAttribute<'vec4'>(this.speed, 'vec4');
     const age = this.time.sub(from.w);
     const share = clamp(age.div(DROP_LIFE), 0, 1);
     // Air stops fine spray quickly; what is left hangs and sinks
     const slowed = age.mul(-2.2).exp().oneMinus().div(2.2);
     material.positionNode = from.xyz.add(vec3(speed.x, speed.y.mul(1.7), speed.z).mul(slowed)).sub(vec3(0, age.mul(age).mul(1.5), 0));
-    material.scaleNode = vec2(speed.w.mul(share.mul(3.4).add(0.5)));
-    const place = uv().sub(0.5).mul(2);
+    material.scaleNode = vec2(speed.w.mul(sqrt(share).mul(3.6).add(0.45)));
+    const place = uv().sub(0.5).mul(2), seed = varying(from.w.mul(3.7).add(speed.x)), old = varying(share);
     const disc = smoothstep(1, 0.1, length(place));
-    const torn = mx_noise_float(vec3(place.mul(2.6), from.w.mul(9).add(age))).mul(0.8).add(0.5);
-    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
-    material.opacityNode = disc.mul(clamp(torn, 0, 1)).mul(varying(pow(share.oneMinus(), 1.4).mul(smoothstep(0, 0.06, share)))).mul(0.62);
+    // Drops and threads at first, which the air grinds to mist
+    const drops = texture(torn, place.mul(0.21).add(vec2(seed, seed.mul(1.7)))), haze = texture(mist, place.mul(0.2).add(vec2(seed.mul(1.3), seed.mul(0.7))));
+    const veil = disc.mul(disc).mul(haze.x.mul(0.8).add(0.2)), wet = smoothstep(0.7, 1.7, drops.x.mul(0.5).add(drops.y).add(disc.mul(0.9)).sub(old.mul(0.5))).mul(0.8).add(veil.mul(0.4));
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.2);
+    material.opacityNode = mix(wet, veil.mul(0.75), smoothstep(0.02, 0.4, old)).mul(varying(pow(share.oneMinus(), 1.3).mul(smoothstep(0, 0.05, share)))).mul(softly(0.6)).mul(0.66);
     const spray = new THREE.Sprite(material);
     spray.count = DROPS;
     spray.renderOrder = 4;

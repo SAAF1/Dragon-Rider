@@ -10,6 +10,7 @@ import { evenNoise } from './blueNoise';
 import { Clouds, type CloudField } from './clouds';
 import { Develop } from './develop';
 import { NearLight } from './nearLight';
+import { setMirror } from './sea';
 import { Steady, type Followed } from './steady';
 import { SUN } from './sun';
 
@@ -44,6 +45,7 @@ export class Picture {
   setQuality(quality: Quality): void {
     this.clouds.setQuality(quality);
     this.near.setQuality(quality);
+    setMirror(quality);
   }
 
   /** Call when the camera jumps. */

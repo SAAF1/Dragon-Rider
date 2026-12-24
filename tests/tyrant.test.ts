@@ -14,7 +14,7 @@ function ghost(): Dragon {
   const object = new THREE.Object3D(), mouth = new THREE.Object3D();
   mouth.position.set(0, 2, 6);
   object.add(mouth);
-  return { object, bulk: 1, charge: 0, act() {}, hit() {}, socket: () => mouth, fly(at: { x: number; y: number; z: number; heading: number }) { object.position.set(at.x, at.y, at.z); object.rotation.y = at.heading; } } as unknown as Dragon;
+  return { object, bulk: 1, charge: 0, hearth: { heat: 0, time: 0 }, mood: { tired: 0, calm: 0 }, gaze: { anger: 0, droop: 0 }, act() {}, hit() {}, socket: () => mouth, fly(at: { x: number; y: number; z: number; heading: number }) { object.position.set(at.x, at.y, at.z); object.rotation.y = at.heading; } } as unknown as Dragon;
 }
 const flames = { wake() {} } as unknown as Flames;
 const make = () => new (Tyrant as unknown as new (d: Dragon) => Tyrant)(ghost());

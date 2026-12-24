@@ -594,10 +594,10 @@ const a4_apex: Scene<Stage> = {
         const s = act(w), tyrant = s.tyrant!, wall = s.stagePlace!, p = w.hero.position;
         if (t < 2.6 && (s.beatAt -= dt) < 0) { s.beatAt = 0.55; s.thunder(new THREE.Vector3(wall.x + (Math.random() - 0.5) * 160, wall.y - 60, wall.z + (Math.random() - 0.5) * 160)); }
         if (t > 1.7) tyrant.dragon.object.visible = true;
-        tyrant.heat = Math.max(tyrant.heat, 1.1);
+        tyrant.heat = Math.max(tyrant.heat, 0.9);
         const near = new THREE.Vector3().subVectors(wall, p).normalize();
         if (t > 1.7) tyrant.perform({ at: p.clone().addScaledVector(near, 50).add(new THREE.Vector3(0, 14, 0)), face: heading(tyrant.puppet.at, p), fast: 74, grip: 30 }, w.time, dt);
-        if (t > 5.6 && t - dt <= 5.6) { tyrant.dragon.act('roar'); audio.play('ignis_roar', tyrant.puppet.at); }
+        if (t > 5.6 && t - dt <= 5.6) { tyrant.dragon.act('bellow'); audio.play('ignis_roar', tyrant.puppet.at); }
         if (t > 5.7 && t < 7.4) s.skirmish.flames.gather(tyrant, tyrant.who.mouth, tyrant.who.aim, tyrant.puppet.going, 1, dt, 3);
       },
       until: (w, t) => t > 8.6 && quiet(w),
@@ -703,7 +703,7 @@ const a4_ignis: Scene<Stage> = {
       },
       update(w, dt, t) {
         const s = act(w), tyrant = s.tyrant!, from = s.stagePlace!, h = tyrant.puppet.attitude.heading;
-        if (t < 1.1) tyrant.dragon.act('roar');
+        if (t - dt <= 0) tyrant.dragon.act('bellow');
         tyrant.perform(t < 1 ? { at: from.clone().add(new THREE.Vector3(0, 14, 0)), fast: 30, grip: 30 } : { at: tyrant.puppet.at.clone().add(new THREE.Vector3(Math.sin(h) * 30, -70, Math.cos(h) * 30)), fast: 82, grip: 60 }, w.time, dt);
         s.dark = t > 4.3;
       },

@@ -6,7 +6,7 @@ import type { Collider } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
-import { FlightSession, gatherSolids } from '../play/session';
+import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
 import type { FlightEffects } from '../play/flightEffects';
@@ -29,10 +29,11 @@ import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
+import { Flames } from '../combat/flames';
 import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
 import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
-import { buildNest, gateRing, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
+import { buildNest, gateRing, Sparks, sunShaft, updraftColumns, type Set } from './sets';
 
 export interface StageParts {
   scene: THREE.Scene;
@@ -52,14 +53,16 @@ export interface StageParts {
 }
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
-export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number }
-export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32);
+export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number; /** How much the mist round it glows, 1 by itself. */ haze?: number }
+export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
 
-const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
+const BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
 
+/** Middle of the fish from the middle of the palm, in metres: away from the palm, towards the thumb, towards the fingertips. */
+const FISH_IN_HAND = { x: 0.034, y: 0, z: 0.075 };
 /** Metres that the hook flies from the glider to a fish. */
 const REACH = 17;
 
@@ -104,7 +107,9 @@ export class Stage {
   private drawnAt = 0;
   private readonly columns = updraftColumns();
   private readonly beam = sunShaft();
-  private readonly trail: ReturnType<typeof swingTrail>;
+  private readonly flames = new Flames();
+  private readonly lickAt = new THREE.Vector3();
+  private lickNew = true;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
     const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young] = await Promise.all([
@@ -112,7 +117,7 @@ export class Stage {
     ]);
     if (!kael) throw new Error('No model of Kael');
     const solids = gatherSolids(parts.world);
-    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
   }
 
   private readonly gate = gateRing();
@@ -137,10 +142,8 @@ export class Stage {
   ) {
     this.chick = new Hatchling(parts.vael, young);
     this.gate.visible = false;
-    this.trail = swingTrail();
-    this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam, young.object,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -391,6 +394,14 @@ export class Stage {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
   }
 
+  /** Lay the fish across Kael's palm, its head past the fingertips. */
+  offerFish(): void {
+    const hand = this.hero.figure.socket('hand_R');
+    hand.getWorldQuaternion(this.fish.quaternion);
+    this.fish.rotateZ(-0.7); // propped up by the thumb, so that its flank shows
+    this.fishAt = hand.localToWorld((this.fishAt ?? new THREE.Vector3()).set(FISH_IN_HAND.x, FISH_IN_HAND.y, FISH_IN_HAND.z));
+  }
+
   /** The egg is an egg no longer. */
   hushEgg(): void {
     this.hum?.stop(0.3);
@@ -473,12 +484,63 @@ export class Stage {
     this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
   }
 
+  /**
+   * Film people who talk: whoever speaks is seen close, first from one side and then from the other, and the rest look at them. cast: who stands
+   * where, by the name under which they speak.
+   */
+  converse(cast: Readonly<Record<string, string>>, lamp: number, wide?: () => void): void {
+    const { speaker, left } = this.hud, who = cast[speaker];
+    if (!who) return wide?.();
+    const kael = who === 'kael', figure = this.folk.find((f) => f.object.name === who), face = kael ? this.hero.figure.face(new THREE.Vector3()) : this.face(who);
+    if (!kael && !figure) return;
+    const heading = kael ? this.hero.heading : figure!.object.rotation.y, side = left % 2 ? 1 : -1;
+    if (!kael) this.hero.gaze = face;
+    this.film(`${speaker}${left}`, face, { turn: heading + side * 0.5, up: -0.03, far: left % 3 ? 1.5 : 2.1, fov: 30, aside: side * 0.16, lamp });
+    for (const f of this.folk) if (f.object.visible && f.playing !== 'horn') f.play(f === figure ? 'talk' : 'listen', { fade: 0.4 });
+  }
+
+  /** The face of somebody on stage. */
+  face(who: string): THREE.Vector3 {
+    const figure = this.folk.find((f) => f.object.name === who)?.object, head = figure?.getObjectByName('head');
+    figure?.updateWorldMatrix(true, true);
+    return head ? new THREE.Vector3(0, 0.08, 0.06).applyMatrix4(head.matrixWorld) : this.hero.middle.clone();
+  }
+
+  /** Back to the player's own view. */
+  cutBack(): void {
+    this.hero.camera.shot = this.hero.gaze = this.hero.still = undefined;
+    this.filmed = '';
+  }
+
   /** Somebody who is on stage starts something else. */
   has(who: string, clip: string): void {
     this.folk.find((f) => f.object.name === who)?.play(clip);
   }
 
   private cuts = 0;
+
+  private filmed = '';
+  /** The lamp that lights the face in a film shot. */
+  private key?: Glow | undefined;
+
+  /**
+   * A shot of a film. subject is what it is about, turn the side to look from (a heading, from the subject to the camera), up and far in metres, fov the lens.
+   * Asking again with the same name changes nothing, so scenes may ask on every step. It cuts, unless glide is set.
+   */
+  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0, lamp = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number; /** Strength of a warm light on the subject, from beside the camera. */ lamp?: number }): void {
+    const { camera } = this.hero;
+    if (this.filmed === name && camera.shot) return;
+    this.filmed = name;
+    const at = subject.clone().add(new THREE.Vector3(Math.cos(turn) * aside, 0, -Math.sin(turn) * aside));
+    const from = subject.clone().add(new THREE.Vector3(Math.sin(turn) * far, up, Math.cos(turn) * far));
+    // Rock is in the way: stand closer
+    const share = this.solids.sweep(subject, from, 0.3);
+    if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.3));
+    camera.shot = { from, at, fov, push, cut: !glide };
+    const side = turn + (aside > 0 ? -0.95 : 0.95);
+    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.17 } : undefined;
+    this.snap ||= !glide;
+  }
 
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
@@ -488,6 +550,8 @@ export class Stage {
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
+    if (hero.camera.attend !== undefined) hero.gaze = LEDGE.at(this.foe!.x, 0.5, this.foe!.z);
+    else if (this.fight) hero.gaze = undefined;
     if (this.ride) {
       const wishes = this.storm?.steer(pilot ?? idlePilot()) ?? pilot ?? idlePilot();
       (this.raid ?? this.storm?.skirmish)?.guide(wishes, dt);
@@ -532,6 +596,14 @@ export class Stage {
     this.chick.update(dt, time);
     this.sparks.update(dt);
     if (this.stormy) this.storm!.update(dt, time);
+    for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
+    this.flames.begin(time);
+    if (this.torch.visible) {
+      const tip = this.torch.tip(way);
+      this.flames.torch(this.torch, this.lickNew ? tip : this.lickAt, tip, hero.armed ? Math.max(this.flare, hero.swinging < 0.45 ? 0.5 : 0) : 0, dt);
+      this.lickAt.copy(tip);
+    }
+    this.lickNew = !this.torch.visible;
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
   }
@@ -579,17 +651,18 @@ export class Stage {
   breathing = false;
 
   /** Where the camera should look in the fight: at a lynx about to jump, or else over Kael at the egg's nearest hunter. */
+  private foe?: { x: number; z: number } | undefined;
   private worry(): number | undefined {
     const at = LEDGE.local(this.hero.position, new THREE.Vector3());
     const pack = this.fight!.pack.filter((l) => l.mood !== 'wait' && l.mood !== 'gone' && l.mood !== 'flee');
     const rank = (m: string) => (m === 'lunge' ? 0 : m === 'crouch' ? 1 : m === 'recover' ? 2 : 3);
     const lynx = pack.sort((a, b) => rank(a.mood) - rank(b.mood) || Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+    this.foe = lynx;
     return lynx && Math.atan2(lynx.x - at.x, lynx.z - at.z) + LEDGE.turn;
   }
 
   private useTorch(dt: number): void {
-    const { hero, fight, feet, torch } = this;
-    torch.update(dt, this.time);
+    const { hero, fight, feet } = this;
     this.flare = Math.max(0, this.flare - dt * 2.6);
     const at = LEDGE.local(hero.position, new THREE.Vector3());
     const facing = () => hero.heading - LEDGE.turn;
@@ -598,19 +671,17 @@ export class Stage {
         hero.face(fight.aimFrom(at, facing()) + LEDGE.turn);
         hero.swing();
         this.strikes = [...STRIKES];
-        torch.flare.value = 1;
         audio.play('torch_whoosh', hero.position);
       } else if (feet.burst && fight.charge >= 1) {
         hero.face(fight.aimFrom(at, facing(), FIGHT.burst.reach) + LEDGE.turn);
         hero.swing();
         fight.burst(at, facing());
-        torch.flare.value = 2.2;
         this.flare = 1;
         audio.play('torch_whoosh', hero.position, { speed: 0.6, gain: 5 });
         for (const turn of [-0.6, -0.3, 0, 0.3, 0.6]) {
           const a = hero.heading + turn;
           v.copy(hero.position).add(way.set(Math.sin(a) * 0.7, 1.2, Math.cos(a) * 0.7));
-          this.sparks.throw(24, v, way.set(Math.sin(a) * 9, 1.6, Math.cos(a) * 9), 2.4, ORANGE, 0.75, 0.05);
+          this.flames.cinders(v, way.set(Math.sin(a) * 11, 1.8, Math.cos(a) * 11), 40, 2.4);
         }
       }
     }
@@ -620,35 +691,32 @@ export class Stage {
       if (!fight.strike(at, facing())) continue;
       this.flare = Math.max(this.flare, 0.6);
       v.copy(hero.position).add(way.set(Math.sin(hero.heading) * 1.7, 0.9, Math.cos(hero.heading) * 1.7));
-      this.sparks.throw(34, v, way.set(0, 1.5, 0), 3, ORANGE, 0.5, 0.035);
+      this.flames.cinders(v, way.set(0, 1.5, 0), 44, 2.6);
     }
-    const swept = THREE.MathUtils.clamp((hero.swinging - 0.08) / 0.26, 0, 1);
-    this.trail.visible = swept > 0 && hero.swinging < 0.42;
-    this.trail.userData.strength.value = 0.8 * (1 - THREE.MathUtils.smoothstep(hero.swinging, 0.2, 0.42));
-    this.trail.position.copy(hero.position).setY(hero.position.y + 1.05);
-    // The ring's first edge lies along +x; the sweep goes from Kael's left to the right
-    this.trail.rotation.y = hero.heading - Math.PI / 2 + 0.75 - 1.5 * swept;
   }
 
   /** The parts of the picture that only need doing once per frame. */
   draw(): void {
-    const { hero, torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
+    const { torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
     const dt = THREE.MathUtils.clamp(this.time - this.drawnAt, 0, 0.25);
     this.drawnAt = this.time;
     atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
     if (this.beam.visible) this.aimShaft();
-    for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
+    for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
-    if (!hero.armed) this.trail.visible = false;
     if (this.stormy) this.storm!.draw(camera, this.time, dt);
     // The fight's own fires hold the light
-    if (this.raid || (this.stormy && (this.ride || this.storm!.spire || this.storm!.acting))) return void (this.snap = true);
-    let glow = this.glow;
+    if (this.raid || (this.stormy && (this.ride || this.storm!.spire || this.storm!.acting))) {
+      near.haze.value = 1;
+      return void (this.snap = true);
+    }
+    let glow = this.hero.camera.shot && this.key ? this.key : this.glow;
+    near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
-      torch.updateWorldMatrix(true, false);
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
-      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
+      glow = { at: torch.tip(v).setY(v.y + 0.12), colour: FLAME, strength: 6.5 * flicker + this.flare * 12, size: 0.5 };
+      near.haze.value = 0.38;
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
@@ -659,6 +727,28 @@ export class Stage {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     near.glow.value.copy(lit.colour);
+  }
+
+  /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
+  cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
+    const heads = this.folk.filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const { x, y, z } = this.hero.position;
+    heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
+    if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    camera.updateMatrixWorld();
+    return heads.map(({ who, at }) => {
+      const p = at.clone().project(camera), eye = camera.position;
+      const inside = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      return { who, far: Math.hypot(at.x - x, at.y - y, at.z - z), seen: inside && this.solids.sweep(eye, at, 0.05) * eye.distanceTo(at) > eye.distanceTo(at) - 0.5 };
+    });
+  }
+
+  /** For tests: where the soles of Kael's feet are, to find out whether they slide. */
+  get soles(): number[][] {
+    return ['foot_L', 'foot_R', 'toe_L', 'toe_R'].flatMap((name) => {
+      const bone = this.hero.figure.object.getObjectByName(name);
+      return bone ? [bone.getWorldPosition(new THREE.Vector3()).toArray()] : [];
+    });
   }
 
   /** What the sharp shadows and the eye should stay with. */

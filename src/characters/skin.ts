@@ -100,6 +100,7 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
     side: THREE.DoubleSide, // the sculpts have open collars and lacing, through which the inside shows
   });
   material.name = source.name;
+  material.userData.hero = true;
   const skin = saturate(texture(source.map!).a.mul(2).sub(1)) as unknown as THREE.Node<'float'>;
   material.skin = skin;
   grain ??= { leather: cellTexture(256, 30, 0, 60), pores: cellTexture(256, 34, 1, 60) };

@@ -33,11 +33,13 @@
       "volume_master": "Master Volume",
       "volume_music": "Music Volume",
       "volume_effects": "Wind & World",
+      "volume_creatures": "[GEMINI_COPY: slider for wingbeats, footsteps, Vael's calls and other creatures; max 20 chars]",
       "sensitivity": "Flight Sensitivity",
       "assist": "Sky-Assist",
       "assist_desc": "Gently levels Vael's wings and nudges you clear of sheer cliff rock.",
       "subtitles": "Subtitles",
       "subtitle_size": "Subtitle Size",
+      "text_size": "[GEMINI_COPY: size of all text in the game; max 20 chars]",
       "camera_shake": "Camera Shake",
       "calm_camera": "Calm Camera",
       "calm_camera_desc": "Reduces horizon roll and speed zoom for smoother, steadier flight.",
@@ -134,7 +136,13 @@
     "credits": {
       "title": "Credits",
       "thanks": "Thank you for flying the Veyr — may the thermals rise beneath your wings and the storms bow before you.",
-      "sources": "Open Tools, Audio & Textures"
+      "sources": "Open Tools, Audio & Textures",
+      "music": "[GEMINI_COPY: credits heading over pieces of music; max 24 chars]",
+      "sounds": "[GEMINI_COPY: credits heading over recorded sounds; max 24 chars]",
+      "scans": "[GEMINI_COPY: credits heading over scanned rock, wood and plants; max 24 chars]",
+      "models": "[GEMINI_COPY: credits heading over tools that made the 3D sculpts; max 24 chars]",
+      "fonts": "[GEMINI_COPY: credits heading over typefaces; max 24 chars]",
+      "tools": "[GEMINI_COPY: credits heading over the software the game is built with; max 24 chars]"
     }
   },
   "hud": {
@@ -154,6 +162,8 @@
     "altitude_crown": "The Storm Crown",
     "airspeed_label": "SPEED",
     "altitude_label": "ALTITUDE",
+    "unit_speed": "[GEMINI_COPY: unit behind the speed: kilometres per hour, abbreviated; max 5 chars]",
+    "unit_height": "[GEMINI_COPY: unit behind the height: metres, abbreviated; max 3 chars]",
     "stamina_label": "STAMINA",
     "health_label": "HEALTH",
     "storm_gauge_label": "STORM CHARGE",

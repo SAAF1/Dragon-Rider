@@ -1,111 +1,92 @@
-import { written, type CopyKey } from '../core/copy';
+import type { CopyKey } from '../core/copy';
 import type { FlightState } from '../physics/flightModel';
-import { FOOT_KEYS, keyCap, KEYS, STEER_KEYS } from '../play/controls';
+import { KEYS } from '../play/controls';
 import type { FlightNotice } from '../play/session';
-import { button, el } from './dom';
+import { ZONES, type ZoneId } from '../world/zones';
+import { el } from './dom';
+import { Fade, Instruments, Notices } from './hudParts';
+import { Prompt } from './prompts';
 
 export interface FlightHud {
-  /** Show speed, height and at most one message. Cheap to call every frame. */
-  show(state: FlightState, notice: FlightNotice): void;
+  /** Speed, height, at most one message, and what a new pilot has yet to learn. Cheap to call every frame. hunted: a fight has its own screen. */
+  show(state: FlightState, notice: FlightNotice, dt?: number, hunted?: boolean): void;
+  dispose(): void;
 }
 
 /** Most urgent first. */
-const NOTICES: [keyof FlightNotice, CopyKey][] = [
-  ['stall', 'hud.stall_warning'], ['edge', 'hud.world_edge'], ['crash', 'hud.crash_recover'], ['thermal', 'hud.thermal_detected'], ['jet', 'hud.jetstream_entered'],
+const NOTICES: [keyof FlightNotice, CopyKey, 'news' | 'danger'][] = [
+  ['stall', 'hud.stall_warning', 'danger'], ['edge', 'hud.world_edge', 'news'], ['crash', 'hud.crash_recover', 'news'], ['thermal', 'hud.thermal_detected', 'news'], ['jet', 'hud.jetstream_entered', 'news'],
 ];
 
-const CONTROLS: [keyof typeof KEYS, CopyKey][] = [
-  ['up', 'ui.controls.pitch_up'], ['down', 'ui.controls.pitch_down'], ['left', 'ui.controls.roll_left'], ['right', 'ui.controls.roll_right'],
-  ['beat', 'ui.controls.flap'], ['tuck', 'ui.controls.tuck'], ['flare', 'ui.controls.brake'], ['gust', 'ui.controls.gust'], ['breath', 'ui.controls.breath'], ['siphon', 'ui.controls.siphon'], ['lock', 'ui.controls.lock_on'], ['pause', 'ui.controls.pause'],
+/** What a new pilot learns, one thing at a time, and how to tell that it was done. */
+const LESSONS: { id: string; text: CopyKey; keys: () => readonly string[]; done(s: FlightState): boolean }[] = [
+  { id: 'bank', text: 'tutorial.bank', keys: () => [KEYS.left[0]!, KEYS.right[0]!], done: (s) => Math.abs(s.bank) > 0.55 },
+  { id: 'flap', text: 'tutorial.flap', keys: () => KEYS.beat, done: (s) => s.effort > 0.85 && s.pitch > 0.12 },
+  { id: 'dive', text: 'tutorial.dive', keys: () => [KEYS.tuck[0]!], done: (s) => s.tuck > 0.8 },
+  { id: 'climb', text: 'tutorial.climb', keys: () => [KEYS.up[0]!], done: (s) => s.pitch > 0.4 },
+  { id: 'brake', text: 'tutorial.brake', keys: () => KEYS.flare, done: (s) => s.flare > 0.8 },
 ];
+const LEARNT = 'dragonsky.learnt';
 
-/** Every action with its keys. With pitch inverted, the two pitch keys change places. */
-export function controlList(invertPitch: boolean): HTMLElement {
-  const swap = { up: 'down', down: 'up' } as const;
-  return el('ul', 'controls', undefined, ...CONTROLS.map(([action, label]) => {
-    const codes = KEYS[invertPitch && (action === 'up' || action === 'down') ? swap[action] : action];
-    return row(codes, label);
-  }));
+/** The reach of the Veyr that a place belongs to, if it is well inside one. */
+export function zoneAt({ x, y, z }: { x: number; y: number; z: number }): ZoneId | undefined {
+  for (const [id, { centre, altitude }] of Object.entries(ZONES) as [ZoneId, (typeof ZONES)[ZoneId]][]) {
+    if (Math.hypot(x - centre[0], z - centre[1]) < 800 && y > altitude[0] - 80 && y < altitude[1] + 120) return id;
+  }
+  return undefined;
 }
 
-const row = (codes: readonly string[], label: CopyKey) => el('li', '', undefined, el('span', 'keys', undefined, ...caps(codes)), el('span', '', label));
-
-/** The keys as they look on the keyboard. Mouse buttons are left out. */
-export function caps(codes: readonly string[]): HTMLElement[] {
-  return [...new Set(codes.filter((code) => !code.startsWith('Mouse')).map(keyCap))].map((cap) => {
-    const key = el('kbd');
-    key.textContent = cap;
-    return key;
-  });
-}
-
-/** The controls on foot, for the pause screen. */
-export const footControlList = (): HTMLElement => el('ul', 'controls', undefined,
-  row([...STEER_KEYS, FOOT_KEYS.run[0]], 'ui.controls.move'),
-  row(FOOT_KEYS.jump, 'ui.controls.jump'), row(FOOT_KEYS.use, 'ui.controls.interact'), row(FOOT_KEYS.tool, 'ui.controls.grapple'),
-  row(FOOT_KEYS.tool, 'ui.controls.torch'), ...(written('ui.controls.spark') ? [row(FOOT_KEYS.burst, 'ui.controls.spark')] : []), row(KEYS.pause, 'ui.controls.pause'),
-);
-
-/** A label with a number that only touches the page when the number changes. */
-export function gauge(label: CopyKey): { node: HTMLElement; set(value: number): void } {
-  const number = el('strong');
-  let shown = NaN;
+export function flightHud(root: HTMLElement): FlightHud {
+  const notices = new Notices(), instruments = new Instruments(), prompt = new Prompt();
+  const place = el('h2', 'place'), placeFade = new Fade(place);
+  const node = el('div', 'hud', undefined, notices.node, place, el('div', 'side', undefined, instruments.node), prompt.node);
+  root.replaceChildren(node);
+  let learnt: string[] = [];
+  try {
+    learnt = String(localStorage.getItem(LEARNT) ?? '').split(',');
+  } catch {
+    // Storage blocked: the lessons come again.
+  }
+  let lesson = LESSONS.find(({ id }) => !learnt.includes(id));
+  let quiet = 4, look = 0, here: ZoneId | undefined, placeLeft = 0;
   return {
-    node: el('p', '', undefined, el('span', '', label), number),
-    set(value) {
-      const next = Math.round(value);
-      if (next === shown) return;
-      shown = next;
-      number.textContent = String(next);
-    },
-  };
-}
+    show(state, notice, dt = 1 / 60, hunted = false) {
+      instruments.show({ speed: state.airspeed, height: state.position.y }, dt);
+      let told: (typeof NOTICES)[number] | undefined;
+      if (!hunted) for (const one of NOTICES) if (notice[one[0]]) { told = one; break; }
+      notices.show(told?.[1], told?.[2]);
 
-/** What the player sees while flying: speed, height, one line when something changes, and the controls for a moment. */
-export function flightHud(root: HTMLElement, invertPitch: boolean): FlightHud {
-  const line = el('p', 'notice');
-  line.setAttribute('role', 'status');
-  const hint = el('div', 'hint', undefined, controlList(invertPitch));
-  hint.addEventListener('animationend', () => hint.remove());
-  const speed = gauge('hud.airspeed_label'), height = gauge('hud.altitude_label');
-  root.replaceChildren(el('div', 'hud', undefined, line, hint, el('div', 'gauges', undefined, speed.node, height.node)));
-  const texts = new Map(NOTICES.map(([kind, key]) => [kind, el('span', kind === 'stall' ? 'warn' : '', key)]));
-  let shown: keyof FlightNotice | undefined;
-  return {
-    show(state, notice) {
-      speed.set(state.airspeed);
-      height.set(state.position.y);
-      let next: keyof FlightNotice | undefined;
-      for (const [kind] of NOTICES) {
-        if (!notice[kind]) continue;
-        next = kind;
-        break;
+      // The name of a reach, on the way in
+      if ((look -= dt) <= 0) {
+        look = 0.7;
+        const next = zoneAt(state.position);
+        if (next && next !== here) {
+          here = next;
+          place.replaceChildren(el('span', '', ZONES[next].label));
+          placeLeft = 4.2;
+        }
       }
-      if (next === shown) return;
-      shown = next;
-      line.replaceChildren(...(next ? [texts.get(next)!] : []));
+      placeLeft -= dt;
+      placeFade.set(placeLeft > 0 && !told && !hunted);
+
+      quiet -= dt;
+      if (lesson?.done(state)) {
+        learnt.push(lesson.id);
+        try {
+          localStorage.setItem(LEARNT, learnt.filter(Boolean).join());
+        } catch {
+          // As above.
+        }
+        lesson = LESSONS.find(({ id }) => !learnt.includes(id));
+        quiet = 3;
+      }
+      if (lesson && quiet <= 0 && !hunted) prompt.show(lesson.text, lesson.keys());
+      else prompt.show();
+      prompt.tick(dt);
+    },
+    dispose() {
+      prompt.dispose();
+      node.remove();
     },
   };
-}
-
-/** Opens over the flight. Closing it by any route other than the title button flies on. */
-export function pauseDialog(
-  root: HTMLElement, controls: HTMLElement, on: { resume: () => void; retry?: () => void; title: () => void },
-): HTMLDialogElement {
-  const heading = el('h2', '', 'ui.pause.title');
-  heading.id = 'pause-heading';
-  let choice = on.resume;
-  const dialog: HTMLDialogElement = el('dialog', '', undefined, heading, controls, el('nav', 'menu', undefined,
-    button('ui.pause.resume', () => dialog.close()),
-    ...(on.retry ? [button('ui.pause.retry', () => { choice = on.retry!; dialog.close(); })] : []),
-    button('ui.pause.quit', () => { choice = on.title; dialog.close(); }),
-  ));
-  dialog.setAttribute('aria-labelledby', heading.id);
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    choice();
-  });
-  root.append(dialog);
-  dialog.showModal();
-  return dialog;
 }

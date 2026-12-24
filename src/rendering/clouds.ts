@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { shared } from '../light/shared';
 import {
   abs, Break, clamp, dot, exp, float, Fn, getScreenPosition, getViewPosition, If, int, length, Loop, max, min, mix, normalize,
   pow, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
@@ -48,16 +49,16 @@ interface Bank { floor: Float; tall: Float; cover: Float }
 /** Where the clouds are. Shared by the clouds themselves and the shadows they throw. */
 export class CloudField {
   /** How full the high deck is, and the banks below. */
-  readonly cover = uniform(0.5);
-  readonly low = uniform(0.5);
-  readonly storm = uniform(0);
+  readonly cover = shared(0.5);
+  readonly low = shared(0.5);
+  readonly storm = shared(0);
   /** How far thunderheads have risen round the crown: 0 none, 1 the full maelstrom. */
-  readonly tempest = uniform(0);
+  readonly tempest = shared(0);
   /** Rents in the maelstrom: x, z, radius in metres, and 0..1 how far each has opened. The first belongs to the storm's eye, the others to the beacons. */
-  readonly tears = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, 1, 0)));
+  readonly tears = Array.from({ length: 4 }, () => shared(new THREE.Vector4(0, 0, 1, 0)));
   /** No cloud but the high deck stands above this. */
-  readonly top = uniform(HIGHEST);
-  private readonly wind = uniform(new THREE.Vector3());
+  readonly top = shared(HIGHEST);
+  private readonly wind = shared(new THREE.Vector3());
 
   constructor(private readonly noise: THREE.Data3DTexture) {
     this.clearEye();

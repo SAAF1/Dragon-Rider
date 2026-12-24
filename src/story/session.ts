@@ -17,8 +17,9 @@ import * as THREE from 'three/webgpu';
 export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_FOUR };
 /** Scenes that open an act, with its title. */
 const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title', a4_maelstrom: 'story.act_4_title' };
-const ACTS: Partial<Record<string, CopyKey>> = { a2: 'story.act_2_title', a3: 'story.act_3_title', a4: 'story.act_4_title' };
 export const FIRST_SCENE = 'a1_hum';
+/** The acts that can be played, each with the scene it opens with. */
+export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.slice(0, 2), scene, title: title! }));
 
 /** How long the closing card stays, in seconds. */
 const CARD = 4.5;
@@ -36,9 +37,9 @@ export class StorySession {
   private readonly mark: Mark = { at: new THREE.Vector3(), kind: 'goal' };
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
-    this.hud = stage.hud = new StoryHud(ui);
-    this.act = ACTS[scene.slice(0, 2)] ?? 'story.act_1_title';
-    this.fightHud = new FightHud(ui);
+    this.hud = stage.hud = new StoryHud(ui, true);
+    this.fightHud = new FightHud(ui, false);
+    this.act = (ACTS.find((act) => scene.startsWith(act.id)) ?? ACTS[0]!).title;
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
       world: stage,
@@ -97,7 +98,8 @@ export class StorySession {
       boss: boss && { name: 'combat.boss_ignis_maw', left: boss.vigour },
       flying: state && !stage.storm?.filming ? { speed: state.airspeed, height: state.position.y } : undefined,
     }, this.camera, dt);
-    this.fightHud.show(stage.raid ?? (stage.stormy && !stage.storm!.filming ? stage.storm!.skirmish : undefined), this.camera);
+    const seen = runner.curtain > 0.3 || stage.hero.camera.shot ? undefined : stage.raid ?? (stage.stormy && !stage.storm!.filming ? stage.storm!.skirmish : undefined);
+    this.fightHud.show(seen, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
   }
 
@@ -118,8 +120,18 @@ export class StorySession {
       raid: stage.raid && { vigour: stage.raid.fight!.vael.vigour, breath: stage.raid.fight!.vael.breath, down: stage.raid.fight!.down, routed: stage.routed, burning: stage.raid.burning.size, incoming: stage.raid.notice.incoming, target: stage.raid.fight!.target?.state.position, rivals: stage.raid.fight!.rivals.map((r) => ({ ...flat(r.state.position), plan: r.mind!.plan, vigour: r.vigour, clear: stage.clearance(r.state.position) })) },
       storm: stage.stormy ? stage.storm!.report() : null,
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
-      camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
+      camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking, left: this.hud.left, speaker: this.hud.speaker || null, cast: stage.cast(camera), feet: stage.soles,
     };
+  }
+
+  /** What to do now, for the pause. */
+  get mission(): { place: CopyKey; objective: CopyKey } | undefined {
+    return this.done ? undefined : this.runner.scene;
+  }
+
+  /** Show the mission again. */
+  remind(): void {
+    this.hud.remind();
   }
 
   retry(): void {
@@ -127,6 +139,7 @@ export class StorySession {
   }
 
   dispose(): void {
+    this.hud.dispose();
     this.stage.setActive(false);
     this.fightHud.dispose();
   }

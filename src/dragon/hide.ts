@@ -14,11 +14,11 @@ type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
-/** embers: molten cracks between the scales, as hot as its value says. */
-export function hideMaterial(source: THREE.MeshStandardMaterial, embers?: { value: number }): THREE.Material {
+export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
+  material.userData.hero = true;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
@@ -33,16 +33,6 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, embers?: { valu
   material.clearcoatNode = worn.mul(0.42).add(wet.mul(0.5));
   material.clearcoatRoughnessNode = mix(float(0.42), float(0.13), wet);
   material.clearcoatNormalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x * 0.6, source.normalScale.y * 0.6));
-  if (embers) {
-    // Old wounds that never closed: long cracks over chest, neck and shoulders, bright in the middle and red at the rim
-    const at = positionGeometry, hot = uniform(0).onRenderUpdate(() => embers.value);
-    const bend = mx_noise_float(at.mul(vec3(2.1, 2.3, 1.5))).mul(0.6), wander = mx_noise_float(at.mul(vec3(3.9, 3.4, 2.1)).add(bend)), fork = mx_noise_float(at.mul(vec3(8.3, 7.4, 5.2)).add(bend).add(17));
-    const scar = max(smoothstep(0.05, 0.004, abs(wander)), smoothstep(0.035, 0, abs(fork)).mul(smoothstep(0.2, -0.05, wander)).mul(0.7));
-    const where = smoothstep(-0.7, 0.35, at.z).mul(smoothstep(-0.35, 0.3, mx_noise_float(at.mul(1.4).add(5)))), between = smoothstep(0.85, 0.3, open);
-    const heat = scar.mul(where).mul(between.mul(0.55).add(0.45)).toVar();
-    material.emissiveNode = mix(vec3(1, 0.09, 0.01), vec3(1, 0.5, 0.12), smoothstep(0.45, 1, heat)).mul(heat.pow(1.4)).mul(hot).mul(2.6) as unknown as Vec3;
-    material.colorNode = (material.colorNode as Vec3).mul(heat.mul(0.6).oneMinus());
-  }
   return material;
 }
 
@@ -53,9 +43,10 @@ export interface WingRest { scale: THREE.Vector3; offset: THREE.Vector3; wrist: 
 const ofMesh = (what: keyof WingRest) => uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => (object!.userData.rest as WingRest)[what]) as unknown as Vec3;
 
 /** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
-export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir, embers = false): THREE.Material {
+export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const material = new THREE.MeshStandardNodeMaterial({ map: source.map, metalness: 0 });
+  material.userData.hero = true;
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());
@@ -93,17 +84,11 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
   const charged = uniform(0).onRenderUpdate(() => storm.value).toVar();
-  const storms = (embers ? vec3(1, 0.2, 0.03) : vec3(0.13, 0.42, 0.9)).mul(smoothstep(0.25, 0.9, vein)).mul(charged).mul(4)
+  const storms = vec3(0.13, 0.42, 0.9).mul(smoothstep(0.25, 0.9, vein)).mul(charged).mul(4)
     // Brim-full, the skin between the veins glows as well
-    .add(embers ? vec3(0) : vec3(0.025, 0.1, 0.3).mul(thin.mul(0.8).add(0.2)).mul(smoothstep(1.1, 2.6, charged)));
-  material.emissiveNode = skin.mul(thin).mul(embers ? float(1) : mix(float(1), float(0.3), smoothstep(0.7, 1.7, charged))).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
+    .add(vec3(0.025, 0.1, 0.3).mul(thin.mul(0.8).add(0.2)).mul(smoothstep(1.1, 2.6, charged)));
+  material.emissiveNode = skin.mul(thin).mul(mix(float(1), float(0.3), smoothstep(0.7, 1.7, charged))).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
 
-  if (embers) {
-    // Torn by three hundred years of storms: holes, and a ragged hem
-    const holes = mx_noise_float(place.mul(vec3(1.25, 1, 1.6)).add(3)), hem = mx_noise_float(place.mul(vec3(3.2, 1, 3.6)));
-    material.opacityNode = smoothstep(-0.02, 0.02, float(0.47).sub(holes.add(hem.mul(0.22)).mul(smoothstep(1.4, 3.4, place.x.abs()))));
-    material.alphaTest = 0.5;
-  }
   // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.
   // The arm and the claw on the wrist, which are partly of the other material, stay still
   const time = uniform(0).onRenderUpdate(() => air.time), speed = uniform(0).onRenderUpdate(() => air.speed);

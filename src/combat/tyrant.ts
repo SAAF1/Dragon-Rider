@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu';
 import { Dragon } from '../dragon/dragon';
 import { Puppet, type Cue } from '../dragon/puppet';
 import { idlePilot, startFlight, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
-import { hasAsset } from '../world/assets';
 import type { Fight, Fighter } from './fight';
 import { fighter } from './fight';
 import type { Flames } from './flames';
@@ -10,9 +9,6 @@ import { Mind, type Plan } from './mind';
 
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 const v = new THREE.Vector3(), w = new THREE.Vector3(), aim = new THREE.Vector3(), to = new THREE.Vector3();
-/** Times the size of Vael as a scout. */
-export const GIANT = 4;
-
 /** What Ignis-Maw does, and for how long. It never does two of the same after each other. */
 type Move = 'prowl' | 'plume' | 'charge' | 'gale' | 'spent' | 'reel' | 'run' | 'lash' | 'act';
 const MOVES: Record<Exclude<Move, 'prowl' | 'run' | 'act'>, { warns: number; lasts: number }> = {
@@ -49,8 +45,8 @@ export class Tyrant {
   move: Move = 'prowl';
   /** Seconds since the move began, its warning included. */
   since = 0;
-  /** How hot the fire under its skin burns, 0..1.5. */
-  heat = 0.5;
+  /** How hot the fire inside burns, 0..1. */
+  heat = 0.3;
   /** 0..1: the rage goes out of it, and with it the fire. */
   calm = 0;
   private readonly mind = new TyrantMind();
@@ -67,7 +63,7 @@ export class Tyrant {
   gap = 60;
 
   static async load(): Promise<Tyrant> {
-    return new Tyrant(await Dragon.tyrant(hasAsset('ignis_maw') ? 'ignis_maw' : 'crimson_drake', GIANT));
+    return new Tyrant((await Dragon.flock('ignis_maw', 1))[0]!);
   }
 
   private constructor(readonly dragon: Dragon) {
@@ -171,7 +167,8 @@ export class Tyrant {
         p.update({ at: spot(66 - 16 * share, this.side * lerp(30, -22, share), 13), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), fast: 60, grip: 34 }, time, dt);
         this.face(q, dt);
         this.point(vael, this.side * lerp(0.62, -0.62, smoothstep(share, 0, 1)));
-        if (acts) this.dragon.act('blow'); else if (since - dt <= 0) this.dragon.act('roar');
+        // Its body lives slower than Vael's: this rake of the neck burns from about a second in until three seconds in
+        if (since >= 0.5 && since - dt < 0.5) this.dragon.act(this.side > 0 ? 'sweep_left' : 'sweep_right');
         break;
       case 'charge': {
         // Wings folded, straight at them and past
@@ -180,7 +177,7 @@ export class Tyrant {
           p.update({ at: spot(120, this.side * 26, 34), going, face: Math.atan2(q.x - p.at.x, q.z - p.at.z), fast: 60, grip: 40 }, time, dt);
           this.face(q, dt);
           this.rush.set(q.x + going.x * 1.1 - p.at.x, q.y + going.y * 0.6 - p.at.y, q.z + going.z * 1.1 - p.at.z).normalize().multiplyScalar(66);
-          if (since - dt <= 0) this.dragon.act('roar');
+          if (since - dt <= 0) this.dragon.act('bellow');
         } else {
           if (since - dt <= warns) this.news.push({ kind: 'charge', at: p.at });
           p.update({ at: v.copy(p.at).addScaledVector(this.rush, 0.5), going: this.rush, fast: 66, grip: 70 }, time, dt);
@@ -193,6 +190,7 @@ export class Tyrant {
         this.mind.tell(acts ? 'peel' : 'stalk', dt);
         p.update({ at: spot(66, this.side * 12, 10), going: going.multiplyScalar(0.96), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), fast: 58, grip: 34 }, time, dt);
         this.face(q, dt);
+        if (since - dt <= 0) this.dragon.act('slam');
         const n = Math.floor((since - warns) / 0.8), old = Math.floor((since - dt - warns) / 0.8);
         if (acts && n !== old) this.news.push({ kind: 'gale', at: p.at });
         break;
@@ -279,9 +277,14 @@ export class Tyrant {
 
   /** Fire under the skin: it flares before a blow and while it is spent, and dies with the rage. */
   private stoke(dt: number): void {
-    const { move } = this, goal = (move === 'plume' ? 1.5 : this.spent ? 1.15 : move === 'charge' ? 1.1 : 0.62) * (1 - this.calm);
+    const { move, dragon, calm } = this, rage = 1 - calm;
+    const goal = (move === 'plume' ? 1 : move === 'charge' || move === 'gale' ? 0.8 : this.spent ? 0.62 : 0.42) * rage + 0.03 * calm;
     this.heat += (goal - this.heat) * (1 - Math.exp(-dt * 3));
-    this.dragon.charge = this.heat * (1 + 0.16 * Math.sin(this.puppet.motion.time * 3.1) + 0.06 * Math.sin(this.puppet.motion.time * 13));
+    dragon.hearth.heat = this.heat;
+    dragon.mood.calm = calm;
+    dragon.mood.tired += ((this.spent ? 1 : 0) * rage - dragon.mood.tired) * (1 - Math.exp(-dt * 2));
+    dragon.gaze.anger = rage * (this.spent ? 0.35 : 0.9);
+    dragon.gaze.droop = Math.max(0.3 * dragon.mood.tired, 0.42 * calm);
   }
 
   /** A blow has landed: the body answers. */

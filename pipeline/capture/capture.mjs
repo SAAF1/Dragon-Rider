@@ -13,13 +13,13 @@ import { checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' }, eye: { type: 'string' }, vael: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, settle: { type: 'string', default: '10' }, dist: { type: 'string', default: 'dist' }, duel: { type: 'string', default: '' }, tear: { type: 'string', default: '' } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' }, eye: { type: 'string' }, vael: { type: 'string' }, dragon: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, settle: { type: 'string', default: '10' }, dist: { type: 'string', default: 'dist' }, tear: { type: 'string', default: '' }, duel: { type: 'string', default: '' } },
 });
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const { shots, extraViews, currentMilestone } = json('src/core/shots.json');
 const budgets = json('src/core/budgets.json');
 // --stray 1,2,3: views from random places, hours and weathers, one per number
-// --eye "x,y,z,x,y,z;...": from one place towards another, for looking closely at a thing. --vael "ahead,right,up,heading,pitch,bank,beat" puts the dragon before it. --size makes any of these smaller and quicker, and so does
+// --eye "x,y,z,x,y,z;...": from one place towards another, for looking closely at a thing. --vael "ahead,right,up,heading,pitch,bank,beat" puts the dragon before it, and --dragon ignis_maw another one than Vael. --size makes any of these smaller and quicker, and so does
 // --settle, which says how many pictures are laid over each other to smooth edges and clouds
 const [width, height] = args.size.split('x').map(Number);
 const all = args.eye ? args.eye.split(';').map((eye, i) => ({ id: `eye_${i + 1}`, eye, availableFrom: 0 })) : args.stray ? args.stray.split(',').map((n) => ({ id: `stray_${n}`, stray: n, availableFrom: 0 })) : [...shots, ...extraViews].filter((s) => !args.only || args.only.split(',').includes(s.id));
@@ -49,7 +49,7 @@ async function capture(shot) {
   page.on('pageerror', (e) => errors.push(String(e)));
   let probe = null;
   try {
-    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&settle=${args.settle}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}${shot.eye ? `&eye=${shot.eye}` : ''}${args.vael ? `&vael=${args.vael}` : ''}${args.duel ? `&duel=${args.duel}` : ''}${args.tear ? `&tear=${args.tear}` : ''}`, { timeout: 180_000 });
+    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&settle=${args.settle}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}${shot.eye ? `&eye=${shot.eye}` : ''}${args.vael ? `&vael=${args.vael}` : ''}${args.dragon ? `&dragon=${args.dragon}` : ''}${args.tear ? `&tear=${args.tear}` : ''}${args.duel ? `&duel=${args.duel}` : ''}`, { timeout: 180_000 });
     await page.waitForFunction(() => window.__DRAGONSKY__, null, { timeout: 400_000 });
     probe = await page.evaluate(() => window.__DRAGONSKY__ ?? null);
     await page.screenshot({ path: join(out, `${shot.id}.png`), timeout: 120_000 });
