@@ -62,7 +62,7 @@ const CHIMNEYS: Record<string, THREE.Vector3> = {
 
 /** The deck where the game begins has a plan of its own, in metres from where the player starts: to the left, and out towards the sea, and degrees. */
 const QUAY: readonly (readonly [piece: string, left: number, out: number, degrees: number])[] = [
-  ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 3.7, 3, 15], ['net_frame', -2.6, -1.7, 3], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
+  ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 3.7, 3, 15], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
   ['lantern', 5.1, 1.5, -40], ['lantern', -8.2, -1.3, 60], ['barrels', 12.9, 2.2, -37], ['hearth', 13.2, -2, 103], ['coil', 1.7, 6.8, 43], ['oars', -0.6, -3.1, 0], ['floats', 4.95, 6.35, 1], ['net_heap', -7.6, -0.6, 83], 
 ];
 const QUAY_AT = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(17)).setPosition(-1601, 283.4, 518.6);

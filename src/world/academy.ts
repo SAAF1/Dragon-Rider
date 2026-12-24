@@ -180,7 +180,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       if (!parts.length) {
         const { items, cloth, fires } = layOut(new Surveyor(object.parent));
         parts = [
-          new Buildings(kit, items, [130, 700]), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
+          new Buildings(kit, items, [130, 700], { hideAt: 90 }), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
           new Buildings(props, court.props.filter((p) => props.has(p.piece)), [5, 22], { hideAt: 70, slight: true }),
         ];
         folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS);
