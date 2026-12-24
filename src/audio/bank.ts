@@ -52,6 +52,7 @@ const THINGS = {
   lynx_growl: effect(-6, 2, 6, 140, 0.07),
   lynx_snarl: effect(-3, 2, 7, 180, 0.07),
   lynx_yelp: effect(-5, 2, 7, 180, 0.07),
+  horn: effect(2, 3, 14, 900, 0),
   egg_crack: effect(-4, 3, 6, 120),
   egg_hatch: effect(-2, 3, 8, 160, 0),
 };

@@ -161,9 +161,9 @@ export class Hatchling {
     for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
     const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * (1 - this.grown))));
     const fold = 1 - open * 0.8;
-    pair('wing_shoulder', 0, 34 * fold, -6 * fold + open * 26 + shiver * 3);
-    pair('wing_elbow', 0, -62 * fold, -6 * fold);
-    pair('wing_wrist', 0, 98 * fold, -4 * fold);
+    pair('wing_shoulder', 0, 58 * fold, 4 * fold + open * 26 + shiver * 3);
+    pair('wing_elbow', 0, -118 * fold, -6 * fold);
+    pair('wing_wrist', 0, 140 * fold, -5 * fold);
     for (let i = 1; i <= 5; i++) pair(`wing_finger_${i}`, 0, (3 - i) * 13 * fold, -1);
     // Opposite corners step together. Lying down folds everything
     const down = Math.max(now.crouch * 0.6, sleep);

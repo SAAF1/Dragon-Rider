@@ -8,7 +8,7 @@ import type { Director, Shot } from '../play/director';
 import { closeUp, over, two, type Face } from './film';
 import type { Hatchling } from './hatchling';
 import type { Hero } from './hero';
-import { ANSWER_FOR, type Answer, type Cue, type Talk } from './talk';
+import { ANSWER_FOR, type Answer, type Cue, type ShotName, type Talk } from './talk';
 
 /** Somebody who can be seen, spoken to and filmed. */
 export interface Party extends Face {
@@ -31,6 +31,8 @@ export interface Filming {
   acts?: Readonly<Record<string, (cue: Cue) => void>>;
   /** Strength of the lamp beside the camera that lights whoever is filmed. 0 for daylight. */
   lamp?: number;
+  /** A light of the scene's own instead of that lamp, such as an egg that glows. */
+  light?: () => { at: THREE.Vector3; strength: number; colour?: THREE.Color; size?: number };
   /** The scene goes on using the camera when nobody speaks any more. */
   hold?: boolean;
 }
@@ -85,18 +87,22 @@ export class Performance {
   private flanked = false;
   private seen = 0;
   private acted = 0;
+  /** The talk has not shown a picture yet. */
+  private first = true;
   private cutIn = Infinity;
   private quiet = 0;
   /** When each of the others turns to whoever speaks, and what they do meanwhile. */
   private turns: { party: Party; at: number; to: THREE.Vector3 | (() => THREE.Vector3); then?: () => void }[] = [];
   private t = 0;
+  /** The face of whoever spoke last. */
+  private floor?: THREE.Vector3 | undefined;
   private answer?: { does: Answer; t: number; long: number } | undefined;
   /** What everybody looks at, so that eyes follow whoever moves. */
   private readonly eyes = new Map<Party, () => THREE.Vector3>();
   private readonly spoke = new Map<string, number>();
 
   /** The lamp of the present picture. */
-  key?: { at: THREE.Vector3; strength: number } | undefined;
+  key?: { at: THREE.Vector3; strength: number; colour?: THREE.Color; size?: number } | undefined;
 
   constructor(hero: Hero, chick: Hatchling, private readonly director: Director, private readonly solids: Collider, private readonly egg: THREE.Object3D) {
     this.kael = new KaelParty(hero);
@@ -111,7 +117,9 @@ export class Performance {
 
   /** Everyone who is there, by the names in content/copy.json. */
   get cast(): ReadonlySet<string> {
-    return new Set(this.parties.map((p) => p.name));
+    const all = new Set(this.parties.map((p) => p.name));
+    if (this.egg.visible && this.egg.position.distanceTo(this.kael.hero.position) < 4) all.add('egg');
+    return all;
   }
 
   private get parties(): Party[] {
@@ -123,6 +131,7 @@ export class Performance {
   film(filming: Filming = {}): void {
     this.filming = filming;
     this.flanked = false;
+    this.first = true;
     this.quiet = 0;
     this.kael.hero.still ??= 'idle';
   }
@@ -130,9 +139,14 @@ export class Performance {
   /** Give the camera back, over some seconds. */
   release(seconds = 0.9): void {
     if (!this.filming) return;
-    this.filming = undefined;
+    this.filming = this.key = undefined;
     this.director.release(seconds);
     if (this.kael.hero.still === 'idle') this.kael.hero.still = undefined;
+  }
+
+  /** Where whoever speaks to the village stands, for those who work nearby. */
+  get heard(): THREE.Vector3 | undefined {
+    return this.filming ? this.floor : undefined;
   }
 
   /** Vael is still on the way. */
@@ -146,8 +160,9 @@ export class Performance {
 
   /** Forget everything, when the stage is cleared. */
   stop(): void {
-    this.filming = this.answer = this.key = undefined;
+    this.filming = this.answer = this.key = this.floor = undefined;
     this.turns = [];
+    this.seen = this.acted = 0;
     this.eyes.clear();
     this.spoke.clear();
     this.cutIn = Infinity;
@@ -199,14 +214,22 @@ export class Performance {
   update(talk: Talk, dt: number, time: number): void {
     const { kael } = this, { cue } = talk;
     this.t += dt;
-    if (cue && talk.count !== this.seen) this.begin(cue);
+    if (cue && talk.count !== this.seen) {
+      this.seen = talk.count;
+      this.begin(cue);
+    }
     if (cue && talk.part !== 'before' && this.acted !== talk.count) {
       this.acted = talk.count;
       this.speak(cue);
     }
-    if (cue?.answer && talk.part === 'after' && !this.answer && talk.t <= dt * 1.5) this.reply(cue.answer);
+    if (cue?.answer && talk.part === 'after' && !this.answer && talk.t <= dt * 1.5) {
+      this.reply(cue.answer);
+      // The picture goes to Vael, for as long as the answer takes
+      if (this.filming && cue.who !== 'vael' && cue.after > 0.8) this.picture('vael', cue.who, 'vael');
+    }
     for (const turn of this.turns) if (turn.at <= this.t) { this.eyes.set(turn.party, typeof turn.to === 'function' ? turn.to : () => turn.to as THREE.Vector3); turn.then?.(); }
     this.turns = this.turns.filter((turn) => turn.at > this.t);
+    if (this.filming?.light) this.key = this.filming.light();
     if ((this.cutIn -= dt) <= 0) {
       this.cutIn = Infinity;
       if (cue) this.shoot(cue);
@@ -253,12 +276,12 @@ export class Performance {
 
   /** A cue comes up: the picture changes, and whoever speaks takes a breath. */
   private begin(cue: Cue): void {
-    this.seen++;
     this.spoke.set(cue.who, (this.spoke.get(cue.who) ?? 0) + 1);
     // Cut on the breath before the words. When somebody is cut short, the ear is ahead of the eye
     this.cutIn = cue.overlap ? 0.28 : cue.before > 0.9 ? cue.before * 0.45 : 0;
     const speaker = this.who(cue.who, this.count(cue));
     if (!speaker) return;
+    this.floor = speaker.face;
     this.eyes.set(speaker, this.place(cue.look, speaker));
     if (speaker.acting) { speaker.acting.mood = cue.mood; speaker.acting.strength = 1; }
     // The others turn to whoever speaks a moment later, each in their own time
@@ -348,7 +371,7 @@ export class Performance {
     this.flanked = true;
     const way = p ? b.copy(p.face).sub(s.face).setY(0) : b.set(Math.sin(s.heading), 0, Math.cos(s.heading));
     this.flank.crossVectors(way, UP).normalize();
-    const middle = p ? s.face.add(p.face).multiplyScalar(0.5) : s.face, { from } = this.filming!;
+    const middle = p ? s.face.add(p.face).multiplyScalar(0.5) : s.face, from = this.filming?.from;
     const other = from ? this.flank.dot(c.copy(from).sub(middle)) < 0
       : this.free(middle, middle.clone().addScaledVector(this.flank, 3.4), []) < this.free(middle, middle.clone().addScaledVector(this.flank, -3.4), []);
     if (other) this.flank.negate();
@@ -385,29 +408,43 @@ export class Performance {
     const { filming } = this;
     if (!filming) return;
     const own = filming.shots?.[cue.id]?.(cue);
-    if (own) return this.director.show(own);
     const s = this.who(cue.on, cue.on === cue.who ? this.count(cue) : undefined) ?? this.who(cue.who);
-    if (!s) return;
     // The one across from whoever is in the picture
-    let p = cue.on === cue.who ? this.who(cue.to) : this.who(cue.who, this.count(cue));
-    if (p === s) p = undefined;
+    const p = cue.on === cue.who ? this.who(cue.to) : this.who(cue.who, this.count(cue));
+    if (own) this.director.show(s ? this.light(own, s, this.facing(s, p)) : own);
+    else if (s) this.compose(s, p, cue.shot === 'two' && this.first && filming.wide ? 'wide' : cue.shot);
+    this.first = false;
+  }
+
+  /** Film somebody without a word being said. to: whom they have in front of them. */
+  picture(on: string, to: string | undefined, shot: ShotName): void {
+    const s = this.who(on), p = to === undefined ? undefined : this.who(to);
+    if (s) this.compose(s, p, shot);
+  }
+
+  private facing(s: Party, p: Party | undefined): number {
+    const eyes = this.eyes.get(s)?.(), { face } = s;
+    return p && p !== s ? headingTo(face, p.face) : eyes ? headingTo(face, eyes) : s.heading;
+  }
+
+  /** The lamp stands on the side to which the face looks, so that it models the face instead of flattening it. */
+  private light(shot: Shot, s: Party, toward: number): Shot {
+    const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, { face } = s, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -0.8 : 0.8), far = 1.9 * Math.max(s.size, 0.6);
+    this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (this.filming?.lamp ?? 1.5) * Math.max(s.size, 0.5) ** 2 };
+    return shot;
+  }
+
+  private compose(s: Party, other: Party | undefined, name: ShotName): void {
+    const p = other === s ? undefined : other, { face } = s, toward = this.facing(s, p), sight = (eye: THREE.Vector3, at: THREE.Vector3) => this.solids.sweep(at, eye, 0.3);
     this.takeSide(s, p);
-    const eyes = this.eyes.get(s)?.(), face = s.face;
-    const toward = p ? headingTo(face, p.face) : eyes ? headingTo(face, eyes) : s.heading;
-    // The lamp stands on the side to which the face looks, so that it models the face instead of flattening it
-    const light = (shot: Shot) => {
-      const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -0.8 : 0.8), far = 1.9 * Math.max(s.size, 0.6);
-      this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (filming.lamp ?? 1.5) * Math.max(s.size, 0.5) ** 2 };
-      return shot;
-    };
     const show = (): Shot => {
-      switch (cue.shot) {
-        case 'wide': if (filming.wide) return filming.wide; return two(this.parties, this.flank, 44, 0.7, (eye, at) => this.solids.sweep(at, eye, 0.3));
-        case 'two': if (filming.wide && cue.key && this.seen === 1) return filming.wide; if (p) return two([s, p], this.flank, 36, 0, (eye, at) => this.solids.sweep(at, eye, 0.3)); break;
+      switch (name) {
+        case 'wide': return this.filming?.wide ?? two(this.parties, this.flank, 44, 0.7, sight);
+        case 'two': if (p) return two([s, p], this.flank, 36, 0, sight); break;
         case 'over_shoulder': if (p && s.size < 3 && p.name !== 'vael') {
           const near = { face: p.face, heading: p.heading }, way = b.copy(face).sub(near.face).setY(0).normalize(), across = c.crossVectors(way, UP);
-          const side = across.dot(this.flank) > 0 ? 1 : -1;
-          const shot = over(near, { face, heading: s.heading }, side, THREE.MathUtils.clamp(108 / (face.distanceTo(near.face) + 1.15), 22, 32));
+          // The further away, the longer the lens
+          const shot = over(near, { face, heading: s.heading }, across.dot(this.flank) > 0 ? 1 : -1, THREE.MathUtils.clamp(88 / (face.distanceTo(near.face) + 1.15), 22, 32));
           if (this.free(face, shot.from as THREE.Vector3, this.parties.filter((o) => o !== s && o !== p)) > 0.99) return shot;
         } break;
         case 'face': return this.portrait(s, toward, 0.42, 1.45, 24);
@@ -416,6 +453,6 @@ export class Performance {
       }
       return this.portrait(s, toward, 0.6, 1.75, 28);
     };
-    this.director.show(light(show()));
+    this.director.show(this.light(show(), s, toward));
   }
 }

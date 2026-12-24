@@ -26,6 +26,7 @@ import { Horn } from './horn';
 import { Actor } from '../characters/actor';
 import { Director } from '../play/director';
 import { Performance } from './performance';
+import { Barker } from './talk';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
@@ -410,6 +411,24 @@ export class Stage {
     this.hud.say(lines, this.ride ? undefined : this.performance.cast);
   }
 
+  private readonly barker = new Barker();
+  private vigour = 1;
+
+  /** Kael calls out about something that has just happened, unless somebody is speaking or has just called. */
+  bark(about: string): void {
+    const line = this.barker.pick(about, this.hud.speaking);
+    if (line) this.hud.say([line]);
+  }
+
+  /** Being hit is worth a word, and more so when Vael is in a bad way. */
+  private feel(dt: number): void {
+    this.barker.update(dt);
+    const vigour = this.raid?.fight?.vael.vigour ?? 1;
+    if (vigour < this.vigour - 0.04) this.bark(vigour < 0.45 ? 'vael_hurt' : 'kael_hit');
+    // Small losses add up, and getting better is no news
+    if (vigour < this.vigour - 0.04 || vigour > this.vigour) this.vigour = vigour;
+  }
+
   near(p: Vec3, reach: number): boolean {
     const { x, y, z } = this.hero.position;
     return Math.hypot(p.x - x, p.y - y, p.z - z) < reach;
@@ -493,6 +512,7 @@ export class Stage {
       this.raid?.guide(wishes, dt);
       this.ride.update(wishes, time, dt);
       this.raid?.play(this.breathing, time, dt);
+      this.feel(dt);
       const { x, y, z } = this.ride.state.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;

@@ -165,25 +165,27 @@ async function main(): Promise<void> {
       await captureFrame(stand, time, camera.position, settle);
       return window.__DRAGONSKY__!;
     };
-    // What the last picture was made of: triangles times copies of every mesh that shows, dearest first
-    if (eye) window.__COST__ = () => {
-      const cost: { name: string; layers: number; triangles: number }[] = [];
-      scene.traverseVisible((node) => {
-        const { geometry, count = 1, material } = node as THREE.InstancedMesh;
-        if (!geometry) return;
-        const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
-        const above: string[] = [];
-        for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
-        cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
-      });
-      return cost.sort((a, b) => b.triangles - a.triangles);
-    };
+    if (eye) window.__COST__ = () => costOf(scene);
     return;
   }
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
   await play({ renderer, scene, camera, atmosphere, parts, picture, vael, rider, world: world.object, settings, applySettings, show });
+}
+
+/** What the last picture was made of: triangles times copies of every mesh that shows, dearest first. */
+function costOf(scene: THREE.Scene): { name: string; layers: number; triangles: number }[] {
+  const cost: { name: string; layers: number; triangles: number }[] = [];
+  scene.traverseVisible((node) => {
+    const { geometry, count = 1, material } = node as THREE.InstancedMesh;
+    if (!geometry) return;
+    const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
+    const above: string[] = [];
+    for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
+    cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
+  });
+  return cost.sort((a, b) => b.triangles - a.triangles);
 }
 
 interface View3D {
@@ -390,6 +392,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     for (let i = 0; i < steps; i++) advance(1 / 20);
     return window.__STORY__?.();
   };
+  if (params.has('probe')) window.__COST__ = () => costOf(scene);
   if (params.has('probe')) window.__JUMP__ = (step) => story?.jump(step);
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
@@ -416,6 +419,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     HEED.dragon = flight || (story && stage!.flying && !stage!.hero.flight) ? vael.object.position : undefined;
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
     HEED.raid = !!story && !!stage!.raid;
+    HEED.talk = story ? stage!.performance.heard : undefined;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9, height: 0 };

@@ -95,7 +95,7 @@ const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), other = new THREE.M
 const turnTo = (from: number, to: number, most: number) => from + THREE.MathUtils.clamp(Math.atan2(Math.sin(to - from), Math.cos(to - from)), -most, most);
 
 /** What villagers take notice of. The game writes it, once per picture. */
-export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean } = { raid: false };
+export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean; /** Somebody who speaks to everyone. */ talk?: THREE.Vector3 | undefined } = { raid: false };
 /** Metres at which a dragon overhead stops the work. */
 const STARTLES = 85;
 
@@ -172,6 +172,13 @@ export class Folk extends THREE.Group {
     if (p.startled > 0 && dragon && !seated) {
       body.heading = turnTo(body.heading, Math.atan2(dragon.x - body.position.x, dragon.z - body.position.z), dt * 3.2);
       return body.play(round?.holds && round.holds !== 'bucket' ? 'carry_still' : seed > 0.8 ? 'wave' : 'look_up', { fade: 0.4 });
+    }
+    // Whoever stands near a talk leaves the work and listens
+    const { talk } = HEED;
+    if (talk && talk.distanceTo(body.position) < 13 && !seated) {
+      const way = Math.atan2(talk.x - body.position.x, talk.z - body.position.z);
+      body.heading = turnTo(body.heading, way, dt * (1.2 + seed * 1.6));
+      return body.play(round?.holds && round.holds !== 'bucket' ? 'carry_still' : seed > 0.35 ? 'listen' : 'idle', { rate: 0.85 + seed * 0.3, fade: 0.6 });
     }
     if (post) {
       body.position.copy(post.at);

@@ -359,8 +359,25 @@ def vael() -> dict:
 
 # ---------------------------------------------------------------- everything else
 
+def horn() -> np.ndarray:
+    """Halvard's great brass horn: one long low note that settles, and then lifts by a fifth. Made of nothing but arithmetic."""
+    long = 2.7
+    t = np.arange(int(long * SR)) / SR
+    # Lips find the note from below; the second one is slurred
+    pitch = 87.3 * (1 - 0.07 * np.exp(-t * 16)) * (1 + 0.5 / (1 + np.exp(-(t - 1.05) * 34))) * (1 + 0.0035 * np.sin(2 * np.pi * 4.6 * t) * np.clip(t - 1.3, 0, 1))
+    push = np.interp(t, [0, .09, .3, .95, 1.08, 1.35, 2.2, 2.55, long], [0, .55, .8, .7, .6, 1, .92, .35, 0])
+    turn = 2 * np.pi * np.cumsum(pitch) / SR
+    tone = np.zeros(len(t))
+    for k in range(1, 34):
+        # Brass grows brighter the harder it is blown
+        tone += np.sin(k * turn + rng.uniform(0, 6)) * np.exp(-(k - 1) * (0.62 - 0.45 * push)) * push * (1.25 if 3 <= k <= 6 else 1)
+    air = shape(noise(long, 300, 2600), 0, .5, .3, .35, .3, 0) * push
+    return echo(mix((tone / level(tone), 0, 0), (air, -27, 0)), (.42, -13), (.88, -17), (1.5, -22))
+
+
 def effects() -> dict:
     out = vael()
+    out['horn_1'] = horn()
     b = bend
     # Wings: a big sheet's push, with umbrella and bird wings for the skin, kept off the lowest octaves that small speakers lose
     for i, (at, bird) in enumerate([(0.23, 0.1), (1.62, 1.0), (3.24, 2.0), (5.70, 3.0)], 1):

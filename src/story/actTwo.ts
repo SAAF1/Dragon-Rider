@@ -79,19 +79,19 @@ const a2_first_catch: Scene<Stage> = {
   failed: (w) => w.soaked > 1 || (w.hero.mode === 'walk' && w.height < 1.1),
   steps: [
     {
-      say: ['dialogue.a2_first_catch.01_kael', 'dialogue.a2_first_catch.02_kael'],
+      say: lines('a2_first_catch', 1, 2),
       goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : overWater),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
     {
-      say: ['dialogue.a2_first_catch.03_kael'],
+      say: lines('a2_first_catch', 3, 3),
       goal: (w) => w.prey ?? overWater,
       hint: (w) => (w.hero.mode === 'walk' ? LAUNCH : w.prey ? THROW : { text: 'tutorial.glider_steer', keys: STEER_KEYS }),
       until: (w) => w.caught > 0,
     },
     {
-      say: ['dialogue.a2_first_catch.04_kael'],
+      say: lines('a2_first_catch', 4),
       enter: () => audio.stage = 'hatchling',
       goal: () => door,
       hint: (w) => (w.near(door, 60) ? { text: 'hud.land_prompt', keys: KEYS.flare } : undefined),
@@ -190,10 +190,10 @@ const a2_growing: Scene<Stage> = {
     audio.prepare('vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_scout_roar', 'vael_scout_joy');
   },
   steps: [
-    ...meal(1, ['dialogue.a2_growing.01_kael'], []),
-    ...meal(2, [], ['dialogue.a2_growing.02_kael']),
-    ...meal(3, ['dialogue.a2_growing.03_kael'], []),
-    ...meal(4, ['dialogue.a2_growing.04_kael'], []),
+    ...meal(1, lines('a2_growing', 1, 1), []),
+    ...meal(2, [], lines('a2_growing', 2, 2)),
+    ...meal(3, lines('a2_growing', 3, 3), []),
+    ...meal(4, lines('a2_growing', 4, 4), []),
     {
       // The last step to a scout, in full view
       enter(w) {
@@ -219,7 +219,7 @@ const a2_growing: Scene<Stage> = {
       },
       until: (_, t) => t > 7,
     },
-    { say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
+    converse(lines('a2_growing', 5), () => ({ from: g(3.6, 1.6, 3), lamp: 0.8 })),
   ],
   end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
 };
@@ -257,7 +257,7 @@ const a2_first_flight: Scene<Stage> = {
   },
   steps: [
     {
-      say: ['dialogue.a2_first_flight.01_kael'],
+      say: lines('a2_first_flight', 1, 1),
       update(w) {
         // Lies down to be climbed on when Kael comes near
         const near = w.near(w.chick.at, 5);
@@ -275,7 +275,7 @@ const a2_first_flight: Scene<Stage> = {
     },
     {
       from: () => undefined,
-      say: ['dialogue.a2_first_flight.02_kael'],
+      say: lines('a2_first_flight', 2, 2),
       enter(w) {
         aloft(w, PORCH.at(0, 6, 12), 1.2);
         w.dim = 1;
@@ -288,7 +288,7 @@ const a2_first_flight: Scene<Stage> = {
     },
     {
       from: (w) => aloft(w, ...past(0)),
-      say: ['dialogue.a2_first_flight.03_kael'],
+      say: lines('a2_first_flight', 3, 3),
       enter(w) { audio.vael('joy', w.hero.position); w.showGate(ARCHES[1]); },
       goal: () => ARCHES[1].at,
       hint: (w) => (w.flying!.position.y < 700 ? { text: 'tutorial.climb', keys: [KEYS.up[0]] } : { text: 'tutorial.bank', keys: [KEYS.left[0], KEYS.right[0]] }),
@@ -301,14 +301,14 @@ const a2_first_flight: Scene<Stage> = {
       until: through(2),
     },
     {
-      say: ['dialogue.a2_first_flight.04_kael'],
+      say: lines('a2_first_flight', 4, 4),
       enter(w) { w.showGate(); w.skimmed = 0; },
       goal: () => SKIM,
       hint: () => ({ text: 'tutorial.dive', keys: [KEYS.tuck[0]] }),
       until: (w) => w.skimmed > 2.5,
     },
     {
-      say: ['dialogue.a2_first_flight.05_kael'],
+      say: lines('a2_first_flight', 5),
       enter: (w) => audio.vael('worry', w.hero.position),
       goal: () => DECK.rail,
       until: (w, t) => t > 5 && !w.hud.speaking,
@@ -335,23 +335,23 @@ const a2_raid: Scene<Stage> = {
   steps: [
     {
       // Up out of the chasm, with fire overhead
-      say: ['dialogue.a2_raid.01_villager', 'dialogue.a2_raid.02_halvard', 'dialogue.a2_raid.03_kael'],
+      say: lines('a2_raid', 1, 3),
       hint: (w) => (w.raid?.notice.incoming ? PARRY : { text: 'tutorial.flap', keys: KEYS.beat }),
       until: (w) => !!w.raid && (w.hero.position.y > 270 || w.worn > 0),
     },
     {
-      say: ['dialogue.a2_raid.04_kael'],
+      say: lines('a2_raid', 4, 4),
       hint: (w) => (w.raid!.notice.incoming ? PARRY : w.worn < 0.2 ? SPIT : ARC),
       until: (w) => w.routed > 0,
     },
     {
-      say: ['dialogue.a2_raid.06_kael', 'dialogue.a2_raid.05_halvard'],
+      say: lines('a2_raid', 5, 6),
       enter: (w) => audio.vael('roar', w.hero.position),
       hint: (w) => (w.raid!.notice.incoming ? PARRY : LOCK),
       until: (w) => w.routed > 1,
     },
     {
-      say: ['dialogue.a2_raid.07_kael'],
+      say: lines('a2_raid', 7),
       enter(w) { audio.vael('joy', w.hero.position); },
       until: (w, t) => t > 5 && !w.hud.speaking,
     },
@@ -414,7 +414,7 @@ const a2_horn: Scene<Stage> = {
         const once = (at: number) => t >= at && t - dt < at, elder = w.people.get('halvard')!;
         w.horn.object.visible = t > 0.5 && t < 4.5;
         if (once(0.6)) w.director.show({ from: elder.face.add(new THREE.Vector3(0.9, -0.55, 1.5)), at: () => elder.face.add(new THREE.Vector3(0, 0.12, 0)), fov: 34, hand: 0.7 });
-        if (once(1.55)) audio.play('vael_grown_roar', ELDER, { speed: 0.42, gain: 1.5 });
+        if (once(1.55)) audio.play('horn', ELDER);
         if (once(3.1)) w.performance.look('kael', new THREE.Vector3(-1560, 340, 600));
         if (once(4.4)) audio.vael('roar', w.chick.at);
         if (t < 4.2) return;

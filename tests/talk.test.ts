@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import copy from '../content/copy.json';
 import direction from '../content/direction.json';
 import { SCENES } from '../src/story/session';
-import { addressed, Barker, BARKS, faults, lines, parseId, readAnswer, stage, Talk, timing, type Cue, type Directed } from '../src/story/talk';
+import { addressed, Barker, BARKS, lines, parseId, readAnswer, stage, Talk, timing, type Cue, type Directed } from '../src/story/talk';
+import { faults } from './talkFaults';
 
 const { barks, ...talks } = copy.dialogue;
 const TABLE = { x: { '02_kael': 'Second?', '01_halvard': 'First, Kael.', '01b_kael': '', '01a_vael': '', '03_halvard': 'Third.' } };
@@ -15,10 +16,10 @@ describe('the lines in content/copy.json and content/direction.json', () => {
     expect(faults(talks, direction as unknown as Directed)).toEqual([]);
     expect(faults(barks, {})).toEqual([]);
   });
-  it('are all spoken, once, in the scenes that exist', () => {
+  it('are all spoken in the scenes that exist, in order', () => {
     for (const [id, scene] of Object.entries(SCENES)) {
       const said = scene.steps.flatMap((s) => s.say ?? []);
-      expect([...said].sort(), id).toEqual([...lines(id)].sort());
+      expect(said, id).toEqual(lines(id));
     }
   });
   it('would be found out if they were wrong', () => {

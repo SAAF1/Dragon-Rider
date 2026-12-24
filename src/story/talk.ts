@@ -19,7 +19,6 @@ export type ShotName = (typeof SHOTS)[number];
 
 /** Everyone who has a name can speak. */
 export const SPEAKERS: readonly string[] = Object.keys(copy.names);
-export const LONGEST = 90;
 
 /** One line in content/direction.json. */
 export interface Direction {
@@ -27,14 +26,6 @@ export interface Direction {
   /** Whose face the picture is about, if not the speaker's: for a line that hurts. */
   on?: string;
 }
-const FIELDS: Readonly<Record<keyof Direction, (value: unknown) => boolean>> = {
-  to: (v) => isTarget(v), look: (v) => isTarget(v), on: (v) => SPEAKERS.includes(v as string),
-  mood: (v) => MOODS.includes(v as Mood), voice: (v) => VOICES.includes(v as Voice), gesture: (v) => GESTURES.includes(v as Gesture), shot: (v) => SHOTS.includes(v as ShotName),
-  before: (v) => isSeconds(v), after: (v) => isSeconds(v), overlap: (v) => typeof v === 'boolean', does: (v) => typeof v === 'string',
-};
-const isTarget = (v: unknown) => SPEAKERS.includes(v as string) || THINGS.includes(v as (typeof THINGS)[number]);
-const isSeconds = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 12;
-
 /** How Vael can answer. */
 export const ANSWERS = ['look', 'chirp', 'huff', 'turn_away', 'lower_head', 'tilt', 'nuzzle', 'shake', 'step_in', 'rise', 'roar'] as const;
 export type Answer = (typeof ANSWERS)[number];
@@ -65,7 +56,7 @@ export interface Cue {
   answer?: Answer | undefined;
 }
 
-type Table = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export type Table = Readonly<Record<string, Readonly<Record<string, string>>>>;
 export type Directed = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 const ID = /^(\d{2})([a-z]?)_([a-z]+)$/;
@@ -84,35 +75,6 @@ export function lines(scene: string, from = 0, to = Infinity, table: Table = TAL
   const names = new Set([...Object.keys(table[scene] ?? {}), ...Object.keys(directed[scene] ?? {}).filter((id) => !id.startsWith('_'))]);
   return [...names].map((id) => ({ id, at: parseId(id) })).filter(({ at }) => at && at.number >= from && at.number <= to)
     .sort((a, b) => a.at!.order - b.at!.order || (a.id < b.id ? -1 : 1)).map(({ id }) => `dialogue.${scene}.${id}` as CopyKey);
-}
-
-/** What is wrong with the lines or with the directions, in words, for the tests. */
-export function faults(table: Table, directed: Directed): string[] {
-  const found: string[] = [];
-  for (const [scene, said] of Object.entries(table)) {
-    for (const [id, text] of Object.entries(said)) {
-      const at = parseId(id);
-      if (!at) found.push(`${scene}.${id}: a key is a number, perhaps a letter, and a speaker, such as 03a_kael`);
-      else if (!SPEAKERS.includes(at.who)) found.push(`${scene}.${id}: nobody in names is called ${at.who}`);
-      if (text.length > LONGEST && !PLACEHOLDER.test(text)) found.push(`${scene}.${id}: ${text.length} characters, at most ${LONGEST}`);
-    }
-  }
-  for (const [scene, cues] of Object.entries(directed)) {
-    if (scene === '_meta') continue;
-    if (!(scene in table)) found.push(`direction ${scene}: there is no such scene`);
-    for (const [id, fields] of Object.entries(cues)) {
-      if (id === '_scene') continue;
-      const at = parseId(id);
-      if (!at || !SPEAKERS.includes(at.who)) { found.push(`direction ${scene}.${id}: not a key`); continue; }
-      if (!(id in (table[scene] ?? {})) && !('does' in (fields as object)) && at.who !== 'vael') found.push(`direction ${scene}.${id}: no such line, and nothing that is done`);
-      for (const [field, value] of Object.entries(fields as object)) {
-        const good = FIELDS[field as keyof Direction];
-        if (!good) found.push(`direction ${scene}.${id}: unknown field ${field}`);
-        else if (!good(value)) found.push(`direction ${scene}.${id}: ${field} cannot be ${JSON.stringify(value)}`);
-      }
-    }
-  }
-  return found;
 }
 
 /** Letters that a voice gets through in a second. */
@@ -201,7 +163,9 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const overlap = !!how.overlap && !!last?.text;
     // Somebody else takes a breath first; one who goes on talking hardly does; and a question hangs in the air
     const pause = !last ? 0.5 : overlap ? 0 : last.who === who ? 0.18 : last.text.endsWith('?') ? 0.55 : 0.34;
-    const reply = asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
+    // Whoever speaks of Vael makes one look at Vael
+    const mentioned = named !== 'vael' && who !== 'vael' && to !== 'vael' && there.has('vael') && /\bVael\b|\b[Dd]ragon\b|\b[Bb]east\b/.test(text) && all[i + 1]?.at.who !== 'vael' && !cues.slice(-2).some((c) => c.answer);
+    const reply = mentioned ? 'look' as const : asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
     cues.push({
       key, id: short, who, text, seconds, spoken, to, mood, voice, gesture, shot, on, overlap, look: how.look ?? to,
       before: how.before ?? pause,

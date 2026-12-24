@@ -143,21 +143,23 @@ const LEGS = {
     await hold();
     await watch(2.6);
     await picture('hatch_crack');
-    s = await watch(8, (n) => n.step === 3);
+    s = await watch(12, (n) => n.step === 4);
     check(s.chick && s.still === 'kneel', 'Vael hatches and Kael kneels');
-    await watch(2);
+    await watch(1.6);
     await picture('hatch_look');
-    await watch(3, (n) => n.chick.wants.peck > 0);
+    await watch(14, (n) => n.chick.wants.peck > 0.9);
     await watch(0.1);
     await picture('hatch_sneeze');
-    s = await watch(30, (n) => n.step === 4);
-    await watch(1.2);
+    s = await watch(30, (n) => n.step === 8);
+    await watch(5);
     s = await watch(3);
-    check(s.step === 4, 'waits for the player to feed');
+    check(s.step === 8 && s.hint?.includes('KeyE'), 'waits for the player to feed, and says so');
     await picture('hatch_offer');
     await page.keyboard.press('KeyE');
-    s = await watch(2, (n) => n.step === 5);
-    check(s.step === 5, 'throws the fish');
+    s = await watch(2, (n) => n.step === 9);
+    check(s.step === 9, 'lowers the hand with the fish');
+    await watch(1.6);
+    await picture('hatch_take');
     s = await watch(12, (n) => n.chick?.wants.curl > 0);
     await watch(2);
     await picture('hatch_curl');
@@ -169,10 +171,9 @@ const LEGS = {
   },
   async tithe({ page, hold, watch, check, picture }) {
     await picture('tithe_evening');
-    await watch(3, (n) => n.left === 2);
     for (const name of ['villager', 'halvard']) { await watch(8, (n) => n.speaker === name); await watch(0.8); await picture(`tithe_${name}`); }
-    let s = await watch(90, (n) => n.step === 3, () => page.keyboard.press('KeyE'));
-    check(s.step === 3, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
+    let s = await watch(90, (n) => n.step === 1, () => page.keyboard.press('KeyE'));
+    check(s.step === 1, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
     s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
     check(s.scene === 'a2_first_catch', `goes on to ${s.scene}`);
   },
@@ -320,8 +321,8 @@ const LEGS = {
     await watch(3);
     await picture('horn_deck');
     for (const name of ['halvard', 'kael']) { await watch(12, (n) => n.speaker === name); await watch(1); await picture(`horn_${name}`); }
-    s = await watch(60, (n) => n.step > 3);
-    check(s.step === 4, 'hears Halvard out');
+    s = await watch(60, (n) => n.step > 2);
+    check(s.step === 3, 'hears Halvard out');
     await hold();
     await watch(1.6);
     await picture('horn_blown');

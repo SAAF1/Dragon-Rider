@@ -1,7 +1,7 @@
 /**
  * Plays one talk and writes a contact sheet: a picture in the middle of every line and every silence, with who, how and how long.
  *
- *   npx vite build && npm run -s talk -- --scene a2_horn [--step 2] [--every 1.4] [--only 03,04] [--size 1280x720 --quality balanced --frames 4]
+ *   npx vite build && npm run -s talk -- --scene a2_horn [--step 2] [--every 1.8] [--only 03,04] [--size 1280x720 --quality balanced --frames 4]
  *
  * The defaults are for a quick look: without a GPU a large picture takes most of a minute. --workers 2 shares the work between two browsers of 5 to 7 GB each.
  * Writes renders/talk/<scene>.jpg, <scene>.json with the timing, and the single pictures.
@@ -17,7 +17,7 @@ import { follow } from './pilot.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: {
-  scene: { type: 'string' }, step: { type: 'string' }, every: { type: 'string', default: '1.4' }, only: { type: 'string' }, size: { type: 'string', default: '640x360' }, quality: { type: 'string', default: 'performance' }, workers: { type: 'string', default: '1' },
+  scene: { type: 'string' }, step: { type: 'string' }, every: { type: 'string', default: '1.8' }, only: { type: 'string' }, size: { type: 'string', default: '640x360' }, quality: { type: 'string', default: 'performance' }, workers: { type: 'string', default: '1' },
   out: { type: 'string', default: 'renders/talk' }, dist: { type: 'string', default: 'dist' }, frames: { type: 'string', default: '2' }, longest: { type: 'string', default: '110' },
 } });
 /** Where the talking begins, for scenes that open in the air. */
@@ -96,6 +96,7 @@ const picture = async (label, facts) => {
   await pace(0, 1e9);
   const png = await page.screenshot({ timeout: 60_000 });
   const { triangles, drawCalls } = await page.evaluate(() => window.__STORY__());
+  if (process.env.COST) console.log(await page.evaluate(() => window.__COST__().slice(0, 24).map((c) => `${Math.round(c.triangles)} ${c.layers} ${c.name}`).join('\n')));
   const file = join(out, scene, `${String(n).padStart(2, '0')}_${label}.jpg`);
   await sharp(png).jpeg({ quality: 88 }).toFile(file);
   const shot = { n, file, label, triangles, drawCalls, ...facts };
