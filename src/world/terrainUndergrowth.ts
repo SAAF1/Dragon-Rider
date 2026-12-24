@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { LIGHT } from '../light/surroundings';
 import {
-  attribute, cameraPosition, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3,
+  attribute, cameraPosition, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
@@ -10,12 +10,22 @@ import { AIR } from '../light/worldField';
 import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
-import { HANDOVER, PlantCards, plantKind, REAL_WITHIN } from './terrainPlants';
+import { HANDOVER, PlantCards, plantKind, REAL_WITHIN, stature } from './terrainPlants';
 import { MOSS, type Sod } from './terrainSod';
-import { fernShape, flowerShape, HEAD, heatherShape, lumpShape, shrubShape, treeShape } from './terrainSprigs';
+import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, shrubShape, treeShape, type TreeKind } from './terrainSprigs';
 
 /** Trees closer than this have every branch. */
-const TREE_DETAIL = 50;
+const TREE_DETAIL = 42;
+/** Fallen leaves lie under trees closer than this. */
+const LITTER = 40, LITTER_KIND = 15;
+/** The way the wind has bent the trees, as a turn from +x. */
+const BENT = -Math.atan2(AIR.wind.value.y, AIR.wind.value.x);
+/** Which tree stands for which card. On bare tops the wind leaves more pines and dead wood. */
+const KINDS: readonly TreeKind[] = ['oak', 'pine', 'birch', 'snag'];
+function treeKind(card: number, seed: number): TreeKind {
+  const luck = (seed * 37.7) % 1;
+  return luck < 0.08 ? 'snag' : card % 4 === 3 || luck > 0.86 ? 'pine' : card % 4 === 2 ? 'birch' : 'oak';
+}
 /** Numbers per plant: x, y, z, size, turn, seed, tone, glow. */
 const PLANT = 8;
 
@@ -80,14 +90,17 @@ function placed(): { root: Vec3; size: THREE.Node<'float'>; spin: (p: Vec3) => V
   };
 }
 
-/** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. crown: many flat sprays that must not show their edge. */
-function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: boolean): THREE.Material {
+/** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. crown: many flat sprays that must not show their edge. lying: flat on the ground, whose slope then stands in for tone and glow. */
+function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: boolean, lying = false): THREE.Material {
   const { root, size, spin } = placed();
-  const nature = attribute<'vec4'>('nature', 'vec4'), look = attribute<'vec4'>('look', 'vec4');
+  const nature = attribute<'vec4'>('nature', 'vec4'), told = attribute<'vec4'>('look', 'vec4');
+  const look = lying ? vec4(told.xy, 1, 0) : told;
   const seed = look.y;
   const range = length(root.sub(cameraPosition));
 
-  const shape = spin(positionGeometry).mul(size);
+  const turned = spin(positionGeometry).mul(size);
+  const level = max(float(1).sub(told.zw.dot(told.zw)), 0.1).sqrt();
+  const shape = lying ? vec3(turned.x, turned.xz.dot(told.zw).negate().div(level).add(0.035), turned.z) as unknown as Vec3 : turned;
   const speed = length(AIR.wind);
   const push = gust(root.add(shape), grain);
   const leafy = float(1).sub(step(0.5, nature.z));
@@ -114,19 +127,19 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   material.normalNode = transformNormalToView(normal);
   // Every plant leans to straw or to blue-green, and every spray in it differs a little.
   const warm = fract(seed.mul(7.3)).mul(crown ? 0.75 : 0.25), tone = nature.w;
-  const varied = varying(vec3(warm.mul(0.42).add(0.8), tone.mul(0.16).add(0.86), float(0.95).sub(warm.mul(0.3))).mul(tone.mul(0.45).add(0.75)).mul(look.z));
+  const varied = varying(vec3(warm.mul(0.26).add(0.84), tone.mul(0.1).add(0.9), float(1.06).sub(warm.mul(0.3))).mul(tone.mul(0.5).add(0.7)).mul(look.z));
   const light = varying(nature.y);
   const petal = varying(step(HEAD - 0.5, nature.z));
   // The scans are of glossy southern leaves. These stand in salt wind.
-  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, crown ? 0.7 : 0.85).mul(crown ? vec3(0.94, 0.95, 0.8) : vec3(1.12, 1.04, 0.86));
+  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, crown ? 0.5 : 0.8).mul(crown ? vec3(0.94, 0.95, 0.8) : vec3(1.12, 1.04, 0.86));
   const colour = mix(dull, image.rgb, petal).mul(mix(mix(varied, vec3(1), petal.mul(0.85)), vec3(0.62, 0.6, 0.6), wood)).mul(light).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.78);
 
   // A leaf lets about as much light through as it throws back, most of it straight on
-  const through = max(dot(normal, SUN.direction).negate(), 0).mul(0.16).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.2)).add(0.015).mul(float(1).sub(wood));
+  const through = max(dot(normal, SUN.direction).negate(), 0).mul(crown ? 0.08 : 0.16).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.2)).add(0.015).mul(float(1).sub(wood));
   const glow = varying(look.w);
-  material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(LIGHT.sunShare(positionWorld)).mul(through)
+  material.emissiveNode = colour.mul(crown ? vec3(1.08, 1.12, 0.62) : vec3(1.25, 1.15, 0.45)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(LIGHT.sunShare(positionWorld)).mul(through)
     .add(LIGHT.fill(positionWorld, normal.negate() as THREE.Node<'vec3'>).mul(float(1).sub(wood)).mul(0.13))).mul(light)
     .add(vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.6))).mul(glow).mul(light.mul(light)));
   return material;
@@ -169,7 +182,8 @@ const sphere = new THREE.Sphere();
 
 /** Trees, bushes, ferns, heather, flowers, moss and stones with real shape. Cards take over further out. */
 export class Undergrowth extends THREE.Group {
-  private readonly trees: Stand[][];
+  private readonly trees: Record<TreeKind, Stand[]>;
+  private readonly litter: Stand;
   private readonly shrubs: Stand[];
   private readonly low: Record<Wild['stand'], Stand>;
   private readonly all: Stand[];
@@ -177,21 +191,23 @@ export class Undergrowth extends THREE.Group {
   constructor(sheet: THREE.Texture, grain: Grain, sod: Sod) {
     super();
     const wood = leafMaterial(sheet, grain, 1, true), soft = leafMaterial(sheet, grain, 2.2, false);
-    this.trees = [31, 58].map((seed) => [new Stand(treeShape(seed, false), wood, 10), new Stand(treeShape(seed, true), wood, 44)]);
-    this.shrubs = [71, 72].map((seed) => new Stand(shrubShape(seed), wood, 90));
+    this.trees = Object.fromEntries(KINDS.map((kind, i) => [kind, [new Stand(treeShape(kind, 31 + i * 10, false), wood, 6), new Stand(treeShape(kind, 31 + i * 10, true), wood, 40)]])) as Record<TreeKind, Stand[]>;
+    this.shrubs = [71, 72].map((seed, i) => new Stand(shrubShape(seed, i === 1), wood, 70));
+    this.litter = new Stand(litterShape(), leafMaterial(sheet, grain, 0, false, true), 170);
     this.low = {
       fern: new Stand(fernShape(81), soft, 170), heather: new Stand(heatherShape(82), soft, 380),
       flower: new Stand(flowerShape(83), soft, 200), lump: new Stand(lumpShape(84), lumpMaterial(grain, sod), 90),
     };
-    this.all = [...this.trees.flat(), ...this.shrubs, ...Object.values(this.low)];
+    this.all = [...Object.values(this.trees).flat(), this.litter, ...this.shrubs, ...Object.values(this.low)];
     this.add(...this.all.map((s) => s.mesh));
   }
 
   /** cells: nearest first, with the distance from the camera to each. */
-  update(camera: THREE.Vector3, frustum: THREE.Frustum, cards: PlantCards | undefined, cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[]): void {
+  update(camera: THREE.Vector3, frustum: THREE.Frustum, cards: PlantCards | undefined, cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[], shade: (x: number, y: number, z: number) => number): void {
     for (const s of this.all) s.start();
     const near: { distance: number; put: () => void }[] = [];
-    cards?.eachNear(camera, ([card, , , , tall, , bright], x, y, z, distance, turn) => {
+    cards?.eachNear(camera, (row, x, y, z, distance, turn) => {
+      const [card, , , , high, , bright] = row, tall = high * stature(row);
       const kind = plantKind(card);
       if (kind === 'vine') return;
       const until = REAL_WITHIN[kind];
@@ -200,8 +216,8 @@ export class Undergrowth extends THREE.Group {
       const seed = Math.abs(x * 12.9898 + z * 78.233) % 1, glow = card >= 100 ? 1 : 0;
       near.push({ distance, put: () => {
         if (kind === 'tree') {
-          const [full, simple] = this.trees[card % 2]!;
-          if (distance > TREE_DETAIL || !full!.add(x, y, z, size, turn, seed, bright, glow)) simple!.add(x, y, z, size, turn, seed, bright, glow);
+          const [full, simple] = this.trees[treeKind(card, seed)], bent = BENT + (seed - 0.5) * 1.1;
+          if (distance > TREE_DETAIL || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
         } else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
         // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.
         else if (glow || card % 100 === 10) this.low.fern.add(x, y, z, Math.min(size * 0.45, 1.9), turn, seed, bright, glow);
@@ -223,8 +239,27 @@ export class Undergrowth extends THREE.Group {
         }
       }
     });
+    for (const { cell, distance } of cells) {
+      if (distance > LITTER) break;
+      const patches = cell.scattered[LITTER_KIND] ??= strew(scatter(cell, LITTER_KIND, 0.42, blocked(cell)), shade);
+      for (let k = 0; k < patches.length; k += PLANT) {
+        const far = Math.hypot(patches[k]! - camera.x, patches[k + 1]! - camera.y, patches[k + 2]! - camera.z);
+        const size = patches[k + 3]! * (1 - THREE.MathUtils.smoothstep(far, LITTER * 0.7, LITTER));
+        if (size > 0.05) this.litter.add(patches[k]!, patches[k + 1]!, patches[k + 2]!, size, patches[k + 4]!, patches[k + 5]!, patches[k + 6]!, patches[k + 7]!);
+      }
+    }
     for (const s of this.all) s.finish();
   }
+}
+
+/** Fallen leaves, where there are trees above to drop them. They end with the slope of the ground. */
+function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => number): Float32Array {
+  const out: number[] = [];
+  for (let i = 0; i < spots.length; i += SPOT) {
+    const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1, deep = shade(x, y, z);
+    if (deep > 0.12 + seed * 0.3) out.push(x, y, z, 1.1 + seed * 1.3, seed * 391, seed, spots[i + 4]!, spots[i + 5]!);
+  }
+  return new Float32Array(out);
 }
 
 /** Keep the places where something grows, as plants. The tone is brightness, but for lumps 1 is a moss cushion and 0 a stone. */
