@@ -52,7 +52,7 @@ Vael's small moods heard. Its table `SCORE` says which music goes with what, sce
 scene fetches as it begins. A new scene needs a line in both. A scene itself only plays what it means, such as Vael's word at a certain moment.
 `src/combat/fightSounds.ts` does the same for fights in the air. `tests/heard.mjs` lists what must be heard in each scene; `npm run story` checks it.
 
-An effect that has not been fetched yet plays only if it arrives within 0.3 s. At most 24 effects sound at once; the least
+An effect that has not been fetched yet plays only if it arrives within 0.3 s, or 1.5 s for what the story needs. At most 24 effects sound at once; the least
 important give way. Volumes are `settings.volumes` (`music`, `effects`, `ambience`, each 0 to 1); call `audio.setVolumes()` after a change.
 
 To add a sound: a recipe in `pipeline/audio/build_audio.py`, a line in `src/audio/bank.ts`. `pipeline/audio/check_audio.py`

@@ -72,10 +72,11 @@ const LEGS = {
 async function scenes({ page, check, until }, wanted) {
   await page.mouse.click(5, 5);
   for (const [scene, [music, space, ...sounds]] of Object.entries(wanted)) {
+    const before = await page.evaluate(() => window.__AUDIO__().heard);
     await page.evaluate((id) => window.__TELL__(id), scene);
     // Two steps for each picture: without a graphics card the game would crawl
     await page.evaluate(() => Object.assign(window.__PACE__, { steps: 3, turns: 1 }));
-    const before = await page.evaluate(() => window.__AUDIO__().heard), heard = (r, name) => name.split('|').some((n) => (r.heard[n] ?? 0) > (before[n] ?? 0));
+    const heard = (r, name) => name.split('|').some((n) => (r.heard[n] ?? 0) > (before[n] ?? 0));
     const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && sounds.every((n) => heard(r, n));
     const r = await until(good);
     check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);

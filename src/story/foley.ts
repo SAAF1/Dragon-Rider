@@ -154,8 +154,9 @@ export class Foley {
   }
 
   private ground(p: THREE.Vector3): 'step_wood' | 'step_moss' | 'step_rock' {
-    if (this.w.timber) return 'step_wood';
-    return p.distanceTo(GROTTO.origin) < 30 || p.distanceTo(LEDGE.origin) < 60 ? 'step_moss' : 'step_rock';
+    // A scene that begins on boards may well end on moss
+    if (p.distanceTo(GROTTO.origin) < 30 || p.distanceTo(LEDGE.origin) < 60) return 'step_moss';
+    return this.w.timber ? 'step_wood' : 'step_rock';
   }
 
   // ---------------------------------------------------------------- what is heard

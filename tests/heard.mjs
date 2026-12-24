@@ -23,4 +23,4 @@ export const HEARD = {
 };
 
 /** Names on the list of a leg that were not heard. */
-export const missing = (leg, heard) => (HEARD[leg] ?? []).filter((name) => !heard[name]);
+export const missing = (leg, heard) => (HEARD[leg] ?? []).filter((name) => !heard?.[name]);

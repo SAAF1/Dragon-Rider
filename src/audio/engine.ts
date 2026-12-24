@@ -9,8 +9,8 @@ import {
 /** Most one-off sounds at once, and most placed loops at once. */
 export const VOICES = 24;
 const PLACED_LOOPS = 8;
-/** A sound that has to be fetched first is still worth playing this many seconds late. */
-const LATE = 0.3;
+/** A sound that has to be fetched first is still worth playing this many seconds late, by priority: the story's own rather late than never. */
+const LATE = { 1: 0.15, 2: 0.3, 3: 1.5 } as const;
 
 interface Voice extends Playing { source: AudioBufferSourceNode; gain: GainNode; starts: number }
 
@@ -145,7 +145,7 @@ export class AudioEngine {
     const url = takes[take]!, asked = ctx.currentTime;
     const at = position && { x: position.x, y: position.y, z: position.z };
     const go = (buffer: AudioBuffer | undefined) => {
-      if (buffer && !this.paused && ctx.currentTime - asked < LATE + delay) this.voice(buffer, sound.priority, level * decibels(sound.gain), (options.speed ?? 1) * (1 + (Math.random() * 2 - 1) * sound.vary), sound.bus, at, asked + delay);
+      if (buffer && !this.paused && ctx.currentTime - asked < LATE[sound.priority] + delay) this.voice(buffer, sound.priority, level * decibels(sound.gain), (options.speed ?? 1) * (1 + (Math.random() * 2 - 1) * sound.vary), sound.bus, at, asked + delay);
     };
     const buffer = this.ready.get(url);
     if (buffer) go(buffer);

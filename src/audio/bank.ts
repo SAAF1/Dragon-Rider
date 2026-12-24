@@ -106,7 +106,7 @@ const LOOPS = {
   tempest_beam: loop(3, 3, 25, 800),
   storm_drink: loop(-1, 2, 18, 300),
   murmur: loop(-9, 1, 9, 160),
-  glade: loop(-1, 1, 7, 45),
+  glade: loop(-7, 1, 7, 45),
   beam: loop(-10, 2, 20, 200),
   rain: loop(-1, 1, 1, 2),
   vael_hatchling_purr: loop(-8, 2, 3, 45),
