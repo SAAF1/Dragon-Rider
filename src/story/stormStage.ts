@@ -397,7 +397,8 @@ export class StormStage {
     else v.set(p.x + Math.sin(ahead) * far, p.y + chance(-320, -60), p.z + Math.cos(ahead) * far);
     w.set(v.x + chance(-190, 190), v.y + chance(330, 560), v.z + chance(-190, 190));
     const away = v.distanceTo(p);
-    summon(w, v, stage.time, clamp(away / 110, 1, 9), clamp(away * 0.24, 40, 190));
+    // The eye is used to the dark: a little light is much
+    summon(w, v, stage.time, clamp(away / 110, 1, 9) * 0.28, clamp(away * 0.24, 40, 190));
     if (at || Math.random() < 0.5) skirmish.fork(w, v, clamp(away / 420, 0.6, 3));
     // Sound walks
     const boom = { at: v.clone(), in: away / 340, far: away > 750 };

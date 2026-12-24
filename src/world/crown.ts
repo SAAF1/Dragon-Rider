@@ -251,7 +251,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       // It dims, moves over, and comes up again
       const moves = !!chosen && chosen.mouth.distanceToSquared(shine) > 100, goal = chosen && !moves ? chosen.flare.value : 0;
       bright += (goal - bright) * (1 - Math.exp(-passed * (moves ? 9 : 5)));
-      if (first) bright = goal;
+      if (first || !chosen) bright = goal;
       if (moves && bright < 0.05) shine.copy(chosen!.mouth);
       const size = beacons.find((b) => b.mouth.distanceToSquared(shine) < 100)?.size ?? 1, below = shine.distanceToSquared(depth.mouth) < 100;
       beaconFire.at.value.copy(shine).setY(shine.y + 12 * size);
@@ -259,7 +259,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       if (below) FIRES.beacon.set(glowFrom.copy(shine), glowTo.copy(shine).setY(shine.y + 260), 150);
       else FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
       // Fire is never still
-      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar((below ? 1.5 : 0.13) * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
+      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar((below ? 0.16 : 0.13) * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       towers.update(camera);
     },
   };
