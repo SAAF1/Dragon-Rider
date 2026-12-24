@@ -56,7 +56,7 @@ export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot, har
   pilot.pitch = Math.abs(off) > 1.4 ? wish * 0.4 : wish;
   pilot.beat = s.airspeed < pace || climb > 0.12 ? 1 : 0;
   pilot.tuck = climb < -0.5 && s.airspeed < pace ? 0.8 : 0;
-  pilot.flare = s.airspeed > pace + 10 && climb > -0.3 ? 0.6 : 0;
+  pilot.flare = climb > -0.3 ? clamp((s.airspeed - pace - 3) / 10, 0, 0.7) : 0;
   // Brake into a sharp turn: slower is tighter
   if (brake && Math.abs(off) > 0.6 && s.airspeed > 27) Object.assign(pilot, { flare: 0.75, beat: 0 });
   pilot.gust = 0;
@@ -175,9 +175,9 @@ export class Mind {
       const join = (gap: number, haste: number) => {
         const k = Math.min(haste, 34 / Math.max(gap, 1)), speed = Math.max(flat, 23);
         let on = way.x * front.x + way.z * front.z, left = way.x * leftX + way.z * leftZ;
-        // Too far ahead it slows down and waits. It never turns round for that, or it would be lost behind the player
-        on = Math.max(speed + on * k, 17);
-        left = clamp(left * k, -on * 1.1, on * 1.1);
+        // Too far ahead it slows down and waits. Only from far off does it turn round to meet them, or it would be lost behind the player
+        on = Math.max(speed + on * k, before > 115 ? -22 : 17);
+        left = clamp(left * k, -Math.max(on, 17) * 1.1, Math.max(on, 17) * 1.1);
         way.x = front.x * on + leftX * left; way.y = v.y * 0.5 + way.y * k; way.z = front.z * on + leftZ * left;
         return clamp(size(way), 21, 66);
       };
