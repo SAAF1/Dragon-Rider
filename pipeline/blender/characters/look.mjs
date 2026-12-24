@@ -5,7 +5,7 @@
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
- *   node pipeline/blender/characters/look.mjs ignis_maw near|hide|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
+ *   node pipeline/blender/characters/look.mjs ignis_maw near|hide|beat|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -110,6 +110,8 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     eyes: [{ lids: 0 }, { lids: 0.5 }, { lids: 1 }, { pupil: 0.9, light: 'storm' }].map((v) => ({ from: [2.4, 0.9, 3.2], at: [0.1, 0.62, 1.7], metres: 1.5 * big, lens: 30, ...v })),
     // The skin of the wings with light behind it: from the saddle's side, from above and from below
     skin: [['raid', [0.01, 3.2, -9]], ['raid', [3, -5, -6]], ['noon', [2, 6, -6]], ['behind', [3, -4, -7]], ['raid', [5, 1.5, -8], 'tier_3_storm_apex'], ['noon', [2, 6, -6], 'tier_1_scout']].map(([light, from, stage = 'tier_2_soarer']) => ({ light, from, stage, at: [0, 0.3, -0.4], metres: 9 * big ** 0.6, lens: 42 })),
+    // Hard strokes seen as the player sees them: here the two skins of a thin wing could cross
+    beat: [['raid', 0.05], ['skim', 0.3], ['skim', 0.8], ['skim_front', 0.8]].map(([light, beat]) => ({ light, stage: 'tier_2_soarer', from: [2.5, 2.4, -9], at: [0, 0.4, 0], metres: 11 * big ** 0.6, lens: 50, motion: { effort: 1, beat, load: 1.8, speed: 17, climbRate: 25 }, after: 0.5 })),
     hide: ['hard', 'glade'].flatMap((light) => [{ from: [2.4, 1.0, 3.6], at: HEAD, metres: 2.4 * big, lens: 42, light }, { from: [4, 1.4, 1.5], at: [0, 0.3, -0.2], metres: 6 * big, lens: 45, light }]),
     sun: met('noon'), storm: met('storm').map((v) => ({ ...v, heat: 0.45 })),
     near: [
@@ -178,7 +180,9 @@ else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, w
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const only_ = process.argv.indexOf('--only');
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${only_ > 0 ? `_${process.argv[only_ + 1].replaceAll(',', '')}` : ''}${gpu ? '_webgpu' : ''}.jpg`;
-writeFileSync(out, await page.screenshot({ type: 'jpeg', quality: 90 }));
+// Not a screenshot: with WebGPU in software the browser takes too long over one
+const sheet = await page.evaluate(() => document.querySelector('body > canvas').toDataURL('image/jpeg', 0.9));
+writeFileSync(out, Buffer.from(sheet.split(',')[1], 'base64'));
 console.log(out);
 await browser.close();
 await server.close();

@@ -30,6 +30,9 @@ const LIGHTS = {
   behind: { ...MOODS.arches_golden, height: 12, aside: 25 },
   storm: { ...MOODS.storm_crown, height: 3, storm: 0.8, aside: 60 },
   raid: { ...STORY_MOODS.raid, aside: 25 },
+  /** The same low sun, skimming over the wings: every flaw of the shadows shows. */
+  skim: { ...STORY_MOODS.raid, aside: 100 },
+  skim_front: { ...STORY_MOODS.raid, aside: 160 },
   /** A bare sun from beside the camera, and the low one of the glade: metal and wax give themselves away in these. */
   hard: { ...MOODS.academy_gold, height: 32, haze: 0.8, veil: 0, cover: 0.2, mist: 0, aside: 155 },
   glade: { ...STORY_MOODS.hatched, aside: 100 },
