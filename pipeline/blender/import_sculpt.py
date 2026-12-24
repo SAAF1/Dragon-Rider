@@ -612,10 +612,11 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
         under = skin.lin("#4a130c")
         colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, (0.62 * vein + 0.10 * fibre) * (1 - third[on])), under, (0.2 if wing else 0.4) * shade[:, 0]))
         grey = colour.mean(2)
-        # Seen from above the wings are charcoal with patches of rust
+        # Seen from above the wings are charcoal, and warm to rust towards the rear edge and the tips (plate 14). No patches: those look like holes against the sky
         blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)
         above, noise = skin.smoothstep(-0.25, 0.35, blend(n)[:, 2]), skin.Noise()
-        rust = skin.smoothstep(0.50, 0.72, noise(spot, 1.6, 3) + 0.25 * (noise(spot * np.float32([3, 0.6, 1]), 6, 3) - 0.5))
+        far = np.linalg.norm(spot[:, :2] - (wing.wrist[:2] if wing else strut[np.abs(strut[:, 0]).argmin()]), axis=1)
+        rust = skin.smoothstep(0.3, 2.6, far + 1.1 * (noise(spot, 0.7, 2) - 0.5)) * (1 - 0.6 * np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / 0.16))
         top = skin.mix(skin.mix(skin.lin("#34343a"), skin.lin("#45454b"), noise(spot, 9, 3)), skin.lin("#6a4130"), 0.7 * rust * (1 - third[on]) ** 2)
         top = skin.to_srgb(skin.mix(top, skin.lin("#1d1d22"), 0.85 * third[on]))  # struts and the arm are nearly black
         rough = np.maximum(rough, 0.55 + 0.12 * third)
