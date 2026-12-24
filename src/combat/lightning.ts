@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { callDown } from '../light/fires';
 import { attribute, float, uv, varying, vec3 } from 'three/tsl';
 import type { Vec3 } from '../physics/flightModel';
 
@@ -58,6 +59,8 @@ export class Lightning {
   strike(from: Vec3, to: Vec3, look: Stroke = SKY_BOLT): void {
     this.strokes.push({ ...look, from: new THREE.Vector3(from.x, from.y, from.z), to: new THREE.Vector3(to.x, to.y, to.z), age: 0, seed: Math.random() * 1e4, drawn: -1, points: [] });
     if (this.strokes.length > 26) this.strokes.shift();
+    // One that comes out of the sky lights the whole sky
+    if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > 300) callDown(this.strokes.at(-1)!.from, this.strokes.at(-1)!.to);
   }
 
   clear(): void {
