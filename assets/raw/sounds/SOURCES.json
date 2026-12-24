@@ -62,6 +62,7 @@
     "vael_hatchling_question_1.ogg",
     "vael_hatchling_question_2.ogg",
     "vael_hatchling_roar_1.ogg",
+    "vael_hatchling_roar_2.ogg",
     "vael_hatchling_sneeze_1.ogg",
     "vael_hatchling_sneeze_2.ogg",
     "vael_hatchling_worry_1.ogg",
@@ -76,6 +77,7 @@
     "vael_scout_question_1.ogg",
     "vael_scout_question_2.ogg",
     "vael_scout_roar_1.ogg",
+    "vael_scout_roar_2.ogg",
     "vael_scout_worry_1.ogg",
     "vael_scout_worry_2.ogg",
     "village_day.ogg",
@@ -110,6 +112,13 @@
       "page": "https://freesound.org/s/149191/",
       "title": "kittens meowing",
       "author": "videog",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/196251/",
+      "title": "Kitten Meowing.wav",
+      "author": "lolamadeus",
       "licence": "CC0 1.0",
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
@@ -261,6 +270,13 @@
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
+      "page": "https://freesound.org/s/675962/",
+      "title": "S28-16 Eagle squawks & calls.wav",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
       "page": "https://freesound.org/s/679954/",
       "title": "Cat Growling and Hissing",
       "author": "dinoroki",
@@ -271,6 +287,13 @@
       "page": "https://freesound.org/s/690224/",
       "title": "Ambiance_Waterfall_Big_Skogafoss_Loop_Stereo.wav",
       "author": "Nox_Sound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/693564/",
+      "title": "Dromedaries mooing",
+      "author": "schots",
       "licence": "CC0 1.0",
       "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },

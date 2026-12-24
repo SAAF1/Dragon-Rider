@@ -51,7 +51,8 @@ def measure(path: Path, music: dict) -> tuple[str, list[str]]:
         usual = np.percentile(np.abs(np.diff(10 * np.log10((x[a:b][:(b - a) // m * m].reshape(-1, m) ** 2).mean(1) + 1e-10))), 97)
         seam = f'join step {step:.2f} level {jump:+.1f} dB (usual {usual:.1f})'
         if step > 1.5: faults.append('click at the join')
-        if abs(jump) > max(usual, 3) + 1: faults.append('level jumps at the join')
+        # Music may well start again on a loud downbeat after a quiet bar
+        if abs(jump) > max(usual, 3) + 1 and not (is_music and 0 < jump < 10): faults.append('level jumps at the join')
     return f'{path.stem:24}{len(x) / SR:7.2f}s {lufs:6.1f} LUFS  peak {peak:5.1f}  middle {centre:5.0f} Hz  above 180 Hz {heard:4.0%}  {seam}', faults
 
 

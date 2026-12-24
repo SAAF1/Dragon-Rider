@@ -164,6 +164,12 @@ def echo(x, *taps):
     return mix((x, 0, 0), *[(band(x, None, 2400 / (i + 1)), gain, at) for i, (at, gain) in enumerate(taps)])
 
 
+def ended(x):
+    """Without the silence after the last sound."""
+    loud = np.flatnonzero(np.abs(x) > np.abs(x).max() * db(-42))
+    return x[:loud[-1] + 1]
+
+
 def seamless(x, over=1.0):
     """Blend the end into the beginning, so the sound can go round for ever. Takes (channels, n) or (n)."""
     n = int(over * SR)
@@ -186,7 +192,7 @@ def loudness(x) -> float:
     return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', log)[-1])
 
 
-def safe(x, ceiling=-1.5):
+def safe(x, ceiling=-3):
     """Round off peaks above the ceiling."""
     top = db(ceiling)
     knee = top * 0.7
@@ -201,12 +207,19 @@ def safe(x, ceiling=-1.5):
 # for pieces that their author already made to go round.
 MUSIC = {
     'title': ('fantasy-orchestral-theme', 'FantasyOrchestralTheme_1.mp3', 'Fantasy Orchestral Theme', 'Joth', (0, 7.92, 85.57, 2.5)),
-    'calm_flight': ('shades-of-a-forest', 'shades_of_a_forest_loop.flac', 'Shades of a Forest', 'Tsorthan Grove', None),
+    'calm_flight': ('shades-of-a-forest', 'shades_of_a_forest_loop.flac', 'Shades of a Forest', 'Tsorthan Grove', (0, 6.66, 146.29, 1.5)),
     'grotto': ('lonely-echoes', 'lonely_echoes_loop_0.flac', 'Lonely Echoes', 'Tsorthan Grove', None),
     'village_night': ('medieval-exploration', 'Exploration_0.mp3', 'Medieval: Exploration', 'RandomMind', (82.2, 82.2, 160.75, 2.0)),
-    'fight': ('determined-pursuit-epic-orchestra-loop', 'determined_pursuit_loop.wav', 'Determined Pursuit (epic orchestra loop)', 'Emma_MA', None),
+    'fight': ('determined-pursuit-epic-orchestra-loop', 'determined_pursuit_loop.wav', 'Determined Pursuit (epic orchestra loop)', 'Emma_MA', (0, 25.26, 97.27, 0.3)),
     'last_fight': ('boss-battle-music', 'Looping%5D.wav', 'Boss Battle Music', 'Juhani Junkala (SubspaceAudio)', None),
 }
+
+
+def line_up(x, at, length) -> int:
+    """Shift a loop's length by up to 40 ms so that the two passages that get blended are in step."""
+    w, reach = SR, int(.04 * SR)
+    here, there = x[at - w // 4:at + w], x[at - w // 4 + length - reach:at + w + length + reach]
+    return length - reach + int(np.argmax(signal.fftconvolve(there, here[::-1], 'valid')))
 
 
 def build_music(only) -> None:
@@ -221,6 +234,7 @@ def build_music(only) -> None:
         if loop:
             start, a, b, over = loop
             n, i, j, s = int(over * SR), int(a * SR), int(b * SR), int(start * SR)
+            j = i + line_up(x.mean(0), i, j - i)
             t = np.linspace(0, np.pi / 2, n)
             x = x.copy()
             # What leads up to the loop's start is faded in over the loop's end, so jumping back is no jump
@@ -230,86 +244,117 @@ def build_music(only) -> None:
         write(folder / f'{name}.ogg', x, 2.5)
         listing['files'][f'{name}.ogg'] = {'loop': [round(begin, 4), round(x.shape[1] / SR, 4)], 'changes': 'trimmed, blended at the loop, level set to -18 LUFS', 'sources': list(used.values())}
         print(name, f'{x.shape[1] / SR:.1f}s', (folder / f'{name}.ogg').stat().st_size // 1024, 'KB')
-    (folder / 'SOURCES.json').write_text(json.dumps(listing, indent=2, ensure_ascii=False) + '\n')
+        listing['files'] = dict(sorted(listing['files'].items()))
+        (folder / 'SOURCES.json').write_text(json.dumps(listing, indent=2, ensure_ascii=False) + '\n')
 
 # ---------------------------------------------------------------- Vael
 
 # Pieces of real animals that have a voice. Speeds below turn them into one creature: the same gestures at every age,
 # made of small animals while he is small, and of the same ones slowed down with bigger animals beneath as he grows.
-trill = lambda: cut(850104, 0.17, 0.68, 200)                     # house cat, short trill
-trill2 = lambda: cut(200336, 3.45, 0.72, 200)                    # another cat, longer
-trill3 = lambda: cut(200336, 7.73, 0.63, 200)
-mew = lambda: cut(149191, 1.94, 0.56, 500)                       # very young kitten
-mew2 = lambda: cut(149191, 5.8, 1.6, 500)
-coo = lambda: cut(583078, 18.95, 1.5, 250)                       # guinea pig
-eagle = lambda: cut(832476, 9.29, 0.5, 500)                      # bald eagle
-eagle2 = lambda: cut(832476, 12.7, 0.61, 500)
-eagles = lambda: cut(832476, 13.52, 1.38, 500)                   # its long falling chatter
-pup = lambda: cut(662556, 8.04, 1.74, 180)                       # grey seal pup
-pup2 = lambda: cut(662556, 21.88, 1.1, 180)
-pup3 = lambda: cut(662556, 23.88, 0.45, 180)
-gator = lambda n=2.4: cut(675513, 1.3, n, 90)                    # alligator
-sealion = lambda: cut(849186, 0.8, 0.55, 80)
-sealion2 = lambda: cut(849186, 2.12, 0.6, 80)
-growl = lambda a=0.2, n=2.4: cut(679954, a, n, 120)              # house cat
-lynx = lambda: cut(844316, 0.2, 0.98, 150)                       # Siberian lynx
+trill = lambda: cut(850104, 0.17, 0.68, 200, b=.09)              # house cat, short trill
+trill2 = lambda: cut(200336, 3.45, 0.72, 200, b=.09)             # another cat, longer
+trill3 = lambda: cut(200336, 7.73, 0.63, 200, b=.09)
+mew = lambda: cut(149191, 1.94, 0.56, 500, a=.03, b=.12)         # very young kittens
+mew2 = lambda: cut(196251, 4.74, 0.8, 400, a=.03, b=.15)
+mew3 = lambda: cut(196251, 2.8, 0.58, 400, a=.03, b=.12)
+coo = lambda: cut(583078, 18.55, 1.3, 250, b=.08)                # guinea pig, quickening and rising
+eagle = lambda: cut(832476, 9.29, 0.5, 500, a=.03, b=.12)        # bald eagle
+eagle2 = lambda: cut(832476, 12.7, 0.61, 500, a=.03, b=.12)
+eagles = lambda: cut(832476, 1.08, 1.98, 500, a=.03, b=.15)      # its yelping laugh
+scream = lambda: cut(675962, 13.88, 1.12, 350, a=.08, b=.2)      # and its long cry
+pup = lambda: cut(662556, 8.02, 1.78, 220, a=.05, b=.15)         # grey seal pup
+pup2 = lambda: cut(662556, 21.9, 1.12, 220, a=.05, b=.15)
+pup3 = lambda: cut(662556, 23.88, 0.45, 220, a=.03, b=.1)
+pup4 = lambda: cut(662556, 34.08, 1.4, 220, a=.05, b=.2)
+gator = lambda n=2.4: cut(675513, 1.45, n, 90, a=.15, b=n * .45) # alligator
+sealion = lambda: cut(849186, 0.8, 0.55, 80, a=.02, b=.15)
+sealion2 = lambda: cut(849186, 2.12, 0.6, 80, a=.02, b=.2)
+camel = lambda: cut(693564, 17.75, 2.1, 130, a=.1, b=.5)         # dromedary
+growl = lambda a=0.2, n=2.4: cut(679954, a, n, 120, a=.05, b=.3) # house cats: a steady yowl
+mad = lambda: cut(656619, 0.42, 2.0, 120, a=.03, b=.4)           # and a rough growl
+mad2 = lambda: cut(656619, 3.06, 1.9, 120, a=.03, b=.5)
+lynx = lambda: cut(844316, 0.2, 0.98, 150, a=.03, b=.3)          # Siberian lynx
+
+
+def body(x, size):
+    """The short ring of a chest and the air round it, which ties the layers together. size is in seconds."""
+    t = seconds(size * 6)
+    ring = band(rng.standard_normal(len(t)) * np.exp(-t / size), 200, 3500)
+    ring /= np.sqrt((ring ** 2).sum())
+    wet = signal.fftconvolve(x, ring)
+    out = wet * db(-11)
+    out[:len(x)] += x
+    return fade(out, .003, size * 2)
 
 
 def vael() -> dict:
     out = {}
     b = bend
     # hatchling: cat trills, kittens, guinea pig, a little eagle
-    h = 'vael_hatchling_'
-    out[h + 'chirp_1'] = mix((b(trill(), 1.25, 1.6), 0, 0), (b(eagle(), 1.05, 1.25), -13, 0.04))
-    out[h + 'chirp_2'] = mix((b(trill3(), 1.35, 1.75), 0, 0), (b(trill(), 1.5, 1.9), -2, 0.47))
-    out[h + 'chirp_3'] = mix((b(coo()[:int(.5 * SR)], 1.5, 1.9), 0, 0), (b(eagle2(), 1.1, 1.3), -15, 0.03))
-    out[h + 'question_1'] = mix((b(trill2(), 1.1, 1.2, 1.95), 0, 0), (b(mew(), .62, .95), -14, 0.12))
-    out[h + 'question_2'] = mix((b(trill3(), 1.0, 1.25, 2.0), 0, 0), (b(eagle(), .8, 1.25), -17, 0.08))
-    out[h + 'joy_1'] = mix((b(trill(), 1.35, 1.7), -2, 0), (b(trill(), 1.5, 1.9), -1, 0.36), (b(trill2(), 1.6, 2.2, 1.8), 0, 0.66), (b(eagles(), 1.3, 1.6), -14, 0.62))
-    out[h + 'joy_2'] = mix((b(coo(), 1.4, 1.9, 1.7), 0, 0), (b(trill3(), 1.6, 2.1), -1, 0.62), (b(mew(), .85, 1.1), -11, 0.7))
-    out[h + 'worry_1'] = tremble(mix((b(mew2(), .78, .62), 0, 0), (b(trill2(), 1.2, .85), -7, 0.15)), 8, 0.35)
-    out[h + 'worry_2'] = tremble(mix((b(pup2(), 1.75, 1.3), 0, 0), (b(mew(), .7, .55), -9, 0.05)), 9, 0.3)
-    out[h + 'anger_1'] = mix((b(growl(0.2, 1.6), 1.5, 1.8), 0, 0), (b(lynx(), 1.45), -5, 0.1))
-    out[h + 'anger_2'] = mix((b(cut(656619, 7.4, 1.0, 400), 1.25, 1.1), -2, 0.1), (b(growl(1.2, 1.2), 1.7, 1.5), 0, 0))
-    out[h + 'roar_1'] = mix((b(growl(0.4, 1.0), 1.4, 1.9), -1, 0), (b(mew(), .55, .75, .6), -3, 0.28), (b(lynx(), 1.3, 1.6), -5, 0.2))
+    calls = {
+        'chirp_1': mix((b(trill(), 1.25, 1.6), 0, 0), (b(eagle(), 1.05, 1.25), -13, 0.04)),
+        'chirp_2': mix((b(trill3(), 1.35, 1.75), 0, 0), (b(trill(), 1.5, 1.9), -2, 0.47)),
+        'chirp_3': mix((b(coo()[-int(.42 * SR):], 1.2, 1.5), 0, 0), (b(mew3(), .8, 1.0), -12, 0.03)),
+        'question_1': mix((b(trill2(), 1.1, 1.2, 1.95), 0, 0), (b(mew(), .62, .95), -14, 0.12)),
+        'question_2': mix((b(trill3(), 1.0, 1.25, 2.0), 0, 0), (b(eagle(), .8, 1.25), -17, 0.08)),
+        'joy_1': mix((b(trill(), 1.35, 1.7), -2, 0), (b(trill(), 1.5, 1.9), -1, 0.36), (b(trill2(), 1.6, 2.1, 1.8), 0, 0.68), (b(eagles(), 1.3, 1.7), -15, 0.4)),
+        'joy_2': mix((b(coo(), 1.1, 1.5), 0, 0), (b(trill3(), 1.6, 2.1), -1, 0.85), (b(mew(), .85, 1.1), -11, 0.95)),
+        'worry_1': tremble(mix((b(mew2(), .95, .72), 0, 0), (b(trill2(), 1.2, .85), -8, 0.1)), 8, 0.35),
+        'worry_2': tremble(mix((b(pup2(), 1.75, 1.3), 0, 0), (b(mew3(), .9, .65), -6, 0.05)), 9, 0.3),
+        'anger_1': mix((b(mad(), 1.7, 2.0), 0, 0), (b(lynx(), 1.45), -5, 0.1)),
+        'anger_2': mix((b(mad2(), 1.9, 1.6), 0, 0), (b(growl(1.2, 1.2), 1.7, 1.5), -9, 0), (b(lynx(), 1.6), -3, 0.35)),
+        'roar_1': mix((b(mad(), 1.5, 2.1, 1.8), -2, 0), (b(mew2(), .8, 1.05, .85), -2, 0.2), (b(lynx(), 1.3, 1.6), -5, 0.2)),
+        'roar_2': mix((b(mew3(), .75, 1.1, .7), 0, 0.15), (b(mad2(), 1.6, 2.0), -3, 0)),
+    }
     sneeze = cut(877399, 0.12, 0.2, 200)
-    out[h + 'sneeze_1'] = mix((shape(b(cut(742465, 0.38, 0.44, 300), 1.05, 1.5), .2, 1), -9, 0), (b(sneeze, 1.1), 0, 0.33), (sparks(0.35, 26), -4, 0.36))
-    out[h + 'sneeze_2'] = mix((b(sneeze, 1.25, 1.0), 0, 0), (sparks(0.45, 34), -4, 0.03), (b(trill(), 1.6, 1.9), -9, 0.5))
+    calls['sneeze_1'] = mix((shape(b(cut(742465, 0.38, 0.44, 300), 1.05, 1.5), .2, 1), -9, 0), (b(sneeze, 1.1), 0, 0.33), (sparks(0.35, 26), -4, 0.36))
+    calls['sneeze_2'] = mix((b(sneeze, 1.25, 1.0), 0, 0), (sparks(0.45, 34), -4, 0.03), (b(trill(), 1.6, 1.9), -9, 0.5))
+    out |= {f'vael_hatchling_{k}': body(x, .035) for k, x in calls.items()}
     # scout: the same trills lower, with a seal pup's chest and more eagle
-    s = 'vael_scout_'
-    out[s + 'chirp_1'] = mix((b(trill(), .8, 1.05), 0, 0), (b(pup3(), .85, 1.05), -5, 0.05), (b(eagle(), .62, .8), -11, 0.06))
-    out[s + 'chirp_2'] = mix((b(trill3(), .85, 1.1), 0, 0), (b(eagle2(), .6, .78), -9, 0.05), (b(pup3(), .9, 1.15), -4, 0.62))
-    out[s + 'question_1'] = mix((b(trill2(), .72, .82, 1.3), 0, 0), (b(pup2(), .75, .8, 1.2), -5, 0.05))
-    out[s + 'question_2'] = mix((b(trill3(), .7, .85, 1.35), 0, 0), (b(eagle2(), .45, .8), -12, 0.1), (b(pup3(), .7, 1.1), -6, 0.1))
-    out[s + 'joy_1'] = mix((b(pup2(), .85, 1.25, 1.1), 0, 0), (b(trill2(), 1.0, 1.4, 1.2), -2, 0.15), (b(eagles(), .75, .95, .8), -6, 0.45))
-    out[s + 'joy_2'] = mix((b(trill(), .85, 1.15), -1, 0), (b(trill(), .95, 1.3), 0, 0.5), (b(eagles(), .7, 1.0, .8), -4, 0.95), (b(pup2(), .9, 1.3, 1.0), -3, 0.9))
-    out[s + 'worry_1'] = tremble(mix((b(pup2(), .95, .72), 0, 0), (b(mew2(), .45, .36), -8, 0.1)), 6, 0.3)
-    out[s + 'worry_2'] = tremble(mix((b(pup(), .9, .85, .68), 0, 0), (b(trill2(), .7, .55), -7, 0.3)), 6.5, 0.3)
-    out[s + 'anger_1'] = mix((b(growl(0.2, 2.0), .95, 1.1), 0, 0), (b(gator(1.5), 1.1), -4, 0.1), (b(lynx(), .95), -4, 0.4))
-    out[s + 'anger_2'] = mix((b(lynx(), .85, 1.0), 0, 0), (b(growl(1.4, 1.6), .9, .8), -2, 0.1), (b(sealion(), 1.0), -5, 0.2))
-    out[s + 'roar_1'] = mix((b(pup(), .7, 1.0, .75), 0, 0.05), (b(sealion2(), .85, .75), -2, 0), (b(sealion(), .8, .65), -3, 0.5), (b(gator(1.8), .9), -5, 0.1), (b(eagles(), .5, .7, .5), -9, 0.2))
+    calls = {
+        'chirp_1': mix((b(trill(), .8, 1.05), 0, 0), (b(pup3(), .85, 1.05), -5, 0.05), (b(eagle(), .62, .8), -11, 0.06)),
+        'chirp_2': mix((b(trill3(), .85, 1.1), 0, 0), (b(eagle2(), .6, .78), -9, 0.05), (b(pup3(), .9, 1.15), -4, 0.62)),
+        'question_1': mix((b(trill2(), .72, .82, 1.3), 0, 0), (b(pup2(), .75, .8, 1.2), -5, 0.05)),
+        'question_2': mix((b(trill3(), .7, .85, 1.35), 0, 0), (b(eagle2(), .45, .8), -12, 0.1), (b(pup3(), .7, 1.1), -6, 0.1)),
+        'joy_1': mix((b(pup2(), .85, 1.25, 1.1), 0, 0), (b(trill2(), 1.0, 1.4, 1.2), -2, 0.15), (b(eagles(), .75, 1.0, .85), -5, 0.35)),
+        'joy_2': mix((b(trill(), .85, 1.15), -1, 0), (b(trill(), .95, 1.3), 0, 0.5), (b(scream(), .6, .85, .7), -4, 0.9), (b(pup2(), .9, 1.3, 1.0), -2, 0.9)),
+        'worry_1': tremble(mix((b(pup2(), .95, .72), 0, 0), (b(mew2(), .6, .45), -8, 0.1)), 6, 0.3),
+        'worry_2': tremble(mix((b(pup(), .9, .85, .68), 0, 0), (b(trill2(), .7, .55), -7, 0.3)), 6.5, 0.3),
+        'anger_1': mix((b(mad(), 1.0, 1.15), 0, 0), (b(gator(1.8), 1.1), -6, 0.05), (b(lynx(), .95), -4, 0.4)),
+        'anger_2': mix((b(lynx(), .85, 1.0), 0, 0), (b(mad2(), 1.0, .85), -1, 0.1), (b(sealion(), 1.0), -5, 0.2)),
+        'roar_1': mix((b(pup4(), .7, .95, .7), 0, 0.05), (b(sealion2(), .85, .75), -2, 0), (b(sealion(), .8, .65), -3, 0.5), (b(gator(2.0), .9), -7, 0.1), (b(scream(), .5, .7, .5), -8, 0.2)),
+        'roar_2': mix((b(pup(), .75, 1.05, .75), 0, 0.05), (b(mad(), .9, .75), -3, 0), (b(sealion2(), .75, .65), -2, 0.35), (b(gator(2.0), .85), -8, 0.2)),
+    }
+    out |= {f'vael_scout_{k}': body(x, .06) for k, x in calls.items()}
     # grown: slow and deep, seal and eagle still on top so the hatchling can be heard in him
-    g = 'vael_grown_'
-    out[g + 'chirp_1'] = mix((b(trill(), .48, .66), 0, 0), (b(pup3(), .5, .66), -2, 0.1), (b(gator(.8), .6), -12, 0.05))
-    out[g + 'chirp_2'] = mix((b(trill3(), .5, .7), 0, 0), (b(eagle2(), .36, .48), -9, 0.1), (b(sealion(), .5, .6), -7, 0.1))
-    out[g + 'question_1'] = mix((b(trill2(), .44, .5, .85), 0, 0), (b(pup2(), .45, .5, .8), -3, 0.1), (b(growl(.3, .8), .4, .5), -8, 0))
-    out[g + 'question_2'] = mix((b(trill3(), .42, .52, .88), 0, 0), (b(pup3(), .4, .7), -4, 0.3), (b(sealion(), .45, .6), -9, 0.1))
-    out[g + 'joy_1'] = mix((b(pup2(), .5, .8, .66), 0, 0), (b(trill2(), .6, .9, .7), -3, 0.3), (b(eagles(), .42, .6, .46), -6, 0.7), (b(sealion2(), .5, .6), -7, 0.1))
-    out[g + 'joy_2'] = mix((b(pup(), .55, .85, .7), 0, 0), (b(eagles(), .4, .62, .45), -5, 0.5), (b(trill(), .6, .85), -3, 1.6), (b(sealion(), .5), -8, 0.05))
-    out[g + 'worry_1'] = tremble(mix((b(pup(), .56, .52, .42), 0, 0), (b(trill2(), .45, .34), -6, 0.6), (b(growl(.3, 1.2), .4), -10, 0.2)), 4.5, 0.25)
-    out[g + 'worry_2'] = tremble(mix((b(pup2(), .6, .44), 0, 0), (b(sealion2(), .5, .4), -9, 0.3)), 5, 0.25)
-    out[g + 'anger_1'] = mix((b(growl(0.2, 2.2), .5, .58), 0, 0), (b(gator(2.2), .7), -2, 0.1), (b(sealion2(), .6, .5), -3, 0.7), (b(lynx(), .5), -5, 0.3))
-    out[g + 'anger_2'] = mix((b(lynx(), .48, .56), -1, 0), (b(gator(1.8), .62, .55), -1, 0.1), (b(growl(1.2, 1.4), .45), 0, 0.1), (b(sealion(), .55), -4, 0.5))
-    for i, (p, e) in enumerate([(pup, eagles), (pup2, eagles)], 1):
-        out[g + f'roar_{i}'] = shape(mix((b(p(), .42, .62, .5, .38), 0, 0.12), (b(sealion2(), .5, .42), -1, 0), (b(sealion(), .5, .38), -2, 0.8), (b(gator(2.0), .72, .6), -3, 0.05),
-                                          (b(lynx(), .42, .36), -4, 0.3), (b(e(), .33, .46, .34), -7, 0.3)), .75, 1, 1, .85, .55, .25)
-    # Purrs go round
-    purr = cut(807969, 0.3, 3.6, 45)
-    for stage, speed, extra in [('hatchling', 1.5, 0), ('scout', 1.0, -14), ('grown', .62, -9)]:
-        x = b(purr, speed)
-        if extra:
-            x = mix((x, 0, 0), (b(growl(0.4, 2.8), speed * .4)[:len(x)], extra - 4, 0))
-        out[f'vael_{stage}_purr'] = seamless(band(x, 70), 0.5)
+    calls = {
+        'chirp_1': mix((b(trill(), .48, .66), 0, 0), (b(pup3(), .5, .66), -2, 0.1), (b(gator(1.0), .6), -14, 0.05)),
+        'chirp_2': mix((b(trill3(), .5, .7), 0, 0), (b(eagle2(), .36, .48), -9, 0.1), (b(sealion(), .5, .6), -7, 0.1)),
+        'question_1': mix((b(trill2(), .44, .5, .85), 0, 0), (b(pup2(), .45, .5, .8), -3, 0.1), (b(camel(), .9, 1.2), -9, 0)),
+        'question_2': mix((b(trill3(), .42, .52, .88), 0, 0), (b(pup3(), .4, .7), -4, 0.3), (b(sealion(), .45, .6), -9, 0.1)),
+        'joy_1': mix((b(pup2(), .5, .8, .66), 0, 0), (b(trill2(), .6, .9, .7), -3, 0.3), (b(eagles(), .42, .62, .46), -6, 0.6), (b(sealion2(), .5, .6), -7, 0.1)),
+        'joy_2': mix((b(pup4(), .5, .8, .62), 0, 0), (b(scream(), .36, .52, .4), -5, 0.4), (b(trill(), .6, .85), -3, 1.6), (b(sealion(), .5), -8, 0.05)),
+        'worry_1': tremble(mix((b(pup(), .56, .52, .42), 0, 0), (b(trill2(), .45, .34), -6, 0.6), (b(camel(), .6, .5), -8, 0.1)), 4.5, 0.25),
+        'worry_2': tremble(mix((b(pup2(), .6, .44), 0, 0), (b(sealion2(), .5, .4), -9, 0.3)), 5, 0.25),
+        'anger_1': mix((b(mad(), .5, .62), 0, 0), (b(gator(2.4), .7), -6, 0.1), (b(sealion2(), .6, .5), -3, 0.9), (b(lynx(), .5), -5, 0.4), (b(camel(), .5, .6), -4, 0)),
+        'anger_2': mix((b(lynx(), .48, .56), -1, 0), (b(mad2(), .52, .46), 0, 0.1), (b(gator(2.2), .62, .55), -6, 0.1), (b(sealion(), .55), -4, 0.5)),
+        'roar_1': mix((b(pup4(), .42, .6, .5, .38), 0, 0.12), (b(sealion2(), .5, .42), -1, 0), (b(sealion(), .5, .38), -2, 0.8), (b(gator(3.0), .72, .6), -6, 0.05),
+                      (b(mad(), .5, .6, .42), -4, 0.1), (b(scream(), .3, .42, .3), -7, 0.3)),
+        'roar_2': mix((b(camel(), .55, .75, .5), 0, 0.05), (b(pup(), .45, .65, .4), -1, 0.15), (b(sealion2(), .45, .4), -1, 0), (b(sealion2(), .5, .38), -2, 1.3), (b(gator(3.2), .66, .56), -6, 0.05),
+                      (b(eagles(), .3, .42, .32), -10, 0.5)),
+    }
+    out |= {f'vael_grown_{k}': body(x, .11) for k, x in calls.items()}
+    # Purrs go round. The recording fades, so its breaths are evened out first
+    purr = band(decode(freesound(807969), 1)[0], 45, 2500)[int(.35 * SR):int(3.1 * SR)]
+    swell = np.sqrt(np.convolve(purr ** 2, np.hanning(int(.3 * SR)) / (.15 * SR), 'same'))
+    purr = purr / np.maximum(swell, swell.max() * .12)
+    for stage, speed, breaths, deep in [('hatchling', 1.5, 3, .5), ('scout', 1.0, 3, .8), ('grown', .62, 3, 1.4)]:
+        x = np.tile(seamless(b(purr, speed), .3), 2)
+        # In and out, in whole breaths, and overtones so that a deep purr is heard on small speakers
+        x *= .7 + .3 * np.sin(np.arange(len(x)) / len(x) * 2 * np.pi * breaths)
+        x /= level(x)
+        rough = signal.sosfiltfilt(signal.butter(2, [180, 1400], 'band', fs=SR, output='sos'), np.tile(np.tanh(2 * x), 3))[len(x):2 * len(x)]
+        out[f'vael_{stage}_purr'] = x + rough * deep
     return out
 
 # ---------------------------------------------------------------- everything else
@@ -351,13 +396,13 @@ def effects() -> dict:
         flame = shape(b(cut(244926, at, 0.9, 90, 5000), 1.25, 1.0), 0, 1, .7, .15, 0)
         out[f'torch_whoosh_{i}'] = mix((flame, 0, 0), (shape(noise(.65, 300, 2600), 0, 1, .3, 0), -9, 0), (b(cut(813328, 5 + i, .7, 800), 1), -12, 0.05))
     # Crag lynx: a real lynx, with house cats slowed to its size
-    out['lynx_growl_1'] = mix((b(growl(0.1, 2.0), .62, .7), 0, 0), (b(lynx(), .85), -4, 0.9))
-    out['lynx_growl_2'] = mix((b(growl(1.5, 2.0), .58, .66), 0, 0), (b(cut(656619, .5, 1.8, 150), .6), -8, 0.2))
-    out['lynx_growl_3'] = mix((b(lynx(), .8, .9), 0, 0), (b(growl(.8, 1.2), .6), -5, 0))
-    out['lynx_snarl_1'] = mix((b(cut(656619, 3.1, 1.5, 200), .72, .8), 0, 0), (b(lynx(), 1.0), -2, 0.05))
-    out['lynx_snarl_2'] = mix((b(cut(656619, 7.3, 1.3, 200), .7), 0, 0), (b(cut(146972, 2.48, 1.0, 200), .8), -4, 0), (b(lynx(), .9, 1.05), -2, 0.1))
+    out['lynx_growl_1'] = mix((b(mad(), .72, .82), 0, 0), (b(growl(0.1, 2.0), .62, .7), -8, 0), (b(lynx(), .85), -4, 0.9))
+    out['lynx_growl_2'] = mix((b(mad2(), .66, .74), 0, 0), (b(growl(1.5, 2.0), .58, .66), -7, 0.1))
+    out['lynx_growl_3'] = mix((b(lynx(), .8, .9), 0, 0), (b(cut(656619, 6.0 + 1.2, 1.7, 150, a=.03, b=.4), .7), -4, 0))
+    out['lynx_snarl_1'] = mix((b(cut(656619, 9.5, 1.75, 200, a=.02, b=.3), .72, .8), 0, 0), (b(lynx(), 1.0), -4, 0.05))
+    out['lynx_snarl_2'] = mix((b(cut(656619, 10.0, 1.2, 200, a=.02, b=.3), .62, .7), 0, 0), (b(cut(146972, 2.48, 1.0, 200), .8), -4, 0), (b(lynx(), .9, 1.05), -2, 0.1))
     out['lynx_yelp_1'] = mix((b(cut(146972, 1.39, .9, 250), 1.0, 1.35, .9), 0, 0), (b(cut(350593, 0.0, .5, 300), .7, .55), -3, 0.02))
-    out['lynx_yelp_2'] = mix((b(cut(350593, 0.0, .6, 300), .8, .55), 0, 0), (b(cut(656619, 4.6, .7, 300), .95, .75), -4, 0.03))
+    out['lynx_yelp_2'] = mix((b(cut(350593, 0.0, .6, 300), .8, .55), 0, 0), (b(mew3(), .8, .6), -3, 0.03))
     # Egg: a thick glassy shell, so real eggshell slowed down, with a stony knock underneath
     knock = lambda f: np.exp(-seconds(.25) * 26) * np.sin(2 * np.pi * f * seconds(.25)) + .5 * np.exp(-seconds(.25) * 40) * np.sin(2 * np.pi * f * 2.76 * seconds(.25))
     for i, (at, n, f) in enumerate([(2.66, .4, 340), (0.94, .7, 290), (3.65, .8, 390)], 1):
@@ -410,11 +455,12 @@ def build_sounds(only) -> None:
         if only and not any(name.startswith(o) for o in only):
             continue
         if name in LOOPS:
-            x = x * db(-23 - loudness(x)) if name not in ('vael_hatchling_purr',) else x / level(x, .4) * db(-23)
+            x = x * db(-23 - loudness(np.tile(x, 3)))
         else:
-            x = fade(band(x, 40), .003, .04)
+            x = fade(ended(band(x, 40)), .003, .06)
             x = x / level(x) * db(-15)
-        write(folder / f'{name}.ogg', safe(x), 3 if x.ndim == 1 else 2)
+        # Compression adds a little to short peaks, most of all to the crackle of a fire
+        write(folder / f'{name}.ogg', safe(x, -7 if name == 'torch_burn' else -3), 3 if x.ndim == 1 else 2)
     changes = 'cut, filtered, pitched and layered by pipeline/audio/build_audio.py'
     (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(f'{n}.ogg' for n in made), 'changes': changes, 'sources': sorted(used.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
     print(len(made), 'sounds,', sum(p.stat().st_size for p in folder.glob('*.ogg')) // 1024, 'KB')
