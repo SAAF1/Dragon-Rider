@@ -5,7 +5,7 @@ import type { Skirmish } from '../combat/skirmish';
 import { Tyrant } from '../combat/tyrant';
 import { Dragon } from '../dragon/dragon';
 import { summon } from '../light/fires';
-import type { Mood } from '../light/moods';
+import { MOODS, type Mood } from '../light/moods';
 import { idlePilot, wrap, type Pilot, type Vec3 } from '../physics/flightModel';
 import type { Air, Jet } from '../physics/wind';
 import { MAELSTROM } from '../rendering/clouds';
@@ -23,12 +23,16 @@ const chance = (from: number, to: number) => from + Math.random() * (to - from);
 /** A filmed moment: where the camera is and what it looks at while it lasts, seconds after it began. */
 export interface Shot { seconds: number; /** Seconds to glide into it and out of it. 0 cuts. */ in?: number; out?: number; fov?: number; pose(t: number, eye: THREE.Vector3, at: THREE.Vector3): void; /** Hold what the player steers, as nobody can fly by a view from elsewhere. */ fly?(pilot: Pilot, t: number): void }
 
-/** How the storm looks and blows once so many beacons burn. Gold comes from them alone, until the last one lets the sun back in. */
+/**
+ * How the storm looks once so many beacons burn. All four are the crown's own light, charcoal and indigo without a sun, and warmth comes only from what burns.
+ * First hardly anything can be seen for rain; with every beacon the air clears; and at last the core opens and its light comes up from below.
+ */
+const CROWN = MOODS.storm_crown;
 export const STORM_STEPS: readonly Mood[] = [
-  { height: 20, haze: 1, cover: 0.99, low: 1, veil: 0.95, storm: 1, mist: 0.00022, swell: 1, key: -1.5, tempest: 1 },
-  { height: 18, haze: 1.2, cover: 0.95, low: 1, veil: 0.91, storm: 0.95, mist: 0.00016, swell: 1, key: -1.3, tempest: 1 },
-  { height: 15, haze: 1.6, cover: 0.9, low: 0.98, veil: 0.85, storm: 0.82, mist: 0.00012, swell: 0.9, key: -1.1, tempest: 1 },
-  { height: 12, haze: 1.2, cover: 0.97, low: 1, veil: 0.93, storm: 1, mist: 0.0001, swell: 1, key: -1.75, tempest: 1 },
+  { ...CROWN, haze: 2.4, cover: 0.99, veil: 0.62, storm: 1, mist: 0.0006, key: -1.35 },
+  { ...CROWN, haze: 1.4, cover: 0.96, veil: 0.32, storm: 0.95, mist: 0.0002, key: -1.15 },
+  { ...CROWN, haze: 0.9, cover: 0.84, storm: 0.78, key: -0.95 },
+  { ...CROWN, haze: 0.6, cover: 0.93, storm: 0.9, key: -1.1 },
 ];
 /** Where the eye goes in the battle with Ignis-Maw. */
 const REGARD = new THREE.Vector3();
@@ -309,6 +313,7 @@ export class StormStage {
     });
     this.night.open.value += ((this.rents[0]!.goal && !this.day ? 1 : 0) - this.night.open.value) * (1 - Math.exp(-dt * 0.5));
     this.roads.update(time, dt);
+    stage.parts.crown.core = this.rents[0]!.goal && !this.day ? 1 : 0;
     skirmish.clock(time);
     const { tyrant } = this;
     if (stage.ride) {
@@ -446,6 +451,7 @@ export class StormStage {
     this.skirmish.leave();
     this.beacons.forEach((b) => b.put(true));
     this.stage.parts.clouds.clearEye();
+    this.stage.parts.crown.core = 0;
     this.roads.show([]);
     this.night.open.value = 0;
     this.shot = undefined;

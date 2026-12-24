@@ -22,6 +22,8 @@ const FLOOR = 181.4, BOWL = 187;
 
 export interface CrownPart extends WorldPart {
   readonly beacons: readonly Beacon[];
+  /** 0..1: the heart of the storm stands open, and white-gold light comes up from below through the clouds under its eye. */
+  core: number;
 }
 
 const dial = (value: number) => uniform(value);
@@ -232,17 +234,18 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     return built;
   }
 
-  return {
-    object, beacons,
+  const crown: CrownPart = {
+    object, beacons, core: 0,
     update(camera, time) {
       windTime.value = time;
       towers ??= raise();
       const first = last === undefined, passed = first ? 0 : THREE.MathUtils.clamp(time - last!, 0, 0.25);
       last = time;
-      let chosen: Beacon | undefined, most = 0;
-      for (const b of beacons) {
-        b.update(time, passed);
-        const worth = b.flare.value / (200 + b.mouth.distanceTo(camera.position));
+      let chosen: Pick<Beacon, 'mouth' | 'flare' | 'size'> | undefined, most = 0;
+      depth.flare.value += (crown.core - depth.flare.value) * (1 - Math.exp(-passed * 0.6));
+      for (const b of beacons) b.update(time, passed);
+      for (const b of [...beacons, depth]) {
+        const worth = (b.flare.value * (b === depth ? 2.4 : 1)) / (200 + b.mouth.distanceTo(camera.position));
         if (worth > most) [chosen, most] = [b, worth];
       }
       // It dims, moves over, and comes up again
@@ -250,14 +253,18 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       bright += (goal - bright) * (1 - Math.exp(-passed * (moves ? 9 : 5)));
       if (first) bright = goal;
       if (moves && bright < 0.05) shine.copy(chosen!.mouth);
-      const size = beacons.find((b) => b.mouth.distanceToSquared(shine) < 100)?.size ?? 1;
+      const size = beacons.find((b) => b.mouth.distanceToSquared(shine) < 100)?.size ?? 1, below = shine.distanceToSquared(depth.mouth) < 100;
       beaconFire.at.value.copy(shine).setY(shine.y + 12 * size);
-      beaconFire.strength.value = bright * 5 * size;
-      FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
+      beaconFire.strength.value = below ? 0 : bright * 5 * size;
+      if (below) FIRES.beacon.set(glowFrom.copy(shine), glowTo.copy(shine).setY(shine.y + 260), 150);
+      else FIRES.beacon.set(glowFrom.copy(shine).setY(shine.y + 60 * size), glowTo.copy(shine).setY(shine.y + PILLAR), 30);
       // Fire is never still
-      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar(0.13 * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
+      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar((below ? 1.5 : 0.13) * bright * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       towers.update(camera);
     },
   };
+  return crown;
 }
+/** The heart of the storm, deep under the eye (see MAELSTROM in clouds.ts). */
+const depth = { mouth: new THREE.Vector3(-980, 1620, -2670), flare: dial(0), size: 1 };
 const glowFrom = new THREE.Vector3(), glowTo = new THREE.Vector3();
