@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
+  texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
-import { bounce } from './terrainMaterials';
+import { LIGHT } from '../light/surroundings';
+import { FoliageMaterial } from './foliageMaterial';
 import type { RockInstance } from './terrainRocks';
 
 /** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
@@ -16,6 +19,17 @@ const LIMIT = 5600;
 const SHADOW_LIMIT = 1000;
 /** Everything grows within this distance. Beyond it plants thin out, and the rest get a little larger. */
 const FULL = 460;
+
+/** Cards closer than this many metres shrink away, because terrainUndergrowth.ts draws the plant with real shape there. */
+export const REAL_WITHIN = { tree: 165, bush: 95, low: 60 } as const;
+/** The last part of that distance, as a share, over which one takes over from the other. */
+export const HANDOVER = 0.12;
+
+/** What a card stands for. Creepers are always cards. */
+export function plantKind(card: number): keyof typeof REAL_WITHIN | 'vine' {
+  const kind = card % GLOW;
+  return kind < 4 ? 'tree' : kind === 8 || kind === 10 ? 'low' : kind < 10 ? 'bush' : 'vine';
+}
 
 /** Atlas rectangle of a card, matching CARDS in pipeline/blender/terrain/plants.py. */
 export function cardRect(card: number): [number, number, number, number] {
@@ -57,6 +71,10 @@ function crossedCards(): THREE.BufferGeometry {
 interface Host {
   rock: RockInstance;
   rows: PlantRow[];
+  /** How many of the rows are shown now. */
+  shown: number;
+  /** World places of the rows, worked out when someone first comes near. */
+  roots?: Float32Array;
 }
 
 /** Every tree, bush, fern and creeper in the terrain, in one draw call plus one for shadows. */
@@ -80,21 +98,27 @@ export class PlantCards extends THREE.Group {
     const hanging = attribute<'vec4'>('rect', 'vec4').z.lessThan(0.2);
     const free = hanging.select(float(1).sub(positionGeometry.y), positionGeometry.y);
     const phase = positionLocal.x.mul(0.05).add(positionLocal.z.mul(0.07));
-    const sway = vec3(sin(this.time.mul(1.3).add(phase)), 0, sin(this.time.mul(1.7).add(phase.mul(1.3))).mul(0.6)).mul(free.mul(free).mul(0.45));
+    // They lean with each gust that passes, swing back slowly, and tremble while it lasts
+    const blown = AIR.blow(positionLocal).mul(0.045).toVar(), strength = length(blown);
+    const swing = vec3(sin(this.time.mul(1.3).add(phase)), 0, sin(this.time.mul(1.7).add(phase.mul(1.3))).mul(0.6)).mul(strength.mul(0.55).add(0.12));
+    const tremble = vec3(sin(this.time.mul(9.1).add(positionLocal.y.mul(2.3))), sin(this.time.mul(7.3).add(positionLocal.x.mul(1.9))), sin(this.time.mul(8.3).add(positionLocal.z.mul(2.1)))).mul(strength.mul(0.1));
+    const sway = vec3(blown.x, strength.mul(-0.12), blown.y).add(swing).add(tremble).mul(free.mul(free));
 
-    const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.42 });
-    material.positionNode = positionLocal.add(sway);
+    const material = new FoliageMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.42 });
+    const root = attribute<'vec4'>('root', 'vec4');
+    const real = root.w.greaterThan(0).select(smoothstep(root.w.mul(1 - HANDOVER), root.w, length(root.xyz.sub(cameraPosition))), float(1));
+    material.positionNode = root.xyz.add(positionLocal.add(sway).sub(root.xyz).mul(real));
     // Darker at the root, where the crown shades itself.
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
     const leaf = image.rgb.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
-    material.colorNode = leaf.mul(0.62);
+    material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 6).mul(0.07);
+    const through = pow(max(dot(view, SUN.direction), 0), 5).mul(0.045).mul(LIGHT.sunShare(positionWorld));
     // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
     const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
-    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(SUN.colour).mul(through).add(leaf.mul(bounce(normalWorld)).mul(1.3)).add(glow);
+    material.emissiveNode = leaf.mul(vec3(0.95, 1.1, 0.5)).mul(SUN.colour).mul(through).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
     caster.opacityNode = alpha;
@@ -102,6 +126,7 @@ export class PlantCards extends THREE.Group {
     const build = (count: number, m: THREE.Material) => {
       const geometry = crossedCards();
       geometry.setAttribute('rect', new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
+      geometry.setAttribute('root', new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
       geometry.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2));
       const mesh = new THREE.InstancedMesh(geometry, m, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -117,7 +142,7 @@ export class PlantCards extends THREE.Group {
   }
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
-    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows })));
+    if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows, shown: 0 })));
   }
 
   /** Root and height of every plant that stands up, within a distance of a point. */
@@ -131,6 +156,25 @@ export class PlantCards extends THREE.Group {
       }
     }
     return out;
+  }
+
+  /** Every plant shown within reach of the camera that has a real shape to swap to: the row, its place and its distance. */
+  eachNear(camera: THREE.Vector3, visit: (row: PlantRow, x: number, y: number, z: number, distance: number, turn: number) => void): void {
+    const reach = REAL_WITHIN.tree;
+    for (const host of this.hosts) {
+      const { rock, rows, shown } = host;
+      if (!shown || rock.centre.distanceTo(camera) > rock.radius + reach) continue;
+      if (!host.roots) {
+        host.roots = new Float32Array(rows.length * 3);
+        rows.forEach(([, x, y, z], i) => local.set(x, y, z).applyMatrix4(rock.matrix).toArray(host.roots!, i * 3));
+      }
+      const turned = Math.atan2(rock.turn[1], rock.turn[0]);
+      for (let i = 0; i < shown; i++) {
+        const [x, y, z] = [host.roots[i * 3]!, host.roots[i * 3 + 1]!, host.roots[i * 3 + 2]!];
+        const distance = Math.hypot(x - camera.x, y - camera.y, z - camera.z);
+        if (distance < reach) visit(rows[i]!, x, y, z, distance, THREE.MathUtils.degToRad(rows[i]![5]) + turned);
+      }
+    }
   }
 
   /** Call after the rocks have been updated: it uses their distance and visibility. */
@@ -149,6 +193,7 @@ export class PlantCards extends THREE.Group {
       const { rock, rows } = this.hosts[i]!;
       const share = shares[i]! * squeeze;
       const count = Math.ceil(rows.length * share);
+      this.hosts[i]!.shown = share > 0 ? count : 0;
       const grow = Math.min(1.9, share ** -0.22);
       for (let k = 0; k < count && share > 0; k++) {
         place(this.drawn, shown++, rock, rows[k]!, grow);
@@ -172,6 +217,8 @@ function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, [card, 
   helper.scale.set((size * rect[2]) / rect[3], size, (size * rect[2]) / rect[3]);
   helper.updateMatrix();
   mesh.setMatrixAt(i, helper.matrix);
+  const what = plantKind(card);
+  (mesh.geometry.attributes.root as THREE.InstancedBufferAttribute).setXYZW(i, helper.position.x, helper.position.y, helper.position.z, what === 'vine' ? 0 : REAL_WITHIN[what]);
   (mesh.geometry.attributes.rect as THREE.InstancedBufferAttribute).setXYZW(i, ...rect);
   (mesh.geometry.attributes.look as THREE.InstancedBufferAttribute).setXY(i, bright, card >= GLOW ? 1 : 0);
 }
@@ -179,5 +226,5 @@ function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, [card, 
 function finish(mesh: THREE.InstancedMesh, count: number): void {
   mesh.count = count;
   mesh.visible = count > 0;
-  mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.rect!.needsUpdate = mesh.geometry.attributes.look!.needsUpdate = true;
+  mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.rect!.needsUpdate = mesh.geometry.attributes.root!.needsUpdate = mesh.geometry.attributes.look!.needsUpdate = true;
 }

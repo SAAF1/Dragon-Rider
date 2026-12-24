@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, instancedBufferAttribute, length, max, mix, mx_noise_float, normalize, positionWorld, pow, smoothstep, uniform, uv, varying, vec2, vec3,
+  attribute, cameraPosition, float, instancedBufferAttribute, length, mix, mx_noise_float, normalize, positionLocal, positionWorld, smoothstep, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 import { rng } from './noise';
 import type { Placement } from './assets';
 import type { Shore } from './shore';
-import { SUN } from '../rendering/sun';
+import { LIGHT } from '../light/surroundings';
 import { SWELL } from '../rendering/sea';
 
 /** A path from the lip to the foot, already clear of the rock. Worked out by scatter.py. */
@@ -26,7 +27,6 @@ const ROWS = 20;
 /** Every waterfall as one mesh of falling sheets, and one set of mist puffs. */
 export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water {
   const time = uniform(0);
-  const { direction: sun, colour: sunColour } = SUN;
   const random = rng(31);
   const position: number[] = [], normal: number[] = [], map: number[] = [], life: number[] = [], index: number[] = [];
   const puffs: number[] = [], puffLook: number[] = [];
@@ -101,23 +101,28 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water {
   const veil = mix(float(1.05), float(0.62), at.y);
   const water = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   const view = normalize(positionWorld.sub(cameraPosition));
-  const towardsSun = pow(max(dot(view, sun), 0), 4);
-  water.colorNode = mix(vec3(0.42, 0.6, 0.62), vec3(0.9, 0.95, 0.96), smoothstep(0.3, 0.8, body));
-  water.emissiveNode = vec3(0.75, 0.88, 0.92).mul(0.07).add(sunColour.mul(towardsSun.mul(0.09))).mul(body);
+  // White water is full of air: light goes in on every side, so it is bright in any shade, and its hollows are only a little darker and greener
+  water.colorNode = vec3(0, 0, 0);
+  water.emissiveNode = LIGHT.white(positionWorld, view as THREE.Node<'vec3'>).mul(mix(vec3(0.42, 0.58, 0.6), vec3(1.12, 1.12, 1.1), smoothstep(0.25, 0.8, body)));
   water.opacityNode = smoothstep(0.12, 0.72, body.mul(rim).mul(veil).add(rim.mul(0.08)))
     .mul(float(1).sub(smoothstep(0.66, 1, at.y).mul(at.w.oneMinus()))).mul(smoothstep(0, 0.02, at.y)).mul(0.94);
+  // The further it has fallen, the more the wind has of it
+  const fallen = attribute<'vec4'>('life', 'vec4').y;
+  water.positionNode = positionLocal.add(AIR.carried(positionLocal, fallen.mul(fallen).mul(0.42) as THREE.Node<'float'>));
   const sheets = new THREE.Mesh(geometry, water);
   sheets.renderOrder = 2;
 
   const mist = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
   const centre = new THREE.InstancedBufferAttribute(new Float32Array(puffs), 3);
   const look = instancedBufferAttribute<'vec3'>(new THREE.InstancedBufferAttribute(new Float32Array(puffLook), 3), 'vec3');
-  mist.positionNode = instancedBufferAttribute<'vec3'>(centre, 'vec3').add(vec3(0, time.mul(0.12).add(look.y).fract().mul(-6), 0));
-  mist.scaleNode = vec2(look.x);
+  // Each puff is thrown up, swells and drifts off down the wind before the next one takes its place
+  const foot = instancedBufferAttribute<'vec3'>(centre, 'vec3'), age = time.mul(0.11).add(look.y).fract();
+  mist.positionNode = foot.add(vec3(0, age.mul(look.x).mul(0.4).sub(3), 0)).add(AIR.carried(foot, age.mul(2.1) as THREE.Node<'float'>));
+  mist.scaleNode = vec2(look.x.mul(age.mul(0.9).add(0.6)));
   const disc = float(1).sub(smoothstep(0, 0.5, length(uv().sub(0.5))));
   const wisps = mx_noise_float(vec3(uv().mul(3.2).add(varying(look.y)), time.mul(0.25))).mul(0.5).add(0.55);
-  mist.colorNode = vec3(0.62, 0.66, 0.68).add(sunColour.mul(towardsSun.mul(0.12).add(0.035)));
-  mist.opacityNode = disc.mul(disc).mul(wisps).mul(varying(look.z));
+  mist.colorNode = LIGHT.white(positionWorld, view as THREE.Node<'vec3'>);
+  mist.opacityNode = disc.mul(disc).mul(wisps).mul(varying(look.z.mul(smoothstep(0, 0.18, age)).mul(smoothstep(1, 0.45, age)).mul(1.5)));
   const spray = new THREE.Sprite(mist);
   spray.count = puffs.length / 3;
   spray.frustumCulled = false;
@@ -166,7 +171,7 @@ export function buildSurf({ line }: Shore): Water {
     .add(mx_noise_float(vec3(uv().mul(17).add(seed), now.mul(4))).mul(0.4)).add(0.5);
   const shape = float(1).sub(smoothstep(0, 0.5, length(from)));
   const strength = smoothstep(0, 0.06, now).mul(float(1).sub(smoothstep(0.22, 0.8, now)));
-  material.colorNode = vec3(0.66, 0.71, 0.72).add((SUN.colour as unknown as THREE.Node<'vec3'>).mul(0.05));
+  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
   material.opacityNode = smoothstep(0.12, 0.95, drops.mul(shape).mul(1.5)).mul(strength).mul(0.72);
   const spray = new THREE.Sprite(material);
   spray.count = where.length / 3;

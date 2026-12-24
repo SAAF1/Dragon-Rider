@@ -2,7 +2,7 @@ import { NodeIO, type Document, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { flightPose, FlyingBody } from '../src/dragon/flight';
+import { flightPose, FlyingBody, steadyMotion } from '../src/dragon/flight';
 
 const STAGES = ['stage_0_hatchling', 'tier_1_scout', 'tier_2_soarer', 'tier_3_storm_apex'];
 const sides = (names: string[]) => names.flatMap((n) => [`${n}_L`, `${n}_R`]);
@@ -71,7 +71,7 @@ describe('Vael', () => {
 });
 
 describe('free flight', () => {
-  const level = { beat: 0.3, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
+  const level = { ...steadyMotion(), beat: 0.3 };
   const side = (turns: Record<string, number[]>, name: string) => turns[name]![1]!;
   it('is the plain flight pose when nothing special happens', () => {
     const plain = flightPose(level);

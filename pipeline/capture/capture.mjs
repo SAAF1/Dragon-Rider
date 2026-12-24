@@ -13,12 +13,13 @@ import { checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' } },
 });
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const { shots, extraViews, currentMilestone } = json('src/core/shots.json');
 const budgets = json('src/core/budgets.json');
-const all = [...shots, ...extraViews].filter((s) => !args.only || s.id === args.only);
+// --stray 1,2,3: views from random places, hours and weathers, one per number
+const all = args.stray ? args.stray.split(',').map((n) => ({ id: `stray_${n}`, stray: n, availableFrom: 0 })) : [...shots, ...extraViews].filter((s) => !args.only || s.id === args.only);
 if (!all.length) throw new Error(`No shot called ${args.only}`);
 
 const out = join(ROOT, args.out);
@@ -45,7 +46,7 @@ async function capture(shot) {
   page.on('pageerror', (e) => errors.push(String(e)));
   let probe = null;
   try {
-    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}`);
+    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}`);
     await page.waitForFunction(() => window.__DRAGONSKY__, null, { timeout: 240_000 });
     probe = await page.evaluate(() => window.__DRAGONSKY__ ?? null);
     await page.screenshot({ path: join(out, `${shot.id}.png`), timeout: 120_000 });

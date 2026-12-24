@@ -51,6 +51,6 @@ describe('settings', () => {
     expect(parseSettings(raw)).toEqual(DEFAULTS);
   });
   it('keeps valid values', () => {
-    expect(parseSettings('{"quality":"cinematic","invertPitch":true}')).toEqual({ quality: 'cinematic', invertPitch: true });
+    expect(parseSettings('{"quality":"cinematic","invertPitch":true}')).toEqual({ ...DEFAULTS, quality: 'cinematic', invertPitch: true });
   });
 });

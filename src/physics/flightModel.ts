@@ -18,8 +18,10 @@ export interface Pilot {
   tuck: number;
   /** 0..1: spread everything against the air to slow down. */
   flare: number;
+  /** Pressed: snap the wings and roll all the way round. */
+  gust: number;
 }
-export const idlePilot = (): Pilot => ({ pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 });
+export const idlePilot = (): Pilot => ({ pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0, gust: 0 });
 
 export interface FlightState {
   position: Vec3;
@@ -33,6 +35,22 @@ export interface FlightState {
   pitch: number;
   bank: number;
   bankRate: number;
+  /** The bank that the dragon is rolling towards. */
+  bankAim: number;
+  /** Radians per second. The body has weight, so it takes a moment to start and to stop turning. */
+  headingRate: number;
+  pitchRate: number;
+  /** A push that the dragon has taken and has not yet moved with, in m/s. */
+  shove: Vec3;
+  /** The same for rolling, in radians per second. */
+  twist: number;
+  /** 1 just after a hard blow, fading to 0. Until then the wings do less of what the pilot asks. */
+  stagger: number;
+  /** Radians rolled in a full roll about the length of the body, on top of the bank. See rollOver. */
+  spin: number;
+  /** The side it rolls to, 1 for right, or 0 when it does not; and 0..1 for how far along it is. */
+  spinSide: number;
+  spinShare: number;
   /** The climb angle that the pilot's hand asks for right now, in radians. */
   aim: number;
   /** Wingbeats since the start; the fraction is the place in the beat, as in dragon/flight.ts. */
@@ -94,7 +112,8 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 export function startFlight(position: Vec3, heading: number, airspeed: number): FlightState {
   return {
     position: { ...position }, air: { x: Math.sin(heading) * airspeed, y: 0, z: Math.cos(heading) * airspeed }, wind: { x: 0, y: 0, z: 0 },
-    heading, pitch: 0, bank: 0, bankRate: 0, aim: 0, beat: 0, effort: 1, tuck: 0, flare: 0, stall: 0, load: 1, airspeed,
+    heading, pitch: 0, bank: 0, bankRate: 0, bankAim: 0, headingRate: 0, pitchRate: 0, shove: { x: 0, y: 0, z: 0 }, twist: 0, stagger: 0, spin: 0, spinSide: 0, spinShare: 0,
+    aim: 0, beat: 0, effort: 1, tuck: 0, flare: 0, stall: 0, load: 1, airspeed,
   };
 }
 
@@ -130,11 +149,27 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   const pawing = s.effort * density * G * 0.85 * clamp(1 - speed / 20, 0, 1);
   const most = Math.min(grip + pawing, T.maxLoad * G);
 
+  // A blow moves the body over a moment, not at once, and takes the wings some time to get over
+  const taken = ease(16, dt);
+  air.x += s.shove.x * taken; air.y += s.shove.y * taken; air.z += s.shove.z * taken;
+  s.shove.x *= 1 - taken; s.shove.y *= 1 - taken; s.shove.z *= 1 - taken;
+  s.bankRate += s.twist * taken;
+  s.twist *= 1 - taken;
+  s.stagger *= 1 - ease(1.9, dt);
+  const hold = 1 - 0.55 * s.stagger;
+  if (s.spinSide) {
+    s.spinShare += dt / ROLL_TIME;
+    if (s.spinShare >= 1) s.spinSide = s.spinShare = 0;
+    const p = s.spinShare;
+    s.spin = s.spinSide * Math.PI * 2 * p * p * p * (p * (p * 6 - 15) + 10);
+  }
+
   // Bank, never steeper than the wings can carry unless they are folded
   const carry = Math.acos(clamp(G / Math.max(most * 0.92, G), 0, 1));
   const bankGoal = clamp(pilot.roll, -1, 1) * Math.min(T.bank, Math.max(carry, 14 * DEG));
-  const spring = 15;
-  s.bankRate += ((bankGoal - s.bank) * spring - s.bankRate * 2 * Math.sqrt(spring) * 0.95) * dt;
+  s.bankAim += (bankGoal - s.bankAim) * ease(10, dt);
+  const spring = 19 * hold * hold;
+  s.bankRate += ((s.bankAim - s.bank) * spring - s.bankRate * 2 * Math.sqrt(spring) * 0.95) * dt;
   s.bank += s.bankRate * dt;
 
   // The climb angle asked for. Folding the wings alone tips into a dive; a stall drops the nose.
@@ -162,7 +197,9 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   // Beating: as asked, or just enough to hold cruising speed when not gliding down, or to keep out of a stall
   const holding = Math.max(s.aim > -5 * DEG ? clamp((T.cruise - speed) / 5, 0, 1) * 0.6 : 0, clamp((16 - speed) / 4, 0, 1) * 0.6);
   const backing = s.flare * clamp((15 - speed) / 5, 0, 1) * 0.8;
-  const effort = Math.max(clamp(pilot.beat, 0, 1), holding * (1 - s.flare), backing) * (1 - 0.9 * s.tuck) * T.beats;
+  // Hard beats to catch itself after a blow
+  const saving = clamp(s.stagger * 2.4, 0, 1) * clamp((0.85 - s.stagger) * 6, 0, 1);
+  const effort = Math.max(clamp(pilot.beat, 0, 1), holding * (1 - s.flare), backing, saving) * (1 - 0.9 * s.tuck) * T.beats;
   s.effort += (effort - s.effort) * ease(effort > s.effort ? 5 : 2.2, dt);
   s.beat += (0.5 + 0.55 * s.effort + 0.25 * clamp((18 - speed) / 12, 0, 1) * s.effort) * dt;
   const phase = s.beat - Math.floor(s.beat);
@@ -191,8 +228,34 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
 
   // The body follows the path, with the nose above it by the angle of attack
   const attack = clamp(lift / Math.max(grip, G * 0.5), -0.5, 1) * 13 * DEG * (1 - 0.7 * s.tuck) + s.flare * 24 * DEG;
-  s.pitch += clamp((path + attack - s.pitch) * 6, -2.6, 2.6) * dt;
-  if (flat > 0.2) s.heading += clamp(wrap(Math.atan2(air.x, air.z) - s.heading) * 9, -3.4, 3.4) * dt;
+  s.pitchRate += (clamp((path + attack - s.pitch) * 6, -2.6, 2.6) - s.pitchRate) * ease(16, dt);
+  s.pitch += s.pitchRate * dt;
+  const turn = flat > 0.2 ? clamp(wrap(Math.atan2(air.x, air.z) - s.heading) * 9, -3.4, 3.4) : 0;
+  s.headingRate += (turn - s.headingRate) * ease(20, dt);
+  s.heading += s.headingRate * dt;
+}
+
+/** Seconds for one full roll. */
+const ROLL_TIME = 0.95;
+
+/** Roll once all the way round to one side, 1 for right, sliding that way as it goes. False if it is rolling already. */
+export function rollOver(s: FlightState, side: 1 | -1): boolean {
+  if (s.spinSide || s.stagger > 0.5) return false;
+  s.spinSide = side;
+  s.spinShare = 0;
+  s.shove.x += -Math.cos(s.heading) * side * 11;
+  s.shove.z += Math.sin(s.heading) * side * 11;
+  s.shove.y += 1.5;
+  return true;
+}
+
+/** Take a blow that pushes the dragon by x, y, z in m/s over the ground. strength, 0..1, is how much it shakes it. */
+export function takeBlow(s: FlightState, x: number, y: number, z: number, strength: number): void {
+  s.shove.x += x; s.shove.y += y; s.shove.z += z;
+  const size = Math.max(Math.hypot(x, y, z), 1e-6);
+  // The struck side goes up, so a push to the right rolls it to the right
+  s.twist += ((-Math.cos(s.heading) * x + Math.sin(s.heading) * z) / size) * strength * 2.6;
+  s.stagger = Math.max(s.stagger, Math.min(strength, 1));
 }
 
 /** An angle brought into -pi..pi. */

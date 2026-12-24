@@ -36,7 +36,7 @@ export class RockLods extends THREE.Group {
   private readonly casters: THREE.InstancedMesh[] = [];
   private assigned = '';
 
-  constructor(gltf: GLTF, name: string, placements: Placement[], material: THREE.MeshStandardNodeMaterial) {
+  constructor(gltf: GLTF, name: string, placements: Placement[], material: THREE.MeshStandardNodeMaterial, /** The same rock, as closeRock.ts draws it. */ readonly closeMaterial: THREE.MeshStandardNodeMaterial) {
     super();
     gltf.scene.updateMatrixWorld(true);
     // Simplified casters sit slightly inside the rock, or they would shade the finer surface.

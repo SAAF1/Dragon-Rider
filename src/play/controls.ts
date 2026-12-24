@@ -9,6 +9,7 @@ export const KEYS = {
   beat: ['Space'],
   tuck: ['ShiftLeft', 'ShiftRight'],
   flare: ['KeyE'],
+  gust: ['KeyQ'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -36,7 +37,7 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], pause: 9 } as const;
+const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], pause: 9 } as const;
 const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
 const LOOK = { mouse: 0.0024, stick: 2.8 };
@@ -179,7 +180,7 @@ export class Controls {
     const pad = this.poll();
     this.tapped.clear();
     this.look.x = this.look.y = 0;
-    if (!this.active) return Object.assign(pilot, { pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 });
+    if (!this.active) return Object.assign(pilot, idlePilot());
 
     const axis = (now: number, goal: number) => now + Math.max(-dt * 5, Math.min(dt * 5, goal - now));
     keys.x = axis(keys.x, +held.has('right') - +held.has('left'));
@@ -193,6 +194,7 @@ export class Controls {
     pilot.beat = Math.max(+(held.has('beat') || mouse.beat), button(PAD.beat));
     pilot.tuck = Math.max(+(held.has('tuck') || mouse.tuck), button(PAD.tuck));
     pilot.flare = Math.max(+held.has('flare'), button(PAD.flare));
+    pilot.gust = Math.max(+held.has('gust'), button(PAD.gust));
     return pilot;
   }
 
