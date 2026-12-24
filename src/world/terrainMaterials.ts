@@ -4,7 +4,7 @@ import {
   normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
-import { CHIP, CLOSE_REACH, CLOSE_TILE } from './closeRock';
+import { CHIP, CLOSE, CLOSE_TILE } from './closeRock';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
 import { SUN } from '../rendering/sun';
@@ -199,7 +199,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   material.roughnessNode = mix(material.roughnessNode as unknown as THREE.Node<'float'>, float(0.85), wave.white);
   if (close) {
     // It grows out of the coarse rock as the camera comes near, and lies just under its skin before that
-    const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
+    const grown = smoothstep(CLOSE.reach, CLOSE.reach.mul(0.62), length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
   // The moss that glows sits deep in the hollows. It needs a crack, a damp spot and the dark all at once, so it runs in thin broken veins. Only

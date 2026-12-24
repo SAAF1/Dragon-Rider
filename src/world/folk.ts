@@ -101,7 +101,7 @@ const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), other = new THREE.M
 const turnTo = (from: number, to: number, most: number) => from + THREE.MathUtils.clamp(Math.atan2(Math.sin(to - from), Math.cos(to - from)), -most, most);
 
 /** What villagers take notice of. The game writes it, once per picture. */
-export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean } = { raid: false };
+export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean; /** Somebody who speaks to everyone. */ talk?: THREE.Vector3 | undefined } = { raid: false };
 /** Metres at which a dragon overhead stops the work. */
 const STARTLES = 85;
 
@@ -161,8 +161,14 @@ export class Folk extends THREE.Group {
     this.last = time;
     // Whoever is too far off to be seen as a person goes on later from where they were
     for (const p of this.people) if (p.body.position.distanceTo(camera.position) < 330) this.live(p, dt, time);
-    for (const herd of this.herds) herd.update(dt, camera);
+    for (const herd of this.herds) {
+      // In a talk somebody else is the one to look at
+      herd.finest = HEED.talk ? 1 : 0;
+      herd.update(dt, camera);
+    }
     this.hand(camera);
+    // The shadow of a bucket is not worth a draw call while faces fill the picture
+    for (const mesh of this.held.values()) mesh.castShadow = !HEED.talk;
   }
 
   private live(p: Person, dt: number, time: number): void {
@@ -193,6 +199,13 @@ export class Folk extends THREE.Group {
     if (p.startled > 0 && dragon && !seated) {
       body.heading = turnTo(body.heading, Math.atan2(dragon.x - body.position.x, dragon.z - body.position.z), dt * 3.2);
       return body.play(round?.holds && round.holds !== 'bucket' ? 'carry_still' : seed > 0.8 ? 'wave' : 'look_up', { fade: 0.4 });
+    }
+    // Whoever stands near a talk leaves the work and listens
+    const { talk } = HEED;
+    if (talk && talk.distanceTo(body.position) < 13 && !seated) {
+      const way = Math.atan2(talk.x - body.position.x, talk.z - body.position.z);
+      body.heading = turnTo(body.heading, way, dt * (1.2 + seed * 1.6));
+      return body.play(round?.holds && round.holds !== 'bucket' ? 'carry_still' : seed > 0.35 ? 'listen' : 'idle', { rate: 0.85 + seed * 0.3, fade: 0.6 });
     }
     if (post) {
       body.position.copy(post.at);

@@ -395,6 +395,11 @@ export class Dragon implements WorldPart {
     this.pose(turns);
   }
 
+  /** Show one level of detail while standing. */
+  detail(level: number): void {
+    this.levels.forEach((node, i) => { node.visible = i === Math.min(level, this.levels.length - 1); });
+  }
+
   update(camera: THREE.Camera, time: number): void {
     if (this.body || this.standing) this.chooseLevel(camera);
     if (!this.placement) return;
