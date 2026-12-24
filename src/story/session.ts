@@ -111,7 +111,7 @@ export class StorySession {
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
       bars: stage.score,
       watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
-      flying: !filmed && state && { speed: state.airspeed, height: state.position.y },
+      flying: !filmed && state && { speed: state.airspeed, height: state.position.y }, rivals: this.fightHud.seen,
     }, this.camera, dt);
     this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();

@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
-import { el, svg, words } from './dom';
+import { el, named, svg, words } from './dom';
+import { floor } from './floor';
 import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
 import { icon } from './icons';
 import { caps, perDevicePrompt, Prompt } from './prompts';
@@ -18,7 +19,9 @@ export interface HudState {
   quiet: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number } | false | undefined;
-  /** Who is in a fight, and how much each has left, 0..1. */
+  /** Where rivals are on the screen, from FightHud. */
+  rivals?: readonly Seen[];
+  /** Who is ahead in a friendly bout, and how much each has left, 0..1. */
   bars?: readonly Bar[];
   /** On the sly: whether light is about, and how sure the watch is, 0..1. */
   watch?: { near: boolean; seen: number };
@@ -27,7 +30,9 @@ export interface Bar { name: CopyKey; left: number; foe: boolean }
 
 const NOTICE_FOR = 3.2;
 /** How long the mission stays in the corner before it steps back, in seconds. */
-const MISSION_FOR = 9;
+const MISSION_FOR = 6;
+/** News that could not be told for this long is old. */
+const STALE = 8;
 /** Reading time for a line of speech, in seconds. */
 export const lineSeconds = (text: string): number => 1.6 + text.length * 0.052;
 const DANGERS: ReadonlySet<CopyKey> = new Set<CopyKey>(['combat.incoming', 'hud.stall_warning', 'hud.pull_up_warning', 'hud.downdraft_warning', 'hud.spotted', 'hud.stealth_alert']);
@@ -73,7 +78,7 @@ export class StoryHud {
   private readonly missionFade: Fade;
   private missionLeft = 0;
   private readonly notices = new Notices();
-  private readonly news: { key: CopyKey; left: number }[] = [];
+  private readonly news: { key: CopyKey; left: number; waited: number }[] = [];
   private readonly speech = el('p', 'speech');
   private readonly speechFade: Fade;
   private readonly prompt = new Prompt();
@@ -94,9 +99,17 @@ export class StoryHud {
   private lineLeft = 0;
   /** The line that is being spoken. Its end says by whom. */
   line?: CopyKey | undefined;
-  private readonly bars = el('div', 'bout');
-  private readonly wary = el('i');
-  private readonly eye = el('div', 'eye', undefined, el('span', 'calm', 'hud.hidden'), el('span', 'alert', 'hud.stealth_alert'), el('b', '', undefined, this.wary));
+  private readonly bout = el('div', 'bout');
+  private readonly boutFade: Fade;
+  private boutBars: Meter[] = [];
+  private boutNames = '';
+  private readonly sure = new Meter('sure', 'hud.spotted');
+  private readonly sureFade = new Fade(this.sure.node);
+  private readonly eyeOpen = new Fade(icon('eye'));
+  private readonly eyeShut = new Fade(icon('lid'), true);
+  private readonly eye = named(el('div', 'eye', undefined, el('div', '', undefined, this.eyeOpen.node as HTMLElement, this.eyeShut.node as HTMLElement), this.sure.node), 'hud.hidden');
+  private readonly eyeFade: Fade;
+  private lit = false;
 
   private cardLeft = 0;
   private tallied = '';
@@ -108,8 +121,10 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bars, this.notices.node, low, side, this.curtain, this.card));
-    this.eye.hidden = true;
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.notices.node, low, side, this.curtain, this.card));
+    this.eye.setAttribute('role', 'img');
+    this.eyeFade = new Fade(this.eye);
+    this.boutFade = new Fade(this.bout);
     this.missionFade = new Fade(this.mission);
     this.speechFade = new Fade(this.speech);
     this.tallyFade = new Fade(this.tally);
@@ -121,6 +136,7 @@ export class StoryHud {
   }
 
   dispose(): void {
+    floor.clear();
     this.stopSpark();
     this.prompt.dispose();
     this.shy.dispose();
@@ -140,15 +156,14 @@ export class StoryHud {
   title(key: CopyKey, seconds: number): void {
     this.card.textContent = t(key);
     this.cardLeft = seconds;
-    // The mission waits until the title has gone
-    this.missionLeft = MISSION_FOR + seconds;
+    this.missionLeft = MISSION_FOR;
   }
 
   tell(key: CopyKey): void {
     // The mission in the corner already says that it is new
     if (key === 'hud.objective_new') return;
     if (DANGERS.has(key)) this.news.length = 0;
-    if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR });
+    if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR, waited: 0 });
   }
 
   /** Lines wait for each other. */
@@ -186,11 +201,16 @@ export class StoryHud {
 
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     const { curtain, quiet } = state, covered = curtain > 0.5;
-    this.lineLeft -= dt;
+    // One thing to read at a time: whoever has the floor is seen, and only then does its time run
+    const titled = floor.ask('card', this.cardLeft > 0);
+    if (titled) this.cardLeft -= dt;
+    this.cardFade.set(titled && this.cardLeft > 0);
+
+    if (this.lineLeft > 0 && floor.has('speech')) this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
-      const next = this.queue.shift();
+      // Nobody begins to speak before the title of the act has gone: shots and gestures follow the speaker
+      const next = this.cardLeft > 0 ? undefined : this.queue.shift();
       this.line = next;
-      this.speechFade.set(!!next);
       this.speaker = '';
       if (next) {
         // The end of a line's key says who speaks: 01_kael
@@ -200,41 +220,59 @@ export class StoryHud {
         this.speaker = who.slice(who.indexOf('.') + 1);
       }
     }
-    const [news] = this.news;
-    this.notices.show(quiet ? undefined : news?.key, news && DANGERS.has(news.key) ? 'danger' : 'news');
-    if (news && (news.left -= dt) <= 0) this.news.shift();
-    this.cardLeft -= dt;
-    this.cardFade.set(this.cardLeft > 0);
-    if (!covered && !quiet && this.cardLeft <= 0) this.missionLeft -= dt;
-    this.missionFade.set(this.missionLeft > 0 && !quiet && !covered && this.cardLeft <= 0);
+    this.speechFade.set(floor.ask('speech', this.lineLeft > 0));
+
+    const [news] = this.news, danger = !!news && DANGERS.has(news.key);
+    const warned = floor.ask('warning', danger && !quiet), told = floor.ask('news', !!news && !danger && !quiet);
+    this.notices.show(news && !quiet && (danger || told) ? news.key : undefined, danger ? 'danger' : 'news', danger ? warned : told);
+    if (news && (danger || told ? (news.left -= dt) <= 0 : (news.waited += dt) > STALE)) this.news.shift();
+
+    const guided = floor.ask('mission', this.missionLeft > 0 && !quiet && !covered);
+    if (guided) this.missionLeft -= dt;
+    this.missionFade.set(guided);
+
     this.curtain.style.opacity = curtain.toFixed(2);
     if (this.misty && curtain < 0.55) this.card.classList.remove('dark');
     if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
     const { hint } = state;
     this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
-    this.prompt.tick(dt);
+    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted));
+    floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
-    this.showBars(quiet ? undefined : state.bars);
-    this.eye.hidden = quiet || !state.watch;
-    if (state.watch) {
-      this.eye.classList.toggle('near', state.watch.near || state.watch.seen > 0);
-      this.wary.style.width = `${Math.round(state.watch.seen * 100)}%`;
-    }
+    this.showBout(quiet ? undefined : state.bars);
+    this.showWatch(quiet || covered ? undefined : state.watch);
     this.instruments.show(quiet || covered ? undefined : state.flying || undefined, dt);
-    this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
+    this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera, state.rivals);
   }
 
-  private showBars(bars: readonly Bar[] = []): void {
-    this.bars.hidden = !bars.length;
-    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
-    bars.forEach(({ left }, i) => {
-      const row = this.bars.children[i] as HTMLElement;
-      row.classList.toggle('beaten', left <= 0);
-      row.classList.toggle('low', left < 0.35);
-      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
-    });
+  /** Astrid's strength on one side and Vael's on the other, as at a fencing match. */
+  private showBout(bars: readonly Bar[] | undefined): void {
+    this.boutFade.set(!!bars?.length);
+    if (!bars) return;
+    const names = bars.map((b) => b.name).join();
+    if (names !== this.boutNames) {
+      this.boutNames = names;
+      this.boutBars = bars.map((b) => new Meter(b.foe ? 'foe' : 'own', b.name));
+      this.bout.replaceChildren(...bars.map((b, i) => el('div', b.foe ? 'theirs' : 'ours', undefined, el('span', '', b.name), this.boutBars[i]!.node)));
+    }
+    bars.forEach(({ left }, i) => this.boutBars[i]!.set(left, 0.35));
   }
 
+  /** The eye of the watch: shut while nobody looks, open while light is near, with how sure they are below it. */
+  private showWatch(watch: HudState['watch']): void {
+    this.eyeFade.set(!!watch);
+    if (!watch) { this.lit = false; return; }
+    const near = watch.near || watch.seen > 0;
+    if (near && !this.lit) this.tell('hud.stealth_alert');
+    if (near !== this.lit) {
+      this.lit = near;
+      this.eyeOpen.set(near);
+      this.eyeShut.set(!near);
+      named(this.eye, near ? 'hud.stealth_alert' : 'hud.hidden');
+    }
+    this.sure.set(watch.seen, 0);
+    this.sureFade.set(watch.seen > 0);
+  }
 
   private showTally(tally: Tally | undefined): void {
     this.tallyFade.set(!!tally);
@@ -248,13 +286,14 @@ export class StoryHud {
     this.counts.replaceChildren(row('lynx', tally.of, tally.gone), row('egg', tally.lives, tally.jostles));
   }
 
-  private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {
+  private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera, rivals: readonly Seen[] = []): void {
     while (this.marks.length < marks.length) this.field.append(this.marks[this.marks.push(new WorldMark()) - 1]!.node);
     this.seen.length = 0;
     this.marks.forEach((node, i) => {
       node.show(marks[i], camera);
       if (marks[i]) this.seen.push(node.seen);
     });
+    this.seen.push(...rivals);
     this.shy.check(this.seen);
   }
 }

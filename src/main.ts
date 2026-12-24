@@ -23,7 +23,7 @@ import { Leap } from './play/leap';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { ACTS, FIRST_SCENE, SCENES, StorySession } from './story/session';
-import { loadProgress } from './story/save';
+import { loadProgress, Winnings } from './story/save';
 import { Stage } from './story/stage';
 import { FightHud } from './ui/fightHud';
 import { flightHud } from './ui/flightScreens';
@@ -315,12 +315,16 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       begin: (from) => void tell(from ?? FIRST_SCENE),
       resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
       ...(hasRoost(scene) && { roost: () => {
-        const state = roostOf(scene);
+        let state = roostOf(saved!);
         const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
         if (!roost.active) look(undefined);
         roost.look('roost');
         openRoost(ui, {
-          state: () => state, fit: () => state,
+          state: () => state,
+          fit: (gear) => {
+            new Winnings(scene!).buy(gear);
+            return state = roostOf(loadProgress() ?? undefined);
+          },
           preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
         }, () => roost.look('title'));
       } }),
@@ -514,7 +518,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
   // The key left of 1 shows pictures per second and pixels per point of the screen
   const meter = document.createElement('output');
-  meter.className = 'meter';
+  meter.className = 'pace';
   meter.hidden = true;
   ui.after(meter);
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) meter.hidden = !meter.hidden; });
