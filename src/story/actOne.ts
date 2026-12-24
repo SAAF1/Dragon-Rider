@@ -17,7 +17,7 @@ const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
 const entrance = LEDGE.at(-31, 0, 3.5);
-const edge = LEDGE.at(GAP.from - 2, 0, 1.6);
+const edge = LEDGE.at(GAP.from - 2, 0, 2.9);
 const across = LEDGE.at(GAP.to + 2.6, 0, 2.2);
 const hold = { at: LEDGE.at(GAP.to + 2.2, 4.6, 0.6), to: across, reach: 14 };
 const pack = LEDGE.at(NEST_AT.x + 4.4, 0, NEST_AT.z + 3.4);
@@ -204,7 +204,7 @@ const a1_hatch: Scene<Stage> = {
           // Down to its height, slowly
           w.hero.still = 'kneel';
           w.hero.walker.put(seat, Math.PI);
-          w.hero.camera.shot = { from: g(1.3, 0.6, 2.35), at: g(0.03, 0.36, 1.72) };
+          w.hero.camera.shot = { from: g(1.02, 0.6, 2.45), at: g(0, 0.33, 1.5) };
         }
         if (t > 1.6 && t < 1.7) w.chick.goal = hatched;
         w.chick.wants.crouch = t > 1.6 ? 0 : 1;
@@ -225,7 +225,7 @@ const a1_hatch: Scene<Stage> = {
         w.chick.wants.peck = sneeze > 0 && sneeze < 0.25 ? 1 : 0;
         w.chick.wants.shake = sneeze > 0.35 && sneeze < 0.8 ? 0.6 : 0;
         if (sneeze >= 0 && sneeze < dt) {
-          w.spark(w.chick.mouth(new THREE.Vector3()), 46, 1.5);
+          w.spark(w.chick.mouth(new THREE.Vector3()), 60, 1.3);
           w.sounds.play('sneeze');
         }
       },

@@ -92,7 +92,7 @@ export class StorySession {
       goal: goal && flat(goal),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
-      cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
+      camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
     };
   }
 

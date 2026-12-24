@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { CopyKey } from '../src/core/copy';
 import { Collider } from '../src/physics/collider';
-import { GLIDER, idlePilot, startFlight, STEP, stepFlight } from '../src/physics/flightModel';
+import { GLIDER, idlePilot, startFlight, STEP, stepFlight, wrap } from '../src/physics/flightModel';
 import { WALK, Walker, type Wish } from '../src/physics/walker';
+import { DECK, LEDGE, SHELTER, UPDRAFTS } from '../src/story/places';
+import { LANDING } from '../src/story/sets';
+import { stillAir, windAt } from '../src/physics/wind';
 import { FIGHT, LynxFight, type Flat } from '../src/story/lynxFight';
 import { Runner, type Host, type Scene } from '../src/story/runner';
 import { parseProgress } from '../src/story/save';
+
+const landingSpot = LEDGE.at(LANDING.x, 0, LANDING.z);
 
 describe('scene runner', () => {
   interface Toy { x: number; dead: boolean; log: string[] }
@@ -157,6 +162,33 @@ describe('glider', () => {
   });
   it('rises in an updraft', () => {
     expect(glide(20, 0, 6).position.y).toBeGreaterThan(1040);
+  });
+});
+
+describe('the glide from the deck to the ledge', () => {
+  const [x, y, z] = [landingSpot.x, landingSpot.y, landingSpot.z];
+  /** Steer straight at the ledge, and dive only to lose height that is left over. Returns the height above the ledge on arrival. */
+  const arrive = (startsAt: number, thermals = [...UPDRAFTS, SHELTER], steer = 1) => {
+    const s = startFlight({ x: DECK.rail.x, y: startsAt, z: DECK.rail.z + 3 }, DECK.heading, 11);
+    const air = stillAir();
+    for (let t = 0; t < 120; t += STEP) {
+      const d = Math.hypot(x - s.position.x, z - s.position.z);
+      if (d < 10) return s.position.y - y;
+      const off = wrap(Math.atan2(x - s.position.x, z - s.position.z) - s.heading);
+      const high = s.position.y - y > 5 + d * 0.2;
+      windAt(s.position, air, thermals, []);
+      stepFlight(s, { ...idlePilot(), roll: Math.max(-1, Math.min(1, -off * 5 * steer)), pitch: high ? -0.6 : 0, flare: d < 40 && high ? 1 : 0 }, air.wind, 200, GLIDER);
+    }
+    return -999;
+  };
+  it('reaches the ledge from a late opening, and not too high from an early one', () => {
+    for (const from of [283, 275, 262]) {
+      expect(arrive(from)).toBeGreaterThan(-1);
+      expect(arrive(from)).toBeLessThan(14);
+    }
+  });
+  it('needs the updrafts', () => {
+    expect(arrive(275, [])).toBeLessThan(-8);
   });
 });
 

@@ -172,7 +172,7 @@ export function sowLedge(set: Set, solids: Collider): void {
     const x = inner ? 8 + random() * 34 : -48 + random() * 54;
     return set.site.at(x, 0.1 + random() ** 2 * 7, -9 + random() * (inner ? 11 : 8));
   });
-  const moss = lumenMoss(solids, points, 2.4, 0.22);
+  const moss = lumenMoss(solids, points, 2.4, 0.14);
   // Placed in world metres, so take the set's own place out again
   moss.applyMatrix4(set.object.matrixWorld.clone().invert());
   set.object.add(moss);

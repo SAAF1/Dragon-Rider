@@ -28,7 +28,7 @@ export interface StageParts {
   world: THREE.Object3D;
 }
 
-const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.5, 1.5, 4);
+const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
 /** The hum can be heard this far away. */
 const HEARD = 420;
@@ -221,7 +221,7 @@ export class Stage {
   }
 
   spark(at: THREE.Vector3, n: number, spread: number): void {
-    this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.45, 0.018);
+    this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
   }
 
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */

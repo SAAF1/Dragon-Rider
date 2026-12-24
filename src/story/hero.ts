@@ -15,7 +15,7 @@ import type { Act } from './puppet';
 const PILOT = 0.8, HANG = 0.75;
 /** Slowest the glider leaves a deck. */
 const LAUNCH = 11;
-const HOOK = { fly: 0.28, swing: 1.05, sag: 1.4 };
+const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
 
 export interface Hold { /** Where the hook bites. */ at: THREE.Vector3; /** Where Kael lands. */ to: THREE.Vector3; /** Metres from which it can be thrown. */ reach: number }
@@ -203,9 +203,8 @@ export class Hero {
     this.rope += dt;
     const t = Math.min(Math.max(this.rope - HOOK.fly, 0) / HOOK.swing, 1);
     const along = t * t * (3 - 2 * t);
-    // A dip and a rise, as on a swing
     this.position.lerpVectors(this.ropeFrom, to, along);
-    this.position.y += Math.sin(along * Math.PI) * -HOOK.sag * (1 - along) + Math.sin(along * Math.PI) * 0.9 * along;
+    this.position.y += Math.sin(along * Math.PI) * HOOK.rise;
     this.camera.update(this.position, this.heading, 0.6, feet.turn, feet.tilt, dt);
     if (t < 1) return;
     this.mode = 'walk';

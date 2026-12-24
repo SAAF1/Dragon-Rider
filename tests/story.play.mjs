@@ -49,6 +49,7 @@ const LEGS = {
       const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
       if (n.at.y - n.goal.y > 6 + d * 0.2) keys.push('KeyS');
       if (d < 35 && n.at.y > n.goal.y + 2) keys.push('KeyE');
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), d.toFixed(0), n.at.y.toFixed(0), n.flight.speed.toFixed(0), n.flight.lift.toFixed(2), keys.join());
       await hold(...keys);
       if (d < 130 && !near) { near = true; await picture('hum_glide'); }
     });
@@ -189,7 +190,7 @@ async function play(leg) {
       const next = await read();
       if (!next) break; // back on the title screen
       s = next;
-      if (s.phase === 'playing') worst.camera = Math.min(worst.camera, s.cameraClear);
+      if (s.phase === 'playing' && s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
       worst.triangles = Math.max(worst.triangles, s.triangles);
       worst.drawCalls = Math.max(worst.drawCalls, s.drawCalls);
     }
@@ -212,7 +213,7 @@ async function play(leg) {
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
     await page.setViewportSize(SMALL);
-    await pace(2, 6);
+    await pace(2, 12);
   };
   try {
     await page.addInitScript((scene) => {
@@ -230,11 +231,11 @@ async function play(leg) {
     // The software renderer builds every shader on the first few frames
     await pace(0, 1);
     await settle(4);
-    await pace(2, 6);
+    await pace(2, 12);
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && s.grounded, `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
-    check(worst.camera > 0.15, `camera stays out of rock (closest ${worst.camera.toFixed(2)} m)`);
+    check(worst.camera > 0.15, `camera stays out of rock (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
   } catch (e) {
     console.log(`FAILED  ${leg}: ${e}`);
