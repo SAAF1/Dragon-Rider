@@ -5,6 +5,9 @@ import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
 export const CLOSE_TILE = 17;
 const DEPTH = 1.5;
+/** The same scan once more on top, this much smaller and flatter: the stones that the big blocks are broken into. */
+export const CHIP = 3.7;
+const CHIP_DEPTH = 0.34;
 /** The scan's height map: this many samples each way. */
 export const HEIGHTS = 512;
 /** Rock is cut into cells this wide. The ones within REACH of the camera are rebuilt from finer triangles. */
@@ -26,9 +29,9 @@ interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeomet
 export interface Near { print: Footprint; centre: THREE.Vector3; radius: number }
 
 /** How far the scanned cliff stands out at a place, 0..1. Matches triplanar() in terrainMaterials.ts, with weights from the smooth normal. */
-export function heightAt(map: Uint8Array, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+export function heightAt(map: Uint8Array, x: number, y: number, z: number, nx: number, ny: number, nz: number, tile = CLOSE_TILE): number {
   const read = (u: number, v: number) => {
-    const p = (u / CLOSE_TILE) * HEIGHTS - 0.5, q = (v / CLOSE_TILE) * HEIGHTS - 0.5, i = Math.floor(p), j = Math.floor(q), a = p - i, b = q - j;
+    const p = (u / tile) * HEIGHTS - 0.5, q = (v / tile) * HEIGHTS - 0.5, i = Math.floor(p), j = Math.floor(q), a = p - i, b = q - j;
     const m = HEIGHTS - 1, top = (j & m) * HEIGHTS, low = ((j + 1) & m) * HEIGHTS, left = i & m, right = (i + 1) & m;
     return (map[top + left]! * (1 - a) + map[top + right]! * a) * (1 - b) + (map[low + left]! * (1 - a) + map[low + right]! * a) * b;
   };
@@ -48,8 +51,8 @@ const SKIN = 0.03;
 export const reliefOf = (matrix: THREE.Matrix4): number => Math.min(matrix.getMaxScaleOnAxis() * 3.5, 1);
 
 /** How far the finished surface stands above the coarse one, for whatever has to stand on it. */
-export function closeRise(map: Uint8Array, x: number, y: number, z: number, nx: number, ny: number, nz: number, relief: number, prints: readonly Footprint[]): number {
-  let rise = heightAt(map, x, y, z, nx, ny, nz) * DEPTH * relief * smooth(CLOSE_ROCK_BELOW, 0.5, ny);
+export function closeRise(map: Uint8Array, x: number, y: number, z: number, nx: number, ny: number, nz: number, relief: number, prints: readonly Footprint[], /** Metres that the coarse surface should be rounder here. */ bulge = 0): number {
+  let rise = (heightAt(map, x, y, z, nx, ny, nz) * DEPTH + heightAt(map, x, y, z, nx, ny, nz, CLOSE_TILE / CHIP) * CHIP_DEPTH + bulge) * relief * smooth(CLOSE_ROCK_BELOW, 0.5, ny);
   for (const { inverse, low, high } of prints) {
     q.set(x, y, z).applyMatrix4(inverse);
     rise *= smooth(0.3, 2.8, Math.hypot(Math.max(low.x - q.x, 0, q.x - high.x), Math.max(low.y - q.y, 0, q.y - high.y), Math.max(low.z - q.z, 0, q.z - high.z)));
@@ -236,7 +239,14 @@ export class CloseRock extends THREE.Group {
           for (let m = 0; m < 3; m++) out[k + 8 + m] = mix(colour, 3, m);
           out[k + 11] = turn[0]; out[k + 12] = turn[1]; out[k + 13] = turn[2];
           // Level ground belongs to the grass, and nothing may grow through a floor or a wall
-          const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints) - SKIN;
+          // The coarse rock is made of flat faces up to ten metres wide. Round them the way the normals at their corners say, but only outwards:
+          // the coarse rock is still there underneath, and hollow edges make good cracks
+          let bulge = 0;
+          for (let corner = 0; corner < 3; corner++) {
+            const o = [a, b, c][corner]! * 3, share = [wa, wb, wc][corner]!, [mx, my, mz] = [normals[o]!, normals[o + 1]!, normals[o + 2]!];
+            bulge += share * ((points[o]! - x) * mx + (points[o + 1]! - y) * my + (points[o + 2]! - z) * mz) * (mx * nx + my * ny + mz * nz);
+          }
+          const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
         }
       }
