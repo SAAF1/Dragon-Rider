@@ -77,9 +77,9 @@ async function scenes({ page, check, until }, wanted) {
     // Two steps for each picture: without a graphics card the game would crawl
     await page.evaluate(() => Object.assign(window.__PACE__, { steps: 3, turns: 1 }));
     const heard = (r, name) => name.split('|').some((n) => (r.heard[n] ?? 0) > (before[n] ?? 0));
-    const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && sounds.every((n) => heard(r, n));
+    const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && r.held < 250 && sounds.every((n) => heard(r, n));
     const r = await until(good);
-    check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);
+    check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${r.held} MB, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);
   }
 }
 async function quiet({ page, check, hear }, state) {
@@ -143,9 +143,9 @@ async function run(leg) {
   await context.close();
 }
 
-// Two at a time: more than that and the software renderer starves the rest
+// One at a time: a page with the whole world in it takes 3 to 6 GB without a graphics card, and this machine has room for one
 const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
-await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
+await Promise.all([0].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nsound test failed:\n${problems.join('\n')}` : '\nsound test passed');
