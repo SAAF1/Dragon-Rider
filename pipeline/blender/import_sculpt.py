@@ -146,7 +146,13 @@ def scatter(v, f, count, seed=0):
     return i, share, np.einsum("ij,ijk->ik", share, v[f[i]]), cross[i] / np.maximum(area[i], 1e-12)[:, None]
 
 
-def fitted(rig, data, v, f, marks):
+def skin_hints(dragon, half):
+    """What the template knows about its skin at each point of one side: scale size and direction, bare skin, belly plates, horn, claw, and how near the tip."""
+    v, field = half["v"], build.surface_fields(dragon, half)
+    return v, np.c_[skin.Scales.size(dragon, v), skin.Scales.direction(dragon, v), field["arm"], field["scute"], half["kind_v"] == 1, half["kind_v"] == 2, half["along"]]
+
+
+def fitted(rig, data, v, f, marks, hints):
     faces = data["f"][data["slot"] < 2]
     i, share, p, _ = scatter(data["v"], faces, 7000, 1)
     blend = lambda x: np.einsum("ij,ijk->ik", share, x[faces[i]])
@@ -156,7 +162,9 @@ def fitted(rig, data, v, f, marks):
     _, _, q, qn = scatter(v, f, 9000, 2)
     fit.to(q, qn, (v, f), log)
     # What else the template knows about each point: how it moves in every growth stage, and whether it is thin wing skin
-    return fit, np.c_[(*(blend(data[stage]) for stage in STAGES), data["slot"][data["slot"] < 2][i])]
+    known = hints[1][cKDTree(hints[0]).query(p * np.where(p[:, :1] < 0, [-1, 1, 1], 1))[1]].copy()
+    known[p[:, 0] < 0, 1] *= -1
+    return fit, np.c_[(*(blend(data[stage]) for stage in STAGES), data["slot"][data["slot"] < 2][i])], known
 
 
 def one_side(v, f):
@@ -211,6 +219,28 @@ def neighbours(f):
 def touching(f):
     a, b, _ = neighbours(f)
     return a, b, csr_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), shape=(len(f),) * 2)
+
+
+def part_skins(v, n, f, wing, least, rounds=30):
+    """Hold the two skins of a thin wing apart. Unfolding and simplifying let them cross, and the far one shows through."""
+    ids, (a, b) = np.flatnonzero(wing), f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2).T
+    count = np.maximum(np.bincount(a, minlength=len(v)), 1)
+    v = v.copy()
+    first = None
+    for _ in range(rounds):
+        _, other = cKDTree(v[ids]).query(v[ids], k=32, workers=-1)
+        other = ids[other]
+        across = (n[other] * n[ids][:, None]).sum(2) < -0.5
+        there, other = across.any(1), other[np.arange(len(ids)), across.argmax(1)]
+        apart = ((v[ids] - v[other]) * n[ids]).sum(1)
+        there &= apart > -4 * least  # anything further off is not the same thin wing
+        first = np.mean(there & (apart < 0)) if first is None else first
+        push = np.zeros(len(v))
+        push[ids] = np.where(there, np.maximum(least - apart, 0) / 2, 0)
+        push = np.maximum(push, np.bincount(a, push[b], len(v)) / count)  # take the surroundings along
+        v += push[:, None] * n * 0.6
+    log(f"{first:.1%} of the wing had crossed over to the wrong side, now {np.mean(there & (apart < 0)):.2%}")
+    return v
 
 
 def tidy(choice, f, smallest=150):
@@ -428,10 +458,44 @@ def thickness(v, f, points, normals):
     return out
 
 
-def paint(baked, uv, f, deep, slot, folder):
+def scaly(dragon, v, f, uv, n, hints, size):
+    """Paint the template's scales, belly plates, horn and claw onto the sculpted body."""
+    tree = cKDTree(v)
+
+    def at(p, columns):
+        far, near = tree.query(p, k=3, workers=-1)
+        share = 1 / (far + 1e-3)
+        return (hints[near][..., columns] * (share / share.sum(1, keepdims=True))[..., None]).sum(1)
+
+    def way(p):
+        left = p * np.where(p[:, :1] < 0, [-1, 1, 1], 1)
+        out = at(left, slice(1, 4)) * np.where(p[:, :1] < 0, [-1, 1, 1], 1)
+        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+
+    scales = skin.Scales(dragon, v, f, size=lambda p: at(p, slice(0, 1))[:, 0], way=way)
+    log(f"{len(scales.r)} scales")
+    _, _, _, _, arm, scute, horn, claw, along = hints.T
+    kind = np.where(horn[f].mean(1) > 0.5, 1, np.where(claw[f].mean(1) > 0.5, 2, 0))
+    spine = np.c_[np.zeros(len(v)), dragon.tangent[dragon.tree.query(v[:, 1:3])[1]]]
+    nothing, all_of_it = np.zeros(len(v)), np.ones(len(v))
+    fields = {"p": v, "n": n, "along": along, "ao": all_of_it, "head": nothing, "arm": arm, "scute": scute, "arc": dragon.arc_at(v), "arc_way": spine, "mouth": nothing, "lip": nothing}
+    return skin.SkinPainter(dragon, scales).paint({"uv": uv, "kind": kind, **{k: x[f] for k, x in fields.items()}}, size)
+
+
+def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
     """Save the baked maps the way the game's materials read them. Returns colour, normal and data map paths."""
     label = ("skin", "membrane")[slot]
     colour, rough, hollow = baked["DIFFUSE"], baked["ROUGHNESS"][..., 1], baked["AO"][..., 1]
+    normal = baked["NORMAL"]
+    if coat:  # new scales, with the light and dark of the sculpt's own
+        fresh, relief, data = coat
+        grey = colour.mean(2)
+        spread = ndimage.gaussian_filter(grey, len(grey) / 85)
+        colour = fresh * np.clip(grey / np.maximum(spread, 0.02), 0.6, 1.6)[..., None] ** 0.7
+        slope = sum(k * (x[..., :2] - 0.5) / np.maximum(x[..., 2:] - 0.5, 0.12) for x, k in ((normal, 1), (relief, 0.9)))
+        normal = np.dstack([slope, np.ones_like(grey)])
+        normal = normal / np.linalg.norm(normal, axis=2, keepdims=True) / 2 + 0.5
+        rough, hollow = data[..., 1], hollow * data[..., 0]
     colour = colour * (0.65 + 0.35 * hollow)[..., None]
     third, first = np.zeros_like(rough), hollow
     if slot:
@@ -442,8 +506,16 @@ def paint(baked, uv, f, deep, slot, folder):
         third, = skin.fill_gaps([third], on)
         grey = colour.mean(2)
         first = np.clip((ndimage.gaussian_filter(grey, 10) - grey) / 0.05, 0, 1) * (1 - third)  # dark lines are veins
+        # Seen from above the wings are charcoal with patches of rust
+        blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)
+        spot, above, noise = blend(v), skin.smoothstep(-0.25, 0.35, blend(n)[:, 2]), skin.Noise()
+        rust = skin.smoothstep(0.50, 0.72, noise(spot, 1.6, 3) + 0.25 * (noise(spot * np.float32([3, 0.6, 1]), 6, 3) - 0.5))
+        top = skin.to_srgb(skin.mix(skin.mix(skin.lin("#34343a"), skin.lin("#45454b"), noise(spot, 9, 3)), skin.lin("#6a4130"), 0.7 * rust * (1 - third[on]) ** 2))
+        detail = np.clip(grey / np.maximum(ndimage.gaussian_filter(grey, 25), 0.02), 0.6, 1.5)[on][:, None]
+        colour[on] += above[:, None] * (np.minimum(top * detail, 1) - colour[on])
+        colour, = skin.fill_gaps([colour], on)
     save = lambda kind, x: build.save(folder, f"{label}_{kind}", np.clip(x, 0, 1))
-    return save("colour", colour), save("normal", baked["NORMAL"]), save("orm", np.stack([first, rough, third], -1))
+    return save("colour", colour), save("normal", normal), save("orm", np.stack([first, rough, third], -1))
 
 
 def split(v, f, wing):
@@ -462,7 +534,7 @@ def main(name, path):
     folder.mkdir(parents=True, exist_ok=True)
     notes = path.with_suffix(".marks.json")  # joints placed by eye, in the sculpt file's own coordinates, z up
     common.fresh()
-    dragon, *_, rig, data = build.model({"vael": VAEL}[name], textured=False)
+    dragon, _, half, *_, rig, data = build.model({"vael": VAEL}[name], textured=False)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     log("template ready")
@@ -478,7 +550,7 @@ def main(name, path):
     marks = {b: (np.array(p) - middle) * unit for b, p in json.loads(notes.read_text()).items()} if notes.exists() else {}
     first, index = welded(v, f)
     wv, wf = v[first], index[f]
-    fit, extra = fitted(rig, data, wv, wf, marks)
+    fit, extra, hints = fitted(rig, data, wv, wf, marks, skin_hints(dragon, half))
     wn = build.vertex_normals(wv, wf)
     colours = vertex_colours(sculpt)[first]
     col = rig.column
@@ -488,8 +560,12 @@ def main(name, path):
         w[:, col[lid]] = 0
     w = rig.trimmed(w)
     growth = fit.carry(wv, wn, wf, extra, 20)
+    hints = fit.carry(wv, wn, wf, hints, 8)
+    fit.full_wings(log)
     fit.level(wv, wn, w, option("--side", "L"), log)
     rest, rn = fit.unfold(wv, wn, w)
+    on_wing = w[:, [i for b, i in col.items() if b.startswith("wing_")]].sum(1) > 0.5
+    rest = part_skins(rest, rn, wf, on_wing, 0.012 * np.ptp(rest[:, 1]) / LENGTH_M)
     joints, sizes = fit.joints()
 
     # Bring it to the same length as the template, with its feet on the ground, and its better side on the left
@@ -502,6 +578,7 @@ def main(name, path):
         sizes = sizes[rig.mirror]
         growth = growth.copy()
         growth[:, :-1] = (growth[:, :-1].reshape(len(growth), -1, 3) * flip).reshape(len(growth), -1)
+        hints[:, 1] *= -1
         sculpt.data.flip_normals()
     sculpt.data.vertices.foreach_set("co", rest[index].ravel())
     sculpt.data.update()
@@ -522,6 +599,7 @@ def main(name, path):
     hn /= np.linalg.norm(hn, axis=1, keepdims=True)
     hw[at_middle] = (hw[at_middle] + hw[at_middle][:, rig.mirror]) / 2
     hw = rig.trimmed(hw)
+    hv[~at_middle] = part_skins(hv, hn, hf, on_wing[pick], 0.012)[~at_middle]
     deep = thickness(rest, wf, hv, hn)
     fingers = hw[:, [i for b, i in col.items() if b.startswith("wing_finger")]].sum(1)
     legs = hw[:, [i for b, i in col.items() if b.startswith("leg_")]].sum(1)  # the wing may rest against a thigh
@@ -543,9 +621,9 @@ def main(name, path):
         low.data.normals_split_custom_set_from_vertices(hn[used].tolist())
         baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours, eye)
         bpy.data.objects.remove(low)
-        maps.append(paint(baked, uv, pf, deep[used], slot, folder))
+        coat = None if slot else scaly(dragon, pv, pf, uv, hn[used], hints[pick][used], size)
+        maps.append(paint(baked, uv, pv, pf, hn[used], deep[used], slot, folder, coat))
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
-        both = lambda x: np.r_[x, x[~mid]]
         for k, x in (("v", mv), ("f", mf + start), ("uv", mu), ("n", mn), ("w", np.r_[hw[used], hw[used][~mid][:, rig.mirror]]),
                      ("slot", np.full(len(mf), slot)), ("slot_v", np.full(len(mv), slot))):
             out[k].append(x)

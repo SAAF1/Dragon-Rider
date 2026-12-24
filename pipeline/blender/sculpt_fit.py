@@ -334,6 +334,13 @@ class Fit:
             w += 0.5 * (mean @ w - w)
         return w
 
+    def full_wings(self, log=print):
+        """A picture shows raised wings foreshortened, so sculpts come with short ones. Give them the template's size."""
+        wing = np.array([b.startswith("wing_") for b in self.names])
+        size = self.joints()[1]
+        log(f"wing bones were {size[wing].min():.0%} to {size[wing].max():.0%} of their full size")
+        self.grow[wing] /= size[wing]
+
     def level(self, v, n, w, side, log=print):
         """Lengthen or shorten the front and rear legs as little as possible, so that their soles are level."""
         rest, joints = self.unfold(v, n, w)[0], self.joints()[0]

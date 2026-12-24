@@ -3,6 +3,7 @@
 Every texel looks up where it sits on the model and evaluates the pattern there in 3D, so patterns run across UV seams.
 """
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import numpy as np
 from scipy import ndimage
@@ -87,7 +88,9 @@ def poisson(points, radius, rng):
 class Scales:
     """Overlapping keeled scales scattered over the body, larger on the shoulders and finer on the face and feet."""
 
-    def __init__(self, dragon, verts, faces, seed=3):
+    def __init__(self, dragon, verts, faces, seed=3, size=None, way=None):
+        """size and way say how big scales are at a point and where they point. The template works both out from its own shape."""
+        size, way = size or partial(self.size, dragon), way or partial(self.direction, dragon)
         rng = np.random.default_rng(seed)
         tri = verts[faces]
         area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
@@ -95,15 +98,15 @@ class Scales:
         w = rng.dirichlet((1, 1, 1), len(pick))
         cloud = (tri[pick] * w[..., None]).sum(1)
         cloud = cloud[cloud[:, 0] >= 0]
-        size = self.size(dragon, cloud)
-        cloud[cloud[:, 0] < size * 0.45, 0] = 0  # one row runs exactly along the middle
-        centres, r = poisson(cloud, size, rng)
+        reach = size(cloud)
+        cloud[cloud[:, 0] < reach * 0.45, 0] = 0  # one row runs exactly along the middle
+        centres, r = poisson(cloud, reach, rng)
         side = centres[:, 0] > 0
         self.centres = np.r_[centres, centres[side] * [-1, 1, 1]].astype(np.float32)
         self.r = np.r_[r, r[side]].astype(np.float32)
         self.tint = rng.random(len(centres)).astype(np.float32)
         self.tint = np.r_[self.tint, self.tint[side]]
-        self.back = self.direction(dragon, self.centres * [1, 1, 1]).astype(np.float32)
+        self.back = way(self.centres.astype(float)).astype(np.float32)
         self.tree = cKDTree(self.centres)
 
     @staticmethod
@@ -114,8 +117,9 @@ class Scales:
         total = sum(w.values())
         return {k: v / total for k, v in w.items()}, d
 
-    def size(self, dragon, p):
-        w, _ = self.weights(dragon, p)
+    @staticmethod
+    def size(dragon, p):
+        w, _ = Scales.weights(dragon, p)
         k = dragon.s.k
         x = p[:, 1] / k + dragon.t["side_feet_centre"]  # side-view pixels
         _, up, h, _ = dragon.body_frame(p)
@@ -128,9 +132,10 @@ class Scales:
         head = head * (1 - crown) + crown * np.interp(x, [376, 392, 410], [0.024, 0.036, 0.044])
         return w["tube"] * tube + (w["foreleg"] + w["hindleg"]) * leg + w["arm"] * 0.026 + (w["head"] + w["jaw"]) * head
 
-    def direction(self, dragon, p):
+    @staticmethod
+    def direction(dragon, p):
         """Which way each scale points: towards the tail, or down the limb."""
-        w, _ = self.weights(dragon, p)
+        w, _ = Scales.weights(dragon, p)
         _, i = dragon.tree.query(p[:, 1:3])
         t = dragon.tangent[i]
         back = np.c_[np.zeros(len(p)), t]
