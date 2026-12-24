@@ -1,3 +1,6 @@
+/** What a picture may cost on the player's graphics setting. */
+export const budgetFor = (budgets, quality) => ({ ...budgets, ...budgets[quality] });
+
 /** Hardware-independent checks. Frame rate is deliberately absent: cloud machines render on the CPU. */
 export function checkBudget(probe, budgets, consoleErrors) {
   const problems = [];

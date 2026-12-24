@@ -22,8 +22,7 @@ export class Troupe {
   static async load(solids: Collider, kael: THREE.Object3D): Promise<Troupe> {
     const [astrid, soren, dragons] = await Promise.all([Figure.load('astrid'), Figure.load('soren'), Dragon.flock('cinder_blood', 3)]);
     if (!astrid || !soren) throw new Error('No model of Astrid or Soren');
-    // Cadets borrow a rider until they have models of their own: nobody sees their faces
-    const riders = await Promise.all(dragons.map((dragon, i) => Rider.load(dragon, i === 2 ? 'soren' : 'astrid', ['saddle'])));
+    const riders = await Promise.all(dragons.map((dragon, i) => Rider.load(dragon, ['astrid', 'cadet_b', 'cadet_a'][i], ['saddle'])));
     return new Troupe(solids, astrid, soren, dragons, riders, kael);
   }
 

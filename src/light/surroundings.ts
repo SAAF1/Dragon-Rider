@@ -94,7 +94,15 @@ export class Surroundings {
   private askedSun = new THREE.Vector3();
   private asking = false;
   /** Resolves when the map of open sky has been measured. */
-  ready: Promise<void> = Promise.resolve();
+  private ready: Promise<void> = Promise.resolve();
+  private answered = () => {};
+
+  /** Wait until the maps of open sky and of sunlight belong to the sun as it stands now. */
+  async settled(): Promise<void> {
+    await this.ready;
+    this.update();
+    while (this.asking) await new Promise<void>((resolve) => { this.answered = resolve; });
+  }
 
   constructor() {
     this.picture.wrapS = this.picture.wrapT = THREE.ClampToEdgeWrapping;
@@ -279,6 +287,7 @@ export class Surroundings {
           fill(this.sunlit, data.sunlit);
           this.asking = false;
           resolve();
+          this.answered();
         }
       };
     });
@@ -433,7 +442,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
       context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));
-      context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present));
+      context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present).mul((material.userData.edge as number | undefined) ?? 1));
     }
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.

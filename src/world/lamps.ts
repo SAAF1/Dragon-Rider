@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
 import { cameraPosition, cameraViewMatrix, clamp, dot, float, If, instancedBufferAttribute, int, length, Loop, max, mix, normalize, normalWorld, positionWorld, sin, smoothstep, sqrt, uniformArray, uv, vec3, vec4 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { KEY, type Candle } from '../light/key';
@@ -128,7 +129,7 @@ class Lamps {
     const data = new Float32Array(this.all.length * 4);
     this.all.forEach(({ at, strength }, i) => data.set([at.x, at.y, at.z, strength], i * 4));
     const lamp = instancedBufferAttribute(new THREE.InstancedBufferAttribute(data, 4)) as unknown as Vec4;
-    const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const material = new THREE.SpriteNodeMaterial();
     const eye = length(lamp.xyz.sub(cameraPosition)) as Float;
     const thick = smoothstep(0, 0.0016, LIGHT.mist as unknown as Float).toVar();
     material.positionNode = lamp.xyz;
@@ -138,7 +139,7 @@ class Lamps {
     const soft = float(1).div(off.mul(off).mul(60).add(1)).mul(float(1).sub(off).max(0).pow(1.5));
     const seed = lamp.x.mul(0.37).add(lamp.z.mul(0.61)).abs().mod(10) as Float;
     const p = lamp.xyz as Vec3;
-    material.colorNode = vec4((this.tint as unknown as Vec3).mul(soft).mul(thick.mul(0.075).add(0.02)).mul(lamp.w).mul(flickering(AIR.time as unknown as Float, seed)).mul(LIGHT.mistShare(cameraPosition as unknown as Vec3, p).oneMinus()).mul(smoothstep(0.6, 2.2, eye)), 1);
+    shines(material, (this.tint as unknown as Vec3).mul(soft).mul(thick.mul(0.075).add(0.02)).mul(lamp.w).mul(flickering(AIR.time as unknown as Float, seed)).mul(LIGHT.mistShare(cameraPosition as unknown as Vec3, p).oneMinus()).mul(smoothstep(0.6, 2.2, eye)) as unknown as Vec3, false);
     const sprite = new THREE.Sprite(material);
     sprite.count = this.all.length;
     sprite.frustumCulled = false;

@@ -5,7 +5,7 @@
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
- *   node pipeline/blender/characters/look.mjs ignis_maw near|hide|beat|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
+ *   node pipeline/blender/characters/look.mjs ignis_maw near|afar|root|wingtip|hide|beat|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,14 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   columns = 3;
   [width, height] = [640, 640];
   views = [[25, 'noon'], [90, 'noon'], [160, 'noon'], [250, 'noon'], [40, 'behind'], [60, 'storm']].map(([a, light]) => ({ from: [Math.sin((a * Math.PI) / 180) * far, high * 0.75, Math.cos((a * Math.PI) / 180) * far], at: [0, high / 2, 0], lens: 28, light }));
+} else if (kind === 'boots') {
+  columns = 3; [width, height] = [560, 560];
+  views = [['noon', undefined], ['overcast', undefined], ['noon', 1]].map(([light, level]) => ({ from: [0.6, 0.5, -1.7], at: [0, 0.32, 0], lens: 26, light, level }));
+} else if (kind === 'pack') { // the folded glider on the back, by day
+  columns = 3;
+  [width, height] = [640, 640];
+  const worn = (clip, time, from, at = [0, 1.15, 0], lens = 30, light = 'noon') => ({ clip, time, wear: ['kael_glider', 'folded', 0], from, at, lens, light });
+  views = [worn('idle', 0, [1.2, 1.7, -3.2]), worn('idle', 0, [0, 1.6, -3.4]), worn('idle', 0, [3.4, 1.4, -0.4]), worn('idle', 0, [0.7, 1.5, -1.6], [0, 1.25, -0.1], 34), worn('walk', 0.3, [-1.6, 1.8, -3.0]), worn('run', 0.2, [1.4, 1.7, -3.2], [0, 1.1, 0], 30, 'gold')];
 } else if (kind === 'glider') {
   columns = 3;
   [width, height] = [640, 480];
@@ -114,6 +122,10 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     eyes: [{ lids: 0 }, { lids: 0.5 }, { lids: 1 }, { pupil: 0.9, light: 'storm' }].map((v) => ({ from: [2.4, 0.9, 3.2], at: [0.1, 0.62, 1.7], metres: 1.5 * big, lens: 30, ...v })),
     // The skin of the wings with light behind it: from the saddle's side, from above and from below
     skin: [['raid', [0.01, 3.2, -9]], ['raid', [3, -5, -6]], ['noon', [2, 6, -6]], ['behind', [3, -4, -7]], ['raid', [5, 1.5, -8], 'tier_3_storm_apex'], ['noon', [2, 6, -6], 'tier_1_scout']].map(([light, from, stage = 'tier_2_soarer']) => ({ light, from, stage, at: [0, 0.3, -0.4], metres: 9 * big ** 0.6, lens: 42 })),
+    // Across a fight in the storm: at rest, about to breathe, spent with its flank open, calmed
+    afar: [{ heat: 0.4 }, { heat: 1, act: 'sweep_left', since: 0.8 }, { heat: 0.75, tired: 1, from: [7, -0.5, 1.5] }, { heat: 0.03, calm: 1 }].map((v) => ({ light: 'storm', from: [1.5, -1, 7], at: [0, 0.3, 0], metres: 70, lens: 40, motion: { effort: 0.5, beat: 0.12 }, ...v })),
+    root: [[1.5, 1.6, 3.4], [2.2, 0.2, 2.6], [-0.4, 3, -1.6], [1.2, -1.6, 2.4]].map((from) => ({ from, at: [0.25, 0.25, 0.9], metres: 4 * big, lens: 38, light: 'hard' })),
+    wingtip: [[3.2, 0.6, 3.4], [2.6, 2.4, 0.6]].map((from) => ({ from, at: [2.3, 0.4, 0.2], metres: 4.6 * big, lens: 46, light: 'hard' })),
     // Hard strokes seen as the player sees them: here the two skins of a thin wing could cross
     beat: [['raid', 0.05], ['skim', 0.3], ['skim', 0.8], ['skim_front', 0.8]].map(([light, beat]) => ({ light, stage: 'tier_2_soarer', from: [2.5, 2.4, -9], at: [0, 0.4, 0], metres: 11 * big ** 0.6, lens: 50, motion: { effort: 1, beat, load: 1.8, speed: 17, climbRate: 25 }, after: 0.5 })),
     hide: ['hard', 'glade'].flatMap((light) => [{ from: [2.4, 1.0, 3.6], at: HEAD, metres: 2.4 * big, lens: 42, light }, { from: [4, 1.4, 1.5], at: [0, 0.3, -0.2], metres: 6 * big, lens: 45, light }]),

@@ -35,19 +35,29 @@ const EARSHOT = 45;
 /** A sole this low and this close to its lowest height bears weight. */
 const PLANTED = 0.02;
 
+/** Seconds that a player may be made to watch, and may be left without a word, a mark or a key to press. */
+const PATIENCE = 6, ADRIFT = 3;
+/** Metres that a paw may be off the ground while its dragon stands. */
+const OFF = 0.05;
+
 /** Watches a leg step by step and sums up at the end. */
 export class StageChecks {
   lines = new Map();
   covered = new Map();
   slid = { walk: [], run: [], other: [] };
   before;
+  spells = [];
+  spell = { kind: '', from: 0 };
+  paws = new Map();
   low = new Map();
 
   constructor(page) { this.page = page; }
 
   /** Call after every step of 0.1 s with the story's report. */
   async see(s, count) {
+    if (s) this.player(s);
     if (!s || s.phase !== 'playing') return void (this.before = undefined);
+    this.stands(s);
     if (s.speaker) {
       const key = `${s.scene} step ${s.step} ${s.speaker}`, line = this.lines.get(key) ?? { on: 0, seen: 0, all: 0 };
       const who = s.cast.filter((c) => c.who === s.speaker || (s.speaker === 'villager' && c.who.startsWith('villager')));
@@ -62,6 +72,24 @@ export class StageChecks {
       at.times++;
       this.covered.set(`${s.scene}: ${pair}`, at);
     }
+  }
+
+  /** What the player can do now: watch, act without being told what to do, or neither of these troubles. */
+  player(s) {
+    const kind = s.phase === 'over' ? '' : s.phase !== 'playing' || s.dim > 0.9 ? 'black' : s.filmed || (s.still && s.mode === 'walk' && !s.hint) ? 'watches' : !s.goal && !s.hint && !s.speaking && !s.fight && !s.raid && !s.bout ? 'adrift' : '';
+    const { spell } = this;
+    if (kind === spell.kind && s.scene === spell.scene) return void (spell.to = s.clock);
+    const long = (spell.to ?? 0) - spell.from;
+    if (long > ({ black: 1.6, watches: PATIENCE, adrift: ADRIFT })[spell.kind]) this.spells.push({ ...spell, long });
+    this.spell = { kind, from: s.clock, to: s.clock, scene: s.scene, step: s.step };
+  }
+
+  /** Whether Vael stands on the ground: the lowest paw while nothing moves. */
+  stands(s) {
+    const { chick } = s, was = this.before?.chick;
+    if (!chick?.paws?.length || !was || Math.hypot(chick.x - was.x, chick.y - was.y, chick.z - was.z) > 0.002) return;
+    const off = Math.min(...chick.paws) - chick.floor, key = `${s.scene} step ${s.step}`, worst = this.paws.get(key);
+    if (worst === undefined || Math.abs(off) > Math.abs(worst)) this.paws.set(key, off);
   }
 
   /** How far each sole moves over the ground while it is the one that bears weight, in m/s. */
@@ -83,6 +111,9 @@ export class StageChecks {
   /** Lines for people, and problems that a test should fail on. */
   report() {
     const said = [], problems = [];
+    const what = { black: 'the picture is black', watches: 'the player can only watch', adrift: 'nothing tells the player what to do' };
+    for (const { kind, scene, step, long } of this.spells) said.push(`PLAYER ${scene} step ${step}: ${what[kind]} for ${long.toFixed(1)} s`);
+    for (const [key, off] of this.paws) if (Math.abs(off) > OFF) said.push(`PAWS ${key}: lowest paw ${(off * 100).toFixed(0)} cm ${off > 0 ? 'above' : 'below'} the ground`);
     for (const [key, { on, seen, all }] of this.lines) {
       said.push(`${key}: on stage ${Math.round((on / all) * 100)} %, in the picture ${Math.round((seen / all) * 100)} % of ${(all / 10).toFixed(1)} s`);
       if (on < all) problems.push(`${key} speaks but is not on stage for ${((all - on) / 10).toFixed(1)} s`);

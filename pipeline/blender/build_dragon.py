@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import bpy
+import bmesh  # only exists once bpy is loaded
 import numpy as np
 from mathutils import Matrix, Vector
 from PIL import Image
@@ -382,15 +383,33 @@ def mesh_object(name, data, mats):
 def lower_detail(obj, data, name, ratio):
     """A decimated copy. Weights, growth and normals come from the nearest points of the full model that face the same way:
     on a thin wing the nearest point of all is as often on the other side, and its normal would light the skin from behind."""
-    small = obj.copy()
-    small.data = obj.data.copy()
-    small.name = name
-    bpy.context.collection.objects.link(small)
-    mod = small.modifiers.new("lod", "DECIMATE")
-    mod.ratio = ratio
+    # Each material by itself: a wing as thin as paper gives way last, and the body would pay for it. As meshes of their own, not by weights:
+    # those spoil Blender's judgement of which points matter, and the result pokes through the skin whose shadow it casts
+    limit, pieces = ratio * len(obj.data.polygons), []
+    for part in sorted(np.unique(data["slot_v"]), reverse=True):  # the body last: it gets what the others leave
+        piece = obj.copy()
+        piece.data = obj.data.copy()
+        bpy.context.collection.objects.link(piece)
+        work = bmesh.new()
+        work.from_mesh(piece.data)
+        bmesh.ops.delete(work, geom=[x for x in work.faces if x.material_index != part], context="FACES")
+        work.to_mesh(piece.data)
+        work.free()
+        mine = len(piece.data.polygons)
+        goal = ratio * mine if part else np.clip(limit - sum(len(x.data.polygons) for x in pieces), 0.6 * ratio * mine, ratio * mine)
+        piece.modifiers.new("lod", "DECIMATE").ratio = goal / mine
+        bpy.context.view_layer.objects.active = piece
+        bpy.ops.object.modifier_apply(modifier="lod")
+        pieces.append(piece)
+    bpy.ops.object.select_all(action="DESELECT")
+    for piece in pieces:
+        piece.select_set(True)
+    small = pieces[-1]
     bpy.context.view_layer.objects.active = small
-    bpy.ops.object.modifier_apply(modifier="lod")
+    bpy.ops.object.join()
+    small.name = name
     v, f = arrays(small)
+    log(name, "triangles by material", np.bincount([poly.material_index for poly in small.data.polygons]))
     slot = np.empty(len(small.data.polygons), int)
     small.data.polygons.foreach_get("material_index", slot)
     slot_v = np.zeros(len(v), int)

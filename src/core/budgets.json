@@ -1,6 +1,7 @@
 {
-  "_note": "Hardware-independent limits from CLAUDE.md section 3 and docs/ASSET_PIPELINE_GUIDE.md. Checked by the capture harness.",
+  "_note": "Hardware-independent limits from CLAUDE.md section 3 and docs/ASSET_PIPELINE_GUIDE.md. Checked by the capture harness. ultra: the setting for desktop gaming computers.",
   "triangles": 650000,
   "drawCalls": 150,
-  "textureMemoryMB": 512
+  "textureMemoryMB": 512,
+  "ultra": { "triangles": 3100000, "drawCalls": 400, "textureMemoryMB": 1536 }
 }

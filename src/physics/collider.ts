@@ -108,7 +108,7 @@ export class Collider {
 
   /** The nearest surface within reach, written into out. Returns false if there is none. */
   nearest(p: Vec3, reach: number, out: Contact): boolean {
-    best = reach;
+    run[BEST] = reach;
     found = false;
     for (const copy of this.copies) {
       if (copy.from) follow(copy);
@@ -116,12 +116,12 @@ export class Collider {
       if (dx * dx + dy * dy + dz * dz < near * near) search(copy, p, reach);
     }
     if (!found) return false;
-    const behind = side < -1e-6;
+    const best = run[BEST]!, behind = run[SIDE]! < -1e-6;
     out.distance = behind ? -best : best;
     if (behind || best < 1e-6) {
-      out.x = faceX; out.y = faceY; out.z = faceZ;
+      out.x = run[FACE]!; out.y = run[FACE + 1]!; out.z = run[FACE + 2]!;
     } else {
-      out.x = (p.x - hitX) / best; out.y = (p.y - hitY) / best; out.z = (p.z - hitZ) / best;
+      out.x = (p.x - run[HIT]!) / best; out.y = (p.y - run[HIT + 1]!) / best; out.z = (p.z - run[HIT + 2]!) / best;
     }
     return true;
   }
@@ -147,10 +147,14 @@ export class Collider {
 
 const probe = { x: 0, y: 0, z: 0 };
 const met: Contact = { distance: 0, x: 0, y: 0, z: 0 };
-// Results of the running search, kept outside so that nothing is allocated per call
-let best = 0, found = false, side = 0;
-let hitX = 0, hitY = 0, hitZ = 0, faceX = 0, faceY = 0, faceZ = 0;
+// Results of the running search. In an array, because the browser makes a new object for every fraction that is written to a variable out here,
+// and thousands of those per picture have to be cleared away again
+const run = new Float64Array(8);
+const BEST = 0, SIDE = 1, HIT = 2, FACE = 5;
+let found = false;
 const corner = new Float64Array(9);
+/** How far v lies outside from..from + size. */
+const outside = (v: number, from: number, size: number) => (v < from ? from - v : v > from + size ? v - from - size : 0);
 
 function search({ shape, m, inverse: n, stretch }: Copy, p: Vec3, reach: number): void {
   const { low, cell, size, start, items, index, position } = shape;
@@ -162,9 +166,15 @@ function search({ shape, m, inverse: n, stretch }: Copy, p: Vec3, reach: number)
   const y0 = Math.max(0, Math.floor((ly - r) / cell)), y1 = Math.min(size[1] - 1, Math.floor((ly + r) / cell));
   const z0 = Math.max(0, Math.floor((lz - r) / cell)), z1 = Math.min(size[2] - 1, Math.floor((lz + r) / cell));
   for (let z = z0; z <= z1; z++) {
+    const oz = outside(lz, z * cell, cell);
     for (let y = y0; y <= y1; y++) {
+      const oy = outside(ly, y * cell, cell);
       for (let x = x0; x <= x1; x++) {
         const box = (z * size[1] + y) * size[0] + x;
+        if (start[box] === start[box + 1]) continue;
+        // Nothing in this box can be nearer than what is found already. A little more, for faces that share an edge
+        const ox = outside(lx, x * cell, cell), limit = (run[BEST]! + 2e-4) * stretch;
+        if (ox * ox + oy * oy + oz * oz > limit * limit) continue;
         for (let i = start[box]!; i < start[box + 1]!; i++) {
           const t = items[i]!;
           for (let k = 0; k < 3; k++) {
@@ -173,7 +183,7 @@ function search({ shape, m, inverse: n, stretch }: Copy, p: Vec3, reach: number)
             corner[k * 3 + 1] = m[1]! * a + m[5]! * b + m[9]! * c + m[13]!;
             corner[k * 3 + 2] = m[2]! * a + m[6]! * b + m[10]! * c + m[14]!;
           }
-          touch(p.x, p.y, p.z);
+          touch(p);
         }
       }
     }
@@ -181,12 +191,13 @@ function search({ shape, m, inverse: n, stretch }: Copy, p: Vec3, reach: number)
 }
 
 /** Compare the triangle in corner with the best so far. Closest point after Ericson, Real-Time Collision Detection 5.1.5. */
-function touch(px: number, py: number, pz: number): void {
+function touch(p: Vec3): void {
+  const px = p.x, py = p.y, pz = p.z, best = run[BEST]!;
   const ax = corner[0]!, ay = corner[1]!, az = corner[2]!;
   const abx = corner[3]! - ax, aby = corner[4]! - ay, abz = corner[5]! - az;
   const acx = corner[6]! - ax, acy = corner[7]! - ay, acz = corner[8]! - az;
   const nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
-  const area = Math.hypot(nx, ny, nz);
+  const area = Math.sqrt(nx * nx + ny * ny + nz * nz);
   if (area < 1e-9) return;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const height = (apx * nx + apy * ny + apz * nz) / area;
@@ -208,13 +219,13 @@ function touch(px: number, py: number, pz: number): void {
   else { v = vb / (va + vb + vc); w = vc / (va + vb + vc); }
 
   const qx = ax + abx * v + acx * w, qy = ay + aby * v + acy * w, qz = az + abz * v + acz * w;
-  const d = Math.hypot(px - qx, py - qy, pz - qz);
+  const dx = px - qx, dy = py - qy, dz = pz - qz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
   // Two faces meet at every edge. The one that faces the point more squarely says which side the point is on.
   const tie = found && Math.abs(d - best) < 1e-4;
-  if (tie ? Math.abs(height) <= Math.abs(side) : d >= best) return;
-  best = Math.min(d, best);
+  if (tie ? Math.abs(height) <= Math.abs(run[SIDE]!) : d >= best) return;
+  run[BEST] = Math.min(d, best);
   found = true;
-  side = height;
-  hitX = qx; hitY = qy; hitZ = qz;
-  faceX = nx / area; faceY = ny / area; faceZ = nz / area;
+  run[SIDE] = height;
+  run[HIT] = qx; run[HIT + 1] = qy; run[HIT + 2] = qz;
+  run[FACE] = nx / area; run[FACE + 1] = ny / area; run[FACE + 2] = nz / area;
 }

@@ -9,10 +9,8 @@ import { Fade, Meter, moveTo, Notices, nowhere, project, StormGauge, type Seen }
 import { Prompt } from './prompts';
 
 const NOTICES: [keyof FightNotice, CopyKey, 'news' | 'danger'][] = [
-  ['downed', 'combat.defeat_hint', 'news'], ['incoming', 'combat.incoming', 'danger'], ['staggered', 'combat.staggered', 'news'], ['cleared', 'combat.victory', 'news'],
+  ['downed', 'combat.defeat_hint', 'news'], ['incoming', 'combat.incoming', 'danger'], ['staggered', 'combat.staggered', 'news'], ['cleared', 'combat.victory', 'news'], ['primed', 'hud.storm_charge_ready', 'news'],
 ];
-/** What is shown of a skirmish. Without a fight there is nothing to show. */
-export type Brawl = Pick<Skirmish, 'hunted' | 'notice'> & { fight?: Skirmish['fight'] };
 const ALARM_FOR = 1.3;
 const point = new THREE.Vector3();
 
@@ -82,21 +80,22 @@ export class FightHud {
     this.node.remove();
   }
 
-  /** storm: 0..1 once Vael can hold a charge. */
-  show({ fight, hunted, notice }: Brawl, camera: THREE.PerspectiveCamera, dt = 1 / 60, storm?: number): void {
-    const on = !!fight && (hunted || notice.cleared || notice.downed);
+  /** The storm's charge is shown once Vael can hold one. */
+  show(skirmish: Skirmish | undefined, camera: THREE.PerspectiveCamera, dt = 1 / 60): void {
+    const fight = skirmish?.fight, storm = fight?.storm;
+    const on = !!fight && (skirmish!.hunted || skirmish!.notice.cleared || skirmish!.notice.downed || storm!.charge > 0.02 || storm!.drinking);
     this.whole.set(on);
     this.seen.length = 0;
     if (!on) {
       for (const line of ['danger', 'fight', 'drill'] as const) floor.ask(line, false);
       return;
     }
-    const { vael } = fight;
+    const { hunted, notice } = skirmish!, { vael } = fight;
     this.health.set(vael.vigour, 0.3);
     this.breath.set(vael.breath);
-    this.storm.node.style.opacity = storm === undefined ? '0' : '1';
-    if (storm !== undefined) this.storm.set(storm);
-    this.near.set(hunted);
+    this.storm.node.style.opacity = storm!.awake ? '1' : '0';
+    this.storm.set(storm!.charge);
+    this.near.set(hunted || storm!.charge > 0.02 || storm!.drinking);
     const next = NOTICES.find(([kind]) => notice[kind]);
     const alarm = next?.[2] === 'danger';
     this.alarmed = alarm ? this.alarmed + dt : 0;

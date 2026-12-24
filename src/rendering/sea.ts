@@ -109,6 +109,7 @@ function rings(first = 1.2, growth = 1.095, count = 104, around = 144): THREE.Bu
 /** How far the search for a mirrored thing goes: steps along the ray, how much longer each is than the last, and halvings once it is found. */
 export const MIRROR: Record<Quality, { steps: number; growth: number; halvings: number }> = {
   performance: { steps: 0, growth: 2, halvings: 0 }, balanced: { steps: 8, growth: 2.25, halvings: 2 }, cinematic: { steps: 15, growth: 1.55, halvings: 4 },
+  ultra: { steps: 30, growth: 1.26, halvings: 5 },
 };
 const mirror = { steps: uniform(MIRROR.balanced.steps, 'int'), growth: uniform(MIRROR.balanced.growth), halvings: uniform(MIRROR.balanced.halvings, 'int'), /** 1 where long steps may miss a cliff, so that the map is asked as well. */ doubt: uniform(1) };
 export function setMirror(quality: Quality): void {
@@ -116,7 +117,7 @@ export function setMirror(quality: Quality): void {
   mirror.steps.value = steps;
   mirror.growth.value = growth;
   mirror.halvings.value = halvings;
-  mirror.doubt.value = quality === 'cinematic' ? 0 : 1;
+  mirror.doubt.value = quality === 'cinematic' || quality === 'ultra' ? 0 : 1;
 }
 
 /** What the water mirrors of the solid things on the screen. Alpha: how surely it was found. Below zero: the ray left the screen before it met anything. */
@@ -341,7 +342,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Great fires stand in the water as long broken streaks
   const burning = [FIRES.beacon, FIRES.lightning].map((fire) => {
     const middle = fire.from.add(fire.to).mul(0.5), off = float(1).sub(dot(normalize(middle.sub(positionWorld)), mirrorWay)), spread = rough.mul(rough).mul(1.4).add(0.004);
-    return fire.on(positionWorld as Vec3).mul(exp(off.div(spread).negate())).div(spread.mul(4.5 * Math.PI));
+    return fire.on(positionWorld as Vec3).mul(fire === FIRES.beacon ? 2 : 1).mul(exp(off.div(spread).negate())).div(spread.mul(4.5 * Math.PI));
   }).reduce((a, b) => a.add(b) as Vec3);
   material.emissiveNode = mirrored.add(burning).mul(fresnel).add(under.add(glow).mul(fresnel.oneMinus())).mul(foam.oneMinus());
   // Light wanders about in water before it comes out again, so shadows on it have no hard edges

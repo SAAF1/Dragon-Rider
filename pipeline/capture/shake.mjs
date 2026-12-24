@@ -2,11 +2,11 @@
  * Plays a scene in exact steps of 1/60 s, as a fast computer does, and looks for things that shake: the test machine draws about one
  * picture a second and never sees what trembles at sixty.
  *
- *   node pipeline/capture/shake.mjs --scene a1_hatch [--jump 5] [--fps 60] [--seconds 8] [--keys KeyW] [--pictures 8 --on 4 --at 2] [--dist dist] [--out renders/shake]
+ *   node pipeline/capture/shake.mjs --scene a1_hatch [--jump 5] [--fps 60] [--seconds 8] [--keys KeyW] [--pictures 8 --on 4 --at 2] [--dist dist] [--out renders/shake] [--track file.json]
  *
  * Prints what turned back and forth between frames (Kael, the camera, Vael, and the heads of people and dragons: slow ones only, since a head that nods quickly also turns back). With pictures, writes that many consecutive frames, from second <at> of step <on>.
  */
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -15,7 +15,7 @@ import { preview } from 'vite';
 import { towards } from '../../tests/story.play.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const { values: args } = parseArgs({ options: Object.fromEntries(Object.entries({ scene: 'a1_hatch', jump: '', fps: '60', seconds: '8', keys: '', pictures: '0', at: '2', on: '0', dist: 'dist', out: 'renders/shake', width: '640', look: 'pictures', feet: '', quality: 'performance' }).map(([k, d]) => [k, { type: 'string', default: d }])) });
+const { values: args } = parseArgs({ options: Object.fromEntries(Object.entries({ scene: 'a1_hatch', jump: '', fps: '60', seconds: '8', keys: '', pictures: '0', at: '2', on: '0', dist: 'dist', out: 'renders/shake', width: '640', look: 'pictures', feet: '', track: '', quality: 'performance' }).map(([k, d]) => [k, { type: 'string', default: d }])) });
 const out = join(ROOT, args.out), fps = Number(args.fps), copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -86,6 +86,15 @@ for (const who of ['Kael', 'camera', 'Vael', 'KaelFace', 'Soren', 'Astrid', 'Vae
   }
   for (const [key, { times, most }] of Object.entries(turns)) if (times > 5) { found = true; console.log(`SHAKES  ${who} ${axis}: ${times} times, up to ${(most * 1000).toFixed(2)} mm, in ${key}`); }
 }
+/** The camera moved by a stride while Kael hardly moved. A cut in a film scene does that on purpose, so only where the player walks freely. */
+const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+for (let i = 1; i < track.length; i++) {
+  const a = track[i - 1], b = track[i];
+  if (a.step !== b.step || a.still || b.still || !a.Kael || !b.Kael) continue;
+  const far = apart(a.camera, b.camera);
+  if (far > 0.4 && apart(a.Kael, b.Kael) < 0.3) { found = true; console.log(`LEAPS   camera: ${far.toFixed(2)} m in one frame at ${(i / fps).toFixed(2)} s, ${b.scene} step ${b.step}, Kael at ${['x', 'y', 'z'].map((k) => b.Kael[k].toFixed(2)).join(', ')}`); }
+}
+if (args.track) writeFileSync(args.track, JSON.stringify(track));
 const costs = track.filter((t) => t.drawn).map((t) => `${Math.round(t.triangles / 1000)}k/${t.drawCalls}`);
 if (costs.length) console.log(`drawn: ${costs.filter((c, i) => c !== costs[i - 1]).join(' ')}`);
 console.log(found ? 'something shakes' : `steady over ${track.length} frames`);

@@ -53,8 +53,11 @@ export function inView(camera: THREE.Camera, at: THREE.Vector3, radius: number):
   return seen.intersectsSphere(ball.set(at, radius));
 }
 
+/** How much further off than made the finer models stay in use, by the player's setting. */
+export const FINE = { reach: 1 };
+
 export function pickLod(distance: number, switchAt: readonly number[]): number {
   let level = 0;
-  while (level < switchAt.length && distance >= switchAt[level]!) level++;
+  while (level < switchAt.length && distance >= switchAt[level]! * FINE.reach) level++;
   return level;
 }
