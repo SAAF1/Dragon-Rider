@@ -23,11 +23,14 @@ import { HAIR, SCARF, Windblown } from './windblown';
  * her hands and feet stay on the horn and in the stirrups, and her eyes stay close to level and look where the flight is going.
  */
 
-const GEAR = { saddle: ['gear_saddle', 'socket_saddle'], fin: ['gear_tail_fin', 'socket_tail_fin'], winch: ['gear_winch', 'socket_winch'] } as const;
-export type Gear = keyof typeof GEAR;
+const GEAR = { saddle: ['gear_saddle', 'socket_saddle'], fin: ['gear_tail_fin', 'socket_tail_fin'], winch: ['gear_winch', 'socket_winch'], harness: ['gear_harness', 'socket_saddle'] } as const;
+/** harness: the blanket and rope that Kael rides on until there is a saddle. */
+type Worn = keyof typeof GEAR;
+/** What the armory sells. */
+export type Gear = Exclude<Worn, 'harness'>;
 /** Backs that Vael's saddle does not fit have one of their own. */
 const SADDLES: Readonly<Record<string, string>> = { cinder_blood: 'gear_saddle_cinder' };
-const fileOf = (kind: Gear, dragon: Dragon): string => (kind === 'saddle' ? SADDLES[dragon.name] : undefined) ?? GEAR[kind][0];
+const fileOf = (kind: Worn, dragon: Dragon): string => (kind === 'saddle' ? SADDLES[dragon.name] : undefined) ?? GEAR[kind][0];
 /** Distance in metres where the gear's simpler model takes over, and where it is too small to see. */
 const GEAR_LOD = [12, 220] as const;
 /** Beyond this many metres her loose hair is thinner than a pixel. */
@@ -89,7 +92,7 @@ const low = (motion: FlightMotion) => clamp(0.18 + THREE.MathUtils.smoothstep(mo
 export class Rider implements WorldPart {
   /** Kael. She hangs on Vael's saddle, so this needs no place in the scene of its own. */
   readonly object: THREE.Object3D;
-  private readonly gear = new Map<Gear, THREE.Object3D[]>();
+  private readonly gear = new Map<Worn, THREE.Object3D[]>();
   private readonly seat: THREE.Object3D;
   private readonly grips: Grip[];
   private readonly bones = new Map<string, THREE.Object3D>();
@@ -110,14 +113,13 @@ export class Rider implements WorldPart {
   private speed = 0;
   private fresh = true;
   private loose = false;
-  private shade?: THREE.Object3D;
   private settling = 0;
   private settles = 1;
   private readonly from = new THREE.Vector3();
   private readonly fromTurn = new THREE.Quaternion();
 
   /** who: anyone whose model has the ride clips. gear: what hangs on the dragon, and the saddle at least. */
-  static async load(dragon: Dragon, who = 'kael', gear: readonly Gear[] = Object.keys(GEAR) as Gear[]): Promise<Rider | undefined> {
+  static async load(dragon: Dragon, who = 'kael', gear: readonly Worn[] = Object.keys(GEAR) as Worn[]): Promise<Rider | undefined> {
     const kael = await Figure.load(who);
     if (!kael) return undefined;
     try {
@@ -128,7 +130,7 @@ export class Rider implements WorldPart {
     }
   }
 
-  private constructor(private readonly dragon: Dragon, private readonly kael: Figure, models: THREE.Group[], gear: readonly Gear[]) {
+  private constructor(private readonly dragon: Dragon, private readonly kael: Figure, models: THREE.Group[], gear: readonly Worn[]) {
     gear.forEach((kind, i) => {
       const file = fileOf(kind, dragon), socket = GEAR[kind][1], model = models[i]!;
       dragon.socket(socket)!.add(model);
@@ -138,15 +140,19 @@ export class Rider implements WorldPart {
         // The other pieces lie close against Vael, whose own shadow covers theirs
         node.castShadow = false;
       });
-      if (kind === 'saddle') {
-        const shade = this.shade = model.getObjectByName(`${file}_LOD1`)!.clone();
+      if (kind === 'saddle') { // the harness is so thin that it would lie in its own shadow
+        const shade = model.getObjectByName(`${file}_LOD1`)!.clone();
         shade.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; });
         model.getObjectByName(`${file}_LOD1`)!.parent!.add(shade);
       }
       this.gear.set(kind, [0, 1].map((level) => model.getObjectByName(`${file}_LOD${level}`)!));
       model.name = kind;
+      model.visible = kind !== 'harness';
     });
     this.seat = dragon.socket('socket_seat')!;
+    // Its place comes with the saddle, but the harness has it too
+    dragon.object.updateWorldMatrix(true, true);
+    dragon.socket('socket_saddle')!.attach(this.seat);
     this.object = kael.object;
     this.seat.add(kael.object);
     kael.object.traverse((node) => { if ((node as THREE.Bone).isBone) this.bones.set(node.name, node); });
@@ -163,9 +169,10 @@ export class Rider implements WorldPart {
     for (const grip of this.grips) grip.take();
   }
 
-  /** Which gear Vael carries. Kael needs the saddle to sit on, so she comes and goes with it. */
-  wear(choice: Partial<Record<Gear, boolean>>): void {
-    for (const [kind, on] of Object.entries(choice) as [Gear, boolean][]) { const model = this.gear.get(kind); if (model) model[0]!.parent!.visible = on; }
+  /** Which gear Vael carries. A saddle, or word about it, takes the harness off unless it is asked for. Kael needs one of them to sit on, and comes and goes with it. */
+  wear(choice: Partial<Record<Worn, boolean>>): void {
+    for (const [kind, on] of Object.entries({ ...('saddle' in choice && { harness: false }), ...choice }) as [Worn, boolean][]) { const model = this.gear.get(kind); if (model) model[0]!.parent!.visible = on; }
+    if ('saddle' in choice) this.seat.visible = !!(choice.saddle || choice.harness);
   }
 
   /** Out of the saddle and into the open air, standing where they sat. Until regain(), whoever let them go moves `object`. */
@@ -215,9 +222,6 @@ export class Rider implements WorldPart {
   get face(): THREE.Vector3 {
     return this.bones.get('head')!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.08, 0));
   }
-
-  /** Ride without the saddle, before there is one. */
-  bare = false;
 
   /** Turn a bone about Kael's own axes, on top of what the clips do: x forwards, y to the left, z over to the right. */
   private bend(name: string, x: number, y: number, z: number): void {
@@ -312,8 +316,7 @@ export class Rider implements WorldPart {
     this.kael.choose(camera);
     const far = this.object.getWorldPosition(a).distanceTo(camera.position), level = Math.max(Math.min(this.dragon.finest, 1), pickLod(far, GEAR_LOD));
     for (const { object } of this.wisps) object.visible = far < LOOSE_UNTIL;
-    for (const [kind, levels] of this.gear) levels.forEach((node, i) => { node.visible = i === level && !(kind === 'saddle' && this.bare); });
-    if (this.shade) this.shade.visible = !this.bare;
+    for (const levels of this.gear.values()) levels.forEach((node, i) => { node.visible = i === level; });
   }
 
   /** Where the light of the lantern on the winch comes from. */
