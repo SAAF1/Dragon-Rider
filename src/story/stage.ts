@@ -50,6 +50,7 @@ import { Director } from '../play/director';
 import { steer } from '../combat/mind';
 import type { Course } from '../play/wingmate';
 import { RaySchool } from './rays';
+import { Escort, ESCORT } from './escort';
 import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
 import { Blaze, EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
@@ -136,6 +137,8 @@ export class Stage {
   private inJet = false;
   /** Seconds that the glider has dragged through the water. */
   soaked = 0;
+  /** Glimmer-Rays that come along with Vael. */
+  escort: Escort | undefined;
   private flare = 0;
   private drawnAt = 0;
   private readonly columns = new RisingAir();
@@ -231,7 +234,7 @@ export class Stage {
     this.ray.visible = false;
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.columns.object, this.beam.object, young.object, rays, this.ray, ...this.lampBeams,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
     );
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
@@ -341,6 +344,7 @@ export class Stage {
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
     this.shoal.visible = this.rays.visible = this.gate.visible = false;
+    this.escort = undefined;
     this.watch = undefined;
     this.embers = [];
     this.gather();
@@ -791,6 +795,11 @@ export class Stage {
     if (this.shoal.visible || this.rays.visible) this.fishing(dt);
     this.shoal.update(time);
     this.rays.update(time);
+    if (this.escort && this.ride) {
+      const { position, heading } = this.ride.kael;
+      if (this.escort.update(dt, { position, heading })) audio.vael(this.escort.met === ESCORT.pods ? 'joy' : 'chirp', position);
+    }
+    this.rays.along(this.escort, this.parts.camera);
     this.lookOut(dt);
     if (this.fight) {
       const at = LEDGE.local(hero.position, v);

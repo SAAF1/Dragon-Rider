@@ -290,21 +290,29 @@ const LEGS = {
     check(s.mode === 'ride', 'climbs on Vael and leaves through the fall');
     const fly = async (n) => {
       if (n.mode !== 'ride' || !n.goal) return;
-      const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
-      const up = Math.atan2(n.goal.y - n.at.y, d);
+      // Greets the rays that rise beside the way
+      const to = n.escort?.next ?? n.goal, d = flat(n.at, to), off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading);
+      const up = Math.atan2(to.y - n.at.y, d);
       const keys = n.step < 5 ? ['Space'] : [];
       if (off > 0.07) keys.push('KeyA');
       if (off < -0.07) keys.push('KeyD');
       if (up > n.flight.pitch - 0.1) keys.push('KeyW');
       if (up < n.flight.pitch - 0.35) keys.push('KeyS');
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), n.step, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), n.flight.pitch.toFixed(2), off.toFixed(2), n.escort?.met, n.escort?.next && Math.hypot(to.x - n.at.x, to.y - n.at.y, to.z - n.at.z).toFixed(0), keys.join());
       await hold(...keys);
     };
     for (const [step, name] of [[3, 'sea arch'], [4, 'great arch'], [5, 'high arch']]) {
-      let shown = false;
+      let shown = false, met = 0, coming = false;
       s = await watch(200, (n) => n.step >= step, async (n) => {
         await fly(n);
+        if (step === 4 && n.escort) {
+          const { next } = n.escort;
+          if (next && !coming && n.escort.met === 0 && Math.hypot(next.x - n.at.x, next.y - n.at.y, next.z - n.at.z) < 150) { coming = true; await picture('flight_rays_ahead'); }
+          if (n.escort.met > met) { met = n.escort.met; console.log(`     ${met} of 3 shoals of rays come along at ${n.clock.toFixed(0)} s`); await watch(met === 3 ? 4 : 1.5, undefined, fly); await picture(`flight_rays_${met}`); }
+        }
         if (!shown && Math.hypot(n.at.x - n.goal.x, n.at.y - n.goal.y, n.at.z - n.goal.z) < 190) { shown = true; await picture(`flight_${step - 2}`); }
       });
+      if (step === 4) check(met > 1, `${met} of 3 shoals of rays come along on the climb`);
       check(s.step === step, `flies through the ${name} at ${s.clock.toFixed(0)} s, ${s.at.y.toFixed(0)} m up`);
     }
     s = await watch(150, (n) => n.step === 6, async (n) => {
