@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GLIDER, idlePilot, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
+import { GLIDER, idlePilot, RIDDEN, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt } from '../src/physics/wind';
 import { curve, motionOn } from '../src/play/rail';
 import { fallStep } from '../src/play/leap';
@@ -24,12 +24,12 @@ function pilot(s: FlightState, g: Gate, skill: number, id: TrialId, out: Pilot):
   out.tuck = steep && skill > 0.3 ? 1 : 0;
   out.beat = id !== 'thermal' && !steep && s.airspeed < 34 + 14 * skill ? 1 : 0;
 }
-function fly(id: TrialId, skill: number): Run {
+function fly(id: TrialId, skill: number, tuning = RIDDEN): Run {
   const course = COURSES[id], run = new Run(course), s = startFlight(course.start, course.start.heading, 30), wish = idlePilot(), air = stillAir(), thermals = [...THERMALS, ...(course.thermals ?? [])];
   for (let t = 0; t < 200 && !run.done && !run.lost; t += STEP) {
     if (run.gate) pilot(s, run.gate, skill, id, wish);
     windAt(s.position, air, thermals, JETS);
-    stepFlight(s, wish, air.wind, s.position.y);
+    stepFlight(s, wish, air.wind, s.position.y, tuning);
     run.step(s.position, s.effort, STEP);
   }
   return run;
@@ -61,11 +61,15 @@ describe('the trials', () => {
   it.each(['rings', 'dive', 'thermal'] as const)('%s: gold for a master, a pass for whoever just heads for the gates', (id) => {
     const master = fly(id, id === 'dive' ? 0.6 : 1), plain = fly(id, 0);
     if (process.env.TIMES) console.log(id, [1, 0.6, 0.3, 0].map((k) => { const r = fly(id, k); return `${k}: ${r.time.toFixed(1)} s, missed ${r.missed}, clean ${r.clean}, medal ${r.medal}`; }).join(' | '));
+    if (process.env.TIMES) console.log(id, 'geared', [1, 0.6, 0].map((k) => { const r = fly(id, k, tuned(['saddle', 'fin'])); return `${k}: ${r.time.toFixed(1)} s, missed ${r.missed}`; }).join(' | '));
     expect(master.missed).toBe(0);
     expect(master.medal).toBe(3);
     // Not a gift either
     expect(master.time).toBeGreaterThan(COURSES[id].times[0] * 0.8);
     expect(plain.medal).toBeGreaterThan(0);
+    // Gold is for those who line up early. In the thermal every pilot of this test flies the same rounds, so there the margin counts
+    if (id === 'thermal') expect(COURSES[id].times[0] - master.time).toBeLessThan(5);
+    else expect(fly(id, 0.3).medal).toBeLessThan(3);
   });
   it('catch: gold for a quick whistle, silver or bronze for a late one', () => {
     if (process.env.TIMES) console.log('catch', [1.6, 5, 12].map((k) => `${k}: ${leap(k).time.toFixed(1)} medal ${leap(k).medal}`).join(' | '));
