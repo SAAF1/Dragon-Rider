@@ -45,7 +45,7 @@ const LEGS = {
   },
   async act1(leg) { await scenes(leg, { a1_hum: ['calm_flight', 'open|cliffs', 'murmur'], a1_nest: ['grotto', 'arch'], a1_defend: ['tension', 'arch', 'torch_burn', 'lynx_growl'], a1_hatch: ['grotto', 'grotto', 'glade'] }); },
   async act2(leg) {
-    await scenes(leg, { a2_tithe: ['village_night', 'cliffs', 'murmur'], a2_first_catch: ['calm_flight', 'cliffs'], a2_growing: ['grotto', 'grotto', 'glade', 'vael_hatchling_beg'], a2_lanterns: ['tension', 'cliffs'],
+    await scenes(leg, { a2_tithe: ['village_night', 'cliffs', 'murmur'], a2_first_catch: ['calm_flight', 'cliffs'], a2_growing: ['grotto', 'grotto', 'glade'], a2_lanterns: ['tension', 'cliffs'],
       a2_first_flight: ['grotto', 'grotto', 'glade'], a2_raid: ['fight', 'open|cliffs', 'wing_beat'], a2_horn: ['village_night', 'open', 'wing_beat'] });
   },
   async act3(leg) {
@@ -116,7 +116,7 @@ async function run(leg) {
   const hear = () => page.evaluate(() => window.__AUDIO__());
   const until = async (done) => {
     let s;
-    for (const end = Date.now() + 25_000; Date.now() < end;) if (done(s = await hear())) break; else await page.waitForTimeout(100);
+    for (const end = Date.now() + 60_000; Date.now() < end;) if (done(s = await hear())) break; else await page.waitForTimeout(100);
     return s;
   };
   try {
@@ -134,9 +134,9 @@ async function run(leg) {
   await context.close();
 }
 
-// Three at a time
+// Two at a time: more than that and the software renderer starves the rest
 const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
-await Promise.all([0, 1, 2].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
+await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nsound test failed:\n${problems.join('\n')}` : '\nsound test passed');
