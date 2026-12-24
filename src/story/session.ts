@@ -93,7 +93,7 @@ export class StorySession {
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
-      flying: state && { speed: state.airspeed, height: state.position.y },
+      flying: state && { speed: state.airspeed, height: state.position.y }, rivals: this.fightHud.seen,
     }, this.camera, dt);
     this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();

@@ -66,6 +66,8 @@ export class FightHud {
   private readonly whole = new Fade(this.node);
   /** Things about fighting that the player has done, so they need no prompt. */
   private alarmed = 0;
+  /** Where the rivals are on the screen, for whatever has to step aside for them. */
+  readonly seen: Seen[] = [];
   private readonly known = { breath: false, gust: false };
 
   /** teaches: asks for the keys of a fight until they have been used. The story has lessons of its own. */
@@ -84,6 +86,7 @@ export class FightHud {
   show({ fight, hunted, notice }: Brawl, camera: THREE.PerspectiveCamera, dt = 1 / 60, storm?: number): void {
     const on = !!fight && (hunted || notice.cleared || notice.downed);
     this.whole.set(on);
+    this.seen.length = 0;
     if (!on) {
       for (const line of ['danger', 'fight', 'drill'] as const) floor.ask(line, false);
       return;
@@ -111,6 +114,7 @@ export class FightHud {
     for (const rival of fight.rivals) {
       if (rival.vigour <= 0) continue;
       if (i === this.marks.length) this.field.append(this.marks[this.marks.push(new RivalMark()) - 1]!.node);
+      this.seen.push(this.marks[i]!.seen);
       this.marks[i++]!.show(rival, rival === fight.target, rival === fight.target && fight.locked, camera);
     }
     for (; i < this.marks.length; i++) this.marks[i]!.show(undefined, false, false, camera);

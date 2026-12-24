@@ -19,6 +19,8 @@ export interface HudState {
   quiet: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number };
+  /** Where rivals are on the screen, from FightHud. */
+  rivals?: readonly Seen[];
 }
 
 const NOTICE_FOR = 3.2;
@@ -202,7 +204,7 @@ export class StoryHud {
     floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.instruments.show(quiet || covered ? undefined : state.flying, dt);
-    this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
+    this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera, state.rivals);
   }
 
   private showTally(tally: Tally | undefined): void {
@@ -217,13 +219,14 @@ export class StoryHud {
     this.counts.replaceChildren(row('lynx', tally.of, tally.gone), row('egg', tally.lives, tally.jostles));
   }
 
-  private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {
+  private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera, rivals: readonly Seen[] = []): void {
     while (this.marks.length < marks.length) this.field.append(this.marks[this.marks.push(new WorldMark()) - 1]!.node);
     this.seen.length = 0;
     this.marks.forEach((node, i) => {
       node.show(marks[i], camera);
       if (marks[i]) this.seen.push(node.seen);
     });
+    this.seen.push(...rivals);
     this.shy.check(this.seen);
   }
 }
