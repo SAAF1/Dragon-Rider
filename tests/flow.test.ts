@@ -58,7 +58,9 @@ describe('one move into the next', () => {
       const { frames } = play('glide', name, 6);
       const [end, plain] = [frames.at(-1)!, play('glide', 'glide', 6).frames.at(-1)!];
       expect(Math.abs(end.body![2]!), `${name}: bank`).toBeLessThan(3);
-      for (const bone of ['neck_02', 'head', 'jaw', 'leg_front_L']) end[bone]!.forEach((v, i) => expect(Math.abs(v - plain[bone]![i]!), `${name}: ${bone}`).toBeLessThan(4));
+      for (const bone of ['neck_02', 'head', 'jaw']) end[bone]!.forEach((v, i) => expect(Math.abs(v - plain[bone]![i]!), `${name}: ${bone}`).toBeLessThan(4));
+      // The wind holds the legs back, and a blow from behind leaves 8 m/s more of it
+      end.leg_front_L!.forEach((v, i) => expect(Math.abs(v - plain.leg_front_L![i]!), `${name}: leg_front_L`).toBeLessThan(7));
     }
   });
 

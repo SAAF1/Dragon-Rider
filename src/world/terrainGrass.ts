@@ -27,13 +27,15 @@ const RINGS: readonly Ring[] = [
   { strips: 7, joints: 2, spread: 0.24, perMetre: 10, near: 4, far: 16, tall: 0.46, wide: 0.17, from: 0, yields: 0.6 },
   { strips: 6, joints: 1, spread: 0.5, perMetre: 2.4, near: 12, far: 55, tall: 0.52, wide: 0.3, from: 0, yields: 1.1 },
   { strips: 5, joints: 0, spread: 1.0, perMetre: 0.75, near: 70, far: 190, tall: 0.62, wide: 0.66, from: 16, yields: 1.3 },
-  { strips: 7, joints: 0, spread: 0.13, perMetre: 150, near: 1.8, far: 6.5, tall: 0.04, wide: 0.1, from: 0, yields: 0.15, moss: true },
+  { strips: 7, joints: 0, spread: 0.13, perMetre: 150, near: 1.8, far: 10, tall: 0.04, wide: 0.1, from: 0, yields: 0.15, moss: true },
 ];
 const STRIPS = 8;
+/** Added to how well a clump of moss does, to say that it stands on damp ground. */
+const DAMP = 2;
 /** Rings that end nearer than this are culled clump by clump. */
 const CLOSE = 20;
 /** Triangles of grass in view at most. The rings draw in when there would be more. */
-export const GRASS_LIMIT = 62_000;
+export const GRASS_LIMIT = 50_000;
 
 export const clumpTriangles = RINGS.map((r) => r.strips * (r.joints + 1) * 2);
 
@@ -126,8 +128,8 @@ export class Grass extends THREE.Group {
     const last = mix(float(ring.far), float(ring.near), order).mul(this.plenty.mul(0.5).add(0.5));
     const drift = sodDrift(spot.xyz as unknown as THREE.Node<'vec3'>, grain, inVertex);
     const hold = sodHold(foot, lie.z as unknown as THREE.Node<'float'>, drift, grain, inVertex);
-    const share = ring.moss ? smoothstep(-0.15, 0.5, hold) : swardShare(hold);
-    const lush = lie.w;
+    const share = ring.moss ? max(smoothstep(-0.15, 0.5, hold), step(DAMP, lie.w)) : swardShare(hold);
+    const soaked = step(DAMP, lie.w), lush = lie.w.sub(soaked.mul(DAMP)).mul(ring.moss ? soaked.mul(0.5).add(1) : float(1));
     const grow = float(1).sub(smoothstep(last.mul(0.72), last, range)).mul(float(1).sub(smoothstep(0.93, 1, order))).mul(ring.from ? smoothstep(ring.from, ring.from * 1.8, range) : float(1)).mul(smoothstep(0.05, 0.6, share));
     const tall = float(ring.tall).mul(lush.mul(1.3).add(0.42)).mul(own.mul(0.75).add(0.55)).mul(grow);
 
@@ -171,7 +173,7 @@ export class Grass extends THREE.Group {
     material.normalNode = transformNormalToView(normal);
 
     // Moss is dark and wet at the foot, with paler green tips, and brown where it has dried on top of a cushion.
-    const hue = varying(ring.moss ? mix(vec3(0.046, 0.058, 0.019), vec3(0.096, 0.092, 0.034), smoothstep(0.35, 1, lush.mul(0.7).add(other.mul(0.35)))) : turfHue(foot, grain, inVertex));
+    const hue = varying(ring.moss ? mix(vec3(0.046, 0.06, 0.018), mix(vec3(0.096, 0.092, 0.034), vec3(0.1, 0.13, 0.034), soaked), smoothstep(0.35, 1, lush.mul(0.7).add(other.mul(0.35)))) : turfHue(foot, grain, inVertex));
     const tone = fract(image.r.add(varying(own.mul(3.7).add(seed.mul(3)))));
     const vary = mix(vec3(0.68, 0.78, 0.8), vec3(1.36, 1.24, 1.0), tone);
     // Some blades are dead, and many are dry at the tip.
@@ -198,7 +200,7 @@ export class Grass extends THREE.Group {
   ): void {
     const lots = this.rings.map(({ ring }, kind) => {
       const lot = cells.filter(({ cell, distance }) => distance < ring.far && distance + cell.radius * 2 > ring.from)
-        .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), ring.moss ? cushions : (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z)), lift), distance }));
+        .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= this.sow(cell, kind, ring, blocked(cell), shade, lift), distance }));
       // Close rings are small beside a cell, so there each clump is looked at on its own
       return ring.far < CLOSE ? { ring, near: this.inView(lot.map((l) => l.all), ring, camera, frustum), lot: [] } : { ring, near: undefined, lot };
     });
@@ -235,6 +237,13 @@ export class Grass extends THREE.Group {
       buffer.addUpdateRange(0, used);
       buffer.needsUpdate = true;
     });
+  }
+
+  /** Where the clumps of a ring stand in a cell. On ground that never dries the grass gives way to deeper moss. */
+  private sow(cell: Cell, kind: number, ring: Ring, blocked: readonly Footprint[], shade: (x: number, y: number, z: number) => number, lift: Lift): Float32Array {
+    const damp = Math.min(cell.damp * 2.2, 1);
+    if (ring.moss) return scatter(cell, kind, ring.perMetre * (1 + damp * 0.35), blocked, (x, y, z) => cushions(x, y, z) + (damp > 0.5 ? DAMP : 0), lift);
+    return scatter(cell, kind, ring.perMetre * (1 - 0.86 * damp), blocked, (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z)) * (1 - 0.62 * damp), lift);
   }
 
   /** The clumps of a ring that can be seen from here, at their most plentiful. */

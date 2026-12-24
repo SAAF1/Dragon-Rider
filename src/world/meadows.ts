@@ -3,6 +3,7 @@ import { stillAir, windAt } from '../physics/wind';
 import { Buildings } from './architecture';
 import type { WorldPart } from './index';
 import { closeRise, CloseRock } from './closeRock';
+import { gladePrints } from './glade';
 import { Grass } from './terrainGrass';
 import { cliffHeights, grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint, type Lift } from './terrainMeadow';
@@ -61,9 +62,9 @@ export async function buildMeadows(): Promise<WorldPart> {
     return found;
   };
   // Slopes near the camera wear a skin of finer rock, and things must stand on that
-  const lift: Lift = (x, y, z, nx, nz, up, prints) => {
+  const lift: Lift = (x, y, z, nx, nz, up, relief, prints) => {
     const flat = Math.sqrt(Math.max(1 - up * up, 0)) / Math.max(Math.hypot(nx, nz), 1e-4);
-    return closeRise(heights, x, y, z, nx * flat, up, nz * flat, prints);
+    return closeRise(heights, x, y, z, nx * flat, up, nz * flat, relief, prints);
   };
   const air = stillAir();
 
@@ -82,7 +83,7 @@ export async function buildMeadows(): Promise<WorldPart> {
           if (o instanceof RockLods) lods.push(o);
           if (o instanceof RockLods) for (const rock of o.instances) hosts!.push({ rock, geometry: (o.children[0] as THREE.InstancedMesh).geometry });
         });
-        prints = footprints(world);
+        prints = [...footprints(world), ...gladePrints()];
         object.add(close = new CloseRock(lods, heights, prints));
       }
       close!.update(camera);

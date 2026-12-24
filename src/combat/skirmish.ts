@@ -20,7 +20,7 @@ const WILD: Tuning = { ...TUNING, thrust: 9, cruise: 25, bank: (60 * Math.PI) / 
 const SEEN = 1600;
 const push = new THREE.Vector3(), facing = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3();
 
-interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string }
+interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string; /** Places it sets on fire, one after another. */ prey: readonly Vec3[]; first: number; razed: number }
 /** Lines for the player, most urgent first. */
 export interface FightNotice { downed: boolean; incoming: boolean; staggered: boolean; cleared: boolean }
 
@@ -47,6 +47,8 @@ export class Skirmish implements WorldPart {
   private readonly shown = { cleared: 0, staggered: 0 };
   private roaring = 0;
   private now = 0;
+  /** Places that burn. */
+  readonly burning = new Set<Vec3>();
 
   static async load(vael: Dragon, count: number): Promise<Skirmish> {
     return new Skirmish(vael, await Dragon.flock(hasAsset('crimson_drake') ? 'crimson_drake' : 'vael', count));
@@ -72,6 +74,7 @@ export class Skirmish implements WorldPart {
     for (const { dragon } of this.rivals) dragon.hide();
     this.rivals.length = 0;
     this.fight = undefined;
+    this.burning.clear();
     this.flames.clear();
     this.object.visible = false;
     Object.assign(this.notice, { downed: false, incoming: false, staggered: false, cleared: false });
@@ -87,15 +90,19 @@ export class Skirmish implements WorldPart {
     return !!this.fight?.rivals.some((r) => r.vigour > 0 && r.mind!.plan !== 'roam');
   }
 
-  /** Wild dragons that circle a place, as far as there are dragons to spare. */
-  raise(home: Vec3, count: number): void {
+  /**
+   * Wild dragons that circle a place, as far as there are dragons to spare. prey: places that those who wait for their turn dive on and
+   * set on fire. tough: how many times as much they can take. finest: the finest level of detail to draw them at.
+   */
+  raise(home: Vec3, count: number, { prey = [], tough = 1, finest = 0 }: { prey?: readonly Vec3[]; tough?: number; finest?: number } = {}): void {
     const { fight, rocks } = this;
     if (!fight || !rocks) return;
     const spare = this.dragons.filter((d) => !this.rivals.some((r) => r.dragon === d)).slice(0, count);
     spare.forEach((dragon, i) => {
       const angle = (i / spare.length) * Math.PI * 2 + 0.7, at = { x: home.x + Math.sin(angle) * 210, y: home.y + 18 * i, z: home.z + Math.cos(angle) * 210 };
-      const flyer = new Flyer(rocks, at, angle + Math.PI / 2, 26, WILD), who = fighter(flyer.state, new Mind(this.random));
-      this.rivals.push({ dragon, flyer, who, home, aim: 'roam' });
+      const flyer = new Flyer(rocks, at, angle + Math.PI / 2, 26, WILD), who = Object.assign(fighter(flyer.state, new Mind(this.random)), { tough });
+      dragon.finest = finest;
+      this.rivals.push({ dragon, flyer, who, home, aim: 'roam', prey, first: i, razed: 0 });
       fight.add(who);
     });
   }
@@ -124,18 +131,24 @@ export class Skirmish implements WorldPart {
     Object.assign(me.mouth, { x: mouth.x, y: mouth.y, z: mouth.z });
     const quarry = { position: s.position, velocity: { x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z } };
     for (let i = this.rivals.length - 1; i >= 0; i--) {
-      const r = this.rivals[i]!, { who, flyer, dragon, home } = r, mind = who.mind!;
+      const r = this.rivals[i]!, { who, flyer, dragon, home } = r, mind = who.mind!, prey = r.prey[(r.first + r.razed) % Math.max(r.prey.length, 1)];
       if (!fight.rivals.includes(who)) {
         dragon.hide();
         this.rivals.splice(i, 1);
         continue;
       }
-      const pilot = mind.think(flyer.state, { quarry, turn: fight.mayAttack(who), open: (a, b) => this.rocks!.sweep(a, b, 5), home }, passed);
+      const pilot = mind.think(flyer.state, { quarry, turn: fight.mayAttack(who), open: (a, b) => this.rocks!.sweep(a, b, 5), home, prey }, passed);
+      if (mind.razed > r.razed) {
+        r.razed = mind.razed;
+        this.burning.add(prey!);
+        flames.burst(prey!, { x: 0, y: 4, z: 0 }, 1.6);
+      }
       flyer.begin(passed);
       while (flyer.step(pilot, (at) => windAt(at, air).wind, (x, z) => swellHeight(x, z, time))) { /* the whole frame */ }
       flyer.settle(pilot, time, passed);
-      if (mind.plan === 'warn' && r.aim !== 'warn') dragon.act('roar');
-      if (mind.plan === 'breathe') dragon.act('blow');
+      if (mind.plan !== r.aim && (mind.plan === 'warn' || mind.plan === 'raze')) dragon.act('roar');
+      if (mind.plan === 'raze' && r.aim !== 'raze') audio.play('vael_grown_roar', flyer.state.position, { speed: 0.66, gain: 1.6 });
+      if (mind.plan === 'breathe' || mind.scorching) dragon.act('blow');
       r.aim = mind.plan;
       dragon.fly(flyer.drawn, flyer.motion, passed, flyer.spin);
       dragon.object.visible = Math.hypot(flyer.drawn.x - s.position.x, flyer.drawn.y - s.position.y, flyer.drawn.z - s.position.z) < SEEN;
@@ -167,6 +180,7 @@ export class Skirmish implements WorldPart {
         audio.play('torch_whoosh', f.mouth, { speed: 0.5, gain: 1.5 });
       }
     }
+    for (const place of this.burning) flames.smoulder(place, dt);
     for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt);
     shown.cleared -= dt; shown.staggered -= dt;
     for (const n of fight.news) {

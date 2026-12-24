@@ -5,7 +5,7 @@ import { clumpTriangles, GRASS_LIMIT } from '../src/world/terrainGrass';
 import { meadowCells, scatter, SPOT } from '../src/world/terrainMeadow';
 import { plantKind } from '../src/world/terrainPlants';
 import type { RockInstance } from '../src/world/terrainRocks';
-import { fernShape, flowerShape, heatherShape, litterShape, lumpShape, shrubShape, SPRIG, treeShape, vineShape } from '../src/world/terrainSprigs';
+import { fernShape, flowerShape, heatherShape, litterShape, lumpShape, relicShape, rootShape, shrubShape, SPRIG, treeShape, vineShape } from '../src/world/terrainSprigs';
 
 /** Two level triangles and one cliff: 40 m square, 50 m up. */
 function table(): { geometry: BufferGeometry; rock: RockInstance } {
@@ -46,7 +46,7 @@ describe('plants with real shape', () => {
   });
   it.each([
     ...(['oak', 'pine', 'birch', 'snag'] as const).flatMap((kind, i) => [[kind, treeShape(kind, 31 + i * 10, false), 2600], [`far ${kind}`, treeShape(kind, 31 + i * 10, true), 600]] as const),
-    ['bush', shrubShape(71, false), 200], ['upright bush', shrubShape(72, true), 200], ['litter', litterShape(), 2], ['creeper', vineShape(91), 370], ['fern', fernShape(81), 120],
+    ['bush', shrubShape(71, false), 200], ['upright bush', shrubShape(72, true), 200], ['litter', litterShape(), 2], ['relics', relicShape(93), 300], ['roots', rootShape(92), 260], ['creeper', vineShape(91), 370], ['fern', fernShape(81), 120],
     ['heather', heatherShape(82), 50], ['flowers', flowerShape(83), 30], ['stone', lumpShape(84), 200],
   ] as const)('%s is whole and within its triangles', (_, shape, limit) => {
     for (const a of Object.values(shape.attributes)) expect([...a.array].every(Number.isFinite)).toBe(true);

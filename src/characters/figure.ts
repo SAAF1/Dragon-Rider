@@ -3,6 +3,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
+import { fur } from '../world/fur';
+import { COATS } from '../world/wildlife';
 import { personMaterial } from './skin';
 
 /**
@@ -47,6 +49,10 @@ export class Figure {
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly levels: THREE.Object3D[];
+  /** The fur that goes with each of the finer levels, for animals. */
+  private readonly hair: THREE.SkinnedMesh[] = [];
+  /** The finest level of detail to draw. */
+  finest = 0;
   private current?: THREE.AnimationAction;
   private name = '';
   private readonly here = new THREE.Vector3();
@@ -91,6 +97,8 @@ export class Figure {
       if (!made.has(source)) made.set(source, personMaterial(source));
       node.material = made.get(source)!;
     });
+    const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
+    if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 3 : 7)); node.parent!.add(this.hair[level]!); });
     this.show(0);
   }
 
@@ -156,13 +164,17 @@ export class Figure {
     this.mixer.update(dt);
   }
 
+  /** Less than 1 for things that can do with a simpler model closer by. */
+  detail = 1;
+
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
-    this.show(pickLod(distance, LOD_AT));
+    this.show(Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)));
   }
 
   private show(level: number): void {
     const shown = Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
+    this.hair.forEach((node, i) => { node.visible = i === shown; });
   }
 }

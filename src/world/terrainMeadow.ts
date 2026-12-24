@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { rng } from './noise';
-import { CLOSE_ROCK_BELOW } from './closeRock';
+import { CLOSE_ROCK_BELOW, reliefOf } from './closeRock';
 import type { RockInstance } from './terrainRocks';
 
 const CELL = 4;
@@ -19,6 +19,13 @@ export interface Cell {
   /** Running total of area, for picking an even spread of places. */
   areas: Float32Array;
   seed: number;
+  /** 1 in a hollow that never dries, where moss and ferns grow and grass hardly does. */
+  damp: number;
+  /** How far the close-up rock may stand out here. See closeRock.ts. */
+  relief: number;
+  /** Points along the foot of whatever rises out of this ground, and along the brink where it drops away: x, y, z of each. */
+  feet: Float32Array;
+  brinks: Float32Array;
   scattered: (Float32Array | undefined)[];
 }
 
@@ -29,10 +36,32 @@ export const SPOT = 8;
 export interface Footprint { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3 }
 
 /** How far the close-up rock stands out from the coarse one at a place on a slope, given its flat normal and the y of its smooth one. */
-export type Lift = (x: number, y: number, z: number, nx: number, nz: number, up: number, blocked: readonly Footprint[]) => number;
+export type Lift = (x: number, y: number, z: number, nx: number, nz: number, up: number, relief: number, blocked: readonly Footprint[]) => number;
 
 /** A corner: x, y, z, and the y of its smooth normal. */
 type Corner = [number, number, number, number];
+
+/** How near a place must be to a wall to be in its lee, in metres. */
+const LEE = 1.7;
+
+/** The points within reach of a cell. */
+function gather(plots: Map<string, number[]>, box: THREE.Box3): Float32Array {
+  const out: number[] = [], [low, high] = [box.min, box.max];
+  for (let u = Math.floor((low.x - LEE) / CELL); u <= Math.floor((high.x + LEE) / CELL); u++) {
+    for (let w = Math.floor((low.z - LEE) / CELL); w <= Math.floor((high.z + LEE) / CELL); w++) {
+      const plot = plots.get(`${u},${w}`) ?? [];
+      for (let i = 0; i < plot.length; i += 3) if (plot[i + 1]! > low.y - 0.6 && plot[i + 1]! < high.y + 0.6) out.push(plot[i]!, plot[i + 1]!, plot[i + 2]!);
+    }
+  }
+  return new Float32Array(out);
+}
+
+/** How close a place lies to the foot of a wall or stone: 1 right against it, 0 out in the open. */
+export function lee({ feet }: Cell, x: number, y: number, z: number): number {
+  let near = LEE;
+  for (let i = 0; i < feet.length; i += 3) if (Math.abs(feet[i + 1]! - y) < 0.7) near = Math.min(near, Math.hypot(feet[i]! - x, feet[i + 2]! - z));
+  return 1 - near / LEE;
+}
 
 /** File a triangle under its cell. Flat ground has triangles far larger than a cell, so those are halved first. */
 function split(a: Corner, b: Corner, c: Corner, flat: THREE.Vector3, bins: Map<string, number[]>, covered: number): void {
@@ -54,20 +83,41 @@ function split(a: Corner, b: Corner, c: Corner, flat: THREE.Vector3, bins: Map<s
 
 /** The level ground of one copy of a rock, cut into cells. */
 export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance): Cell[] {
-  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal'), index = geometry.getIndex()!;
+  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal'), index = geometry.getIndex()!, tint = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
   const turn = new THREE.Matrix3().getNormalMatrix(rock.matrix);
   const count = position.count;
   const points = new Float32Array(count * 3), ups = new Float32Array(count);
+  let soaked = 0;
+  for (let i = 0; tint && i < count; i++) soaked = Math.max(soaked, tint.getZ(i));
   const p = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i).applyMatrix4(rock.matrix).toArray(points, i * 3);
     ups[i] = p.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize().y;
   }
-  const bins = new Map<string, number[]>();
+  const bins = new Map<string, number[]>(), feet = new Map<string, number[]>(), brinks = new Map<string, number[]>();
+  const mark = (plots: Map<string, number[]>, i: number, j: number) => {
+    const long = Math.hypot(points[i * 3]! - points[j * 3]!, points[i * 3 + 1]! - points[j * 3 + 1]!, points[i * 3 + 2]! - points[j * 3 + 2]!), n = Math.min(Math.ceil(long / 0.6), 12);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, [x, y, z] = [0, 1, 2].map((m) => points[i * 3 + m]! * (1 - t) + points[j * 3 + m]! * t) as [number, number, number];
+      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`, plot = plots.get(key);
+      if (plot) plot.push(x, y, z);
+      else plots.set(key, [x, y, z]);
+    }
+  };
   const [a, b, c, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   for (let i = 0; i < index.count; i += 3) {
     const [ia, ib, ic] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (ups[ia]! + ups[ib]! + ups[ic]! < STEEPEST * 3) continue;
+    const slope = ups[ia]! + ups[ib]! + ups[ic]!;
+    if (slope < 1.6 && slope > -0.6) {
+      const [low, middle, high] = [ia, ib, ic].sort((p, q) => points[p * 3 + 1]! - points[q * 3 + 1]!) as [number, number, number];
+      const tall = points[high * 3 + 1]! - points[low * 3 + 1]!;
+      if (tall > 0.07) {
+        // An edge counts only where the triangle leaves it, upwards for a foot and downwards for a brink
+        if (points[middle * 3 + 1]! - points[low * 3 + 1]! < tall * 0.5) mark(feet, low, middle);
+        if (points[high * 3 + 1]! - points[middle * 3 + 1]! < tall * 0.5) mark(brinks, middle, high);
+      }
+    }
+    if (slope < STEEPEST * 3) continue;
     a.fromArray(points, ia * 3);
     b.fromArray(points, ib * 3);
     c.fromArray(points, ic * 3);
@@ -89,7 +139,7 @@ export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance):
       areas[t] = total;
     }
     const seed = [...key].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    return { centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(p).length() / 2 + 0.6, area: total, triangles, areas, seed, scattered: [] };
+    return { centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(p).length() / 2 + 0.6, area: total, triangles, areas, seed, damp: soaked, relief: reliefOf(rock.matrix), feet: gather(feet, box), brinks: gather(brinks, box), scattered: [] };
   });
 }
 
@@ -126,7 +176,7 @@ export function scatter(
     const well = thrives(p.x, p.y, p.z, seed);
     if (well <= 0) continue;
     const up = t[k + 12]! * w + t[k + 13]! * u + t[k + 14]! * v;
-    if (t[k + 15]) p.y += lift(p.x, p.y, p.z, t[k + 9]!, t[k + 11]!, up, blocked) / Math.max(up, 0.5);
+    if (t[k + 15]) p.y += lift(p.x, p.y, p.z, t[k + 9]!, t[k + 11]!, up, cell.relief, blocked) / Math.max(up, 0.5);
     out.set([p.x, p.y, p.z, seed * 0.98 + 0.01, t[k + 9]!, t[k + 11]!, up, well], made++ * SPOT);
   }
   // Rank says how early something disappears with distance, so it follows the order.

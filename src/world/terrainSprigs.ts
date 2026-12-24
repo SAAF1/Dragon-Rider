@@ -50,6 +50,10 @@ class Shape {
     });
   }
 
+  triangle(a: number, b: number, c: number): void {
+    this.index.push(a, b, c);
+  }
+
   /** A quad from four corners: two at the foot, two at the top. */
   face(a: number, b: number, c: number, d: number): void {
     this.index.push(a, b, c, c, b, d);
@@ -322,6 +326,40 @@ export function vineShape(seed: number): THREE.BufferGeometry {
       const a = c * 2.39996 + phase, out = v(Math.cos(a) * 0.75, -0.75 - random() * 0.6, Math.abs(Math.sin(a)) * 0.75).normalize();
       hang(shape, c % 2 ? 'birch' : 'shrub_b', at, out, (0.064 - t * 0.026) * (0.75 + random() * 0.5), random, lit);
     }
+  }
+  return shape.build();
+}
+
+/** Bare roots that have grown out over an edge, one unit down at the longest. */
+export function rootShape(seed: number): THREE.BufferGeometry {
+  const random = rng(seed), shape = new Shape();
+  for (let k = 0; k < 6; k++) {
+    const long = k ? 0.35 + random() * 0.55 : 1, x = (k - 2.5) * 0.09 + (random() - 0.5) * 0.06, side = (random() - 0.5) * 0.5;
+    const path = [v(x * 0.7, 1.02, -0.25), v(x * 0.9, 1.01, -0.05), ...[0.2, 0.5, 0.8, 1].map((t) => v(x + side * t * long * 0.5 + (random() - 0.5) * 0.05, 1 - t * long, 0.05 + (random() - 0.4) * 0.09))];
+    const thick = 0.014 + random() * 0.012;
+    shape.branch('bark', path, path.map((_, i) => thick * (1 - (i / path.length) * 0.85)), 4, random, (p) => 0.35 + p.y * 0.4);
+  }
+  return shape.build();
+}
+
+/** What a dragon left at its nest: four long scratches side by side, and bits of old shell. One unit across, lying flat. */
+export function relicShape(seed: number): THREE.BufferGeometry {
+  const random = rng(seed), shape = new Shape();
+  for (let k = 0; k < 4; k++) {
+    const x = -0.3 + k * 0.1, long = 0.62 + (k === 1 || k === 2 ? 0.2 : 0) + random() * 0.08;
+    const path = [0, 0.25, 0.5, 0.75, 1].map((t) => v(x + Math.sin(t * 1.6) * 0.09, 0, -0.42 + t * long));
+    // Deepest in the middle, running out to nothing: a dark groove with a pale scraped lip
+    shape.branch('bark', path, [0.001, 0.013, 0.016, 0.011, 0.001], 4, random, () => 0.12);
+    shape.branch('pale', path.map((p) => p.clone().add(v(0.021, -0.004, 0))), [0.001, 0.009, 0.01, 0.007, 0.001], 4, random, () => 0.7);
+  }
+  for (let k = 0; k < 6; k++) {
+    const at = v(0.2 + random() * 0.28, 0, (random() - 0.5) * 0.8), size = 0.035 + random() * 0.05, turn = random() * 6.28, up = v((random() - 0.5) * 0.8, 1, (random() - 0.5) * 0.8).normalize();
+    const [x, y] = SPRIG.pale, middle = shape.corner(at.clone().add(v(0, size * 0.55, 0)), up, x + 200, y + 200, [0, 0.95, WOOD, 0.5]);
+    const rim = Array.from({ length: 5 }, (_, i) => {
+      const a = turn + i * 0.95, r = size * (0.7 + random() * 0.5);
+      return shape.corner(at.clone().add(v(Math.cos(a) * r, size * (random() * 0.2), Math.sin(a) * r)), up, x + 200 + Math.cos(a) * 60, y + 200 + Math.sin(a) * 60, [0, 0.5, WOOD, 0.5]);
+    });
+    for (let i = 0; i < 4; i++) shape.triangle(middle, rim[i]!, rim[i + 1]!);
   }
   return shape.build();
 }
