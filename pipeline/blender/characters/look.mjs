@@ -57,6 +57,11 @@ if (riding) {
       { from: [7, 1.2, 2], lens: 34, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } },
       { from: [5, 1.6, 5], lens: 34, motion: { effort: 1, beat: 0.02, speed: 24 } },
     ],
+    legs: [
+      ...[{ speed: 14, load: 1 }, { speed: 45, load: 1 }, { speed: 9, flare: 1, load: 1.5 }].map((motion) => ({ from: [4.4, -0.5, 0.8], at: [0, -0.2, -0.2], lens: 46, motion })),
+      ...[{ speed: 14, load: 1 }, { speed: 45, load: 1 }, { speed: 9, flare: 1, load: 1.5 }].map((motion) => ({ from: [2.6, -2.2, 5], at: [0, -0.2, 0], lens: 42, motion })),
+      { from: [-3, -3.4, -4], at: [0, -0.1, -0.4], lens: 46, motion: { speed: 45 } }, { from: [0, -6, 0.1], at: [0, 0, -0.3], lens: 40, motion: { speed: 45 } }, { from: [4.4, -0.5, 0.8], at: [0, -0.2, -0.2], lens: 46, motion: { speed: 50, tuck: 1 } },
+    ],
     dragon: [
       { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42 }, { from: [9, 0.6, 0], at: [0, 0, -0.5], lens: 48, motion: { effort: 1, beat: 0.25 } }, { from: [1.6, 0.9, 5.4], at: [0, 0.6, 2.2], lens: 30 },
       { from: [-4, 4, -9], at: [0, 0, 0], lens: 48 }, { from: [2, -6, 6], at: [0, 0, 0], lens: 52, light: 'behind' }, { from: [0.5, 12, -0.5], at: [0, 0, -0.6], lens: 50 },
