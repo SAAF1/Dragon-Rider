@@ -4,7 +4,9 @@ import {
 } from 'three/tsl';
 import { rng } from './noise';
 import type { Placement } from './assets';
+import type { Shore } from './shore';
 import { SUN } from '../rendering/sun';
+import { SWELL } from '../rendering/sea';
 
 /** A path from the lip to the foot, already clear of the rock. Worked out by scatter.py. */
 export interface Fall {
@@ -127,4 +129,48 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water {
     object,
     update: (t) => void (time.value = t),
   };
+}
+
+/** Metres of waterline for each spot where waves break. */
+const BREAK_EVERY = 13;
+
+/** Spray thrown up where swells hit the rocks. Each spot bursts, hangs and falls back in its own time. */
+export function buildSurf({ line }: Shore): Water {
+  const time = uniform(0);
+  const random = rng(83);
+  const where: number[] = [], look: number[] = [];
+  let left = random() * BREAK_EVERY;
+  for (let i = 0; i < line.length; i += 4) {
+    const dx = line[i + 2]! - line[i]!, dz = line[i + 3]! - line[i + 1]!;
+    const run = Math.hypot(dx, dz);
+    for (; left < run; left += BREAK_EVERY * (0.4 + random() * 1.2)) {
+      const out = 1.5 + random() * 3;
+      where.push(line[i]! + (dx * left - dz * out) / run, 0, line[i + 1]! + (dz * left + dx * out) / run);
+      // Size, seed, seconds between bursts, height. Most are small; a few are tall.
+      const power = 0.35 + random() ** 3;
+      look.push(11 + power * 13, random() * 60, 4.5 + random() * 4, 2 + power * 8);
+    }
+    left -= run;
+  }
+  const at = instancedBufferAttribute<'vec3'>(new THREE.InstancedBufferAttribute(new Float32Array(where), 3), 'vec3');
+  const spot = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(new Float32Array(look), 4), 'vec4');
+  const age = time.add(spot.y.mul(7)).div(spot.z).fract();
+  const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+  // Up fast, down slowly, spreading as it goes
+  const lift = smoothstep(0, 0.14, age).mul(float(1).sub(smoothstep(0.2, 0.75, age).mul(0.85)));
+  material.positionNode = at.add(vec3(0, lift.mul(spot.w).mul(SWELL).mul(0.75), 0));
+  material.scaleNode = vec2(spot.x.mul(age.mul(0.7).add(0.55)), spot.x.mul(lift.mul(0.4).add(0.3)));
+  const now = varying(age), seed = varying(spot.y);
+  const from = uv().sub(0.5);
+  const drops = mx_noise_float(vec3(uv().mul(vec2(6.5, 5)).add(vec2(seed, now.mul(1.6))), seed)).mul(0.6)
+    .add(mx_noise_float(vec3(uv().mul(17).add(seed), now.mul(4))).mul(0.4)).add(0.5);
+  const shape = float(1).sub(smoothstep(0, 0.5, length(from)));
+  const strength = smoothstep(0, 0.06, now).mul(float(1).sub(smoothstep(0.22, 0.8, now)));
+  material.colorNode = vec3(0.66, 0.71, 0.72).add((SUN.colour as unknown as THREE.Node<'vec3'>).mul(0.05));
+  material.opacityNode = smoothstep(0.12, 0.95, drops.mul(shape).mul(1.5)).mul(strength).mul(0.72);
+  const spray = new THREE.Sprite(material);
+  spray.count = where.length / 3;
+  spray.frustumCulled = false;
+  spray.renderOrder = 3;
+  return { object: spray, update: (t) => void (time.value = t) };
 }

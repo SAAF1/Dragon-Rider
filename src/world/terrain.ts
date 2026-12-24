@@ -6,7 +6,9 @@ import { formationPlacements, type Formation } from './terrainLayout';
 import { RockLods } from './terrainRocks';
 import { grainTextures, rockMaterial } from './terrainMaterials';
 import { PlantCards, type PlantRow } from './terrainPlants';
-import { buildFalls, type Fall } from './terrainWater';
+import { setShore } from '../rendering/sea';
+import { findShore } from './shore';
+import { buildFalls, buildSurf, type Fall } from './terrainWater';
 import type { WorldPart } from './index';
 
 const data = import.meta.glob<string>('/assets/processed/terrain_*.json', { query: '?url', import: 'default', eager: true });
@@ -60,8 +62,10 @@ export async function buildTerrain(): Promise<WorldPart> {
     object.add(lods);
     return lods;
   });
-  const water = buildFalls(falls);
-  object.add(plants, water.object);
+  const shore = findShore(rocks.map((r) => r.solid()));
+  setShore(shore);
+  const water = buildFalls(falls), surf = buildSurf(shore);
+  object.add(plants, water.object, surf.object);
 
   return {
     object,
@@ -69,6 +73,7 @@ export async function buildTerrain(): Promise<WorldPart> {
       for (const r of rocks) r.update(camera);
       plants.update(camera, time);
       water.update(time);
+      surf.update(time);
     },
   };
 }

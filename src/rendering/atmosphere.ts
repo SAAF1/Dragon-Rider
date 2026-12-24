@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, color, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
-  positionWorld, pow, shadow, smoothstep, transformNormalToView, uniform, vec2, vec3, vertexColor,
+  cameraPosition, clamp, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
+  positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { getLook, type LookName } from './looks';
 import { makeCloudDeck } from './cloudDeck';
 import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '../world/zones';
+import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
@@ -49,6 +50,7 @@ export class Atmosphere {
   private readonly ambient = new THREE.HemisphereLight();
   private readonly dome: THREE.Mesh;
   private readonly decks: THREE.Mesh[];
+  private readonly sea = makeSea(this.u);
   private readonly renderer: THREE.WebGPURenderer;
   private readonly scene: THREE.Scene;
   private readonly pmrem: THREE.PMREMGenerator;
@@ -68,7 +70,7 @@ export class Atmosphere {
     // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
     const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
     (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero));
-    this.group.add(this.dome, this.makeSea(), ...this.decks, this.sun, this.sun.target, this.ambient);
+    this.group.add(this.dome, this.sea.mesh, ...this.decks, this.sun, this.sun.target, this.ambient);
     scene.add(this.group);
 
     // Distance haze takes the sky's colour in each direction, warmer towards the sun.
@@ -108,6 +110,7 @@ export class Atmosphere {
     u.cloud.value.set(look.cloud);
     u.cover.value = look.cloud_cover;
     u.fogDensity.value = look.fog_density;
+    SWELL.value = look.swell;
 
     this.sun.color.set(look.glow);
     this.sun.intensity = look.sun_intensity;
@@ -135,6 +138,7 @@ export class Atmosphere {
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.u.time.value = time;
     this.dome.position.copy(camera.position);
+    this.sea.follow(camera.position);
     // The placeholder decks are flat sheets, so they only hold up when seen from above.
     for (const deck of this.decks) deck.visible = camera.position.y > deck.position.y + 60;
     // Keep the landscape's shadow map centred ahead of the camera, moving in steps so edges do not shimmer.
@@ -168,25 +172,6 @@ export class Atmosphere {
     dome.renderOrder = -1;
     dome.frustumCulled = false;
     return dome;
-  }
-
-  private makeSea(): THREE.Mesh {
-    const { u } = this;
-    const p = positionWorld.xz;
-    // Ripples fade with distance, where they would only alias.
-    const fade = exp(length(positionWorld.sub(cameraPosition)).mul(-0.0011));
-    const slope = (scale: number, seed: number) =>
-      mx_fractal_noise_float(vec3(p.mul(scale).add(seed), u.time.mul(0.35)), 4, 2.0, 0.55);
-    const normal = normalize(vec3(slope(0.06, 0).mul(fade).mul(0.55), 1, slope(0.06, 57).mul(fade).mul(0.55)));
-    const crest = smoothstep(0.32, 0.6, slope(0.03, 11)).mul(fade);
-
-    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-    material.colorNode = mix(u.sea.mul(0.45), color(0xdfe8e6), crest.mul(0.55));
-    material.roughnessNode = mix(float(0.22), float(0.8), crest);
-    material.normalNode = transformNormalToView(normal);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(26000, 26000).rotateX(-Math.PI / 2), material);
-    sea.receiveShadow = true;
-    return sea;
   }
 
   private makeDecks(): THREE.Mesh[] {

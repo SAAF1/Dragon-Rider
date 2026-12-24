@@ -13,12 +13,18 @@ const COLOURS: Record<LookName, { zenith: Swatch; horizon: Swatch; glow: Swatch;
   academy_gold: { zenith: 'sky_day_zenith', horizon: 'sky_golden_horizon', glow: 'cloud_golden', sea: 'sea_skarhold', cloud: 'cloud_golden' },
 };
 
+/** How rough the sea is, from 0 to 1. */
+const SWELLS: Record<LookName, number> = {
+  golden_clouds: 0.75, overcast_canyon: 1, storm_crown: 1, arches_golden: 0.6, skarhold_dusk: 0.7, academy_gold: 0.6,
+};
+
 export const swatch = (name: Swatch): string => spec.swatches[name].hex;
 
 export function getLook(name: LookName) {
   const c = COLOURS[name];
   return {
     ...spec.looks[name],
+    swell: SWELLS[name],
     zenith: swatch(c.zenith),
     horizon: swatch(c.horizon),
     glow: swatch(c.glow),

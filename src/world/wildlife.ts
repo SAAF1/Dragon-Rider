@@ -5,6 +5,7 @@ import {
 } from 'three/tsl';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAsset, pickLod } from './assets';
+import { swellHeight } from '../rendering/sea';
 import { GroundPatch, type Spot } from './ground';
 import type { WorldPart } from './index';
 import { Instinct, type Act, type Habits } from './instinct';
@@ -209,7 +210,9 @@ export function fishPose(i: number, time: number, dragon: THREE.Vector3 | null =
   const pace = 3.8 / Math.max(Math.hypot(nx - x, nz - z), 1e-6);
   // Startled fish fan out, away from the shadow.
   const flee = dragon ? new THREE.Vector2(x - dragon.x, z - dragon.z).normalize().multiplyScalar(fear * 5) : new THREE.Vector2();
-  const at = (s: number) => new THREE.Vector3(x + ((nx - x) * pace + flee.x) * s, height(s), z + ((nz - z) * pace + flee.y) * s);
+  const across = (s: number): [number, number] => [x + ((nx - x) * pace + flee.x) * s, z + ((nz - z) * pace + flee.y) * s];
+  const surface = swellHeight(...across(started), time);
+  const at = (s: number) => new THREE.Vector3(across(s)[0], surface + height(s), across(s)[1]);
   const roll = (random() - 0.5) * 1.1 * Math.sin((started / flight) * Math.PI);
   return { matrix: facing(at(started), at(started + 0.03), roll, size), swing: time * 21 + i, sway: (random() - 0.5) * 2 };
 }

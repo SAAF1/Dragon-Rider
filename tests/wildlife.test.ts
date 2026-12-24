@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AnimationClip, BoxGeometry, Group, Matrix4, Object3D, PerspectiveCamera, Vector3, VectorKeyframeTrack } from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
+import { swellHeight } from '../src/rendering/sea';
 import { GroundPatch } from '../src/world/ground';
 import { Instinct, wander, type Act } from '../src/world/instinct';
 import { Creature, fishPose, FISH_SHOAL, LYNX_PACK, RAM_HERD, rayPose, RAY_SCHOOL } from '../src/world/wildlife';
@@ -88,7 +89,11 @@ describe('ambient motion', () => {
     for (let t = 0; t < 60; t += 1.7) {
       const seen = Array.from({ length: FISH_SHOAL.count }, (_, i) => fishPose(i, t)).filter((p) => p !== null);
       expect(seen.length).toBeGreaterThan(8);
-      for (const p of seen) expect(p.matrix.elements[13]).toBeLessThan(2.2);
+      for (const { matrix: { elements: m } } of seen) {
+        const above = m[13]! - swellHeight(m[12]!, m[14]!, t);
+        expect(above).toBeLessThan(2.4);
+        expect(above).toBeGreaterThan(-0.8);
+      }
     }
   });
 });
