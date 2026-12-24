@@ -42,7 +42,7 @@ const SCENES = {
   },
   sneeze: {
     eye: near(0.75, 0.6, 1.35, 0.1, 0.22, 2.2), mood: DUSK, aside: 110, lead: 0.03, frames: 12,
-    begin: ({ EFFECTS }) => EFFECTS.sneeze({ x: -1601.2, y: 283.75, z: 520.8 }, { x: 1, y: -0.12, z: 0.1 }, 0.42, 283.42),
+    begin: ({ EFFECTS }) => EFFECTS.sneeze(() => ({ x: -1601.2, y: 283.75, z: 520.8 }), { x: 1, y: -0.42, z: 0.1 }, 0.42),
     step: () => undefined,
   },
   blaze: {
