@@ -104,7 +104,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Up close the scan brings its own detail, and the grain only has to roughen it
   const speckle = mix(mix(float(0.55), float(1.45), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(1), beside.mul(0.55));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(mix(vec3(1), scan, beside.mul(0.9))).mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.55), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
+  let stone = broad.value.rgb.mul(mix(vec3(1), scan, beside.mul(0.9))).mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.55), smoothstep(0.46, 0.7, stain).mul(float(1).sub(weight.y)).mul(0.85))).mul(vec3(1.32, 1.12, 0.87)).mul(mix(float(1), float(1.28), beside));
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 
