@@ -3,6 +3,7 @@ import {
   attribute, cameraPosition, dot, float, length, max, mix, mx_cell_noise_float, normalLocal, normalWorld, normalize, positionGeometry, positionLocal, positionWorld, pow,
   smoothstep, texture, uv, varying, vec3,
 } from 'three/tsl';
+import { fireOn } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { SUN } from '../rendering/sun';
@@ -66,8 +67,8 @@ function furMaterial(hide: THREE.MeshStandardMaterial, coat: Coat): THREE.Materi
 
   // The hide was sculpted with every tuft as a crack in stone. Read blurred, only its markings are left
   const marks = texture(hide.map!, uv()).level(float(coat.mapped ? 0.8 : 3.2)).rgb;
-  const shade = (coat.mapped ? mix(float(0.72), float(1.16), out) : mix(float(0.34), float(1.22), out)).mul(strand.mul(0.35).add(0.82));
-  const colour = mix(vec3(dot(marks, vec3(0.2126, 0.7152, 0.0722))), marks, 1.1).mul(vec3(...coat.tint)).mul(shade).toVar();
+  const shade = (coat.mapped ? mix(float(0.92), float(1.42), out) : mix(float(0.34), float(1.22), out)).mul(strand.mul(0.35).add(0.82));
+  const colour = mix(vec3(dot(marks, vec3(0.2126, 0.7152, 0.0722))), marks, coat.mapped ? 0.8 : 1.1).mul(vec3(...coat.tint)).mul(shade).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.72);
   // Thin tips let the light behind them through: the bright rim of an animal against the sun
@@ -85,7 +86,8 @@ function bare(hide: THREE.MeshStandardMaterial, coat: Coat): void {
   const eye = smoothstep(0.36, 0.2, texture(hide.roughnessMap!, uv()).g), iris = texture(hide.map!, uv()).rgb;
   const seen = pow(max(dot(normalWorld, normalize(cameraPosition.sub(positionWorld))), 0), 2);
   // The renderer builds its own material out of this one and takes the node along
-  Object.assign(hide, { emissiveNode: iris.mul(vec3(0.95, 1.1, 0.7)).mul(LIGHT.fill(positionWorld, vec3(0, 1, 0) as unknown as Vec3)).mul(seen).mul(eye).mul(1.6) });
+  const lit = LIGHT.fill(positionWorld, normalWorld as Vec3).add(fireOn(positionWorld as Vec3, normalWorld as Vec3));
+  Object.assign(hide, { emissiveNode: iris.mul(vec3(1.05, 1.15, 0.6)).mul(lit).mul(seen.mul(1.2).add(0.15)).mul(eye).mul(smoothstep(0.03, 0.1, iris.g.sub(iris.b))) });
 }
 
 /**

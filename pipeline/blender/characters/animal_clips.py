@@ -40,7 +40,7 @@ def lynx(bones):
         turns = {"hips": rot_z(5 * wiggle) @ rot_x(-3 * sink), "spine1": rot_z(2 * wiggle) @ rot_x(2 * sink), "spine2": rot_x(4 * sink), "chest": rot_x(9 * sink),
                  "neck1": rot_x(24 * sink), "neck2": rot_x(17 * sink), "head": rot_x(4 * sink + 2 * stare)}
         turns["jaw"] = turns["head"] @ rot_x(5 * sink + tremble)
-        ears(turns, 48 * sink, 14 * sink)
+        ears(turns, 15 * sink, 4 * sink)  # never flat, however angry: the pricked, tufted ears are what tells a lynx from afar
         # The end of the tail lashes
         tail(turns, lambda i: (16 - 6 * i) * sink, lambda i: (2 + 7 * i) * sink * np.sin(2 * np.pi * (t * 2 - 0.09 * i)))
         feet = {k: (0.05 * sink if k.startswith("fore") else 0.10 * sink, 0, 0, (9 if k.startswith("fore") else 0) * sink) for k in FEET}
@@ -66,7 +66,7 @@ def lynx(bones):
         for name, angle in (("root", pitch), ("spine1", pitch), ("spine2", pitch), ("hips", pitch + 8 * air), ("chest", pitch - 8 * air), ("neck1", pitch * 0.5 + 4 * air), ("neck2", pitch * 0.2), ("head", -6 * air)):
             turn(name, angle)
         turns["jaw"] = turns["head"] @ rot_x(5 * sink + 27 * bite)
-        ears(turns, k((0, 48), (0.3, 50), (0.7, 40), (1, 0)), 10)
+        ears(turns, k((0, 15), (0.3, 26), (0.7, 18), (1, 0)), 4)
         tail(turns, lambda i: (16 - 6 * i) * sink + (22 - 6 * i) * air + 0.4 * pitch, lambda i: 5 * i * np.sin(9 * t) * air)
         push = k((0, 0.10), (0.18, 0.06), (0.32, -0.42), (0.50, -0.08), (0.68, 0.16), (1, 0))
         reach = k((0, 0.05), (0.14, 0.05), (0.32, 0.44), (0.52, 0.46), (0.66, 0.16), (1, 0))
@@ -82,7 +82,7 @@ def lynx(bones):
         breath = wave(t, 0.1)
         turns = {"hips": rot_x(-1), "chest": rot_x(5 + breath), "neck1": rot_z(3 * wave(t)) @ rot_x(17 + 2 * breath), "neck2": rot_z(5 * wave(t)) @ rot_x(8), "head": rot_z(7 * wave(t)) @ rot_x(-7 + 2 * breath + 0.7 * shake)}
         turns["jaw"] = turns["head"] @ rot_x(23 + 4 * breath + 1.4 * shake)
-        ears(turns, 52, 16)
+        ears(turns, 17, 5)
         tail(turns, lambda i: 12 - 4 * i, lambda i: (3 + 7 * i) * wave(t * 2, 0.08 * i))
         return a.pose(turns, (0, 0.03, -0.075 + 0.006 * breath), {k: ((0.05 if k.startswith("fore") else -0.02), 0, 0, 5) for k in FEET})
 
@@ -94,7 +94,7 @@ def lynx(bones):
         turns = {"hips": rot_x(18 * flex), "spine1": rot_x(9 * flex), "spine2": rot_x(-5 * flex), "chest": rot_x(4 - 12 * flex),
                  "neck1": rot_x(17 - 7 * flex), "neck2": rot_z(6) @ rot_x(13), "head": rot_z(12) @ rot_x(5 * flex + 4)}
         turns["jaw"] = turns["head"] @ rot_x(8)
-        ears(turns, 54, 12)
+        ears(turns, 36, 8)
         tail(turns, lambda i: -10 - 7 * i + 6 * wave(t, 0.1 * i), lambda i: 4 * wave(t, 0.1 * i))
         return a.pose(turns, (0, 0, -0.085 + 0.05 * wave(t, 0.62)), feet)
 
@@ -119,7 +119,7 @@ def lynx(bones):
         turns = {"hips": rot_z(4 * sway) @ rot_x(-4), "spine1": rot_z(1.5 * sway) @ rot_x(1), "spine2": rot_x(4), "chest": rot_z(-4 * sway) @ rot_x(7),
                  "neck1": rot_z(-1.5 * sway) @ rot_x(33), "neck2": rot_x(25), "head": rot_x(2)}
         turns["jaw"] = turns["head"]
-        ears(turns, 20, 4)
+        ears(turns, 6, 0)
         tail(turns, lambda i: 14 - 5 * i, lambda i: (3 + 5 * i) * wave(t, 0.12 * i + 0.2))
         for e, start in (("L", 0.23), ("R", 0.73)):
             # The blade is pushed up while the leg carries, most when the paw is under the shoulder
