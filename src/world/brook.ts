@@ -31,7 +31,7 @@ function glass(n: Vec3, bend: number): Vec3 {
   const facing = max(dot(n, view.negate()), 0.03), shine = pow(facing.oneMinus(), 5).mul(0.98).add(0.02), thrown = reflect(view, n) as Vec3;
   const sun = (SUN.colour as unknown as Vec3).mul(gladeSun(p)).toVar();
   // The sun glances off it, and shines through it towards whoever stands on the far side
-  const glance = pow(max(dot(thrown, SUN.direction), 0), 260).mul(5), through = pow(max(dot(normalize(view.sub(n.mul(0.34))), SUN.direction), 0), 26).mul(0.55);
+  const glance = pow(max(dot(thrown, SUN.direction), 0), 260).mul(5), through = pow(max(dot(normalize(view.sub(n.mul(0.34))), SUN.direction), 0), 26).mul(0.22);
   return solidLight(place).mul(vec3(0.9, 0.965, 0.95)).mul(shine.oneMinus()).add(LIGHT.mirror(p, thrown, float(0.1)).mul(shine)).add(sun.mul(glance.add(through))) as Vec3;
 }
 
@@ -159,7 +159,7 @@ function sheetMaterial(time: THREE.UniformNode<'float', number>): THREE.MeshBasi
   const eye = normalize(cameraPosition.sub(positionWorld));
   const n = normalize(across.mul(lean.x.mul(edge.mul(1.2).add(1)).add(x.mul(0.3))).add(vec3(0, lean.y.mul(-0.55).add(0.06), 0)).add(eye.mul(0.8))).toVar() as unknown as Vec3;
   const airy = clamp(smoothstep(0.35, 0.95, beads.x.add(beads.y.mul(0.5))).mul(broken.mul(0.8).add(0.15)).add(broken.mul(0.22)).add(smoothstep(0.86, 1, share).mul(0.35)), 0, 0.9);
-  material.colorNode = mix(glass(n, 0.16), airyWater(0.85), airy);
+  material.colorNode = mix(glass(n, 0.16), airyWater(0.28), airy);
   material.opacityNode = cover.mul(smoothstep(0, 0.02, share)).mul(smoothstep(1, 0.93, share)).mul(smoothstep(1, 0.8, rim)).mul(softly(0.05)).mul(smoothstep(0.3, 1, length(positionWorld.sub(cameraPosition))));
   return material;
 }
@@ -191,7 +191,7 @@ function dropMaterial(time: THREE.UniformNode<'float', number>, froms: number[],
   const n = normalize(across.mul(at.x).add(vec3(0, at.y, 0)).add(eye.mul(sqrt(max(off.mul(off).oneMinus(), 0.02))))) as Vec3;
   const cloud = texture(vapour(), at.mul(vec2(0.2, 0.12)).add(vec2(seed.mul(3.7), seed.mul(5.1).add(time.mul(0.01)))));
   const mist = smoothstep(1, 0.1, off).mul(cloud.x.mul(0.8).add(cloud.y.mul(0.35)).sub(0.15).max(0)).mul(0.1);
-  material.colorNode = mix(mix(glass(n, 0.5), airyWater(0.7), 0.6), airyWater(0.75), misty);
+  material.colorNode = mix(mix(glass(n, 0.5), airyWater(0.3), 0.6), airyWater(0.2), misty);
   material.opacityNode = mix(smoothstep(1, 0.55, off), mist.mul(softly(0.35)), misty).mul(state.z).mul(smoothstep(misty.mul(0.9).add(0.25), misty.mul(2.6).add(0.9), length(positionWorld.sub(cameraPosition))));
   return material;
 }

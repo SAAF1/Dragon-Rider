@@ -94,6 +94,8 @@ const foamLight = (light: Vec4, n: Vec3, thin: Float): Vec3 => {
 };
 
 let falling: readonly Course[] = [];
+/** How the water of every fall moves, once the world is built. */
+export const fallCourses = (): readonly Course[] => falling;
 /** How much of a fall comes down on a place: 1 within it, less in the spray beside it and round its foot, 0 away from all of them. */
 export function underFall({ x, y, z }: { x: number; y: number; z: number }, falls = falling): number {
   let most = 0;
