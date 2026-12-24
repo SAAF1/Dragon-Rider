@@ -54,6 +54,7 @@ import { Director } from '../play/director';
 import { steer } from '../combat/mind';
 import type { Course } from '../play/wingmate';
 import { RaySchool } from './rays';
+import { Stones } from './stones';
 import { Escort, ESCORT } from './escort';
 import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
@@ -62,7 +63,7 @@ import { RisingAir, Shaft } from '../effects/air';
 import { dustRing } from '../effects/wash';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
-import { FIGHT, LynxFight } from './lynxFight';
+import { FIGHT, LynxFight, type Flat } from './lynxFight';
 import { LynxPack } from './lynxPack';
 import { FIRES_AFAR, GROTTO, LEDGE, NEST_AT, PALL, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
 import { buildNest, gateRing, type Set } from './sets';
@@ -246,7 +247,7 @@ export class Stage {
     this.ray.visible = false;
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, this.stones.mesh, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
     );
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
@@ -335,6 +336,8 @@ export class Stage {
     this.shone = undefined;
     this.beam.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = this.horn.object.visible = false;
     this.fight = undefined;
+    this.halt = this.jolt.share = 0;
+    this.stones.clear();
     this.stormy = false;
     this.troupe?.clear();
     this.skirmish?.leave();
@@ -685,22 +688,61 @@ export class Stage {
     return this.hero.mode === 'walk' && this.feet.use && this.near(p, reach);
   }
 
+  /** The lynxes drop from the overhang on to the rim and look on, until beginFight() lets the first one come. */
   startFight(): void {
     this.strikes = [];
+    this.stones.clear();
+    const feet = (l: Flat) => LEDGE.at(l.x, 0.05, l.z);
+    const from = (l: Flat) => feet(l).sub(this.hero.position).setY(0).normalize();
     this.fight = new LynxFight(NEST_AT, LAIRS, {
+      landed: (l) => {
+        this.stones.kick(feet(l), new THREE.Vector3(), 5);
+        this.kick(0.25, feet(l));
+      },
       crouched: (l) => audio.play('lynx_growl', LEDGE.at(l.x, 0.6, l.z)),
       jostled: () => {
         this.egg.shake(1);
         audio.play('egg_crack', this.egg.position);
         this.static(26);
+        this.kick(0.7, this.egg.position);
       },
       knocked: (lynx) => {
         this.hero.knock(LEDGE.at(lynx.x, 0, lynx.z));
         audio.play('lynx_snarl', this.hero.position);
+        audio.play('knock', this.hero.position);
+        this.halt = 0.08;
+        this.kick(1, feet(lynx));
       },
-      hit: (l) => audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z)),
-      fled: (l) => audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z)),
-    });
+      // A blow that lands stops the world for a blink, and throws the beast back over loose stones
+      hit: (l) => {
+        audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z));
+        audio.play('knock', LEDGE.at(l.x, 0.6, l.z), { gain: 0.6 });
+        this.halt = 0.09;
+        this.kick(0.6, feet(l));
+        this.stones.kick(feet(l), from(l).multiplyScalar(3.4), 6);
+      },
+      fled: (l) => {
+        audio.play('lynx_yelp', LEDGE.at(l.x, 0.6, l.z));
+        this.halt = 0.13;
+        this.kick(0.8, feet(l));
+        this.stones.kick(feet(l), from(l).multiplyScalar(4), 8);
+      },
+    }, Math.random, { dens: DENS, arc: 1.15, brink: 11, patient: true });
+  }
+
+  beginFight(): void {
+    this.fight?.begin();
+  }
+
+  /** Seconds for which a blow holds everything still. */
+  private halt = 0;
+  private readonly jolt = { share: 0, t: 0 };
+  private readonly stones = new Stones();
+  /** Something heavy happens there: the camera feels it, less from further off. */
+  private kick(strength: number, at: THREE.Vector3): void {
+    if (this.calm) return;
+    this.jolt.share = Math.max(this.jolt.share, strength / (1 + this.parts.camera.position.distanceTo(at) / 9));
+    this.jolt.t = 0;
   }
 
   /** Blue static from the egg. */
@@ -756,6 +798,10 @@ export class Stage {
     this.time = time;
     this.feet = feet;
     if (this.stormy) dt *= this.storm!.pace;
+    if (this.halt > 0) {
+      this.halt -= dt;
+      dt *= 0.05;
+    }
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
@@ -855,6 +901,13 @@ export class Stage {
       picture.restart();
       this.snap = true;
     }
+    if (this.jolt.share > 0.004) {
+      const { jolt } = this, t = jolt.t += dt;
+      camera.rotateX(Math.sin(t * 62) * 0.014 * jolt.share);
+      camera.rotateZ(Math.sin(t * 47 + 1) * 0.01 * jolt.share);
+      camera.updateMatrixWorld();
+      jolt.share *= Math.exp(-9 * dt);
+    }
     // The walker's own camera may stand close by, but it is not the one that looks
     if (this.director.showing && hero.mode === 'walk') hero.figure.object.visible = true;
   }
@@ -923,7 +976,7 @@ export class Stage {
   private worry(): number | undefined {
     const at = LEDGE.local(this.hero.position, new THREE.Vector3());
     const pack = this.fight!.pack.filter((l) => l.mood !== 'wait' && l.mood !== 'gone' && l.mood !== 'flee');
-    const rank = (m: string) => (m === 'lunge' ? 0 : m === 'crouch' ? 1 : m === 'recover' ? 2 : 3);
+    const rank = (m: string) => (m === 'lunge' ? 0 : m === 'crouch' ? 1 : m === 'recover' ? 2 : m === 'watch' ? 9 : 3);
     const lynx = pack.sort((a, b) => rank(a.mood) - rank(b.mood) || Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
     this.foe = lynx;
     return lynx && Math.atan2(lynx.x - at.x, lynx.z - at.z) + LEDGE.turn;
@@ -984,6 +1037,7 @@ export class Stage {
     this.rain.draw(camera, dt);
     this.ice?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
+    this.stones.update(dt, (p) => this.ground(p).y);
     if (this.stormy) this.storm!.draw(camera, this.time, dt);
     // The fight's own fires hold the light
     if (this.raid || (this.stormy && (this.ride || this.storm!.spire || this.storm!.acting))) {
@@ -1080,5 +1134,8 @@ function lampBeam(): THREE.Mesh {
 }
 
 /** Where the lynx come down the wall and go up again, in the ledge's own metres. */
-const LAIRS = [{ x: 14.5, z: -1.5 }, { x: 25, z: -8 }, { x: 37.5, z: -6.5 }];
+/** Where they come from: along the rim, with the bright sky behind them. The first is straight ahead of the nest. */
+const LAIRS = [{ x: 26.6, z: 10.8 }, { x: 21, z: 10.4 }, { x: 31.2, z: 10 }];
+/** The two crags that they climb away on. */
+const DENS = [{ x: 14.5, z: -1.5 }, { x: 37.5, z: -6.5 }];
 

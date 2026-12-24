@@ -40,6 +40,9 @@ function towards(s, to, run = true) {
   return keys;
 }
 
+/** What the line that explains a key says now, or nothing while only its keys are shown. */
+const advice = (page) => page.evaluate(() => { const p = document.querySelector('.story .prompt:not(.lesson):not(.skip)'); return p && p.style.opacity === '1' && !p.classList.contains('wordless') ? p.textContent : ''; });
+
 const LEGS = {
   async hum({ page, hold, watch, check, picture }) {
     let s = await watch(20, (n) => n.step === 1, (n) => hold(...towards(n, n.goal)));
@@ -50,9 +53,11 @@ const LEGS = {
     s = await watch(2, (n) => n.mode === 'glide');
     check(s.mode === 'glide', `opens the glider at ${s.at.y.toFixed(0)} m`);
     let lifted = 0, near = false;
+    const told = new Set();
     s = await watch(100, (n) => n.scene !== 'a1_hum' || n.failures > 0, async (n) => {
       if (n.mode !== 'glide') return hold();
       lifted = Math.max(lifted, n.flight.lift);
+      told.add(await advice(page));
       const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
       const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
       if (n.at.y - n.goal.y > 6 + d * 0.2) keys.push('KeyS');
@@ -61,6 +66,8 @@ const LEGS = {
       await hold(...keys);
       if (d < 130 && !near) { near = true; await picture('hum_glide'); }
     });
+    told.delete('');
+    check([copy.tutorial.glider_steer, copy.hud.land_prompt].every((text) => [...told].some((line) => line.includes(text.split('{key}').sort((a, b) => b.length - a.length)[0].trim()))), `is told how to steer and how to land: ${[...told].join(' | ')}`);
     check(lifted > 0.35, `rides an updraft (${lifted.toFixed(2)})`);
     check(s.scene === 'a1_nest' && s.failures === 0, `lands on the ledge and goes on to ${s.scene}`);
   },
@@ -98,14 +105,25 @@ const LEGS = {
     void read;
   },
   async defend({ page, hold, watch, check, picture }) {
+    let s = await watch(3, (n) => n.fight?.pack.every((l) => l.mood === 'watch'));
+    check(s.filmed && s.fight, 'sees three lynx drop on to the rim');
+    await picture('defend_rim');
+    s = await watch(4, (n) => n.fight && n.step === 0 && n.camera.z > 5);
+    await watch(0.8);
+    await picture('defend_eyes');
+    await watch(5, (n) => n.step === 1 && !n.filmed);
+    await watch(1.2);
+    await picture('defend_faces');
     const grab = async () => {
       await watch(12, (n) => flat(n.at, n.goal) < 1.6, (n) => hold(...towards(n, n.goal)));
       await hold();
       await page.keyboard.press('KeyE');
-      return watch(3, (n) => n.step === 1);
+      return watch(3, (n) => n.step === 2);
     };
-    let s = await grab();
-    check(s.step === 1 && s.fight, 'takes the torch, and three lynx come down');
+    s = await grab();
+    check(s.step === 2 && s.fight.pack.filter((l) => l.mood === 'watch').length === 2, 'takes the torch, and one lynx comes while two look on');
+    await watch(1);
+    check(await advice(page), 'reads which key swings the torch');
     // Do nothing: the egg is jostled three times and the scene starts again
     let warned = false;
     s = await watch(90, (n) => n.failures > 0, async (n) => {
@@ -116,10 +134,11 @@ const LEGS = {
     check(warned, 'a lynx crouches before it jumps');
     check(s.failures === 1, 'the third jostle fails the scene');
     s = await watch(4, (n) => n.phase === 'playing');
-    check(s.fight?.jostles === 0 && s.fight.repelled === 0 && s.fight.charge === 1 && s.step === 1, 'which starts again with a full torch');
+    check(s.fight?.jostles === 0 && s.fight.repelled === 0 && s.fight.charge === 1 && s.step === 2, 'which starts again with a full torch');
     // Now fight: run at whoever threatens and swing
-    let swung = 0, shown = false;
-    s = await watch(150, (n) => n.step === 3 || n.failures > 1, async (n) => {
+    let swung = 0, shown = false, joined = false;
+    s = await watch(150, (n) => n.step === 4 || n.failures > 1, async (n) => {
+      if (n.fight?.repelled === 1 && !joined) { joined = true; await picture('defend_pack'); }
       const pack = n.fight?.pack ?? [];
       const foe = pack.find((l) => l.mood === 'crouch' || l.mood === 'lunge') ?? pack.find((l) => l.mood === 'recover') ?? pack.find((l) => l.mood === 'circle');
       if (!foe || n.phase !== 'playing') return hold();
@@ -134,7 +153,7 @@ const LEGS = {
         if (!shown) { shown = true; const at = await watch(0.15); if (process.env.TRACE) console.log(JSON.stringify([at.camera, at.site, at.cameraClear])); await picture('defend_swing'); }
       } else if (n.fight.repelled === 1 && n.fight.charge === 1 && gap < 6) await page.keyboard.press('KeyR');
     });
-    check(s.step === 3 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
+    check(s.step === 4 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
     s = await watch(30, (n) => n.scene !== 'a1_defend', async (n) => {
       if (n.goal && flat(n.at, n.goal) > 1.9) return hold(...towards(n, n.goal));
       await hold();
