@@ -154,10 +154,14 @@ def ram(bones):
             return turns, offset
         return fixed
 
+    def still_tail(pose):
+        """The short tail sits deep in the wool of the rump, which would flare up with it."""
+        return lambda t: (lambda turns, offset: ({k: v for k, v in turns.items() if k != "tail1"}, offset))(*pose(t))
+
     old = {name: (seconds, grounded(pose)) for name, (seconds, pose) in old.items()}
     return {
         "idle": (old["idle"][0], True, old["idle"][1], {}),
         "graze": (5.0, True, grounded(graze), {}),
         "walk": (old["walk"][0], True, old["walk"][1], {"speed": 0.50 / 0.64 / old["walk"][0]}),
-        "leap": (old["leap"][0], True, old["leap"][1], {}),
+        "leap": (old["leap"][0], True, still_tail(old["leap"][1]), {}),
     }

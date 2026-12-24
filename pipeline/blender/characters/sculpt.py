@@ -127,9 +127,10 @@ def cleaned(name):
     return obj
 
 
-def load(name, height=None, turn=0.0):
-    """The cleaned sculpt, turned to face -Y, with its lowest point at the ground. height is in metres."""
-    obj = cleaned(name)
+def load(name, height=None, turn=0.0, clean=True):
+    """The sculpt, turned to face -Y, with its lowest point at the ground. height is in metres."""
+    obj = cleaned(name) if clean else sculpts.load(common.RAW / f"{name}.glb")
+    obj.name = name
     v, _ = build.arrays(obj)
     c, s = np.cos(turn), np.sin(turn)
     v = v @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
@@ -262,12 +263,17 @@ def unwrap(v, f, share=None, smallest=40):
     return uv
 
 
-def far_model(name, volume, target, points, colours):
-    """The level of detail for far away: a closed skin with colours on its corners instead of a texture."""
+def closed(volume, target):
+    """One skin round the whole body with about target triangles. Survives simplifying where layered fur would tear."""
     from fast_simplification import simplify
     v, f = volume.surface()
     v, f = simplify(v.astype(np.float32), f.astype(np.int32), target_count=target)
-    v = v.astype(float)
+    return v.astype(float), f.astype(int)
+
+
+def far_model(name, volume, target, points, colours):
+    """The level of detail for far away: a closed skin with colours on its corners instead of a texture."""
+    v, f = closed(volume, target)
     # Average the texture over roughly the size of a triangle
     near = cKDTree(points).query(v, k=200)[1]
     obj = rigging.make_mesh(name, v, f, None, normals(v, f), colours[near].mean(1))
@@ -319,7 +325,7 @@ def bake(sculpt, low, size, reach=0.012):
     return out
 
 
-def surface(name, sculpted, v, f, share, size):
+def surface(name, sculpted, v, f, share, size, reach=0.012):
     """UVs, normals and the baked maps of a light model. Kept in .cache until its shape or its share of the texture changes."""
     n = normals(v, f)
     mark = hashlib.sha1(v.tobytes() + f.tobytes() + np.asarray(share(v[f].mean(1)), float).tobytes()).hexdigest()[:12]
@@ -329,7 +335,7 @@ def surface(name, sculpted, v, f, share, size):
         return baked.pop("uv"), n, baked
     uv = unwrap(v, f, share)
     low = rigging.make_mesh(f"{name}_bake", v, f, uv, n)
-    baked = bake(sculpted, low, size)
+    baked = bake(sculpted, low, size, reach)
     bpy.data.objects.remove(low)
     for old in CACHE.glob(f"{name}_????????????.npz"):
         old.unlink()

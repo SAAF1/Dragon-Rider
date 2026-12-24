@@ -62,7 +62,7 @@ LYNX = SimpleNamespace(
     # Lower jaw: under the mouth line and ahead of its corner
     jaw=lambda p: smooth(0.004, -0.004, p[:, 2] - np.interp(p[:, 1], [-0.68, -0.63, -0.55], [0.682, 0.680, 0.688])) * smooth(-0.545, -0.575, p[:, 1]),
     face=lambda p: smooth(-0.42, -0.50, p[:, 1]),
-    fine=lambda p: smooth(-0.42, -0.50, p[:, 1]), paws=0.4, pull=sculpt.DETAIL,
+    fine=lambda p: smooth(-0.42, -0.50, p[:, 1]), paws=0.4, closed=False,
     clips=animal_clips.lynx, mouth=((0, -0.665, 0.675), "jaw"),
 )
 RAM = SimpleNamespace(
@@ -82,8 +82,7 @@ RAM = SimpleNamespace(
     blur={"chest": 0.055, "spine": 0.06, "hips": 0.05, "neck": 0.05, "head": 0.02, "jaw": 0.008, "ear": 0.012, "tail": 0.018, "scapula": 0.05, "humerus": 0.04, "radius": 0.022, "paw": 0.012, "femur": 0.045, "tibia": 0.03, "foot": 0.016, "toes": 0.010, "cannon": 0.014},
     jaw=lambda p: smooth(0.004, -0.004, p[:, 2] - np.interp(p[:, 1], [-0.60, -0.55, -0.47], [0.664, 0.664, 0.690])) * smooth(-0.475, -0.51, p[:, 1]) * smooth(0.07, 0.06, abs(p[:, 0])),
     face=lambda p: smooth(-0.40, -0.45, p[:, 1]),
-    # Without this the shaggy wool would take nearly all the triangles from the horns and hooves
-    fine=lambda p: np.maximum(smooth(-0.40, -0.45, p[:, 1]), np.maximum(smooth(0.15, 0.17, abs(p[:, 0])) * smooth(-0.15, -0.2, p[:, 1]) * smooth(0.64, 0.66, p[:, 2]), smooth(0.86, 0.88, p[:, 2]))), paws=0.8, pull=1.2e-4,
+    closed=True,  # its wool is hundreds of loose layers, which tear when simplified
     clips=animal_clips.ram, mouth=((0, -0.575, 0.655), "jaw"),
 )
 ANIMALS = {"crag_lynx": LYNX, "crag_ram": RAM}
@@ -95,13 +94,23 @@ def scaled(a):
 
 def model(name, a):
     common.fresh()
-    whole = sculpt.load(f"{name}_base", 1.0, a.turn)
+    whole = sculpt.load(f"{name}_base", 1.0, a.turn, clean=not a.closed)
     v, _ = build.arrays(whole)
     sculpt.move(whole, v - [a.middle, (v[:, 1].min() + v[:, 1].max()) / 2, 0])
     picture = Projection(name, whole, a.camera, f"{name}_three_quarter.jpg", mirror=True, grey=True)
+
+    lines = {b: [(h, t)] for b, (h, t, _) in a.bones.items() if b != "root"}
+    for bone, more in a.wide.items():
+        for start, end in more:
+            lines[bone] += [(start, end), (np.multiply(start, [-1, 1, 1]), np.multiply(end, [-1, 1, 1]))]
+    lines.pop("jaw")
+    kind = lambda b: b.split(".")[0].rstrip("0123456789")
+    points, faces = build.arrays(whole)
+    volume = Volume(points, faces, lines, {b: a.blur[kind(b)] for b in lines}, cell=0.0055 if a.closed else 0.0065)
+
     paws = lambda p: smooth(0.24, 0.18, p[:, 2])
-    v, f = sculpt.lighter(whole, a.budget[0], lambda v: np.maximum(a.fine(v), a.paws * paws(v)), a.pull)
-    uv, n, baked = sculpt.surface(name, whole, v, f, lambda c: 1 + 0.9 * a.face(c), TEXTURE)
+    v, f = sculpt.closed(volume, a.budget[0]) if a.closed else sculpt.lighter(whole, a.budget[0], lambda v: np.maximum(a.fine(v), a.paws * paws(v)))
+    uv, n, baked = sculpt.surface(name, whole, v, f, lambda c: 1 + 0.9 * a.face(c), TEXTURE, 0.022 if a.closed else 0.012)
     canvas = Canvas(TEXTURE, v, n, f, uv)
     rows = lambda image: image[canvas.mask]
     p, noise = canvas.p, Noise(3)
@@ -130,14 +139,6 @@ def model(name, a):
     print(f"{name}: the picture covers {(trust > 0.5).mean():.0%} of the texture")
     coat = rigging.material(name, maps, double=True)
 
-    lines = {b: [(h, t)] for b, (h, t, _) in a.bones.items() if b != "root"}
-    for bone, more in a.wide.items():
-        for start, end in more:
-            lines[bone] += [(start, end), (np.multiply(start, [-1, 1, 1]), np.multiply(end, [-1, 1, 1]))]
-    lines.pop("jaw")
-    kind = lambda b: b.split(".")[0].rstrip("0123456789")
-    points, faces = build.arrays(whole)
-    volume = Volume(points, faces, lines, {b: a.blur[kind(b)] for b in lines}, cell=0.0065)
     names = [*volume.names, "jaw"]
 
     def weigh(v, n):
