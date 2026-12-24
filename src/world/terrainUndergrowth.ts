@@ -1,0 +1,237 @@
+import * as THREE from 'three/webgpu';
+import { LIGHT } from '../light/surroundings';
+import {
+  attribute, cameraPosition, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3,
+} from 'three/tsl';
+import { SUN } from '../rendering/sun';
+import { FoliageMaterial } from './foliageMaterial';
+import { fbm, noise3 } from './noise';
+import { AIR } from '../light/worldField';
+import { gust } from './terrainGrass';
+import { triplanar, type Grain } from './terrainMaterials';
+import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
+import { HANDOVER, PlantCards, plantKind, REAL_WITHIN } from './terrainPlants';
+import { MOSS, type Sod } from './terrainSod';
+import { fernShape, flowerShape, HEAD, heatherShape, lumpShape, shrubShape, treeShape } from './terrainSprigs';
+
+/** Trees closer than this have every branch. */
+const TREE_DETAIL = 50;
+/** Numbers per plant: x, y, z, size, turn, seed, tone, glow. */
+const PLANT = 8;
+
+type Vec3 = THREE.Node<'vec3'>;
+
+/** All the plants of one shape near the camera, in one draw call. */
+class Stand {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>;
+  private readonly values: Float32Array;
+  private readonly buffer: THREE.InstancedInterleavedBuffer;
+  private used = 0;
+
+  constructor(shape: THREE.BufferGeometry, material: THREE.Material, private readonly most: number) {
+    const geometry = new THREE.InstancedBufferGeometry();
+    for (const [name, a] of Object.entries(shape.attributes)) geometry.setAttribute(name, a as THREE.BufferAttribute);
+    if (shape.index) geometry.setIndex(shape.index);
+    this.values = new Float32Array(most * PLANT);
+    this.buffer = new THREE.InstancedInterleavedBuffer(this.values, PLANT, 1);
+    this.buffer.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(this.buffer, 4, 0));
+    geometry.setAttribute('look', new THREE.InterleavedBufferAttribute(this.buffer, 4, 4));
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false; // Culled one by one, before they get here.
+    this.mesh.receiveShadow = true;
+  }
+
+  start(): void {
+    this.used = 0;
+  }
+
+  /** False when there is no more room. */
+  add(x: number, y: number, z: number, size: number, turn: number, seed: number, tone: number, glow: number): boolean {
+    if (this.used >= this.most) return false;
+    const at = this.used++ * PLANT, { values } = this;
+    values[at] = x;
+    values[at + 1] = y;
+    values[at + 2] = z;
+    values[at + 3] = size;
+    values[at + 4] = turn;
+    values[at + 5] = seed;
+    values[at + 6] = tone;
+    values[at + 7] = glow;
+    return true;
+  }
+
+  finish(): void {
+    this.mesh.geometry.instanceCount = this.used;
+    this.mesh.visible = this.used > 0;
+    this.buffer.clearUpdateRanges();
+    this.buffer.addUpdateRange(0, this.used * PLANT);
+    this.buffer.needsUpdate = true;
+  }
+}
+
+/** Turn and size a plant, in the shader. */
+function placed(): { root: Vec3; size: THREE.Node<'float'>; spin: (p: Vec3) => Vec3 } {
+  const spot = attribute<'vec4'>('spot', 'vec4'), turn = attribute<'vec4'>('look', 'vec4').x;
+  const [c, s] = [turn.cos(), turn.sin()];
+  return {
+    root: spot.xyz as unknown as Vec3, size: spot.w as unknown as THREE.Node<'float'>,
+    spin: (p) => vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))) as unknown as Vec3,
+  };
+}
+
+/** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. crown: many flat sprays that must not show their edge. */
+function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: boolean): THREE.Material {
+  const { root, size, spin } = placed();
+  const nature = attribute<'vec4'>('nature', 'vec4'), look = attribute<'vec4'>('look', 'vec4');
+  const seed = look.y;
+  const range = length(root.sub(cameraPosition));
+
+  const shape = spin(positionGeometry).mul(size);
+  const speed = length(AIR.wind);
+  const push = gust(root.add(shape), grain);
+  const leafy = float(1).sub(step(0.5, nature.z));
+  const flutter = sin(AIR.time.mul(5.5).add(nature.w.mul(30)).add(positionGeometry.x.mul(25))).mul(leafy).mul(push).mul(0.12);
+  const blow = push.add(sin(AIR.time.mul(1.4).add(seed.mul(40))).mul(0.18)).add(flutter).mul(speed.mul(0.075).min(0.7)).mul(sway);
+  const wash = AIR.wash(root).mul(0.07).mul(sway);
+  const moved = shape.add(vec3(AIR.wind.x, 0, AIR.wind.y).div(speed.add(0.01)).mul(blow).add(vec3(wash.x, 0, wash.y)).mul(nature.x).mul(size));
+
+  const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
+  material.positionNode = root.add(moved);
+  // Three kinds of flower lie side by side in the sheet.
+  const flower = step(HEAD - 0.5, nature.z).mul(floor(seed.mul(2.999))).mul(256 / 2048);
+  const place = varying(attribute<'vec2'>('uv', 'vec2').add(vec2(flower, 0)));
+  const image = texture(sheet, place);
+  // Mipmaps wear leaves away with distance, so the cut loosens to keep crowns full.
+  const cut = varying(mix(float(0.5), float(0.2), smoothstep(10, 110, range)));
+  const wood = varying(step(0.5, nature.z).mul(step(nature.z, 1.5)));
+  const view = normalize(positionWorld.sub(cameraPosition));
+  const broadside = dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), view).abs();
+  const loose = crown ? cut.add(float(1).sub(smoothstep(0.12, 0.42, broadside)).mul(0.6)).add(smoothstep(0.015, 0.04, length(fwidth(place))).mul(3)) : cut;
+  material.opacityNode = max(image.a.sub(loose).div(fwidth(image.a).max(0.03)).add(0.5).clamp(0, 1), step(0.5, wood));
+
+  const normal = normalize(varying(spin(attribute<'vec3'>('normal', 'vec3'))));
+  material.normalNode = transformNormalToView(normal);
+  // Every plant leans to straw or to blue-green, and every spray in it differs a little.
+  const warm = fract(seed.mul(7.3)).mul(crown ? 0.75 : 0.25), tone = nature.w;
+  const varied = varying(vec3(warm.mul(0.42).add(0.8), tone.mul(0.16).add(0.86), float(0.95).sub(warm.mul(0.3))).mul(tone.mul(0.45).add(0.75)).mul(look.z));
+  const light = varying(nature.y);
+  const petal = varying(step(HEAD - 0.5, nature.z));
+  // The scans are of glossy southern leaves. These stand in salt wind.
+  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, 0.85).mul(vec3(1.12, 1.04, 0.86));
+  const colour = mix(dull, image.rgb, petal).mul(mix(mix(varied, vec3(1), petal.mul(0.85)), vec3(0.62, 0.6, 0.6), wood)).mul(light).toVar();
+  material.colorNode = colour;
+  material.roughnessNode = float(0.78);
+
+  const through = pow(max(dot(view, SUN.direction), 0), 4).mul(0.13).add(0.015).mul(float(1).sub(wood));
+  const glow = varying(look.w);
+  material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul(SUN.colour).mul(LIGHT.sunShare(positionWorld)).mul(through).mul(light)
+    .add(vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.6))).mul(glow).mul(light.mul(light)));
+  return material;
+}
+
+/** Stones with moss on their backs, and cushions that are moss all through. */
+function lumpMaterial(grain: Grain, sod: Sod): THREE.Material {
+  const { root, size, spin } = placed();
+  const look = attribute<'vec4'>('look', 'vec4');
+  const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  const flat = vec3(1, look.y.mul(0.5).add(0.6), fract(look.y.mul(9)).mul(0.5).add(0.7));
+  material.positionNode = root.add(spin(positionGeometry.mul(flat) as unknown as Vec3).mul(size));
+  const normal = normalize(varying(spin(attribute<'vec3'>('normal', 'vec3').div(flat) as unknown as Vec3)));
+  const sharp = pow(normal.abs(), vec3(4)), weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z)) as unknown as Vec3;
+  const chips = triplanar(grain.fine, 2.6, weight), wool = triplanar(sod.moss, 1.7, weight).value;
+  const cushion = varying(look.z);
+  const share = smoothstep(0.35, 0.65, normal.y.mul(0.75).add(cushion.mul(1.2)).add(wool.a.sub(0.5).mul(0.7)).sub(0.12));
+  const stone = mix(vec3(0.045, 0.043, 0.04), vec3(0.24, 0.225, 0.2), chips.value.b.mul(1.1).sub(0.08));
+  const moss = MOSS.mul(wool.rgb.mul(2)).mul(wool.a.mul(0.9).add(0.5));
+  // Dark where it meets the ground.
+  const sit = varying(smoothstep(-0.12, 0.3, positionGeometry.y).mul(0.75).add(0.25));
+  const colour = mix(stone, moss, share).mul(sit).toVar();
+  const bumpy = normalize(normal.add(chips.push.mul(mix(float(0.55), float(0.35), share))));
+  material.colorNode = colour;
+  material.roughnessNode = mix(float(0.82), float(0.97), share);
+  material.normalNode = transformNormalToView(bumpy);
+  return material;
+}
+
+/** What grows wild in the grass. where returns a size for a place, or 0 for nothing there. */
+interface Wild { stand: 'fern' | 'heather' | 'flower' | 'lump'; perMetre: number; reach: number; sink: number; where: (x: number, y: number, z: number, up: number, seed: number) => number }
+const WILD: readonly Wild[] = [
+  { stand: 'heather', perMetre: 0.3, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.45 + seed * 0.6 : 0) },
+  { stand: 'fern', perMetre: 0.2, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.55 + seed * 0.75 : 0) },
+  { stand: 'flower', perMetre: 0.55, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.25 ? 0.3 + seed * 0.22 : 0) },
+  { stand: 'lump', perMetre: 0.16, reach: 55, sink: 0.12, where: (x, y, z, _up, seed) => (noise3(x / 9, y / 9, z / 9, 24) > 0.05 ? 0.22 + seed ** 5 * 1.1 : 0) },
+];
+
+const sphere = new THREE.Sphere();
+
+/** Trees, bushes, ferns, heather, flowers, moss and stones with real shape. Cards take over further out. */
+export class Undergrowth extends THREE.Group {
+  private readonly trees: Stand[][];
+  private readonly shrubs: Stand[];
+  private readonly low: Record<Wild['stand'], Stand>;
+  private readonly all: Stand[];
+
+  constructor(sheet: THREE.Texture, grain: Grain, sod: Sod) {
+    super();
+    const wood = leafMaterial(sheet, grain, 1, true), soft = leafMaterial(sheet, grain, 2.2, false);
+    this.trees = [31, 58].map((seed) => [new Stand(treeShape(seed, false), wood, 10), new Stand(treeShape(seed, true), wood, 44)]);
+    this.shrubs = [71, 72].map((seed) => new Stand(shrubShape(seed), wood, 90));
+    this.low = {
+      fern: new Stand(fernShape(81), soft, 170), heather: new Stand(heatherShape(82), soft, 380),
+      flower: new Stand(flowerShape(83), soft, 200), lump: new Stand(lumpShape(84), lumpMaterial(grain, sod), 90),
+    };
+    this.all = [...this.trees.flat(), ...this.shrubs, ...Object.values(this.low)];
+    this.add(...this.all.map((s) => s.mesh));
+  }
+
+  /** cells: nearest first, with the distance from the camera to each. */
+  update(camera: THREE.Vector3, frustum: THREE.Frustum, cards: PlantCards | undefined, cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[]): void {
+    for (const s of this.all) s.start();
+    const near: { distance: number; put: () => void }[] = [];
+    cards?.eachNear(camera, ([card, , , , tall, , bright], x, y, z, distance, turn) => {
+      const kind = plantKind(card);
+      if (kind === 'vine') return;
+      const until = REAL_WITHIN[kind];
+      if (distance >= until || !frustum.intersectsSphere(sphere.set(sphere.center.set(x, y + tall / 2, z), tall * 0.8))) return;
+      const size = tall * (1 - THREE.MathUtils.smoothstep(distance, until * (1 - HANDOVER), until));
+      const seed = Math.abs(x * 12.9898 + z * 78.233) % 1, glow = card >= 100 ? 1 : 0;
+      near.push({ distance, put: () => {
+        if (kind === 'tree') {
+          const [full, simple] = this.trees[card % 2]!;
+          if (distance > TREE_DETAIL || !full!.add(x, y, z, size, turn, seed, bright, glow)) simple!.add(x, y, z, size, turn, seed, bright, glow);
+        } else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
+        // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.
+        else if (glow || card % 100 === 10) this.low.fern.add(x, y, z, Math.min(size * 0.45, 1.9), turn, seed, bright, glow);
+      } });
+    });
+    // When there are too many, the furthest go without.
+    near.sort((a, b) => a.distance - b.distance).forEach((n) => n.put());
+
+    WILD.forEach(({ stand, perMetre, reach, sink, where }, i) => {
+      const kind = 8 + i, target = this.low[stand];
+      for (const { cell, distance } of cells) {
+        if (distance > reach) break;
+        const plants = cell.scattered[kind] ??= grow(scatter(cell, kind, perMetre, blocked(cell)), where, sink, stand === 'lump');
+        for (let k = 0; k < plants.length; k += PLANT) {
+          const [x, y, z] = [plants[k]!, plants[k + 1]!, plants[k + 2]!], seed = plants[k + 5]!;
+          const until = reach * (0.55 + 0.45 * ((seed * 91.7) % 1));
+          const size = plants[k + 3]! * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - camera.x, y - camera.y, z - camera.z), until * 0.8, until));
+          if (size > 0.02) target.add(x, y, z, size, plants[k + 4]!, seed, plants[k + 6]!, 0);
+        }
+      }
+    });
+    for (const s of this.all) s.finish();
+  }
+}
+
+/** Keep the places where something grows, as plants. The tone is brightness, but for lumps 1 is a moss cushion and 0 a stone. */
+function grow(spots: Float32Array, where: Wild['where'], sink: number, lumps: boolean): Float32Array {
+  const out: number[] = [];
+  for (let i = 0; i < spots.length; i += SPOT) {
+    const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1;
+    const size = where(x, y, z, spots[i + 6]!, seed);
+    if (size) out.push(x, y - sink * size, z, size, seed * 391, seed, lumps ? +((seed * 57.3) % 1 < 0.6) : 1, 0);
+  }
+  return new Float32Array(out);
+}

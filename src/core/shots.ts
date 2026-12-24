@@ -1,6 +1,7 @@
 import shotData from './shots.json';
 import type { Placement } from '../dragon/dragon';
-import type { LookName } from '../rendering/looks';
+import spec from '../../art_bible/art_bible_spec.json';
+import type { LookName } from '../light/moods';
 import type { ZoneId } from '../world/zones';
 
 export interface View {
@@ -18,3 +19,6 @@ export const VIEWS = [...shotData.shots, ...shotData.extraViews].filter(
 ) as unknown as View[];
 
 export const viewById = (id: string): View | undefined => VIEWS.find((v) => v.id === id);
+
+/** Degrees from the middle of the view to the sun, to one side, as on the view's plate. */
+export const sunAside = (view: View): number => spec.looks[view.look].sun_azimuth_deg;

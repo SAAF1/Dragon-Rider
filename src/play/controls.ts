@@ -9,6 +9,7 @@ export const KEYS = {
   beat: ['Space'],
   tuck: ['ShiftLeft', 'ShiftRight'],
   flare: ['KeyE'],
+  gust: ['KeyQ'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -19,7 +20,7 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], pause: 9 } as const;
+const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], pause: 9 } as const;
 const DEAD = 0.14;
 /** Mouse travel in pixels from the middle to the edge of the unseen stick, and how fast that stick drifts back per second. */
 const MOUSE_TRAVEL = 260;
@@ -114,7 +115,7 @@ export class Controls {
     this.pausePressed = start;
     if (this.padSeen && !pad && this.active) this.onPause(); // unplugged in the air
     this.padSeen = !!pad;
-    if (!this.active) return Object.assign(pilot, { pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 });
+    if (!this.active) return Object.assign(pilot, idlePilot());
 
     const axis = (now: number, goal: number) => now + Math.max(-dt * 5, Math.min(dt * 5, goal - now));
     keys.x = axis(keys.x, +held.has('right') - +held.has('left'));
@@ -128,6 +129,7 @@ export class Controls {
     pilot.beat = Math.max(+(held.has('beat') || mouse.beat), button(PAD.beat));
     pilot.tuck = Math.max(+(held.has('tuck') || mouse.tuck), button(PAD.tuck));
     pilot.flare = Math.max(+held.has('flare'), button(PAD.flare));
+    pilot.gust = Math.max(+held.has('gust'), button(PAD.gust));
     return pilot;
   }
 

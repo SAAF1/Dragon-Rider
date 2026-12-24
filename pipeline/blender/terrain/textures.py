@@ -8,6 +8,7 @@ from scipy import ndimage
 import common
 
 SIZE = 1024
+HEIGHTS = 512
 
 
 def _load(path):
@@ -52,15 +53,15 @@ def _cloud(size, cells, seed):
 
 
 def _cliff(slug, repeat, size):
-    """Tone, warmth, normal and roughness of a cliff scan, repeated to fill the tile."""
-    maps = common.polyhaven(slug, resolution="2k")
+    """Tone, warmth, normal, roughness and height of a cliff scan, repeated to fill the tile."""
+    maps = common.polyhaven(slug, maps=("Diffuse", "nor_gl", "Rough", "Displacement"), resolution="2k")
 
     def load(m):
         small = Image.open(maps[m]).convert("RGB").resize((size // repeat, size // repeat), Image.LANCZOS)
         return np.tile(np.asarray(small, np.float32) / 255, (repeat, repeat, 1))
     colour, normal, rough = load("Diffuse"), load("nor_gl"), load("Rough")
     grey = colour.mean(2)
-    return np.dstack([_level(grey, 90), _level((colour[..., 0] - colour[..., 2]) / (grey + 0.05), 90), normal[..., :2], rough.mean(2)])
+    return np.dstack([_level(grey, 90), _level((colour[..., 0] - colour[..., 2]) / (grey + 0.05), 90), normal[..., :2], rough.mean(2), _level(load("Displacement").mean(2), size / 7)])
 
 
 def build():
@@ -68,14 +69,19 @@ def build():
     size = 2048
     cracked, plain = _cliff("marble_cliff_01", 2, size), _cliff("marble_cliff_03", 1, size)
     mix = np.clip((_cloud(size, 3, 5) - 0.5) * 7 + 0.62 + (plain[..., 0] - cracked[..., 0]) * 0.9, 0, 1)[..., None]
-    tone, warm, nx, ny, rough = np.moveaxis(cracked + (plain - cracked) * mix, 2, 0)
+    tone, warm, nx, ny, rough, height = np.moveaxis(cracked + (plain - cracked) * mix, 2, 0)
     tone, warm = tone[..., None], warm[..., None]
     dark, light, rust = _srgb("#1c1c1c"), _srgb("#9d9990"), _srgb("#7f6d56")
     rock = dark + (light - dark) * tone ** 1.05
     rock += (rust * (0.45 + tone) - rock) * np.clip((warm - 0.52) * 1.7, 0, 0.5)
     save("terrain_rock_colour", rock, colour=True)
-    # Red and green: normal. Blue: roughness.
-    save("terrain_rock_normal", np.dstack([nx, ny, rough * 0.4 + 0.52]))
+    low, high = np.percentile(height, [8, 99.5])
+    height = np.clip((height - low) / (high - low), 0, 1)
+    # Red and green: normal. Blue: roughness. Alpha: how far it stands out
+    save("terrain_rock_normal", np.dstack([nx, ny, rough * 0.4 + 0.52, height]))
+    # The same height for the processor, which shapes the rock near the camera with it (src/world/closeRock.ts)
+    small = Image.fromarray(height).resize((HEIGHTS, HEIGHTS), Image.BOX)
+    (common.PROCESSED / "terrain_rock_height.bin").write_bytes((np.asarray(small) * 255 + 0.5).astype(np.uint8).tobytes())
 
     # Close scale: grain, chips and hairline cracks. Blue is brightness.
     maps = common.polyhaven("rock_face_04", resolution="2k")

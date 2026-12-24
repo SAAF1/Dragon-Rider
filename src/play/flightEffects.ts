@@ -1,0 +1,173 @@
+import * as THREE from 'three/webgpu';
+import {
+  attribute, cameraPosition, clamp, cross, float, instancedBufferAttribute, instanceIndex, hash, length, mod, mx_noise_float, normalize,
+  positionGeometry, positionWorld, pow, smoothstep, uniform, uv, varying, vec2, vec3,
+} from 'three/tsl';
+import type { FlightState } from '../physics/flightModel';
+import { LIGHT } from '../light/surroundings';
+
+const DROPS = 420;
+const DROP_LIFE = 1.5;
+/** Points along each wingtip's trail, and the time between them. */
+const TRAIL = 44, TRAIL_STEP = 1 / 36;
+const MOTES = 420, MOTE_BOX = 70;
+
+const world = new THREE.Vector3(), next = new THREE.Vector3(), across = new THREE.Vector3(), toEye = new THREE.Vector3();
+
+/** One wingtip's trail: where it was, and how strongly it pressed on the air there. */
+interface Trail { points: THREE.Vector3[]; strength: number[] }
+
+/** What the air and water do around a flying dragon: spray off the sea, vapour off the wingtips, and specks that streak past at speed. */
+export class FlightEffects {
+  readonly object = new THREE.Group();
+  private readonly time = uniform(0);
+  private readonly rush = uniform(0);
+  private readonly velocity = uniform(new THREE.Vector3(0, 0, 1));
+  private readonly from = new THREE.InstancedBufferAttribute(new Float32Array(DROPS * 4).fill(-1e4), 4);
+  private readonly speed = new THREE.InstancedBufferAttribute(new Float32Array(DROPS * 4), 4);
+  private readonly trails: Trail[] = [0, 1].map(() => ({ points: [], strength: [] }));
+  private readonly ribbon = new THREE.BufferGeometry();
+  private drop = 0;
+  private owed = 0;
+  private sinceTrail = 0;
+
+  constructor() {
+    this.object.add(this.makeSpray(), this.makeRibbon(), this.makeMotes());
+    this.object.visible = false;
+    for (const part of this.object.children) part.frustumCulled = false;
+  }
+
+  clear(): void {
+    this.object.visible = false;
+    for (const trail of this.trails) trail.points.length = trail.strength.length = 0;
+    this.from.array.fill(-1e4);
+    this.from.needsUpdate = true;
+  }
+
+  /** tips are the wingtips in the world, height is the body's above the water. */
+  update(s: FlightState, tips: readonly THREE.Vector3[], height: number, water: number, camera: THREE.Vector3, time: number, dt: number): void {
+    this.object.visible = true;
+    this.time.value = time;
+    this.velocity.value.copy(s.air as THREE.Vector3).add(s.wind as THREE.Vector3);
+    const pace = this.velocity.value.length();
+    this.rush.value = THREE.MathUtils.smoothstep(pace, 20, 62);
+
+    // Spray: the wash of the wings lifts it from a few metres up, and a tip or claw that touches throws much more
+    const wash = THREE.MathUtils.smoothstep(height, 9, 2.5) * THREE.MathUtils.smoothstep(pace, 9, 26);
+    this.owed = Math.min(this.owed + dt * wash * 95, 30);
+    for (; this.owed >= 1; this.owed--) this.splash(s.position.x, water, s.position.z, 2.2, 1.6 + wash * 2.2, 0.7);
+    for (const tip of tips) {
+      const under = water + 0.5 - tip.y;
+      if (under > 0) for (let i = 0; i < 5; i++) this.splash(tip.x, water, tip.z, 0.5, 3 + Math.min(under, 1) * 3, 0.45);
+    }
+
+    // Vapour: air spills round the wingtips when the wings pull hard
+    const pull = THREE.MathUtils.smoothstep(s.load, 1.35, 2.6) * 0.9 + THREE.MathUtils.smoothstep(pace, 45, 75) * 0.25;
+    const strength = Math.min(1, pull) * THREE.MathUtils.smoothstep(pace, 14, 26);
+    this.sinceTrail += dt;
+    const fresh = this.sinceTrail >= TRAIL_STEP;
+    if (fresh) this.sinceTrail = 0;
+    this.trails.forEach((trail, i) => {
+      if (fresh || !trail.points.length) {
+        const spare = trail.points.length >= TRAIL ? trail.points.pop()! : new THREE.Vector3();
+        if (trail.strength.length >= TRAIL) trail.strength.pop();
+        trail.points.unshift(spare);
+        trail.strength.unshift(strength);
+      }
+      trail.points[0]!.copy(tips[i]!);
+    });
+    this.drawRibbon(camera);
+  }
+
+  private splash(x: number, y: number, z: number, spread: number, up: number, size: number): void {
+    const i = this.drop = (this.drop + 1) % DROPS;
+    const { value: v } = this.velocity;
+    const off = () => (Math.random() - 0.5) * 2;
+    this.from.setXYZW(i, x + off() * spread, y, z + off() * spread, this.time.value + Math.random() * 0.05);
+    this.speed.setXYZW(i, v.x * 0.35 + off() * 2.4, up * (0.5 + Math.random()), v.z * 0.35 + off() * 2.4, size * (0.6 + Math.random()));
+    this.from.needsUpdate = this.speed.needsUpdate = true;
+  }
+
+  private makeSpray(): THREE.Object3D {
+    const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+    const from = instancedBufferAttribute<'vec4'>(this.from, 'vec4'), speed = instancedBufferAttribute<'vec4'>(this.speed, 'vec4');
+    const age = this.time.sub(from.w);
+    const share = clamp(age.div(DROP_LIFE), 0, 1);
+    // Air stops fine spray quickly; what is left hangs and sinks
+    const slowed = age.mul(-2.2).exp().oneMinus().div(2.2);
+    material.positionNode = from.xyz.add(vec3(speed.x, speed.y.mul(1.7), speed.z).mul(slowed)).sub(vec3(0, age.mul(age).mul(1.5), 0));
+    material.scaleNode = vec2(speed.w.mul(share.mul(3.4).add(0.5)));
+    const place = uv().sub(0.5).mul(2);
+    const disc = smoothstep(1, 0.1, length(place));
+    const torn = mx_noise_float(vec3(place.mul(2.6), from.w.mul(9).add(age))).mul(0.8).add(0.5);
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
+    material.opacityNode = disc.mul(clamp(torn, 0, 1)).mul(varying(pow(share.oneMinus(), 1.4).mul(smoothstep(0, 0.06, share)))).mul(0.62);
+    const spray = new THREE.Sprite(material);
+    spray.count = DROPS;
+    spray.renderOrder = 4;
+    return spray;
+  }
+
+  private makeRibbon(): THREE.Object3D {
+    const corners = TRAIL * 2 * this.trails.length;
+    this.ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    this.ribbon.setAttribute('look', new THREE.BufferAttribute(new Float32Array(corners * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    const index: number[] = [];
+    for (let t = 0; t < this.trails.length; t++) {
+      for (let i = 0; i < TRAIL - 1; i++) {
+        const a = (t * TRAIL + i) * 2;
+        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    this.ribbon.setIndex(index);
+    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const look = attribute<'vec2'>('look', 'vec2');
+    const wisps = mx_noise_float(positionWorld.mul(1.3)).mul(0.5).add(0.75);
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.15);
+    material.opacityNode = look.y.mul(smoothstep(4, 14, length(positionWorld.sub(cameraPosition)))).mul(look.x.abs().oneMinus().max(0).pow(1.5)).mul(wisps).mul(0.5);
+    const mesh = new THREE.Mesh(this.ribbon, material);
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+
+  private drawRibbon(eye: THREE.Vector3): void {
+    const position = this.ribbon.attributes.position as THREE.BufferAttribute, look = this.ribbon.attributes.look as THREE.BufferAttribute;
+    this.trails.forEach(({ points, strength }, t) => {
+      for (let i = 0; i < TRAIL; i++) {
+        const at = points[Math.min(i, points.length - 1)]!, after = points[Math.min(i + 1, points.length - 1)]!;
+        const share = i / (TRAIL - 1);
+        across.crossVectors(next.subVectors(after, at), toEye.subVectors(eye, at));
+        if (across.lengthSq() < 1e-8) across.set(0, 1, 0);
+        across.normalize().multiplyScalar(0.05 + share * 0.34);
+        const shown = i < points.length ? strength[i]! * (1 - share) ** 1.3 * Math.min(1, i / 2) : 0;
+        for (const side of [0, 1]) {
+          const corner = (t * TRAIL + i) * 2 + side;
+          world.copy(at).addScaledVector(across, side ? 1 : -1);
+          position.setXYZ(corner, world.x, world.y, world.z);
+          look.setXY(corner, side ? 1 : -1, shown);
+        }
+      }
+    });
+    position.needsUpdate = look.needsUpdate = true;
+  }
+
+  private makeMotes(): THREE.Object3D {
+    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const seed = vec3(hash(instanceIndex), hash(instanceIndex.add(7919)), hash(instanceIndex.add(15013)));
+    // The same specks repeat in boxes around the camera, so there are always some near and none are ever moved by hand
+    const near = mod(seed.mul(MOTE_BOX).sub(cameraPosition).add(vec3(this.time.mul(3), this.time.mul(-0.4), this.time.mul(1.4))), MOTE_BOX).sub(MOTE_BOX / 2);
+    const way = normalize(this.velocity);
+    const side = normalize(cross(way, near).add(vec3(0, 1e-4, 0)));
+    const stretch = length(this.velocity).mul(0.022).add(0.05);
+    material.positionNode = cameraPosition.add(near).add(way.mul(positionGeometry.x.mul(stretch))).add(side.mul(positionGeometry.y.mul(0.022)));
+    const away = varying(length(near));
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
+    material.opacityNode = smoothstep(3, 9, away).mul(smoothstep(MOTE_BOX / 2, MOTE_BOX / 4, away)).mul(this.rush).mul(0.3)
+      .mul(float(1).sub(uv().x.sub(0.5).abs().mul(2)));
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, MOTES);
+    const still = new THREE.Matrix4();
+    for (let i = 0; i < MOTES; i++) mesh.setMatrixAt(i, still);
+    mesh.renderOrder = 4;
+    return mesh;
+  }
+}

@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { clumpTriangles, GRASS_LIMIT } from '../src/world/terrainGrass';
+import { meadowCells, scatter, SPOT } from '../src/world/terrainMeadow';
+import { plantKind } from '../src/world/terrainPlants';
+import type { RockInstance } from '../src/world/terrainRocks';
+import { fernShape, flowerShape, heatherShape, lumpShape, shrubShape, SPRIG, treeShape } from '../src/world/terrainSprigs';
+
+/** Two level triangles and one cliff: 40 m square, 50 m up. */
+function table(): { geometry: BufferGeometry; rock: RockInstance } {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 50, 0, 0, 50, 40, 40, 50, 0, 40, 50, 40, 40, 0, 0]), 3));
+  geometry.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0]), 3));
+  return { geometry, rock: { matrix: new Matrix4() } as RockInstance };
+}
+
+describe('level ground', () => {
+  const { geometry, rock } = table();
+  const cells = meadowCells(geometry, rock);
+  it('covers all of the top and none of the cliff', () => {
+    expect(cells.reduce((sum, c) => sum + c.area, 0)).toBeCloseTo(1600, 0);
+    for (const c of cells) expect(c.radius).toBeLessThan(5);
+  });
+  it('scatters evenly, on the ground, and the same every time', () => {
+    const spots = cells.map((c) => scatter(c, 0, 2, []));
+    expect(spots.reduce((n, s) => n + s.length / SPOT, 0)).toBeGreaterThan(3000);
+    for (const s of spots) for (let i = 0; i < s.length; i += SPOT) expect(s[i + 1]).toBeCloseTo(50);
+    expect(scatter(cells[0]!, 0, 2, [])).toEqual(spots[0]);
+  });
+  it('leaves floors clear', () => {
+    const house = { inverse: new Matrix4(), low: new Vector3(10, 49, 10), high: new Vector3(20, 60, 20) };
+    for (const c of cells) {
+      const s = scatter(c, 0, 4, [house]);
+      for (let i = 0; i < s.length; i += SPOT) expect(s[i]! > 10 && s[i]! < 20 && s[i + 2]! > 10 && s[i + 2]! < 20).toBe(false);
+    }
+  });
+});
+
+describe('plants with real shape', () => {
+  it('uses the same sheet layout as the Blender script', () => {
+    const source = readFileSync('pipeline/blender/terrain/sprigs.py', 'utf8');
+    const rects = Object.fromEntries([...source.matchAll(/^ {4}\("(\w+)", \((\d+), (\d+), (\d+), (\d+)\)\),$/gm)].map((m) => [m[1], m.slice(2).map(Number)]));
+    expect(rects).toEqual(SPRIG);
+  });
+  it.each([
+    ['tree', treeShape(31, false), 2600], ['far tree', treeShape(31, true), 600], ['shrub', shrubShape(71), 100], ['fern', fernShape(81), 120],
+    ['heather', heatherShape(82), 50], ['flowers', flowerShape(83), 30], ['stone', lumpShape(84), 200],
+  ] as const)('%s is whole and within its triangles', (_, shape, limit) => {
+    for (const a of Object.values(shape.attributes)) expect([...a.array].every(Number.isFinite)).toBe(true);
+    expect((shape.index ?? shape.attributes.position!).count / 3).toBeLessThanOrEqual(limit);
+  });
+  it('swaps every upright card for a shape and leaves creepers alone', () => {
+    expect([0, 4, 8, 9, 10, 110, 11, 12].map(plantKind)).toEqual(['tree', 'bush', 'low', 'bush', 'low', 'low', 'vine', 'vine']);
+  });
+});
+
+it('has room for a useful amount of grass', () => {
+  expect(GRASS_LIMIT).toBeLessThanOrEqual(100_000);
+  for (const t of clumpTriangles) expect(t).toBeLessThan(GRASS_LIMIT / 1000);
+});

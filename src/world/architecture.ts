@@ -1,9 +1,13 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalWorldGeometry, normalize,
+  attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
   positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec3, type vec4,
 } from 'three/tsl';
+import { pour, washed, wetted } from '../light/wetness';
+import { AIR } from '../light/worldField';
+import { SWELL } from '../rendering/sea';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { LIGHT } from '../light/surroundings';
 import { loadAsset, pickLod } from './assets';
 import { RockLods } from './terrainRocks';
 
@@ -54,7 +58,7 @@ async function makeKit(name: KitName): Promise<Kit> {
 
 /** Mirrors review_material in pipeline/blender/arch/mesh.py: vertex colour is AO, moss, tint. */
 function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: boolean): THREE.MeshStandardNodeMaterial {
-  const material = new THREE.MeshStandardNodeMaterial({
+  const material = new THREE.MeshPhysicalNodeMaterial({
     map: source.map, normalMap: source.normalMap, side: cloth ? THREE.DoubleSide : THREE.FrontSide,
   });
   const masks = attribute<'vec4'>('color', 'vec4');
@@ -80,8 +84,14 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const mossy = smoothstep(0.38, 0.72, grow).mul(step(0.02, masks.g)).mul(0.85);
   const moss = color(0x5d6130).mul(luminance(base).mul(4).add(0.35)).mul(masks.r);
   const albedo = mix(worn, moss, mossy);
-  material.colorNode = albedo;
-  material.roughnessNode = mix(orm.g, float(0.95), mossy);
+  // Eaves and floors above keep the rain off: what sees little sky stays dry
+  const open = masks.r.mul(normalWorldGeometry.y.mul(0.5).add(0.75));
+  const wet = max(AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open as THREE.Node<'float'>), washed(SWELL, patch as THREE.Node<'float'>).mul(0.85));
+  const grained = normalMap(texture(source.normalMap!)).transformDirection(cameraViewMatrix);
+  pour(material, wetted({
+    colour: albedo as unknown as THREE.Node<'vec3'>, rough: mix(orm.g, float(0.95), mossy) as THREE.Node<'float'>, normal: grained as unknown as THREE.Node<'vec3'>, smooth: normalWorldGeometry,
+    porous: name === 'arch_timber' ? 0.85 : 0.75,
+  }, wet as THREE.Node<'float'>));
   material.metalnessNode = orm.b;
 
   const glow = base.mul(step(0.5, masks.a)).mul(3.5);
@@ -98,7 +108,9 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
     const slack = attribute<'float'>('slack', 'float');
     const wave = sin(slack.mul(1.3).sub(windTime.mul(4.2)).add(positionLocal.x.mul(0.05)))
       .add(sin(slack.mul(2.7).sub(windTime.mul(6.7)).add(positionLocal.z.mul(0.11))).mul(0.4));
-    material.positionNode = positionLocal.add(vec3(wave.mul(slack).mul(0.045), wave.mul(slack).mul(0.02), wave.mul(slack).mul(0.06)));
+    // Slack in a lull, streaming and cracking in a gust or when wings beat past
+    const hard = length(AIR.blow(positionLocal)).mul(0.11).add(0.25).toVar();
+    material.positionNode = positionLocal.add(vec3(wave.mul(slack).mul(0.045), wave.mul(slack).mul(0.02).sub(slack.mul(smoothstep(0.9, 0.3, hard)).mul(0.22)), wave.mul(slack).mul(0.06)).mul(hard));
   }
   return material;
 }
@@ -362,12 +374,13 @@ export function smoke(sources: THREE.Vector3[], puffs = 14): THREE.Sprite {
   const at = instancedBufferAttribute(new THREE.InstancedBufferAttribute(place, 4)) as unknown as ReturnType<typeof vec4>;
   const age = fract(at.w.add(windTime.mul(0.045)));
   const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  const drift = vec3(age.mul(-9), age.pow(0.8).mul(24), age.mul(4)).add(vec3(sin(age.mul(9).add(at.w.mul(20))).mul(age).mul(1.6), 0, 0));
+  const blown = AIR.gust(at.xz as THREE.Node<'vec2'>), wash = AIR.wash(at.xyz as THREE.Node<'vec3'>).mul(age).mul(1.4);
+  const drift = vec3(age.mul(-9).mul(blown.mul(1.3).add(0.4)).add(wash.x), age.pow(0.8).mul(blown.mul(-9).add(27)), age.mul(4).mul(blown.mul(1.3).add(0.4)).add(wash.y)).add(vec3(sin(age.mul(9).add(at.w.mul(20))).mul(age).mul(1.6), 0, 0));
   material.positionNode = at.xyz.add(drift);
   material.scaleNode = age.mul(13).add(1.8);
   const d = length(uv().sub(0.5)).mul(2);
   const wisps = mx_noise_float(vec3(uv().mul(3.2), at.w.mul(13).add(windTime.mul(0.12)))).mul(0.55).add(0.6);
-  material.colorNode = color(0xb9b2a4);
+  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(vec3(0.62, 0.6, 0.58));
   material.opacityNode = smoothstep(1, 0.1, d).mul(wisps).mul(smoothstep(0, 0.08, age)).mul(float(1).sub(age).pow(1.3)).mul(0.3);
   const sprite = new THREE.Sprite(material);
   sprite.count = count;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { FIRES } from '../light/fires';
 import {
   cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3,
 } from 'three/tsl';
@@ -119,6 +120,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     glow.position.copy(mouth).setY(mouth.y + 25);
     fire.add(sheath, ropes, glow);
     beaconFire.at.value.copy(mouth).setY(mouth.y + 12);
+    FIRES.beacon.set(mouth.clone().setY(mouth.y + 60), mouth.clone().setY(mouth.y + PILLAR), 30);
     object.add(built, ice, fire);
     return built;
   }
@@ -135,6 +137,8 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       last = time;
       flare.value = THREE.MathUtils.clamp(flare.value + Math.sign(goal - flare.value) * Math.min(passed / 3, Math.abs(goal - flare.value)), 0, 1);
       beaconFire.strength.value = flare.value * 5;
+      // Fire is never still
+      FIRES.beacon.glow.value.setRGB(1, 0.5, 0.17).multiplyScalar(flare.value * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       fire.visible = flare.value > 0.001;
       ice.visible = flare.value < 0.5;
       if (spin) spin.rotation.y = -time * 0.5;

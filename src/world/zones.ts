@@ -12,6 +12,3 @@ export const ZONES: Record<ZoneId, { label: CopyKey; centre: [number, number]; a
 };
 
 export const WORLD_SIZE = 6000;
-export const CLOUD_DECK_ALTITUDE = 620;
-export const HIGH_DECK_ALTITUDE = 1420;
-export const CROWN_DECK_ALTITUDE = 1980;

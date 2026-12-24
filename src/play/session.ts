@@ -1,15 +1,19 @@
 import * as THREE from 'three/webgpu';
+import { AIR } from '../light/worldField';
+import { audio } from '../audio';
 import type { Dragon, FlightAttitude } from '../dragon/dragon';
-import type { FlightMotion } from '../dragon/flight';
+import type { Act } from '../dragon/acts';
+import { steadyMotion } from '../dragon/flight';
 import { Collider, type Solid } from '../physics/collider';
 import { Bumper } from '../physics/contact';
-import { idlePilot, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
+import { idlePilot, rollOver, startFlight, STEP, stepFlight, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { stillAir, windAt } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
+import type { FlightEffects } from './flightEffects';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
 const LONGEST_FRAME = 0.1;
@@ -18,7 +22,7 @@ const START_SPEED = 21;
 const EDGE = WORLD_SIZE * 0.72;
 
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
-export function gatherSolids(world: THREE.Object3D): Collider {
+function solidsOf(world: THREE.Object3D): Solid[] {
   const solids: Solid[] = [];
   const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
     solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements });
@@ -31,7 +35,22 @@ export function gatherSolids(world: THREE.Object3D): Collider {
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
     }
   });
-  return new Collider(solids);
+  return solids;
+}
+
+export const gatherSolids = (world: THREE.Object3D): Collider => new Collider(solidsOf(world));
+
+/** Every rock and building as plain triangles where they stand, nine numbers each. */
+export function solidTriangles(world: THREE.Object3D): Float32Array {
+  const solids = solidsOf(world), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
+  let at = 0;
+  for (const { position, index, matrix: m } of solids) {
+    for (let i = 0; i < index.length; i++) {
+      const v = index[i]! * 3, x = position[v]!, y = position[v + 1]!, z = position[v + 2]!;
+      for (let k = 0; k < 3; k++) out[at++] = m[k]! * x + m[k + 4]! * y + m[k + 8]! * z + m[k + 12]!;
+    }
+  }
+  return out;
 }
 
 /** The straightest way ahead of the camera that is open for a good while. */
@@ -51,6 +70,9 @@ export interface FlightNotice { stall: boolean; edge: boolean; crash: boolean; t
 const CRASH = 10;
 const CRASH_SHOWN = 4;
 
+const jolt = new THREE.Vector3(), towards = new THREE.Vector3();
+const facing = new THREE.Quaternion(), angles = new THREE.Euler();
+
 /** One flight, from the title screen until the player leaves it. */
 export class FlightSession {
   readonly state: FlightState;
@@ -62,7 +84,14 @@ export class FlightSession {
   /** The dragon one step ago, to draw it between steps. */
   private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
   private readonly drawn: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
-  private readonly motion: FlightMotion = { beat: 0, effort: 1, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
+  private readonly motion = steadyMotion();
+  /** The full roll one step ago, and as last drawn. */
+  private spun = 0;
+  private lastSpin = 0;
+  private gusting = false;
+  /** The hardest knock since the last frame, as the change of velocity that it gave. */
+  private readonly knock = new THREE.Vector3();
+  private sore = 0;
   private left = 0;
   private flown = 0;
   private crashed = -Infinity;
@@ -70,7 +99,10 @@ export class FlightSession {
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
   readonly log = { hits: 0, wet: 0 };
 
-  constructor(camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider, calm: boolean) {
+  constructor(
+    private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider,
+    private readonly effects: FlightEffects, calm: boolean,
+  ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
     start.y = Math.max(start.y - 1.5, 12);
@@ -86,8 +118,11 @@ export class FlightSession {
     const { state: s, air, notice, drawn, before, motion } = this;
     const passed = Math.min(dt, LONGEST_FRAME);
     this.left += passed;
-    this.impact = 0;
+    this.knock.set(0, 0, 0);
     this.guide(pilot);
+    const { wish } = this;
+    if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
+    this.gusting = wish.gust > 0.5;
     while (this.left >= STEP) {
       this.left -= STEP;
       this.flown += STEP;
@@ -95,10 +130,21 @@ export class FlightSession {
       const water = swellHeight(s.position.x, s.position.z, time);
       windAt(s.position, air);
       stepFlight(s, this.wish, air.wind, s.position.y - water);
+      const { x, y, z } = s.air;
       this.bumper.resolve(s, water);
+      jolt.set(s.air.x - x, s.air.y - y, s.air.z - z);
+      if (jolt.lengthSq() > this.knock.lengthSq()) this.knock.copy(jolt);
       this.impact = Math.max(this.impact, this.bumper.impact);
       if (this.bumper.impact > CRASH && !this.bumper.wet) this.crashed = this.flown;
       if (this.bumper.impact > 3) this.log[this.bumper.wet ? 'wet' : 'hits']++;
+    }
+    // Sliding along rock knocks on every step, so only the first and the harder ones shake the dragon
+    this.sore = Math.max(0, this.sore - passed * 1.5);
+    const strength = Math.min(1, this.knock.length() / 24) * (this.bumper.wet ? 0.5 : 1);
+    if (strength > 0.12 && strength > this.sore + 0.1) {
+      this.sore = strength;
+      s.stagger = Math.max(s.stagger, strength * 0.7);
+      this.shaken(this.knock, strength);
     }
     // Braking on purpose is no reason to warn
     notice.stall = pilot.flare < 0.5 && s.stall > (notice.stall ? 0.08 : 0.25);
@@ -123,11 +169,24 @@ export class FlightSession {
     motion.tuck = s.tuck;
     motion.flare = s.flare;
     motion.load = s.load;
-    motion.roll = s.bankRate * degrees;
+    motion.speed = s.airspeed;
+    const spin = this.spun + wrap(s.spin - this.spun) * k;
+    motion.bank = drawn.bank * degrees;
+    motion.roll = (s.bankRate + (passed > 0 ? wrap(spin - this.lastSpin) / passed : 0)) * degrees;
+    this.lastSpin = spin;
+    motion.warp = THREE.MathUtils.clamp((s.bankAim - s.bank) / 0.7, -1, 1);
+    motion.wishRoll = wish.roll;
+    motion.wishPitch = wish.pitch;
     motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
     motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
-    this.dragon.fly(drawn, motion, passed);
+    this.dragon.fly(drawn, motion, passed, spin);
+    audio.flight(s);
+    // Each downstroke throws air at whatever lies below
+    AIR.beat(drawn, 2 + s.airspeed * 0.12 + 15 * s.effort * Math.max(0, Math.sin(s.beat * Math.PI * 2)));
     this.chase.update(drawn, s, this.impact, (x, z) => swellHeight(x, z, time), time, passed);
+    this.impact = 0;
+    const sea = swellHeight(drawn.x, drawn.z, time);
+    this.effects.update(s, this.dragon.wingtips(), drawn.y - sea, sea, this.camera.position, time, passed);
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
@@ -148,6 +207,25 @@ export class FlightSession {
     const { before, state: s } = this;
     before.x = s.position.x; before.y = s.position.y; before.z = s.position.z;
     before.heading = s.heading; before.pitch = s.pitch; before.bank = s.bank;
+    this.spun = s.spin;
+  }
+
+  /** Something strikes the dragon and pushes it by x, y, z in m/s. strength, 0..1, is how much it is shaken. */
+  strike(x: number, y: number, z: number, strength: number): void {
+    takeBlow(this.state, x, y, z, strength);
+    this.impact = Math.max(this.impact, strength * 20);
+    this.shaken(jolt.set(x, y, z), strength);
+  }
+
+  /** Begin a move, such as an attack. */
+  act(act: Act): void {
+    this.dragon.act(act);
+  }
+
+  private shaken(push: THREE.Vector3, strength: number): void {
+    const { drawn, state: s } = this;
+    towards.copy(push).normalize().applyQuaternion(facing.setFromEuler(angles.set(-drawn.pitch, drawn.heading, drawn.bank + s.spin, 'YXZ')).invert());
+    this.dragon.hit(towards, strength);
   }
 
   /** Metres of free space round the camera, up to 5, for tests. */

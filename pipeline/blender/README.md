@@ -43,10 +43,14 @@ About 15 minutes on 4 CPUs. `--only stack_mesa --review` builds one formation an
 * `terrain/sculpt.py`: field to mesh to LODs. The normal and occlusion bake reads the field directly, not a high-resolution mesh.
 * `terrain/scatter.py`: where plants grow and water falls. Waterfall paths are tested against the rock, so they never pass through it.
 * `terrain/plants.py`: photographs Poly Haven's scanned plants into one atlas. The card order must match `cardRect()` in `src/world/terrainPlants.ts`, and a test checks it.
-* `terrain/textures.py`: the tiling rock and turf.
+* `terrain/textures.py`: the tiling rock, and the turf as seen from the air.
+* `terrain/sod.py`: turf, moss and soil seen from close by (Poly Haven `forrest_ground_01`, `rocky_terrain_02`, `forest_ground_04`, CC0), and the strips of grass blades, which are drawn by the script.
+* `terrain/sprigs.py`: leaves, fronds, flowers and bark for the plants with real shape (Poly Haven `island_tree_01`, `searsia_lucida`, `fern_02`, `flower_empodium`, `shrub_sorrel_01`, `flower_ursinia`, `bark_brown_02`, CC0). The heather is drawn. The layout must match `SPRIG` in `src/world/terrainSprigs.ts`, and a test checks it. Both scripts take about a minute: `--only sod sprigs`.
 * `terrain/review.py`: turntables dressed as in the game.
 
 Terrain textures are separate `.ktx2` files, compressed for the GPU by `ktx2.mjs`, not inside the `.glb`: every formation shares the tiling set, and the baked normals are in model space, which glTF has no slot for. Placement is in `src/world/terrainLayout.ts`.
+
+What grows near the camera is placed by the game (`src/world/meadows.ts`), not baked: `terrainMeadow.ts` finds level ground, `terrainGrass.ts` grows the blades, `terrainUndergrowth.ts` the rest, and `terrainSod.ts` decides where turf holds and what colour it is, for blades and ground alike.
 
 ## Wildlife
 

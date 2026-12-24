@@ -1,12 +1,20 @@
 import * as THREE from 'three/webgpu';
 import './ui/style.css';
+import { audio } from './audio';
+import { findFalls, VILLAGE } from './audio/places';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
-import { viewById, type View } from './core/shots';
+import { sunAside, viewById, type View } from './core/shots';
+import { strayView } from './core/stray';
 import { Dragon } from './dragon/dragon';
+import { MOODS, type Mood } from './light/moods';
+import { Weather } from './light/weather';
 import { Atmosphere } from './rendering/atmosphere';
+import { CloudField } from './rendering/clouds';
+import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
-import { FlightSession, gatherSolids } from './play/session';
+import { FlightEffects } from './play/flightEffects';
+import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { flightHud, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
@@ -23,7 +31,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -33,11 +41,11 @@ async function main(): Promise<void> {
   bootScreen(ui, 'ui.boot.loading');
   const settings = loadSettings();
   const shotId = params.get('shot');
-  const shot = shotId ? viewById(shotId) : undefined;
-  if (shotId && !shot) throw new Error(`Unknown or unavailable shot: ${shotId}`);
+  let shot = shotId ? viewById(shotId) : undefined;
+  const stray = params.get('stray');
+  if (shotId && !shot && !stray) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
@@ -45,20 +53,25 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const atmosphere = new Atmosphere(renderer, scene);
-  const [world, vael] = await Promise.all([buildWorld(), Dragon.load('vael')]);
+  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
+  const atmosphere = new Atmosphere(scene, clouds);
+  const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
+  atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
+    picture.setQuality(s.quality);
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
   };
+  // ?mood=height=3,storm=0.8 looks at a view in other light; aside turns the sun, in degrees from the middle of the view
+  const asked: Partial<Mood> & { aside?: number } = Object.fromEntries((params.get('mood') ?? '').split(',').filter(Boolean).map((part) => [part.split('=')[0], Number(part.split('=')[1])]));
   const target = new THREE.Vector3();
   const show = (view: View) => {
     camera.fov = view.camera.fov;
@@ -66,29 +79,45 @@ async function main(): Promise<void> {
     camera.lookAt(target.set(...view.camera.target));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    atmosphere.apply(view.look, camera);
+    atmosphere.apply(view.look, camera, asked.aside ?? sunAside(view), asked);
+    picture.restart();
     vael.place(camera, view.dragon, !shot);
   };
   applySettings(settings);
   resize();
   addEventListener('resize', resize);
 
-  if (shot) {
+  if (stray) {
+    // A random place, hour and weather, as a flight would meet it
+    shot = strayView(Number(stray), gatherSolids(world.object));
     show(shot);
+    const [x, y, z] = shot.camera.position, weather = new Weather(regionsOf(), MOODS.arches_golden, Number(stray) * 2.4);
+    for (let t = shot.time - 30; t < shot.time; t++) weather.update(x, y, z, t);
+    atmosphere.follow(weather.now, weather.heading);
+    atmosphere.light.become(weather.now, true);
+  }
+  if (shot) {
+    if (!stray) show(shot);
     ui.replaceChildren();
-    await captureFrame(renderer, scene, camera, atmosphere, parts, shot.time, vael.object.position);
+    await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position);
     return;
   }
 
-  await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
+  audio.world(findFalls(world.object), VILLAGE);
+  audio.start(settings.volumes);
+  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show });
 }
 
-interface Stage {
+interface View3D {
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   atmosphere: Atmosphere;
   parts: WorldPart[];
+  picture: Picture;
+}
+
+interface Stage extends View3D {
   vael: Dragon;
   world: THREE.Object3D;
   settings: Settings;
@@ -96,14 +125,21 @@ interface Stage {
   show: (view: View) => void;
 }
 
+/** Each part of the world with the weather of its plate. */
+const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
+
 /** The title screen and the flights that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Stage): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
   let view = viewById(ZONES[zone].view)!;
   let flight: { session: FlightSession; controls: Controls; hud: ReturnType<typeof flightHud>; pause?: HTMLDialogElement } | undefined;
   let rocks: Collider | undefined;
+  const effects = new FlightEffects();
+  scene.add(effects.object);
+  let weather: Weather | undefined;
 
   const look = (id: ZoneId) => {
     zone = id;
@@ -112,41 +148,51 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   };
   const title = () => {
     flight?.controls.dispose();
-    flight = undefined;
+    flight = weather = undefined;
+    effects.clear();
+    audio.pause(false);
+    audio.flight(null);
+    audio.mood('title');
     look(zone);
     titleScreen(ui, settings, zone, {
       zone: look,
       settings: (s) => {
         saveSettings(s);
         applySettings(s);
+        audio.setVolumes(s.volumes);
       },
       fly: take,
     });
   };
   const take = () => {
     rocks ??= gatherSolids(world);
-    const session = new FlightSession(camera, vael, rocks, still.matches);
+    weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
+    const session = new FlightSession(camera, vael, rocks, effects, still.matches);
     const controls = new Controls(canvas, () => {
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
       controls.setActive(false);
+      audio.pause(true);
       flight.pause = pauseDialog(ui, settings.invertPitch, {
         resume: () => {
           flight!.pause = undefined;
           controls.setActive(true);
+          audio.pause(false);
         },
         title,
       });
     });
     flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
     controls.setActive(true);
+    audio.mood('calm_flight');
   };
 
   look(zone);
   await renderer.compileAsync(scene, camera);
   title();
 
-  if (params.has('probe')) {
+  if (params.has('probe') || params.has('film')) {
+    window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
@@ -180,30 +226,52 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
+  const draw = () => {
+    if (weather) {
+      const { x, y, z } = vael.object.position;
+      weather.update(x, y, z, clock);
+      atmosphere.follow(weather.now, weather.heading);
+    }
+    atmosphere.update(camera, clock, vael.object.position);
+    for (const part of parts) part.update?.(camera, clock);
+    picture.render(scene, camera, clock - drawn);
+    drawn = clock;
+  };
+  let drawn = 0;
+  // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for
+  let step: { dt: number; done: () => void } | undefined;
+  const filming = params.has('film');
+  if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
   renderer.setAnimationLoop((ms: number) => {
     const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
     last = ms / 1000;
+    if (filming) {
+      if (!step) return;
+      const { dt: asked, done } = step;
+      step = undefined;
+      advance(asked);
+      draw();
+      return done();
+    }
     if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
     else advance(dt);
-    atmosphere.update(camera, clock, vael.object.position);
-    for (const part of parts) part.update?.(camera, clock);
-    renderer.render(scene, camera);
+    draw();
+    audio.listen(camera);
   });
 }
 
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
-async function captureFrame(
-  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, parts: WorldPart[], time: number,
-  hero: THREE.Vector3,
-): Promise<void> {
+async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3): Promise<void> {
   atmosphere.update(camera, time, hero);
+  await atmosphere.light.ready;
   for (const part of parts) part.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };
   for (let i = 0; i < 2; i++) {
     renderer.info.reset();
-    renderer.render(scene, camera);
+    picture.restart();
+    picture.render(scene, camera, 0, i ? 12 : 1);
     stats = { drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
     await new Promise(requestAnimationFrame);
   }

@@ -1,0 +1,413 @@
+{
+  "files": [
+    "egg_crack_1.ogg",
+    "egg_crack_2.ogg",
+    "egg_crack_3.ogg",
+    "egg_hatch_1.ogg",
+    "glider_canvas.ogg",
+    "glider_close_1.ogg",
+    "glider_open_1.ogg",
+    "hook_catch_1.ogg",
+    "hook_catch_2.ogg",
+    "hook_throw_1.ogg",
+    "hook_throw_2.ogg",
+    "lynx_growl_1.ogg",
+    "lynx_growl_2.ogg",
+    "lynx_growl_3.ogg",
+    "lynx_snarl_1.ogg",
+    "lynx_snarl_2.ogg",
+    "lynx_yelp_1.ogg",
+    "lynx_yelp_2.ogg",
+    "sea.ogg",
+    "step_grass_1.ogg",
+    "step_grass_2.ogg",
+    "step_grass_3.ogg",
+    "step_grass_4.ogg",
+    "step_grass_5.ogg",
+    "step_rock_1.ogg",
+    "step_rock_2.ogg",
+    "step_rock_3.ogg",
+    "step_rock_4.ogg",
+    "step_rock_5.ogg",
+    "step_wood_1.ogg",
+    "step_wood_2.ogg",
+    "step_wood_3.ogg",
+    "step_wood_4.ogg",
+    "step_wood_5.ogg",
+    "torch_burn.ogg",
+    "torch_whoosh_1.ogg",
+    "torch_whoosh_2.ogg",
+    "torch_whoosh_3.ogg",
+    "vael_grown_anger_1.ogg",
+    "vael_grown_anger_2.ogg",
+    "vael_grown_chirp_1.ogg",
+    "vael_grown_chirp_2.ogg",
+    "vael_grown_joy_1.ogg",
+    "vael_grown_joy_2.ogg",
+    "vael_grown_purr.ogg",
+    "vael_grown_question_1.ogg",
+    "vael_grown_question_2.ogg",
+    "vael_grown_roar_1.ogg",
+    "vael_grown_roar_2.ogg",
+    "vael_grown_worry_1.ogg",
+    "vael_grown_worry_2.ogg",
+    "vael_hatchling_anger_1.ogg",
+    "vael_hatchling_anger_2.ogg",
+    "vael_hatchling_chirp_1.ogg",
+    "vael_hatchling_chirp_2.ogg",
+    "vael_hatchling_chirp_3.ogg",
+    "vael_hatchling_joy_1.ogg",
+    "vael_hatchling_joy_2.ogg",
+    "vael_hatchling_purr.ogg",
+    "vael_hatchling_question_1.ogg",
+    "vael_hatchling_question_2.ogg",
+    "vael_hatchling_roar_1.ogg",
+    "vael_hatchling_roar_2.ogg",
+    "vael_hatchling_sneeze_1.ogg",
+    "vael_hatchling_sneeze_2.ogg",
+    "vael_hatchling_worry_1.ogg",
+    "vael_hatchling_worry_2.ogg",
+    "vael_scout_anger_1.ogg",
+    "vael_scout_anger_2.ogg",
+    "vael_scout_chirp_1.ogg",
+    "vael_scout_chirp_2.ogg",
+    "vael_scout_joy_1.ogg",
+    "vael_scout_joy_2.ogg",
+    "vael_scout_purr.ogg",
+    "vael_scout_question_1.ogg",
+    "vael_scout_question_2.ogg",
+    "vael_scout_roar_1.ogg",
+    "vael_scout_roar_2.ogg",
+    "vael_scout_worry_1.ogg",
+    "vael_scout_worry_2.ogg",
+    "village_day.ogg",
+    "village_night.ogg",
+    "waterfall.ogg",
+    "wing_beat_1.ogg",
+    "wing_beat_2.ogg",
+    "wing_beat_3.ogg",
+    "wing_beat_4.ogg",
+    "wing_flare_1.ogg",
+    "wing_flare_2.ogg",
+    "wing_fold_1.ogg",
+    "wing_fold_2.ogg"
+  ],
+  "changes": "cut, filtered, pitched and layered by pipeline/audio/build_audio.py",
+  "sources": [
+    {
+      "page": "https://freesound.org/s/137711/",
+      "title": "ROPE_GOES_TIGHT.WAV",
+      "author": "dansotak",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/146972/",
+      "title": "catAttack.wav",
+      "author": "Zabuhailo",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/149191/",
+      "title": "kittens meowing",
+      "author": "videog",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/196251/",
+      "title": "Kitten Meowing.wav",
+      "author": "lolamadeus",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/200336/",
+      "title": "Cat trilling",
+      "author": "jsbarrett",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/203228/",
+      "title": "Eierschale1.wav",
+      "author": "janko74",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/244926/",
+      "title": "fire-whoosh.wav",
+      "author": "hnhnh",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/264206/",
+      "title": "Metal belt buckle draping on stone floor and clanging",
+      "author": "kessir",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/350593/",
+      "title": "Chihuahua Puppy Whine",
+      "author": "AustinXYZ",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/350743/",
+      "title": "sheepsnbells.wav",
+      "author": "aerror",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/366249/",
+      "title": "Chain.wav",
+      "author": "kfatehi",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/395242/",
+      "title": "Wings flapping.mp3",
+      "author": "DigPro120",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/428336/",
+      "title": "Canvas Dropcloth Snap 2",
+      "author": "zembacraftworks",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/448975/",
+      "title": "flag.wav",
+      "author": "GeorgeHopkins",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/519591/",
+      "title": "Common Raven - Yellowstone National Park",
+      "author": "Nivatius",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/543685/",
+      "title": "Footsteps_Wood_Walk_Mono.wav",
+      "author": "Nox_Sound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/569538/",
+      "title": "Tent Fabric Blow in Light Wind.wav",
+      "author": "bmacphail",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/572216/",
+      "title": "Giant Wings Flapping.mp3",
+      "author": "shatterstars",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/583078/",
+      "title": "Squeaking Guinea Pigs",
+      "author": "Breviceps",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/590171/",
+      "title": "Creaking in Room 8.wav",
+      "author": "Greg_Surr",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/615240/",
+      "title": "Anvil hits.wav",
+      "author": "JRankinBlaauw",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/650574/",
+      "title": "fire crackling loop.wav",
+      "author": "soundofsong",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/656619/",
+      "title": "Angry Cat",
+      "author": "Kinoton",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/662556/",
+      "title": "hungry Grey Seal-Pup",
+      "author": "schaarsen",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/675513/",
+      "title": "S27-21 Alligator hiss twice.wav",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/675962/",
+      "title": "S28-16 Eagle squawks & calls.wav",
+      "author": "craigsmith",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/679954/",
+      "title": "Cat Growling and Hissing",
+      "author": "dinoroki",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/690224/",
+      "title": "Ambiance_Waterfall_Big_Skogafoss_Loop_Stereo.wav",
+      "author": "Nox_Sound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/693564/",
+      "title": "Dromedaries mooing",
+      "author": "schots",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/719638/",
+      "title": "Lasso rope being spun, spinning through air then throw",
+      "author": "zapsplat.com",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/742465/",
+      "title": "Kitten sneezes",
+      "author": "RavenWolfProds",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/757512/",
+      "title": "Egg shell crunching",
+      "author": "greenlinker",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/764531/",
+      "title": "Footsteps on grass",
+      "author": "ChloePieterse",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/770085/",
+      "title": "Footsteps Rock - Wet boots, walk & run",
+      "author": "Vrymaa",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/802697/",
+      "title": "Rope - Quick snatch",
+      "author": "Vrymaa",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/807969/",
+      "title": "House Cats - Tom Cat, Purr",
+      "author": "TheKingOfGeeks360",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/813328/",
+      "title": "Crackling Flames (loop)",
+      "author": "NickTayloe",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/829629/",
+      "title": "Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02",
+      "author": "Nox_Sound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/829633/",
+      "title": "Ambiance_Waterfall_Ribeira_dos_Caldeirões_Loop_Stereo",
+      "author": "Nox_Sound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/832476/",
+      "title": "Bald Eagle Calls / Chirps",
+      "author": "Kinoton",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/843346/",
+      "title": "Egg Cracked on steel bowl",
+      "author": "loganzsound",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/844316/",
+      "title": "Wild Cats - Siberian Lynx, Huff",
+      "author": "TheKingOfGeeks360",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/849186/",
+      "title": "Lobo Marino Grunendo - Growling Sea Lion",
+      "author": "Diim_1",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/850104/",
+      "title": "Cat trills shortly (calm/quiet)",
+      "author": "CatPhony",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "page": "https://freesound.org/s/877399/",
+      "title": "Kitten Sneeze",
+      "author": "toby_spin",
+      "licence": "CC0 1.0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ]
+}

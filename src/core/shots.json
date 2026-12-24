@@ -1,5 +1,5 @@
 {
-  "_note": "The 10 critic views from MASTER_PROMPT.md phase 4. availableFrom: milestone where the subject exists, so the shot is captured. gatesFrom: milestone where a failing score blocks. applicable: critic dimensions that make sense for the shot.",
+  "_note": "The 10 critic views from MASTER_PROMPT.md phase 4. availableFrom: milestone where the subject exists, so the shot is captured. gatesFrom: milestone where a failing score blocks. applicable: critic dimensions that make sense for the shot. Extra views with gatesFrom 99 show the ground at eye height for review and never block.",
   "currentMilestone": 1,
   "shots": [
     { "id": "01_cloud_bank", "plate": "01_cloud_bank", "zone": "cloudsea", "look": "golden_clouds", "availableFrom": 1, "gatesFrom": 4, "time": 12, "dragon": { "ahead": 11, "right": 0.6, "up": -1.2, "heading": -118, "pitch": 6, "bank": -24, "beat": 0.08, "effort": 0.75 }, "camera": { "position": [-1500, 330, 2950], "target": [-250, 120, 1300], "fov": 50 } },
@@ -14,6 +14,9 @@
     { "id": "10_motion_strip", "plate": "15_wingbeat_side_cycle", "availableFrom": 3, "gatesFrom": 3 }
   ],
   "extraViews": [
-    { "id": "11_storm_crown", "plate": "04_storm_beacon", "zone": "crown", "look": "storm_crown", "availableFrom": 1, "gatesFrom": 4, "time": 60, "camera": { "position": [-1150, 2230, -900], "target": [-1000, 2290, -2300], "fov": 55 } }
+    { "id": "11_storm_crown", "plate": "04_storm_beacon", "zone": "crown", "look": "storm_crown", "availableFrom": 1, "gatesFrom": 4, "time": 60, "camera": { "position": [-1150, 2230, -900], "target": [-1000, 2290, -2300], "fov": 55 } },
+    { "id": "12_skarhold_green", "plate": "10_vertical_viking_village", "zone": "skarhold", "look": "skarhold_dusk", "availableFrom": 1, "gatesFrom": 99, "time": 40, "camera": { "position": [-1616, 381.5, 456], "target": [-1611, 380.4, 434], "fov": 60 } },
+    { "id": "13_nest_ledge", "plate": "11_egg_and_hatchling", "zone": "arches", "look": "arches_golden", "availableFrom": 1, "gatesFrom": 99, "time": 30, "camera": { "position": [452, 961.6, -112], "target": [478, 965, -160], "fov": 60 } },
+    { "id": "14_arch_top", "plate": "09_pandora_sky_arches", "zone": "arches", "look": "arches_golden", "availableFrom": 1, "gatesFrom": 99, "time": 30, "camera": { "position": [884, 1240.6, -232], "target": [935, 1246, -218], "fov": 60 } }
   ]
 }
