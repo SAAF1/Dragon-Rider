@@ -53,6 +53,8 @@ interface Shard { piece: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; li
 export class Egg extends THREE.Group {
   readonly glow = { value: 0.4 };
   readonly heat = { value: 0 };
+  /** How much room it takes up, in its own metres. */
+  readonly shell: THREE.Box3;
   private readonly broken = new THREE.Group();
   private readonly veins = new Set<THREE.MeshStandardMaterial>();
   private readonly shards: Shard[] = [];
@@ -73,7 +75,14 @@ export class Egg extends THREE.Group {
         if (m?.emissiveMap) this.veins.add(m);
       });
       heroShadows(model);
+      // The outside of each piece throws the shadow for its inside as well
+      model.traverse((node) => {
+        if (((node as THREE.Mesh).material as THREE.Material | undefined)?.name !== 'storm_egg_inner') return;
+        node.castShadow = false;
+        node.layers.disable(HERO_LAYER);
+      });
     }
+    this.shell = new THREE.Box3().setFromObject(whole);
     this.broken.add(shell);
     shell.updateMatrixWorld(true);
     const parts = shell.children.flatMap((node) => (node.name.startsWith('storm_egg_piece') ? [node] : []));
@@ -140,7 +149,7 @@ export class Egg extends THREE.Group {
   }
 }
 
-/** The flare-torch: a pitch-soaked head. Its flame is drawn by combat/flames.ts. */
+/** The flare-torch: a pitch-soaked head. Its flame is drawn by effects/. */
 export class Torch extends THREE.Group {
   constructor() {
     super();
@@ -151,7 +160,7 @@ export class Torch extends THREE.Group {
   /** The top of the pitch-soaked head in the world, where the flame sits. */
   tip(out: THREE.Vector3): THREE.Vector3 {
     this.updateWorldMatrix(true, false);
-    return out.set(0, 0.6, 0).applyMatrix4(this.matrixWorld);
+    return out.set(0, 0.56, 0).applyMatrix4(this.matrixWorld);
   }
 }
 

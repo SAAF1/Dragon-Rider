@@ -92,8 +92,11 @@ export interface Round {
 }
 
 interface Model { name: string; model: Awaited<ReturnType<typeof loadAsset>> }
-interface Person { body: Member; herd: Herd; seed: number; post?: Post; round?: Round; along: number; back: boolean; wait: number; startled: number; hiding?: THREE.Vector3; hid: boolean; hears: number }
+interface Person { body: Member; herd: Herd; seed: number; post?: Post; round?: Round; along: number; back: boolean; wait: number; startled: number; hiding?: THREE.Vector3; hid: boolean; hears: number; /** Seconds since the raid began. */ alarmed: number; /** Where they let go of what they carried. */ dropped?: THREE.Vector3; turned: number }
 
+/** Sizes of what is carried, against those of the scanned models. */
+const HELD = { crate: 0.62, basket: 0.85, bucket: 0.9, mallet: 1 } as const;
+const tipped = new THREE.Euler();
 const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), other = new THREE.Matrix4();
 const turnTo = (from: number, to: number, most: number) => from + THREE.MathUtils.clamp(Math.atan2(Math.sin(to - from), Math.cos(to - from)), -most, most);
 
@@ -116,7 +119,7 @@ export class Folk extends THREE.Group {
 
   constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[], dyes: readonly (readonly [number, number, number])[] = DYES) {
     super();
-    const random = rng(77), total = posts.length + rounds.length;
+    const taken = new Set<THREE.Vector3>(), random = rng(77), total = posts.length + rounds.length;
     this.herds = models.map(({ name, model }) => new Herd(name, model, total, { extras: EXTRAS, points: ['socket_hand_R', 'socket_hand_L'], look }));
     this.add(...this.herds);
     [...posts.map((post) => ({ post })), ...rounds.map((round) => ({ round }))].forEach((job, i) => {
@@ -126,9 +129,11 @@ export class Folk extends THREE.Group {
       body.size = 0.93 + random() * 0.13;
       const post = 'post' in job ? job.post : undefined, round = 'round' in job ? job.round : undefined;
       const start = post?.at ?? round!.way[0]!;
-      const near = shelters.map((s) => ({ s, d: s.distanceTo(start) })).filter(({ s, d }) => d < 26 && Math.abs(s.y - start.y) < 0.8).sort((a, b) => a.d - b.d)[0]?.s;
-      const hiding = near?.clone().add(v.set((random() - 0.5) * 2.2, 0, (random() - 0.5) * 2.2));
-      const person: Person = { body, herd, seed: random(), post, round, along: 0, back: false, wait: 0, startled: -20, hiding, hid: false, hears: 0.6 + random() * 0.6 };
+      // Everybody has a place of their own to hide
+      const free = shelters.filter((s) => !taken.has(s) && Math.abs(s.y - start.y) < 0.8 && s.distanceTo(start) < 26).sort((a, b) => a.distanceTo(start) - b.distanceTo(start))[0];
+      if (free) taken.add(free);
+      const hiding = free?.clone().add(v.set((random() - 0.5) * 0.2, 0, (random() - 0.5) * 0.2));
+      const person: Person = { body, herd, seed: random(), post, round, along: 0, back: false, wait: 0, startled: -20, hiding, hid: false, hears: 0.6 + random() * 0.6, alarmed: 0, turned: 0 };
       if (post) {
         body.position.copy(post.at);
         body.heading = post.heading;
@@ -151,6 +156,8 @@ export class Folk extends THREE.Group {
 
   update(time: number, camera: THREE.Camera): void {
     const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.25);
+    // Another moment altogether: nobody remembers the last dragon
+    if (time < this.last - 1) for (const p of this.people) p.startled = -20;
     this.last = time;
     // Whoever is too far off to be seen as a person goes on later from where they were
     for (const p of this.people) if (p.body.position.distanceTo(camera.position) < 330) this.live(p, dt, time);
@@ -160,13 +167,24 @@ export class Folk extends THREE.Group {
 
   private live(p: Person, dt: number, time: number): void {
     const { body, post, round, seed } = p;
-    if (HEED.raid && p.hiding) return this.hide(p, dt);
-    if (HEED.raid) return body.play('cower', { rate: 0.8 + seed * 0.5 });
-    if (p.hid) {
+    if (HEED.raid) {
+      // First they look up and cannot believe it, some longer than others. Then they let everything fall and run
+      if (!p.alarmed && round?.holds) { p.dropped = body.position.clone(); p.turned = body.heading; }
+      p.alarmed += dt;
+      const { dragon } = HEED;
+      if (dragon && p.alarmed < p.hears * 1.6) body.heading = turnTo(body.heading, Math.atan2(dragon.x - body.position.x, dragon.z - body.position.z), dt * 6);
+      if (p.alarmed < 0.6 + (p.hears - 0.6) * 2.8) return body.play('look_up', { fade: 0.18 });
+      if (p.hiding) return this.hide(p, dt);
+      return body.play('cower', { rate: 0.8 + seed * 0.5 });
+    }
+    p.alarmed = 0;
+    if (!p.hid) p.dropped = undefined;
+    else {
       // Out again when it is over, back to where they were
       const home = post?.at ?? pointOn(round!.way, p.along);
       if (!this.go(p, home, 1.35, 'walk', dt)) return;
       p.hid = false;
+      p.dropped = undefined; // and picked up again
     }
     const { dragon } = HEED, far = dragon ? dragon.distanceTo(body.position) : Infinity;
     if (far < STARTLES * p.hears && p.startled <= -14) p.startled = 3.5 + seed * 3;
@@ -224,18 +242,27 @@ export class Folk extends THREE.Group {
 
   /** Put into every hand what belongs there. */
   private hand(camera: THREE.Camera): void {
-    const count = new Map([...this.held.keys()].map((k) => [k, 0]));
-    for (const { body, herd, round, post, hid } of this.people) {
+    const count = new Map([...this.held.keys()].map((k) => [k, 0])), nearest = new Map<string, number>();
+    for (const { body, herd, round, post, hid, dropped, turned } of this.people) {
       const what = round?.holds ?? post?.holds;
-      if (!what || hid || body.position.distanceTo(camera.position) > 70) continue;
+      const away = (dropped ?? body.position).distanceTo(camera.position);
+      if (!what || (hid && !dropped) || away > 45) continue;
+      nearest.set(what, Math.min(nearest.get(what) ?? 99, away));
       const mesh = this.held.get(what)!, k = count.get(what)!;
+      if (dropped) {
+        // It lies where it fell, a bucket on its side
+        matrix.makeRotationFromEuler(tipped.set(what === 'bucket' ? Math.PI / 2 : 0, turned + 0.7, 0, 'YXZ')).scale(v.setScalar(HELD[what])).setPosition(dropped.x + Math.sin(turned) * 0.5, dropped.y + (what === 'bucket' ? 0.16 : 0), dropped.z + Math.cos(turned) * 0.5);
+        mesh.setMatrixAt(k, matrix);
+        count.set(what, k + 1);
+        continue;
+      }
       herd.point('socket_hand_R', body, matrix);
       if (what === 'mallet') matrix.multiply(other.makeRotationX(Math.PI).setPosition(0, 0.09, 0));
       else {
         const hand = v.setFromMatrixPosition(matrix).clone();
         if (what === 'bucket') hand.y -= 0.5;
         else hand.lerp(v.setFromMatrixPosition(herd.point('socket_hand_L', body, other)), 0.5).add(v.set(Math.sin(body.heading) * 0.04, what === 'crate' ? -0.14 : -0.09, Math.cos(body.heading) * 0.04));
-        matrix.makeRotationY(body.heading + Math.PI / 2 + (what === 'basket' ? Math.PI / 2 : 0)).scale(v.setScalar(what === 'crate' ? 0.62 : what === 'basket' ? 0.85 : 0.9)).setPosition(hand);
+        matrix.makeRotationY(body.heading + Math.PI / 2 + (what === 'basket' ? Math.PI / 2 : 0)).scale(v.setScalar(HELD[what])).setPosition(hand);
       }
       mesh.setMatrixAt(k, matrix);
       count.set(what, k + 1);
@@ -243,6 +270,7 @@ export class Folk extends THREE.Group {
     for (const [what, mesh] of this.held) {
       mesh.count = count.get(what)!;
       mesh.visible = mesh.count > 0;
+      mesh.castShadow = (nearest.get(what) ?? 99) < 14; // farther off the shadow is a few dots
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     }
   }

@@ -42,9 +42,10 @@ function transform2(re: Float32Array, im: Float32Array, n: number): void {
 /**
  * A square of wind-blown sea that repeats without a seam, from a Phillips spectrum: random waves with the mix of
  * lengths and directions that wind makes. The wind blows along +u.
+ * waves: how many of the longest ones fit across. The more, the less often the eye meets the same one again.
  * Red and green: slope along u and v. Blue: how tightly a crest folds, where white caps form. Alpha: a net of foam.
  */
-export function rippleTexture(n = 512): THREE.DataTexture {
+export function rippleTexture(n = 512, waves = 3.2): THREE.DataTexture {
   const random = rng(97);
   const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   const fields = Array.from({ length: 3 }, () => [new Float32Array(n * n), new Float32Array(n * n)] as const);
@@ -54,7 +55,7 @@ export function rippleTexture(n = 512): THREE.DataTexture {
       const k = Math.hypot(kx, kz);
       if (k < 1) continue;
       const along = kx / k;
-      const size = Math.sqrt(Math.exp(-((3.2 / k) ** 2)) / k ** 4 * (0.12 + along * along) * (along < 0 ? 0.25 : 1)) * Math.exp(-((k / (n * 0.3)) ** 2));
+      const size = Math.sqrt(Math.exp(-((waves / k) ** 2)) / k ** 4 * (0.12 + along * along) * (along < 0 ? 0.25 : 1)) * Math.exp(-((k / (n * 0.3)) ** 2));
       const re = normal() * size, im = normal() * size;
       const at = r * n + c;
       // Two real fields fit in each complex one: a + ib. First the slopes, then how the sideways pull changes along each axis.

@@ -102,7 +102,8 @@ export class Person {
         case 'swing': figure.play(swings % 2 ? 'torch_swing_right' : 'torch_swing_left', { fade: 0.06, rate: SWING_RATE }); break;
         // The arm goes back the way it came
         case 'kneel': if (this.act === 'toss') break; if (this.act === 'offer') figure.play('kneel_offer', { fade: 0, rate: -1.4 }); else figure.play('kneel', { fade: 0.3 }); break;
-        case 'offer': figure.play('kneel_offer', { fade: 0.15 }); break;
+        // Down on one knee first, for those who stand
+        case 'offer': figure.play(this.act === 'kneel' ? 'kneel_offer' : 'kneel', { fade: this.act === 'kneel' ? 0.15 : 0.3 }); break;
         case 'toss': figure.play('kneel_throw', { fade: 0.1 }); break;
         case 'throw': figure.play('throw', { fade: 0.12, rate: THROW_RATE }); break;
         case 'touch': figure.play('touch', { fade: 0.4 }); break;
@@ -110,6 +111,7 @@ export class Person {
         case 'ride': figure.play('ride', { fade: 0.3 }); break;
       }
     }
+    else if (act === 'offer' && figure.playing === 'kneel' && figure.finished) figure.play('kneel_offer', { fade: 0.1 });
     this.act = id;
     // A clip that has come to rest no longer sets its bones, so what was added last time has to go first
     for (const [bone, pose] of this.posed) bone.quaternion.copy(pose);

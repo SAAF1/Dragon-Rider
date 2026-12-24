@@ -19,7 +19,7 @@ const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
-const entrance = LEDGE.at(-31, 0, 3.5);
+const entrance = LEDGE.at(-31, 0, 5.2);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
 const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
 const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 18 };
@@ -103,7 +103,6 @@ const a1_nest: Scene<Stage> = {
       say: ['dialogue.a1_nest.02_kael', 'dialogue.a1_nest.03_kael', 'dialogue.a1_nest.04_kael'],
       enter(w) {
         w.hero.still = 'kneel';
-        w.hero.glider.object.visible = false; // off with the wings: this may take a while
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
       },
       update(w, _, t) {
@@ -246,7 +245,7 @@ const a1_hatch: Scene<Stage> = {
         w.chick.wants.peck = sneeze > 0 && sneeze < 0.25 ? 1 : 0;
         w.chick.wants.shake = sneeze > 0.35 && sneeze < 0.8 ? 0.6 : 0;
         if (sneeze >= 0 && sneeze < dt) {
-          w.spark(w.chick.mouth(new THREE.Vector3()), 60, 1.3);
+          w.sneeze();
           audio.play('vael_hatchling_sneeze', w.chick.at);
         }
       },

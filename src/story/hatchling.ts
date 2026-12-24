@@ -15,6 +15,9 @@ const NEWBORN = 0.13;
 /** The same for a soarer, who is as grown as 2. */
 const SOARER = 1.12;
 
+/** Bones along its back, and metres from each to the skin above it on a scout. */
+const CREST = [['head', 0.42], ['neck_04', 0.34], ['neck_03', 0.34], ['neck_02', 0.38], ['neck_01', 0.44], ['spine_04', 0.55], ['spine_03', 0.6], ['spine_02', 0.55], ['tail_01', 0.36], ['tail_03', 0.24], ['tail_05', 0.16]] as const;
+
 const spot = new THREE.Vector3();
 
 /** Newly hatched Vael on the ground: walks to places, looks at things and shows feelings. */
@@ -99,6 +102,16 @@ export class Hatchling {
   mouth(out: THREE.Vector3): THREE.Vector3 {
     const socket = this.dragon.socket('socket_breath_origin');
     return socket ? socket.getWorldPosition(out) : out.copy(this.at).setY(this.at.y + 0.2);
+  }
+
+  /** Two places on its crest, from the horns down the neck and back, that static leaps between. */
+  crest(from: THREE.Vector3, to: THREE.Vector3): void {
+    const first = Math.floor(Math.random() ** 1.6 * (CREST.length - 2)), last = Math.min(first + 1 + Math.floor(Math.random() * 3), CREST.length - 1);
+    for (const [i, out] of [[first, from], [last, to]] as const) {
+      const [name, up] = CREST[i]!, lift = up * this.size * (this.isYoung ? 1.7 : 1);
+      this.dragon.socket(name)?.getWorldPosition(out);
+      out.x += (Math.random() - 0.5) * lift; out.y += lift * (0.8 + Math.random() * 0.4); out.z += (Math.random() - 0.5) * lift;
+    }
   }
 
   /** Heights of its toes, for tests. */

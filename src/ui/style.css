@@ -217,6 +217,13 @@ dialog.covered::backdrop { display: none; }
 .veil i + i { scale: -1.2 1; animation-duration: 27s; animation-direction: alternate-reverse; }
 .veil.ink i { display: none; }
 @keyframes drift { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
+.veil .path { position: relative; width: 14rem; height: 2px; margin-top: 1.1rem; background: #33281a2e; opacity: 0; transition: opacity .6s; }
+.veil.at-once.closed:not(.ink, .mist) .path { opacity: 1; }
+.path b { display: block; height: 100%; background: #6b4c22; transform: scaleX(0); transform-origin: 0 50%; transition: transform .4s; }
+.mouse-sign { position: fixed; left: 50%; top: 24%; translate: -50% 0; display: flex; align-items: center; gap: .7rem; pointer-events: none; font: 500 1.12rem/1.3 Hand, sans-serif; text-shadow: var(--lift); transition: opacity .5s; }
+.mouse-sign .icon { width: 2.4rem; height: 2.4rem; color: #ffe3a0; filter: drop-shadow(0 0 2px #0b0f12) drop-shadow(0 0 .4rem #0b0f12); animation: press 1.1s infinite; }
+@keyframes press { 40% { transform: none; } 50% { transform: translateY(.18rem) scale(.95); } 60% { transform: none; } }
+.calm .mouse-sign .icon { animation: none; }
 .veil p { position: relative; font: 1.35rem/1.3 Carved, serif; color: #33281a; transition: opacity .6s; }
 
 /* ------------------------------------------------------------------ in the game: nothing has a box */
@@ -228,10 +235,13 @@ dialog.covered::backdrop { display: none; }
 .notice, .place, .mission, .speech, .prompt, .instruments, .vitals, .tally, .corner, .side { transition: opacity .55s; }
 .icon, .mark svg, .rival svg, .chevrons { overflow: visible; }
 
-.story ~ .fight .notice { top: 13vh; }
+.story .notice, .story ~ .fight .notice { top: 14vh; }
 .notice { position: absolute; left: 0; right: 0; top: 7vh; display: flex; justify-content: center; align-items: center; gap: .9rem; padding: 0 var(--spine); font: 1.22rem/1.3 Carved, serif; color: #f6e3b4; text-align: center; }
 .notice.danger { color: #ffc9b4; }
 .notice.danger span { padding: .15rem 1.5rem .2rem; background: linear-gradient(90deg, transparent, #7e1f10d9 16%, #7e1f10d9 84%, transparent); }
+/* Something else is being read: the chevrons alone have to do */
+.notice span { transition: opacity .2s; }
+.notice.wordless span { opacity: 0; }
 .chevrons { width: 2.5rem; height: 1.5rem; fill: none; stroke: #ff7a55; stroke-width: 2.4; animation: urge .5s infinite alternate; }
 .chevrons:last-child { transform: scaleX(-1); }
 @keyframes urge { to { opacity: .35; } }
@@ -248,10 +258,13 @@ dialog.covered::backdrop { display: none; }
 .side { position: absolute; right: var(--spine); bottom: var(--edge); }
 .instruments { display: flex; gap: 1.5rem; }
 .counter { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; column-gap: .3rem; }
-.counter .name { grid-column: 1 / 3; justify-self: end; font-size: .84rem; font-weight: 500; line-height: 1; letter-spacing: .05em; color: #f0d49a; }
-.wheels { display: flex; height: 1.1em; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; overflow: hidden; contain: strict; justify-content: flex-end; width: 1.62em; }
-.counter + .counter .wheels { width: 2.16em; }
-.wheels span { width: .54em; height: 1.1em; }
+.counter .name { grid-column: 1 / 3; justify-self: end; }
+.name { font-size: .84rem; font-weight: 500; line-height: 1; letter-spacing: .05em; color: #f0d49a; }
+.wheels { display: flex; height: 1.1em; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; overflow: hidden; contain: strict; justify-content: flex-end; }
+/* The window of each wheel would cut a text shadow into a box, so digits have an outline and the shadow falls from the whole counter */
+.wheels { text-shadow: none; filter: drop-shadow(0 0 1px #0b0f12) drop-shadow(0 0 .3rem #0b0f12cc); }
+.wheels i, .name, .unit, .clock, .of, .mark small { -webkit-text-stroke: .13em #10161a; paint-order: stroke fill; }
+.wheels span { width: .56em; height: 1.1em; }
 .wheels i { display: block; font-style: normal; text-align: center; white-space: pre; will-change: transform; }
 .unit { font-size: .9rem; }
 
@@ -273,6 +286,10 @@ dialog.covered::backdrop { display: none; }
 .storm .half { position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; }
 .storm .half svg { width: 200%; stroke: var(--storm); stroke-width: 6; filter: drop-shadow(0 0 4px #4fb0ff); transform-origin: 50% 50%; }
 
+.eye { position: absolute; top: var(--edge); left: 50%; width: 13rem; translate: -50% 0; text-align: center; font-size: .85rem; letter-spacing: .08em; text-shadow: 0 1px 4px #000; color: #b5d6e2; transition: opacity .55s; }
+.eye .alert, .eye.near .calm { display: none; }
+.eye.near .alert { display: inline; color: #ffcf7a; }
+.eye .bar { width: 100%; }
 .tally { position: absolute; right: var(--spine); top: var(--edge); display: grid; gap: .6rem; justify-items: end; color: #f6e3b4; }
 .counts { display: flex; gap: 1.3rem; }
 .counts .icon { width: 1.75rem; height: 1.75rem; filter: drop-shadow(0 0 2px #0b0f12) drop-shadow(0 0 .4rem #0b0f12a0); }
@@ -282,17 +299,24 @@ dialog.covered::backdrop { display: none; }
 .torch .bar { width: 7.4rem; }
 .spark { display: flex; align-items: center; transition: opacity .3s; }
 
-.low { position: absolute; left: 0; right: 0; bottom: var(--edge); display: flex; flex-direction: column; align-items: center; gap: .7rem; padding: 0 24vw; text-align: center; }
+.low { position: absolute; left: 0; right: 0; bottom: var(--edge); display: flex; flex-direction: column; align-items: center; gap: .7rem; padding: 0 24vw 2.6rem; text-align: center; }
 .prompt { font-size: 1.12rem; font-weight: 500; }
+/* Somebody speaks: only the keys */
+.prompt.wordless span { display: none; }
+.prompt kbd:first-child ~ span { margin-left: .4em; }
+/* Speech keeps its place, whether or not there is something to press below it */
+.low .prompt { position: absolute; bottom: 0; }
+kbd.mouse { min-width: 1.9em; height: 1.9em; border-color: transparent; background: none; }
+kbd.mouse .icon { width: 1.8em; height: 1.8em; stroke-width: 1.8; filter: drop-shadow(0 0 2px #0b0f12); }
 .fight .prompt, .hud .prompt { position: absolute; left: 24vw; right: 24vw; bottom: var(--edge); text-align: center; }
 /* Speech: no slab, only a breath of shade that hugs the words and has no edge */
 .speech { position: relative; max-width: 40rem; font-size: 1.38rem; font-weight: 500; line-height: 1.34; text-wrap: balance; }
 .speech::before { content: ''; position: absolute; inset: -1.1rem -3.4rem; z-index: -1; background: radial-gradient(closest-side, #0b0f128a, #0b0f126b 38%, #0b0f1229 72%, transparent); }
-.prompt::before, .card::before { content: ''; position: absolute; inset: -1.2rem 0; z-index: -1; background: radial-gradient(closest-side, #0b0f1270, #0b0f1252 40%, #0b0f121f 72%, transparent); }
+.prompt::before, .card::before { content: ''; position: absolute; inset: -1.2rem 0; z-index: -1; background: radial-gradient(closest-side, #0b0f128c, #0b0f1268 40%, #0b0f1226 72%, transparent); }
 /* In the corners the shade grows out of the edge of the picture, as a lens would darken it */
 .corner .mission::before, .side .instruments::before { content: ''; position: absolute; z-index: -1; }
 .corner .mission::before { inset: calc(-1 * var(--edge)) -13rem -7rem calc(-1 * var(--spine)); background: radial-gradient(farthest-side at 0 0, #0b0f129e, #0b0f1280 32%, #0b0f1238 66%, transparent); }
-.side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f1294, #0b0f1273 34%, #0b0f122e 68%, transparent); }
+.side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f12b0, #0b0f1294 34%, #0b0f123d 68%, transparent); }
 .prompt, .instruments, .corner .mission { position: relative; }
 .speech b { margin-right: .55em; font: 400 .86em/1 Carved, serif; color: #f5d492; }
 .curtain { position: absolute; inset: 0; background: #0b0e11; }
@@ -302,11 +326,6 @@ dialog.covered::backdrop { display: none; }
 .card.dark { color: #33281a; text-shadow: none; }
 .card::before { transition: opacity .5s; }
 .card.dark::before { opacity: 0; }
-.eye { position: absolute; top: 4vh; left: 50%; width: 15rem; translate: -50% 0; text-align: center; font-size: .78rem; letter-spacing: .1em; text-shadow: 0 1px 4px #000; color: #9fc7d8; }
-.eye .alert, .eye.near .calm { display: none; }
-.eye.near .alert { display: inline; color: #ffcf7a; }
-.eye b { display: block; height: 4px; margin-top: .25rem; background: #0007; border-radius: 2px; overflow: hidden; }
-.eye i { display: block; height: 100%; background: linear-gradient(90deg, #ffcf7a, #ff5a35); }
 
 .mark, .rival { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; transition: opacity .25s; }
 .mark svg, .rival svg { position: absolute; fill: none; transition: opacity .2s; }
@@ -333,43 +352,62 @@ dialog.covered::backdrop { display: none; }
 .calm :is(.veil i, .chevrons, .danger-mark, .angry, .bar em, .waiting, .wordmark path, .panel[open]) { animation: none; }
 .calm .plate::before, .calm .reaches { transition: none; }
 
-/* Who is ahead in a friendly bout */
-.story .bout { position: absolute; top: 4vh; right: 3vw; display: grid; gap: .5rem; min-width: 13rem; padding: .7rem 1rem; background: #171d22d9; border: 1px solid #d9b87180; border-radius: 6px; }
-.story .bout[hidden] { display: none; }
-.story .bout > div { transition: opacity .8s; }
-.story .bout .beaten { opacity: .3; }
-.story .bout span { font-size: .78rem; letter-spacing: .04em; }
-.story .bout b { display: block; height: .45rem; margin-top: .2rem; border: 1px solid #d9b871a0; border-radius: 3px; overflow: hidden; }
-.story .bout i { display: block; height: 100%; transition: width .18s; }
-.story .bout .foe i { background: linear-gradient(90deg, #a3231a, #ff6a3d); }
-.story .bout .own i { background: linear-gradient(90deg, #3f9be6, #bfe6ff); }
-.story .bout .own.low b { border-color: #ff6a3d; animation: alarm .4s infinite alternate; }
 
-/* Trials of the academy, after plate 25 */
-.trials .board[hidden], .trials .trial[hidden], .trials p[hidden] { display: none; }
-.trials .board { position: absolute; top: 4vh; right: 3vw; display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; padding: .7rem 1.1rem .8rem; background: #171d22d9; border: 1px solid #d9b87180; border-radius: 6px; }
-.trials .board p > span, .trials .figures > span { margin-right: .6rem; font-size: .8rem; letter-spacing: .1em; color: var(--gold); }
-.trials strong { font-weight: 500; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
-.trials .bar::before { display: none; }
-.trials .bar { width: auto; padding: 0; clip-path: none; flex-basis: 100%; height: 3px; background: #ffffff24; border-radius: 2px; overflow: hidden; }
-.trials .bar i { inset: 0 auto 0 0; clip-path: none; transition: none; display: block; height: 100%; }
-.trials .medal-1 { --metal: #c08552; } .trials .medal-2 { --metal: #cfd8df; } .trials .medal-3 { --metal: #ffce5c; }
-.trials .bar i { background: var(--metal); }
-.trials .late { border-color: #d2684acc; }
-.trials .trial { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(34rem, 86vw); padding: 1.1rem 1.8rem 1.2rem; text-align: center; background: linear-gradient(#1a2128e6, #14191fd9); border: 1px solid #d9b87180; border-radius: 6px; animation: rise .5s ease-out; }
-.trials .trial.brief { bottom: 7vh; }
-.trials .trial h2 { margin: 0 0 .35rem; font: 700 1.6rem Carved, serif; letter-spacing: .05em; color: var(--gold); }
-.trials .trial.won { left: 27%; bottom: 30vh; width: min(22rem, 80vw); padding-top: 3.4rem; }
-.trials .figures { margin-top: .4rem; }
-.trials .record { margin-top: .3rem; font-size: .85rem; letter-spacing: .12em; color: #ffce5c; }
-.trials .coin { position: absolute; top: -2.3rem; left: 50%; width: 4.6rem; height: 4.6rem; margin-left: -2.3rem; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff9, transparent 42%), conic-gradient(from 20deg, var(--metal), #0005 12%, var(--metal) 30%, #fff6 48%, var(--metal) 62%, #0004 80%, var(--metal)); box-shadow: 0 0 0 3px #1a2128, 0 0 0 4px var(--metal), 0 6px 22px #000a; animation: turn 1.1s cubic-bezier(.2, .9, .3, 1); }
-@keyframes rise { from { opacity: 0; transform: translate(-50%, 1.4rem); } }
+/* The watch: an eye that opens, and how sure it is */
+.eye { position: absolute; left: 50%; top: var(--edge); display: grid; justify-items: center; gap: .15rem; width: 6rem; margin-left: -3rem; color: #a9cfdf; transition: opacity .5s; }
+.eye > div:first-child { position: relative; width: 2.3rem; height: 2.3rem; }
+.eye .icon { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .18s; filter: drop-shadow(0 0 2px #0b0f12) drop-shadow(0 0 .4rem #0b0f12); }
+.eye .icon:first-child { color: #ffcf7a; }
+.eye .bar { width: 6rem; height: .5rem; }
+.sure .bar i { background: linear-gradient(90deg, #ffcf7a, #f0532f); }
+.eye .meter { transition: opacity .3s; }
+
+/* A friendly bout: one strength on either side of the middle */
+.bout { position: absolute; left: 0; right: 0; top: var(--edge); display: flex; justify-content: center; gap: 1.6rem; font: 1.02rem/1.2 Carved, serif; color: #f6e3b4; transition: opacity .5s; }
+.bout > div { display: grid; gap: .3rem; }
+.bout .theirs { justify-items: end; }
+.bout .theirs .bar { scale: -1 1; }
+.bout .bar { width: min(12rem, 15vw); height: .6rem; }
+.bout .own .bar i { background: linear-gradient(#bfe6ff, #3f8fd6); }
+
+/* Trials: figures at the top right, and what they won on the left, where Vael does not fly */
+.trials .board, .trials .brief, .trials .outcome, .shop .purse, .shop .tag { position: absolute; transition: opacity .45s; }
+.trials .board { right: var(--spine); top: var(--edge); display: grid; grid-template-columns: repeat(3, auto); gap: .1rem 1.5rem; }
+.board p { display: grid; justify-items: end; }
+/* The first time there is no best time yet */
+.trials .board.first { grid-template-columns: repeat(2, auto); }
+.board.first p:nth-of-type(3) { display: none; }
+.board b { display: flex; align-items: flex-start; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; }
+.board .of { align-self: flex-end; font-size: 1.2rem; line-height: 1.45; }
+.board .candle { grid-column: 1 / -1; height: .3rem; margin-top: .35rem; background: #0f1418b0; box-shadow: 0 0 0 1px #0b0f1280; }
+.candle i { display: block; height: 100%; background: var(--metal); transform-origin: 100% 50%; }
+.board.late .candle { box-shadow: 0 0 0 1px var(--ember), 0 0 .6rem var(--ember); }
+.medal-1 { --metal: #cb8a55; } .medal-2 { --metal: #d3dbe1; } .medal-3 { --metal: #ffcf60; }
+.trials .brief { left: 0; right: 0; bottom: 11vh; padding: 0 28vw; text-align: center; }
+.brief::before, .outcome::before { content: ''; position: absolute; inset: -2rem 8vw; z-index: -1; background: radial-gradient(closest-side, #0b0f128c, #0b0f1268 40%, #0b0f1226 72%, transparent); }
+.brief h2, .outcome h2 { font-size: 1.9rem; color: #f6e3b4; }
+.brief p { margin-top: .3rem; font-size: 1.2rem; font-weight: 500; text-wrap: balance; }
+.trials .outcome { left: var(--spine); top: 50%; translate: 0 -50%; display: grid; justify-items: start; gap: .3rem; max-width: min(26rem, 24vw); font-size: 1.2rem; text-wrap: balance; }
+.outcome::before { inset: -5rem -9rem -5rem calc(-1 * var(--spine)); background: radial-gradient(farthest-side at 0 50%, #0b0f129e, #0b0f1280 32%, #0b0f1238 66%, transparent); }
+.figures { display: flex; align-items: center; gap: .6rem; }
+.figures b { font-weight: 700; font-size: 1.35rem; font-feature-settings: 'lnum', 'tnum'; }
+.figures .icon { color: #ffdf97; }
+.coin { display: grid; place-items: center; width: 5.6rem; height: 5.6rem; margin-bottom: .5rem; border-radius: 50%; color: #1a1208b0; background: linear-gradient(var(--metal), var(--metal)), var(--brass); background-blend-mode: soft-light, normal; box-shadow: inset 0 0 0 .22rem #ffffff40, inset 0 0 0 .34rem #0000004d, 0 0 0 1px #1a1208, 0 .4rem 1.4rem #0b0f12c0; animation: turn 1.1s cubic-bezier(.2, .9, .3, 1); }
+.coin.medal-1 { filter: sepia(.4) saturate(1.3) hue-rotate(-14deg) brightness(.86); } .coin.medal-2 { filter: saturate(.12) brightness(1.18); }
+.coin .icon { width: 3.3rem; height: 3.3rem; stroke-width: 1.5; }
 @keyframes turn { from { transform: rotateY(540deg) scale(.4); } }
-@media (prefers-reduced-motion: reduce) { .trials .trial, .trials .coin { animation: none; } }
-.trials .purse { position: absolute; top: 4vh; right: 3vw; padding: .5rem 1.1rem; background: #171d22d9; border: 1px solid #d9b87180; border-radius: 6px; }
-.trials .purse[hidden] { display: none; }
-.trials .purse span { margin-right: .7rem; font-size: .8rem; letter-spacing: .1em; color: var(--gold); }
-.trials .trial.shop { left: auto; right: 3vw; bottom: 26vh; transform: none; width: min(21rem, 80vw); text-align: left; animation: none; }
-.trials .poor { margin-top: .3rem; color: #e09a7c; font-size: .92rem; }
-.meter { position: fixed; right: .8rem; bottom: .6rem; z-index: 50; padding: .15rem .5rem; background: #0f1418b0; color: var(--parchment); font: 600 .85rem/1.4 ui-monospace, monospace; border-radius: 4px; pointer-events: none; }
-.meter[hidden] { display: none; }
+
+/* The armory's stands: a tag of leather by the piece one stands before */
+.shop .purse { right: var(--spine); top: var(--edge); font-size: 1.2rem; }
+.shop .purse b { font-size: 1.6rem; font-weight: 700; color: var(--parchment); }
+.shop .purse .icon, .price .icon { color: #ffdf97; }
+.shop .tag { right: var(--spine); top: 50%; translate: 0 -50%; width: 21rem; max-width: 34vw; padding: 1.2rem 1.5rem 1.3rem; text-shadow: none; background: linear-gradient(#ffffff08, transparent 30%, #00000038), var(--hide); border: 1px solid #b8955a; box-shadow: inset 0 0 0 3px #10161a, inset 0 0 0 4px #b8955a40, 0 1rem 2.6rem #05080a80; }
+.tag h2 { margin-bottom: .4rem; font-size: 1.35rem; color: #ecd49a; }
+.tag .price, .tag .done { display: flex; align-items: center; gap: .35rem; margin-top: .6rem; font-size: 1.3rem; }
+.tag .done { color: var(--moss); }
+.tag .poor { margin-top: .2rem; color: #eda488; }
+.calm .coin { animation: none; }
+
+/* Pictures per second, behind the key left of 1 */
+.pace { position: fixed; right: .8rem; bottom: .6rem; z-index: 50; padding: .15rem .5rem; background: #0f1418b0; color: var(--parchment); font: 600 .85rem/1.4 ui-monospace, monospace; border-radius: 4px; pointer-events: none; }
+.pace[hidden] { display: none; }
