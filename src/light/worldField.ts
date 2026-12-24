@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { clamp, exp, float, length, max, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { clamp, exp, float, length, max, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { shared } from './shared';
 import type { Mood } from './moods';
 
 type Vec2 = THREE.Node<'vec2'>;
@@ -33,17 +34,17 @@ function pattern(): Uint8Array {
 
 /** The air of the world: one wind for grass, trees, sea, smoke, mist and cloud, what a dragon's wings do to it, and how wet it leaves things. */
 export class WorldField {
-  readonly time = uniform(0);
+  readonly time = shared(0);
   /** Metres per second, level. */
-  readonly wind = uniform(COURSE.clone().multiplyScalar(6));
+  readonly wind = shared(COURSE.clone().multiplyScalar(6));
   /** How far the wind has carried its gusts so far, near the ground and up where the clouds are. */
-  readonly travel = uniform(new THREE.Vector2());
-  readonly aloft = uniform(new THREE.Vector2());
+  readonly travel = shared(new THREE.Vector2());
+  readonly aloft = shared(new THREE.Vector2());
   /** Rain falling now, and how wet it has left whatever lies open to it: both 0..1. */
-  readonly rain = uniform(0);
-  readonly wet = uniform(0);
+  readonly rain = shared(0);
+  readonly wet = shared(0);
   /** The dragon, and how hard its wings push the air away, in metres per second. */
-  private readonly wings = uniform(new THREE.Vector4(0, -1e4, 0, 0));
+  private readonly wings = shared(new THREE.Vector4(0, -1e4, 0, 0));
   /** Extra wind where the player is, such as the stream down a canyon. */
   readonly local = new THREE.Vector2();
   private readonly data = pattern();

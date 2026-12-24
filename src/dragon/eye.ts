@@ -11,6 +11,7 @@ type Vec3 = THREE.Node<'vec3'>;
 export function eyeMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   source.map!.anisotropy = 8;
   const material = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04 });
+  material.userData.hero = true;
   const paint = texture(source.map!).rgb as unknown as Vec3;
   const toCamera = normalize(cameraPosition.sub(positionWorld)) as Vec3;
   const up = vec3(0, 1, 0);

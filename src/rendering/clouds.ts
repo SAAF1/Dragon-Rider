@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { shared } from '../light/shared';
 import {
   abs, Break, clamp, dot, exp, float, Fn, getScreenPosition, getViewPosition, If, int, length, Loop, max, min, mix, normalize,
   pow, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
@@ -42,10 +43,10 @@ interface Bank { floor: Float; tall: Float; cover: Float }
 /** Where the clouds are. Shared by the clouds themselves and the shadows they throw. */
 export class CloudField {
   /** How full the high deck is, and the banks below. */
-  readonly cover = uniform(0.5);
-  readonly low = uniform(0.5);
-  readonly storm = uniform(0);
-  private readonly wind = uniform(new THREE.Vector3());
+  readonly cover = shared(0.5);
+  readonly low = shared(0.5);
+  readonly storm = shared(0);
+  private readonly wind = shared(new THREE.Vector3());
 
   constructor(private readonly noise: THREE.Data3DTexture) {}
 
