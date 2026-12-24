@@ -4,6 +4,8 @@ import {
   positionGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
 import type { FlightState } from '../physics/flightModel';
+import { THERMALS } from '../physics/wind';
+import { RisingAir } from '../effects/air';
 import { fireOn } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
@@ -42,6 +44,8 @@ export class FlightEffects {
   private readonly trails: Trail[] = [0, 1].map(() => ({ points: [], strength: [] }));
   private readonly ribbon = new THREE.BufferGeometry();
   private rain?: THREE.Object3D;
+  /** The world's own columns of warm air. A scene shows those that it brings along. */
+  private readonly warm = new RisingAir();
   private drop = 0;
   private owed = 0;
   private wetOwed = 0;
@@ -56,10 +60,12 @@ export class FlightEffects {
     this.object.add(this.makeSpray(), this.makeRibbon(), this.makeMotes(), this.makeRain());
     this.object.visible = false;
     for (const part of this.object.children) part.frustumCulled = false;
+    this.object.add(this.warm.object);
   }
 
   clear(): void {
     this.object.visible = false;
+    this.warm.hide();
     for (const trail of this.trails) trail.points.length = trail.strength.length = 0;
     this.from.array.fill(-1e4);
     this.from.needsUpdate = true;
@@ -67,7 +73,7 @@ export class FlightEffects {
   }
 
   /** tips are the wingtips in the world, height is the body's above the water. */
-  update(s: FlightState, tips: readonly THREE.Vector3[], height: number, water: number, camera: THREE.Vector3, time: number, dt: number): void {
+  update(s: FlightState, tips: readonly THREE.Vector3[], height: number, water: number, camera: THREE.Camera, time: number, dt: number): void {
     this.object.visible = true;
     this.time.value = time;
     this.rain!.visible = AIR.rain.value > 0.02;
@@ -126,7 +132,9 @@ export class FlightEffects {
       }
       trail.points[0]!.copy(tips[i]!);
     });
-    this.drawRibbon(camera);
+    this.drawRibbon(camera.position);
+    this.warm.follow(THERMALS, camera.position);
+    this.warm.update(time, camera);
   }
 
   /** out: metres per second away from the middle. along: how much of Vael's own speed it keeps. */
