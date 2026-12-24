@@ -425,7 +425,7 @@ export class Pool {
         // Two pieces lie over each other everywhere, one coming and one going, and together they always cover the same
         const torn = texture(vapour(), vec2(at.z.mul(0.055).add(seed.mul(0.37)), at.x.mul(0.16).add(seed.mul(0.71)).add(share.mul(0.1)))).level(at.w as never).toVar(), fine = texture(vapour(), vec2(at.z.mul(0.21).add(seed), at.x.mul(0.3).add(seed.mul(1.7)))).level(at.w.add(1.9) as never).toVar();
         const off = at.x.add(torn.z.sub(0.5).mul(share.mul(1.6).add(0.35))), body = off.mul(off).oneMinus().max(0);
-        const thick = clamp(body.mul(1.15).add(torn.x.mul(0.9).add(fine.x.mul(0.5)).sub(0.75).mul(share.mul(1.6).add(1.05))).sub(share.mul(0.4)), 0, 1).mul(smoothstep(1, 0.7, at.x.abs()));
+        const thick = clamp(body.mul(1.15).add(torn.x.mul(0.9).add(fine.x.mul(0.5)).sub(0.75).mul(share.mul(1.9).add(1.3))).sub(share.mul(0.75)), 0, 1).mul(smoothstep(1, 0.35, at.x.abs()));
         const cover = thick.mul(at.y.abs().oneMinus()).mul(what.w).mul(softly(0.8)).toVar();
         light.assign(vec4(above.add(sunny.mul(torn.w.mul(0.7).add(0.6))).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
       }).Else(() => {

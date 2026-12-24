@@ -23,12 +23,16 @@ const SPARK: Puff = { size: 0.16, heat: 1.2, life: 1.5, drag: 1.1 };
 const THROAT: Puff = { size: 1.35, heat: 1, life: 0.34, drag: 2 };
 const TRAIL: Puff = { size: 2.3, heat: 0.95, life: 0.5, drag: 2.2 };
 const BLAST: Puff = { size: 4.4, heat: 1, life: 1.3, drag: 3.4 };
+/** Where one fire is pressed against another: it has no time to turn to soot. */
+const FRONT: Puff = { size: 5, heat: 1, life: 0.62, drag: 3 };
 const BOLT_SPARK: Puff = { size: 0.13, heat: 4.3, life: 0.7, drag: 2.4 };
 const PLASMA: Puff = { size: 2.6, heat: 3.85, life: 0.34, drag: 3 };
 const SEAR: Puff = { size: 4.6, heat: 3.9, life: 0.5, drag: 3.4 };
 const VAPOUR: Puff = { size: 4.4, heat: 0, life: 1.1, drag: 2.6 };
 
 const DROP = new THREE.Color(14, 5, 1), BLUE_DROP = new THREE.Color(3, 7, 15);
+/** Share of the puffs that are drawn when each is so many times as wide as it is far away. */
+const keptShare = (seen: Float) => clamp(float(0.36).div(seen.max(0.01)).pow(2), 0.16, 1);
 const v = new THREE.Vector3(), w = new THREE.Vector3(), tip = new THREE.Vector3();
 const off = () => (Math.random() - 0.5) * 2;
 
@@ -66,10 +70,13 @@ export class Flames {
     const flying = cameraViewMatrix.mul(vec4(speed.xyz.mul(now), 0)).xy, pace = length(flying), turn = atan(flying.y, flying.x).add(fract(seed.mul(3.7)).sub(0.5).mul(share.mul(3).add(0.5))) as unknown as Float;
     material.rotationNode = turn;
     const small = varying(smoothstep(1.05, 1.15, heat)), grown = speed.w.mul(mix(float(0.2), float(1), pow(share, 0.62))), size = grown.mul(mix(float(1.9), float(1), smoothstep(1.05, 1.15, heat)));
-    material.scaleNode = vec2(size.mul(pace.mul(0.02).min(1.1).add(1)), size);
+    // Fire that comes straight at the eye would cover the whole picture thirty times over. Of the puffs that fill much of it only some are drawn, each of
+    // them thicker, and none that is about to be flown through
+    const away = length(centre.sub(cameraPosition)), kept = keptShare(size.div(away.max(0.1)) as Float).toVar(), stays = smoothstep(kept.add(0.12), kept, fract(seed.mul(11.7)).mul(1.12)).mul(smoothstep(size.mul(0.3), size.mul(0.65), away)).toVar();
+    material.scaleNode = vec2(size.mul(pace.mul(0.02).min(1.1).add(1)), size).mul(stays.greaterThan(0.01).select(float(1), float(0)));
 
     const at = uv().sub(0.5).mul(2), core = varying(share), hot = varying(heat), own = varying(seed), blue = varying(cold);
-    const away = length(centre.sub(cameraPosition)), level = varying(clamp(log2(away.mul(0.19).div(size).max(1)), 0, 4)) as Float;
+    const level = varying(clamp(log2(away.mul(0.19).div(size).max(1)), 0, 4)) as Float;
     // The film of a rolling puff, simulated once. rg: which way each spot faces, b: how open it lies, a: how much there is of it
     const cell = select(fract(own.mul(7.3)).greaterThan(0.5), vec2(uv().x, uv().y), vec2(uv().x, uv().y.oneMinus())) as unknown as THREE.Node<'vec2'>;
     const read = film(EFFECTS.films[1], core.mul(0.5).add(fract(own.mul(3.1)).mul(0.14)).add(0.34).mul(63) as Float, cell, level).toVar();
@@ -84,8 +91,8 @@ export class Flames {
     // What has burnt out: soot, or plain vapour, in the light of the place. One reading of it does for a whole puff
     const sight = normalize(centre.sub(cameraPosition)) as Node3, air = varying(LIGHT.white(centre, sight)), smoky = smoothstep(0, 0.3, hot);
     const lit = air.mul(mix(vec3(1), mix(vec3(0.16, 0.14, 0.13), vec3(0.5, 0.58, 0.72), blue), smoky)).mul(open.mul(0.8).add(0.25));
-    const fade = varying(smoothstep(0, 0.04, share).mul(smoothstep(1, 0.5, share)).mul(smoothstep(size.mul(0.12), size.mul(0.5), away)));
-    const cover = thick.mul(mix(float(0.42), mix(float(0.8), float(0.5), smoothstep(0.4, 0.8, core)), smoky)).mul(fade).mul(softly(1.5)).toVar() as Float;
+    const fade = varying(smoothstep(0, 0.04, share).mul(smoothstep(1, 0.5, share)).mul(stays)), dense = varying(kept);
+    const cover = thick.mul(mix(float(0.42), mix(float(0.8), float(0.5), smoothstep(0.4, 0.8, core)), smoky)).div(mix(dense, float(1), 0.35)).min(0.95).mul(fade).mul(softly(1.5)).toVar() as Float;
     // Sparks are too small for folds
     const dot_ = smoothstep(1, 0.2, length(at)).mul(fade), glint = mix(vec3(1, 0.42, 0.1), vec3(0.3, 0.62, 1), blue).mul(FIERCE * 6).mul(dot_).mul(max(core.oneMinus(), 0));
     material.colorNode = mix(fire.add(lit).mul(cover), glint, small);
@@ -138,14 +145,16 @@ export class Flames {
   /** A stream of flame for one frame, from a mouth that moves with `carried`. lit: metres of it that give light, so that it never shines from inside whoever it hits. stop: metres until something holds it up. */
   jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1, lit = 40, stop = Infinity): void {
     // Held up on its way, it burns out where it is stopped
-    const range = (118 * Math.sqrt(big) * (1 - Math.exp(-JET.drag * JET.life))) / JET.drag, held = Math.min(1, Math.max(stop / range, 0.1));
+    const range = (life: number) => (118 * Math.sqrt(big) * (1 - Math.exp(-JET.drag * life))) / JET.drag;
+    // The sooner it is stopped, the shorter it burns, or it would pile up there as a wall of smoke
+    const life = JET.life * (0.45 + 0.55 * Math.min(1, stop / range(JET.life))), held = Math.min(1, Math.max(stop / range(life), 0.1)), tongue = { ...JET, life };
     const reach = Math.min(Math.max(lit, 6), 40);
     const n = this.due(who, (this.storm ? 150 : 95) * Math.sqrt(big) * Math.max(Math.sqrt(EFFECTS.pool?.share ?? 1), 1), dt);
     for (let k = 0; k < n; k++) {
       const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = (spark ? 95 : 118 * (0.8 + Math.random() * 0.4)) * Math.sqrt(big) * held, spread = (spark ? 14 : 8) * big * Math.sqrt(held);
       w.set(carried.x + aim.x * pace + off() * spread, carried.y + aim.y * pace + off() * spread, carried.z + aim.z * pace + off() * spread);
       v.set(mouth.x - carried.x * before, mouth.y - carried.y * before, mouth.z - carried.z * before);
-      this.puff(v, w, spark ? SPARK : JET, before, big);
+      this.puff(v, w, spark ? SPARK : tongue, before, big);
       // Burning drops fall out of it and go on burning
       if (Math.random() < 0.3) EFFECTS.pool?.ember(v, w.multiplyScalar(0.35 + Math.random() * 0.5), { size: 0.025 + Math.random() * 0.045, life: 1.4 + Math.random() * 1.8, colour: this.storm ? BLUE_DROP : DROP, fall: 7, drag: 0.9, carried: 0.4 }, before);
     }
@@ -197,10 +206,10 @@ export class Flames {
 
   /** Two fires that press against each other, one frame of it. */
   crush(at: Vec3, fierce: number, dt: number): void {
-    for (let k = this.due(this.look, 70 + 50 * fierce, dt); k > 0; k--) {
+    for (let k = this.due(this.look, 90 + 70 * fierce, dt); k > 0; k--) {
       const spark = Math.random() < 0.4, blue = Math.random() < 0.5;
       w.set(off(), off(), off()).normalize().multiplyScalar((spark ? 52 : 15) * (0.5 + Math.random() * 0.8));
-      this.puff(at, w, spark ? (blue ? BOLT_SPARK : SPARK) : blue ? SEAR : BLAST, 0, spark ? 2 : 1.3 + 0.5 * fierce);
+      this.puff(at, w, spark ? (blue ? BOLT_SPARK : SPARK) : blue ? SEAR : FRONT, 0, spark ? 2 : 1.3 + 0.5 * fierce);
     }
   }
 
