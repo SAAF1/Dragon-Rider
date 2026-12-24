@@ -306,7 +306,7 @@ export class Rider implements WorldPart {
 
   update(camera: THREE.Camera): void {
     this.kael.choose(camera);
-    const far = this.object.getWorldPosition(a).distanceTo(camera.position), level = pickLod(far, GEAR_LOD);
+    const far = this.object.getWorldPosition(a).distanceTo(camera.position), level = Math.max(Math.min(this.dragon.finest, 1), pickLod(far, GEAR_LOD));
     for (const { object } of this.wisps) object.visible = far < LOOSE_UNTIL;
     for (const [kind, levels] of this.gear) levels.forEach((node, i) => { node.visible = i === level && !(kind === 'saddle' && this.bare); });
     if (this.shade) this.shade.visible = !this.bare;

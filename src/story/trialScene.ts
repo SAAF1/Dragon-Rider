@@ -62,6 +62,8 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
     w.takeWing(from, start.heading, [], { vault: id === 'catch', ...(course.thermals && { thermals: course.thermals }) });
     w.ride!.follow(curve(from, going, start, going, BRIEF + 0.5, { effort: () => 0.5 }));
     w.gates.show(course.gates);
+    // Cliffs on both sides, the sea and another dragon in front
+    if (id === 'dive') w.crowded();
     w.run = new Run(course);
     w.set(look.mood, look.sun, 'calm_flight');
     // Astrid shows how it is done, just fast enough for silver

@@ -109,6 +109,13 @@ const rim = (i: number) => new THREE.Vector3(Math.sin((i / 24) * TAU) * radius, 
   return m.build();
 }
 
+/** The court from far off: a floor and the wall that carries it. */
+function plain(): THREE.BufferGeometry {
+  const m = new Mason(), TAU = Math.PI * 2, n = 40;
+  for (let i = 0; i < n; i++) m.wedge(0.05, COURT.radius + 0.4, (i / n) * TAU, ((i + 1) / n) * TAU, 0, COURT.deep, 0.5, 0, 0);
+  return m.build();
+}
+
 /** Pale worn limestone, moss in every joint, brass that many feet have polished. */
 export async function stone(): Promise<THREE.Material> {
   const [colour, relief, fine, moss] = await Promise.all(['terrain_rock_colour', 'terrain_rock_normal', 'terrain_grain', 'terrain_moss'].map(loadTexture)) as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
@@ -139,16 +146,19 @@ export async function stone(): Promise<THREE.Material> {
   return material;
 }
 
-export async function buildCourt(at: THREE.Vector3): Promise<THREE.Group> {
+export async function buildCourt(at: THREE.Vector3): Promise<{ object: THREE.Group; choose(camera: THREE.Camera): void }> {
   const object = new THREE.Group();
   object.position.copy(at);
   const floor = new THREE.Mesh(layFloor(), await stone());
   floor.receiveShadow = true;
+  // From half a kilometre away the stones are smaller than a pixel
+  const far = new THREE.Mesh(plain(), floor.material);
+  far.visible = false;
   // For feet, claws and wings: a plain drum, and the parapet as it is drawn is low enough to forgive
   const drum = new THREE.CylinderGeometry(COURT.radius + 0.5, COURT.radius + 1.2, COURT.deep, 72, 1).translate(0, -COURT.deep / 2, 0);
   const solid = new THREE.Mesh(drum);
   solid.visible = false;
   solid.userData.solid = true;
-  object.add(floor, solid);
-  return object;
+  object.add(floor, far, solid);
+  return { object, choose: (camera: THREE.Camera) => { floor.visible = !(far.visible = camera.position.distanceTo(at) > 700); } };
 }

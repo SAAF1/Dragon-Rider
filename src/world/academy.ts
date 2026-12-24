@@ -124,7 +124,8 @@ export async function buildAcademy(): Promise<WorldPart> {
   const kit = await loadKit('arch_stone');
   const object = new THREE.Group();
   const rings = new Buildings(kit, ringSegments(), [170, 620]);
-  object.add(rings, await buildCourt(COURT_AT));
+  const court = await buildCourt(COURT_AT);
+  object.add(rings, court.object);
   let citadel: Buildings | undefined;
   return {
     object,
@@ -138,6 +139,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       }
       citadel.update(camera);
       rings.update(camera);
+      court.choose(camera);
     },
   };
 }
