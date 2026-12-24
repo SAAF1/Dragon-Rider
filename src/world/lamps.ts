@@ -13,7 +13,7 @@ const NEAR = 8;
 /** Metres that a lamp's light reaches, and how far off the player's own lamps may be. */
 const REACH = 15, FURTHEST = 75;
 /** Burning fish oil behind horn. */
-const FLAME = new THREE.Color(1, 0.43, 0.115);
+const FLAME = new THREE.Color(1, 0.49, 0.165);
 
 export interface Lamp {
   at: THREE.Vector3;

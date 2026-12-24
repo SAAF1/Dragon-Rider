@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, fog, max, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
+import { cameraPosition, dot, exp, float, fog, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { shared } from '../light/shared';
@@ -137,7 +137,8 @@ export class Atmosphere {
   private makeDome(): THREE.Mesh {
     const { light } = this;
     const dir = normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>;
-    const base = light.smoothSky(dir, 1).toVar();
+    // Towards the horizon the sky is seen through ever more mist, so it meets the far sea without a line
+    const base = mix(light.smoothSky(dir, 1), light.haze(dir), exp(max(dir.y, 0).mul(-26))).toVar();
 
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     // No alpha on open sky: whatever then adds some glows in front of it

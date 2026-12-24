@@ -188,9 +188,13 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the cracks of the grottos. The stone round it only catches some of its light
+  // The moss that glows sits deep in the hollows. It grows in clumps, thickest in cracks and on small shelves, and only the tips of its
+  // cushions burn. The stone round it just catches some of its light
   const deep = smoothstep(0.85, 0.35, bake.a).mul(pow(grotto, 1.5)).toVar();
-  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.5), float(2.4), afar));
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(0.8).add(lodes.mul(0.5)));
+  const clumps = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(9)).level(float(2)).b;
+  const grows = smoothstep(0.42, 0.78, clumps.add(shelf.mul(0.2)).add(stands.oneMinus().mul(0.3)).add(chips ? chips.value.a.oneMinus().mul(0.18) : float(0.1)).sub(0.12)).toVar();
+  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.12);
+  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.3), float(2.4), afar));
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(grows.mul(0.7).add(0.22)).add(grows.mul(tips).mul(deep).mul(0.42)).add(lodes.mul(0.4)));
   return material;
 }
