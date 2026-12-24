@@ -13,11 +13,14 @@ import { loadAsset, pickLod } from './assets';
 import { LAMPS } from './lamps';
 import { RockLods } from './terrainRocks';
 
-/** The building kits: timber and stone for what is seen from the air, near and props for what people stand next to. Each is one file with one set of textures, shared by every piece in it. */
-type KitName = 'arch_timber' | 'arch_stone' | 'arch_near' | 'arch_props';
+/** The building kits: timber and stone for what is seen from the air, near, court and props for what people stand next to. Each is one file with one set of textures, shared by every piece in it. */
+type KitName = 'arch_timber' | 'arch_stone' | 'arch_near' | 'arch_court' | 'arch_props';
 
 /** All sheets but the one of the props keep their glowing strip (windows, lanterns, coals) at the very bottom of the picture (texture v). */
 const GLOW_BELOW = 0.984;
+
+/** Where the brass lies on the court's sheet, in the same measure. */
+const BRASS = [0.664, 0.713] as const;
 
 /** Shared by every moving part of the kits. */
 export const windTime = shared(0);
@@ -78,8 +81,10 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const masks = attribute<'vec4'>('color', 'vec4');
   const base = texture(source.map!).rgb;
   const orm = texture(source.roughnessMap!);
-  const wooden = name !== 'arch_stone', close = name === 'arch_near' || name === 'arch_props';
-  const scale = wooden ? 0.9 : 0.24;
+  const wooden = name !== 'arch_stone' && name !== 'arch_court', close = name === 'arch_near' || name === 'arch_court' || name === 'arch_props';
+  /** Sheets whose metal channel holds height. */
+  const relief = name === 'arch_near' || name === 'arch_court';
+  const scale = wooden || close ? 0.9 : 0.24;
   const patch = mx_noise_float(positionWorld.mul(scale)).mul(0.35)
     .add(mx_noise_float(positionWorld.mul(scale * 0.21)).mul(0.35)).add(0.5);
   // Rain streaks: noise that is stretched downwards.
@@ -98,9 +103,9 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const grow = masks.g.mul(normalWorldGeometry.y.mul(0.45).add(0.55)).add(patch.mul(1.6).sub(0.8));
   // Up close it is seen to grow out of the joints and cracks, where feet do not reach. There the metal channel holds height
   const low = smoothstep(0.34, 0.06, orm.b);
-  const mossy = name === 'arch_near' ? smoothstep(0.35, 0.95, masks.g.mul(patch.mul(1.7).sub(0.5)).mul(low.mul(1.5).add(0.08)).mul(2.3)).mul(step(0.02, masks.g)).mul(normalWorldGeometry.y.mul(0.5).add(0.5)).mul(0.9)
+  const mossy = relief ? smoothstep(0.35, 0.95, masks.g.mul(patch.mul(1.7).sub(0.5)).mul(low.mul(1.5).add(0.08)).mul(2.3)).mul(step(0.02, masks.g)).mul(normalWorldGeometry.y.mul(0.5).add(0.5)).mul(0.9)
     : smoothstep(0.38, 0.72, grow).mul(step(0.02, masks.g)).mul(name === 'arch_timber' ? 0.68 : 0.85);
-  const moss = color(name === 'arch_near' ? 0x4c4f2c : name === 'arch_timber' ? 0x595732 : 0x5d6130).mul(luminance(base).mul(4).add(0.35)).mul(masks.r);
+  const moss = color(close ? 0x4c4f2c : name === 'arch_timber' ? 0x595732 : 0x5d6130).mul(luminance(base).mul(4).add(0.35)).mul(masks.r);
   // The hoops and handles of the scanned things are old iron, painted as such
   const albedo = mix(worn, moss, mossy).mul(name === 'arch_props' ? mix(float(1), float(0.4), orm.b) : float(1));
   // Eaves and floors above keep the rain off: what sees little sky stays dry
@@ -108,13 +113,17 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const rained = max(AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open as THREE.Node<'float'>), washed(SWELL, patch as THREE.Node<'float'>).mul(0.85));
   // Decks where fish is landed never quite dry: water stands in the joints and in worn hollows
   const spilt = mx_noise_float(positionWorld.mul(0.31).add(7.3)).add(mx_noise_float(positionWorld.mul(1.7)).mul(0.3));
-  const wet = close ? clamp(max(rained, smoothstep(0.08, 0.42, spilt.add(low.mul(name === 'arch_near' ? 0.12 : 0))).mul(smoothstep(0.8, 0.97, normalWorldGeometry.y)).mul(0.62)), 0, 1) : rained;
+  const wet = close ? clamp(max(rained, smoothstep(0.08, 0.42, spilt.add(low.mul(relief ? 0.12 : 0))).mul(smoothstep(0.8, 0.97, normalWorldGeometry.y)).mul(name === 'arch_court' ? 0.4 : 0.62)), 0, 1) : rained;
   const grained = normalMap(texture(source.normalMap!)).transformDirection(cameraViewMatrix);
-  pour(material, wetted({
+  const film = wetted({
     colour: albedo as unknown as THREE.Node<'vec3'>, rough: mix(orm.g, float(0.95), mossy) as THREE.Node<'float'>, normal: grained as unknown as THREE.Node<'vec3'>, smooth: normalWorldGeometry,
     porous: wooden ? 0.85 : 0.75,
-  }, wet as THREE.Node<'float'>));
-  material.metalnessNode = close ? float(0) : orm.b;
+  }, wet as THREE.Node<'float'>);
+  // Cloth soaks through: it darkens, but no film stands on it
+  pour(material, cloth ? { ...film, coat: film.coat.mul(0.12) as THREE.Node<'float'> } : film);
+  // Brass on the court's sheet lies between these two heights; see court_sheet.py
+  const brass = name === 'arch_court' ? step(BRASS[0], uv().y).mul(step(uv().y, BRASS[1])) : undefined;
+  material.metalnessNode = brass ? brass.mul(0.85) : close ? float(0) : orm.b;
 
   const glow = base.mul(step(0.5, masks.a)).mul(3.5);
   if (name === 'arch_stone') {
@@ -225,7 +234,11 @@ const SLIGHT = new Set(['rail', 'lantern', 'bridge', 'rack', 'props', 'flagpole'
 
 /** Metres round the eye in which things throw sharp shadows. */
 const SHARP = 13;
+/** Metres from which a group's shadows on the landscape are seen no more. */
+const SHADED = 1500;
 const CASTER = new THREE.MeshBasicNodeMaterial();
+
+const THIN = new Set(['rail', 'stair', 'lantern', 'flagpole', 'bridge', 'bridge_post']);
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
@@ -239,6 +252,7 @@ export class Buildings extends THREE.Group {
   private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; lamp: THREE.Vector4 }[] = [];
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
+  private readonly caster?: THREE.Mesh;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
 
   private readonly hideAt: number;
@@ -275,13 +289,15 @@ export class Buildings extends THREE.Group {
           mesh.visible = false;
           return mesh;
         };
+        // Thin things look the same in the middle distance as far away, and one drawing for both is cheaper
         model = [...switchAt, 0].map((_, lod) => made(kit, lod));
+        if (kit.name === 'arch_timber' && THIN.has(piece)) model[1] = model[2]!;
         // Level 0 is the close one, or the finest there is
         model.unshift(close?.pieces.has(piece) ? made(close.kit, 0) : model[0]!);
         models.set(key, model);
         // What stands round the player throws sharp shadows too, from a simpler model. A floor only catches them
-        const from = close?.pieces.has(piece) ? close.kit : kit.name === 'arch_near' || kit.name === 'arch_props' ? kit : undefined;
-        if (from && piece !== 'deck') {
+        const from = close?.pieces.has(piece) ? close.kit : kit.name !== 'arch_timber' && kit.name !== 'arch_stone' ? kit : undefined;
+        if (from && piece !== 'deck' && piece !== 'court') {
           const twin = new THREE.InstancedMesh(mergePieces(from, [self], 1, new THREE.Vector3()), material ?? CASTER, copies);
           twin.name = `${key}_shadow`;
           twin.castShadow = true;
@@ -298,9 +314,11 @@ export class Buildings extends THREE.Group {
     if (this.drawn.length) this.add(...this.drawn);
     if (slight) return;
     const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3());
-    const caster = shadowOnly(new THREE.Mesh(mergePieces(kit, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
+    // A deck's shadow is that of a board: the close kit has it in fewer triangles
+    const plainer: Kit = { ...kit, piece: (piece, lod) => (piece === 'deck' && close ? close.kit : kit).piece(piece, lod) };
+    const caster = shadowOnly(new THREE.Mesh(mergePieces(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
-    this.add(caster);
+    this.add(this.caster = caster);
   }
 
   /** Every piece at its simplest, for collisions. */
@@ -332,10 +350,11 @@ export class Buildings extends THREE.Group {
     this.cast(camera.position);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
+    if (this.caster) this.caster.visible = this.caster.position.distanceTo(camera.position) - this.caster.geometry.boundingSphere!.radius < SHADED;
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
       const seen = distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
-      const level = !seen ? -1 : distance < (p.radius > 6 ? this.within / 2 : this.within) ? 0 : 1 + pickLod(distance, this.switchAt);
+      const level = !seen ? -1 : distance < (p.radius > 6 ? this.within / 3 : this.within) ? 0 : 1 + pickLod(distance, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;
     }

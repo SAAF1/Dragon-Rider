@@ -38,7 +38,7 @@ export interface PlayOptions {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [7, 28] as const;
+const LOD_AT = [4.6, 24] as const;
 /** What `playing` says while mix() is in charge. */
 const MIXED = 'mix';
 
@@ -86,12 +86,15 @@ export class Figure {
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     if (stand) this.levels.at(-1)!.parent!.add(stand);
+    // And the middle one casts the sharp shadow, whichever level is drawn: nobody tells it from that of the finest, at a quarter of the cost
+    const cast = (this.levels[1] ?? this.levels[0])?.clone();
+    cast?.traverse((node) => node.layers.set(HERO_LAYER));
+    if (cast) this.levels.at(-1)!.parent!.add(cast);
     const made = new Map<THREE.Material, THREE.Material>();
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
       node.castShadow = node.receiveShadow = true;
-      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.userData.metres === undefined) return; // only people carry it
       if (!made.has(source)) made.set(source, personMaterial(source));
