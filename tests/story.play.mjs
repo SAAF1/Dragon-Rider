@@ -518,11 +518,11 @@ const storm = (scene, next, seconds, shots = {}) => async (kit) => {
 };
 Object.assign(LEGS, {
   maelstrom: storm('a4_maelstrom', 'a4_beacon_1', 140, { start: (n) => n.step === 1 && n.clock > 6 }),
-  beacon1: storm('a4_beacon_1', 'a4_beacon_2', 420, { chase: (n) => n.step === 1 && n.clock > 10, fight: (n) => n.step === 2 && n.storm.incoming, lit: (n) => n.storm.lit === 1 }),
+  beacon1: storm('a4_beacon_1', 'a4_beacon_2', 420, { chase: (n) => n.step === 1 && n.clock > 10, fight: (n) => n.step === 2 && n.storm?.incoming, lit: (n) => n.storm?.lit === 1 }),
   beacon2: storm('a4_beacon_2', 'a4_beacon_3', 480, { road: (n) => n.step === 1 && n.clock > 6, spire: (n) => n.storm?.locks === 3 }),
   beacon3: storm('a4_beacon_3', 'a4_apex', 600, { siege: (n) => n.storm?.rivals?.some((r) => r.plan === 'breathe') }),
   apex: storm('a4_apex', 'a4_ignis', 150),
-  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest }),
+  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm?.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm?.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest }),
   dawn: storm('a4_dawn', 'a4_open_sky', 260),
   async open_sky({ watch, check, hold }) {
     await watch(4, (n) => n.step === 1);
