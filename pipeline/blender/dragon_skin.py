@@ -309,9 +309,9 @@ class SkinPainter:
         return fill_gaps([to_srgb(colour).reshape(shape), normal.reshape(shape) * 0.5 + 0.5, orm.reshape(shape)], covered)
 
 
-def grow_veins(points, roots, scale=1.0, rounds=160):
+def grow_veins(points, roots, scale=1.0, rounds=160, kill=0.07):
     """Space colonisation: branches grow from the roots towards scattered points. Returns node positions and thickness."""
-    step, reach, kill = 0.035 * scale, 0.45 * scale, 0.07 * scale
+    step, reach, kill = 0.035 * scale, 0.45 * scale, kill * scale
     nodes, parent = [np.asarray(r, float) for r in roots], [-1] * len(roots)
     alive = np.asarray(points, float)
     for _ in range(rounds):
@@ -368,6 +368,30 @@ def vein_net(flat, targets, roots, noise, rng, scale=1.0):
         near2 = cKDTree(cells + rng.uniform(-0.5, 0.5, cells.shape) * spacing).query(wander, k=2, workers=-1)[0]
         vein = np.maximum(vein, strength * np.exp(-(((near2[:, 1] - near2[:, 0]) / (0.028 * spacing + 0.0022)) ** 2)).astype(np.float32))
     return vein, d[:, 0]
+
+
+def vein_tree(flat, targets, roots, wrist, noise, rng):
+    """Veins as light shows them in a real wing: a few trunks that fork again and again down to threads, and faint fibres stretched between them.
+
+    Returns how much of a vein each position in metres is, 0 to 1, and how much of a fibre.
+    """
+    vein = np.zeros(len(flat), np.float32)
+    # The threads grow from the trunks, so the second round starts where the first has been
+    trunk, load = grow_veins(targets[: len(targets) // 9], roots, kill=0.12)
+    twig, small = grow_veins(targets, trunk[rng.choice(len(trunk), min(900, len(trunk)), replace=False)], kill=0.04)
+    near = flat + 0.012 * (np.stack([noise(np.c_[flat, 0 * flat[:, 0]].astype(np.float32) + k, 14, 2) for k in (0, 40)], 1) - 0.5)
+    for line, weight, wide, power, strength in ((twig, small, 0.0021, 0.30, 0.55), (trunk, load, 0.0026, 0.42, 1.0)):
+        d, i = cKDTree(line).query(near, k=3, workers=-1)
+        radius = wide * weight[np.minimum(i, len(line) - 1)] ** power
+        # Thinner than a pixel means fainter, not broken up into dots
+        faint = np.clip(radius / 0.0042, 0, 1)
+        vein = np.maximum(vein, (strength * faint * np.exp(-((d / np.maximum(radius, 0.0032)) ** 2))).max(1).astype(np.float32))
+    rel = flat - wrist
+    rho, theta = np.linalg.norm(rel, axis=1), np.arctan2(rel[:, 1], rel[:, 0])
+    ridge = lambda x: (1 - np.abs(2 * x - 1)) ** 4
+    along = noise(np.stack([rho * 1.5, theta * 60, 0 * rho], 1).astype(np.float32), 1.0, 3)
+    across = noise(np.stack([rho * 34, theta * 6, 0 * rho + 9], 1).astype(np.float32), 1.0, 3)
+    return vein, np.clip(0.6 * ridge(along) + 0.5 * ridge(across), 0, 1).astype(np.float32)
 
 
 def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, seed=5):

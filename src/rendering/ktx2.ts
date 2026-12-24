@@ -30,11 +30,14 @@ async function makeLoader(): Promise<KTX2Loader> {
 
 let shared: Promise<KTX2Loader> | undefined;
 
+/** For models with such textures inside. */
+export const ktx2Loader = (): Promise<KTX2Loader> => (shared ??= makeLoader());
+
 /** Load assets/processed/<name>.ktx2 as a tiling texture. Whether it holds colour or data is stored in the file. */
 export async function loadTexture(name: string): Promise<THREE.Texture> {
   const url = urls[`/assets/processed/${name}.ktx2`];
   if (!url) throw new Error(`No processed texture called ${name}`);
-  const map = await (await (shared ??= makeLoader())).loadAsync(url);
+  const map = await (await ktx2Loader()).loadAsync(url);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 4;
   map.needsUpdate = true;

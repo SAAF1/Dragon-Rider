@@ -592,15 +592,16 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         rng, spot = np.random.default_rng(5), np.einsum("ij,ijk->ik", share, v[f[covering[on]]]).astype(np.float32)
         firm = deep > THIN[1]
         soft, strut = v[~firm, :2], v[firm, :2]
-        targets = soft[rng.choice(len(soft), 460)] + rng.normal(size=(460, 2)) * 0.05
-        vein, _ = skin.vein_net(spot[:, :2], targets, strut[rng.choice(len(strut), 60)], skin.Noise(), rng)
+        targets = soft[rng.choice(len(soft), 2600)] + rng.normal(size=(2600, 2)) * 0.05
+        vein, fibre = skin.vein_tree(spot[:, :2], targets, strut[rng.choice(len(strut), 60)], strut[np.abs(strut[:, 0]).argmin()], skin.Noise(), rng)
         first = np.zeros_like(rough)
-        first[on] = vein * (1 - third[on])
+        first[on] = np.maximum(vein, 0.22 * fibre) * (1 - third[on])
+        third[on] = np.maximum(third[on], 0.10 * fibre + 0.22 * vein)
         first, = skin.fill_gaps([first], on)
         smooth = np.dstack([ndimage.gaussian_filter(colour[..., k], 22) for k in range(3)])
         shade = np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / 0.10)[:, None] * (1 - third[on][:, None])
-        under = skin.lin("#34100b") * 0.9
-        colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, 0.66 * vein * (1 - third[on])), under, 0.4 * shade[:, 0]))
+        under = skin.lin("#4a130c")
+        colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, (0.62 * vein + 0.10 * fibre) * (1 - third[on])), under, 0.4 * shade[:, 0]))
         grey = colour.mean(2)
         # Seen from above the wings are charcoal with patches of rust
         blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)

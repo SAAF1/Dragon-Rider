@@ -7,22 +7,23 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Figure, type ClipFacts } from '../src/characters/figure';
 
+/** megabytes: textures that stay compressed on the GPU take a quarter of the memory there, and two or three times as much on disk. */
 interface Cast { triangles: number[]; megabytes: number; clips: string[]; sockets: string[]; feet: string[]; moving: string[]; grounded: string[]; tall: [string, number, number] }
 /** What the game relies on. Kael's first level is above the usual budget on purpose: her face is seen up close. */
 const CAST: Record<string, Cast> = {
   kael: {
-    triangles: [60_000, 12_500, 1300], megabytes: 8,
+    triangles: [60_000, 12_500, 1300], megabytes: 14,
     clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
     sockets: ['hand_R', 'hand_L', 'back', 'belt'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'],
     grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
-    triangles: [12_000, 4100, 1000], megabytes: 5,
+    triangles: [12_000, 4100, 1000], megabytes: 6,
     clips: ['idle', 'prowl', 'run', 'crouch', 'lunge', 'hit', 'flee', 'snarl'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['prowl', 'run', 'flee'], grounded: ['idle', 'prowl', 'crouch', 'snarl'], tall: ['scapula.L', 0.95, 1.1],
   },
   crag_ram: {
-    triangles: [12_000, 5500, 1000], megabytes: 5, clips: ['idle', 'graze', 'walk'],
+    triangles: [12_000, 5500, 1000], megabytes: 6, clips: ['idle', 'graze', 'walk'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['walk'], grounded: ['idle', 'graze', 'walk'], tall: ['scapula.L', 0.8, 1],
   },
 };

@@ -14,6 +14,7 @@ import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
+import { Rider } from './characters/rider';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { flightHud, pauseDialog } from './ui/flightScreens';
@@ -43,8 +44,9 @@ async function main(): Promise<void> {
   const shotId = params.get('shot');
   let shot = shotId ? viewById(shotId) : undefined;
   const stray = params.get('stray');
-  // ?eye=x,y,z,x,y,z looks from one place at another
+  // ?eye=x,y,z,x,y,z looks from one place at another. ?vael=ahead,right,up,heading,pitch,bank,beat puts the dragon there
   const eye = params.get('eye')?.split(',').map(Number);
+  const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
@@ -61,6 +63,8 @@ async function main(): Promise<void> {
   scene.add(world.object, vael.object);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
+  const rider = await Rider.load(vael);
+  if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
@@ -100,7 +104,7 @@ async function main(): Promise<void> {
   }
   if (eye) {
     shot = {
-      id: 'eye', zone: 'arches', look: 'arches_golden', time: 60, dragon: { ahead: -90, right: 0, up: 0, heading: 0, pitch: 0, bank: 0, beat: 0, effort: 0 },
+      id: 'eye', zone: 'arches', look: 'arches_golden', time: 60, dragon: { ahead, right, up, heading, pitch, bank, beat, effort: 0.7 },
       camera: { position: [eye[0]!, eye[1]!, eye[2]!], target: [eye[3]!, eye[4]!, eye[5]!], fov: 60 },
     };
   }
@@ -113,7 +117,7 @@ async function main(): Promise<void> {
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
-  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show });
+  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, rider, world: world.object, settings, applySettings, show });
 }
 
 interface View3D {
@@ -127,6 +131,7 @@ interface View3D {
 
 interface Stage extends View3D {
   vael: Dragon;
+  rider: Rider | undefined;
   world: THREE.Object3D;
   settings: Settings;
   applySettings: (s: Settings) => void;
@@ -137,7 +142,7 @@ interface Stage extends View3D {
 const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
 
 /** The title screen and the flights that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Stage): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, rider, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
@@ -175,7 +180,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const take = () => {
     rocks ??= gatherSolids(world);
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
-    const session = new FlightSession(camera, vael, rocks, effects, still.matches);
+    const session = new FlightSession(camera, vael, rider, rocks, effects, still.matches);
     const controls = new Controls(canvas, () => {
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
