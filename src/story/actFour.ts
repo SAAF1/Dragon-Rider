@@ -946,6 +946,8 @@ const HOMEWARD = [
   { from: [900, 1030, -200], to: [1490, 1690, -1560], radius: 190, speed: 34 },
 ] as const;
 
+/** How hard Vael beats their wings. While Kael is in the picture from close by they glide, or a wing would sweep through it. */
+const easy = (w: Stage, beat: number) => (/^(05|08|10)$|^0[12]$/.test(w.hud.talk.cue?.id ?? '') ? 0.1 : beat);
 const homeward = (w: Stage) => (w.hero.position.x < 700 ? new THREE.Vector3(900, 1040, -220) : RINGS);
 
 const a4_dawn: Scene<Stage> = {
@@ -994,7 +996,7 @@ const a4_dawn: Scene<Stage> = {
       goal: homeward,
       until: (_, t) => t > 9.5,
     },
-    aloft(lines('a4_dawn', 4, 6), { '04': (w) => onAstrid(w), '05': (w) => onKael(w), '06': (w) => onAstrid(w, 24) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, homeward(w), 1), 2.2, {
+    aloft(lines('a4_dawn', 4, 6), { '04': (w) => onAstrid(w), '05': (w) => onKael(w), '06': (w) => onAstrid(w, 24) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, homeward(w), easy(w, 1)), 2.2, {
       update(w, dt) { beside(w, dt); across(w); },
       goal: homeward,
     }),
@@ -1005,7 +1007,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 850),
     },
     // The old man who has waited for this for thirty years, on the court below the rings
-    aloft(lines('a4_dawn', 7, 9), { '07': (w) => onSoren(w, RINGS), '08': (w) => onKael(w), '09': (w) => onSoren(w, RINGS, -0.5) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, RINGS, 0.7), 2.2, {
+    aloft(lines('a4_dawn', 7, 9), { '07': (w) => onSoren(w, RINGS), '08': (w) => onKael(w), '09': (w) => onSoren(w, RINGS, -0.5) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, RINGS, easy(w, 0.7)), 2.2, {
       enter: (w) => audio.vael('roar', w.hero.position),
       update: (w, dt) => beside(w, dt),
       goal: () => RINGS,
@@ -1016,7 +1018,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 70) || w.hero.position.z < -1960,
     },
     // Through all three rings, side by side, and out into the morning. First only Kael, who says it to Vael's neck
-    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, -1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20, z: RINGS.z - 900 }, 0.6), 0, {
+    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, -1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200, z: RINGS.z - 900 }, 0.1), 0, {
       update(w, dt) { beside(w, dt); toVael(w); },
     }),
     {
@@ -1025,7 +1027,7 @@ const a4_dawn: Scene<Stage> = {
       enter(w) {
         const s = act(w);
         s.film({
-          seconds: 60, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
+          seconds: 60, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200 + t * 8, z: RINGS.z - 900 }, 0.8),
           pose(t, eye, at) {
             const { position: q, heading: h } = w.ride!.state, back = smootherstep(t, 1, 12.5), r = lerp(17, 88, back);
             eye.set(q.x - Math.sin(h + 0.4) * r, q.y + lerp(3, 17, back), q.z - Math.cos(h + 0.4) * r);
@@ -1081,7 +1083,7 @@ const a4_open_sky: Scene<Stage> = {
         const { position } = w.parts.vael.object, { drawn } = w.ride!.flyer, head = w.parts.vael.object.getObjectByName('head')!, face = () => head.getWorldPosition(new THREE.Vector3());
         return { from: (t) => near(position, drawn.heading, t * 0.1 - 3.6, 2.4, 9.5 - t * 0.3), at: face, fov: 34 };
       },
-    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, 0.5), 2.6, {
+    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, easy(w, 0.5)), 2.6, {
       update(w) {
         toVael(w, w.hud.talk.cue?.id !== '01');
         // First out over the clouds, to the side where the light is
