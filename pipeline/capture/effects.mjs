@@ -24,6 +24,11 @@ const RAID = { height: 2, haze: 5, cover: 0.72, low: 0.72, veil: 0.3, storm: 0.3
 // ---- The effects. begin and step run inside the game: step(dt, t) once for every 1/60 s. lead: seconds before the first picture. every: pictures 1/24 s apart that are skipped
 const DECK = [-1601, 283.4, 518.6];
 const near = (x, y, z, X, Y, Z) => [DECK[0] + x, DECK[1] + y, DECK[2] + z, DECK[0] + X, DECK[1] + Y, DECK[2] + Z];
+/** Stands so many metres out from the widest fall (or the next ones) and to its side, above the water that has gone `share` of its way, and looks at that water. arrives: a fall that reaches the sea. */
+const beside = (share, out, side, up, arrives = true, which = 0) => `({ fallCourses }) => {
+  const c = fallCourses().filter((f) => f.arrives === ${arrives}).sort((a, b) => b.half[0] - a.half[0])[${which}], i = Math.round(${share} * 47), p = c.points[i], far = ${out} + c.half[i];
+  return [p.x + c.out.x * far - c.out.z * ${side}, p.y + ${up}, p.z + c.out.z * far + c.out.x * ${side}, p.x, p.y + ${up} * 0.6, p.z];
+}`;
 const SCENES = {
   torch: {
     eye: near(-0.55, 1.6, 1.05, -0.1, 1.72, 2), mood: DUSK, aside: 110, lead: 2.5, frames: 8,
@@ -39,6 +44,12 @@ const SCENES = {
     eye: near(-1.5, 2.6, -3.4, 0.6, 0.6, 4.4), mood: DAY, aside: 100, lead: 0.06, frames: 8, every: 2,
     begin: ({ dustRing }) => dustRing({ x: -1600.2, y: 283.42, z: 522.6 }, 1), step: () => undefined,
   },
+  // Beside a great fall: at its foot, half way down, and right under it
+  foot: { look: beside(0.97, 26, 14, 7), eye: near(0, 2, -3, 0, 0, 4), mood: DAY, aside: 50, lead: 3, frames: 4, every: 3, begin: () => undefined, step: () => undefined },
+  midfall: { look: beside(0.6, 9, 15, 2), eye: near(0, 2, -3, 0, 0, 4), mood: { ...DAY, height: 32 }, aside: 130, lead: 3, frames: 4, every: 3, begin: () => undefined, step: () => undefined },
+  // With the sun behind the eye, which puts a bow into the spray
+  bow: { look: beside(0.97, 34, 4, 9, true, 1), eye: near(0, 2, -3, 0, 0, 4), mood: { ...DAY, height: 36, cover: 0.2, low: 0.1 }, aside: 176, lead: 3, frames: 4, every: 3, begin: () => undefined, step: () => undefined },
+  dangling: { look: beside(0.8, 20, 14, 4, false), eye: near(0, 2, -3, 0, 0, 4), mood: DAY, aside: 50, lead: 3, frames: 4, every: 3, begin: () => undefined, step: () => undefined },
   static: {
     eye: near(0.7, 1, 0.9, 0, 0.35, 2.2), mood: DUSK, aside: 110, lead: 0.1, frames: 8,
     begin: () => undefined,
@@ -100,11 +111,11 @@ await page.waitForFunction(() => window.__EFFECTS__ || window.__DRAGONSKY__?.rea
 // A worker is still measuring where the sun reaches while the first pictures are taken, so they do not count
 for (let i = 0; i < 2; i++) { await page.evaluate((eye) => window.__LOOK__({ eye, time: 99, settle: 1 }), chosen[0][1].eye); await page.waitForTimeout(1500); }
 let clock = 100;
-for (const [name, { eye: placed, glade, mood, aside: turned, lead, begin, step, draw, every = 0, ...rest }] of chosen) {
+for (const [name, { eye: placed, look, glade, mood, aside: turned, lead, begin, step, draw, every = 0, ...rest }] of chosen) {
   const frames = Number(args.frames ?? rest.frames), pictures = [], from = clock;
   await page.evaluate(([b, t]) => { window.fx?.out?.(); window.fx = undefined; const { EFFECTS } = window.__EFFECTS__; EFFECTS.pool.clear(); EFFECTS.tick(t); (0, eval)(`(${b})`)(window.__EFFECTS__); }, [String(begin), clock]);
   // Places in the glade are given in its own metres, and the sun stands in the cleft
-  const [eye, aside] = glade ? await page.evaluate((g) => { const { GROTTO, CLEFT } = window.__EFFECTS__, a = GROTTO.at(g[0], g[1], g[2]), b = GROTTO.at(g[3], g[4], g[5]); return [[...a, ...b], ((CLEFT - Math.atan2(b.x - a.x, b.z - a.z)) * 180) / Math.PI]; }, glade) : [placed, turned];
+  const [eye, aside] = glade ? await page.evaluate((g) => { const { GROTTO, CLEFT } = window.__EFFECTS__, a = GROTTO.at(g[0], g[1], g[2]), b = GROTTO.at(g[3], g[4], g[5]); return [[...a, ...b], ((CLEFT - Math.atan2(b.x - a.x, b.z - a.z)) * 180) / Math.PI]; }, glade) : [look ? await page.evaluate((l) => (0, eval)(`(${l})`)(window.__EFFECTS__), look) : placed, turned];
   let probe;
   for (let i = 0; i < frames; i++) {
     const until = from + lead + (i * (1 + every)) / 24;
