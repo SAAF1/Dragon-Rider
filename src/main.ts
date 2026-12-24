@@ -303,7 +303,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf() }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf(), wild }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }

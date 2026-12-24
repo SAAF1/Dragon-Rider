@@ -7,6 +7,7 @@ import { WALK, Walker } from '../physics/walker';
 import { ChaseCamera } from '../play/chaseCamera';
 import type { FootWish } from '../play/controls';
 import { FootCamera } from '../play/footCamera';
+import type { Figure } from '../characters/figure';
 import { swellHeight } from '../rendering/sea';
 import type { Act, Person } from './person';
 
@@ -67,13 +68,16 @@ export class Hero {
 
   constructor(
     private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Person,
-    private readonly glider: THREE.Object3D, private readonly calm: boolean,
+    private readonly glider: Figure, private readonly calm: boolean,
   ) {
     this.walker = new Walker(solids);
     this.camera = new FootCamera(view, solids);
     this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshStandardNodeMaterial({ color: 0xa58a5b, roughness: 1 }));
     this.line.frustumCulled = false;
-    this.object.add(figure.object, glider, this.line);
+    this.object.add(figure.object, this.line);
+    // Folded on the back until it is needed
+    figure.socket('back').add(glider.object);
+    glider.play('folded', { fade: 0 });
   }
 
   readonly object = new THREE.Group();
@@ -90,6 +94,7 @@ export class Hero {
   /** Stand somewhere, with the camera behind. */
   put(at: THREE.Vector3, heading: number): void {
     this.mode = 'walk';
+    if (this.flight) this.glider.play('folded', { fade: 0 });
     this.flight = undefined;
     this.hold = this.still = this.perch = undefined;
     this.armed = this.mayGlide = false;
@@ -176,6 +181,7 @@ export class Hero {
     const chase = new ChaseCamera(this.view, this.solids, { ...start, heading, pitch: 0, bank: 0 }, this.calm, { distance: 7.5, height: 1.9, radius: 0.6, arrive: 0.9 });
     this.flight = { state, bumper: new Bumper(this.solids, start, PILOT), chase, left: 0, before: new THREE.Vector3(start.x, start.y, start.z) };
     this.mode = 'glide';
+    this.glider.play('open', { fade: 0 });
     this.glide(0, time, undefined);
   }
 
@@ -219,6 +225,7 @@ export class Hero {
     const { position: p, heading } = this.flight!.state;
     this.mode = 'walk';
     this.flight = undefined;
+    this.glider.play('open', { fade: 0, rate: -1 });
     this.lift = 0;
     this.landings++;
     const { walker } = this;
@@ -266,13 +273,11 @@ export class Hero {
     figure.show({ act, pace, armed: this.armed, swings: this.swings }, dt, this.view);
 
     const { object: body } = figure;
-    glider.visible = !!this.flight;
+    if (glider.finished && glider.playing === 'open') glider.play(this.flight ? 'soar' : 'folded', { fade: this.flight ? 0.3 : 0 });
+    glider.update(dt, this.view);
     if (this.flight) {
       const { state: s } = this.flight;
       body.rotation.set(-s.pitch, s.heading, s.bank, 'YXZ');
-      glider.rotation.copy(body.rotation);
-      // Kael hangs below the harness, hips level with the bar's ropes
-      glider.position.copy(this.position).add(hand.set(0, 0.25, 0));
       body.position.copy(this.position).add(hand.set(0, -0.98, -0.42).applyEuler(body.rotation));
     } else {
       body.rotation.set(0, this.heading, 0, 'YXZ');

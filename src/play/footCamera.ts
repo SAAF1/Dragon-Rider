@@ -50,8 +50,12 @@ export class FootCamera {
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly solids: Collider) {}
 
+  /** How often it has cut, for whoever smooths the picture over time. */
+  cuts = 0;
+
   /** Cut to a place behind someone who looks along yaw. */
   cut(yaw: number, tilt = -0.16): void {
+    this.cuts++;
     this.yaw = yaw;
     this.tilt = tilt;
     this.reach = DISTANCE;
@@ -64,6 +68,7 @@ export class FootCamera {
   /** Travel there from wherever the camera is now. */
   arrive(yaw: number, seconds = 0.8): void {
     this.cut(yaw);
+    this.cuts--;
     this.from.copy(this.camera.position);
     this.fromFacing.copy(this.camera.quaternion);
     this.fromFov = this.camera.fov;

@@ -75,22 +75,11 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Several wild ones of another colour and build that share one model. They are never drawn at the finest level. */
-  static async wild(name: string, count: number, tint: THREE.Color, stage: Stage): Promise<Dragon[]> {
-    const { scene } = await loadAsset(name);
-    return Array.from({ length: count }, () => {
-      const dragon = new Dragon(name, clone(scene) as THREE.Group, false, tint);
-      dragon.build = stage;
-      dragon.finest = 1;
-      return dragon;
-    });
-  }
-
   /** Its build in flight, and the finest level of detail it is worth. */
   private build: Stage = 'tier_1_scout';
   finest = 0;
 
-  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
+  private constructor(name: string, model: THREE.Group, hero = true) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -129,7 +118,7 @@ export class Dragon implements WorldPart {
       if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.name.endsWith('_membrane')) node.userData.rest = restOf(node, rig);
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
