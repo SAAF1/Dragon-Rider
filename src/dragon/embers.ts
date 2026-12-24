@@ -31,7 +31,7 @@ export function kindleHide(material: THREE.MeshPhysicalNodeMaterial, source: THR
   const hot = smoothstep(mix(float(0.75), float(0.24), heat), 1.05, deep).mul(heat.mul(1.05).add(0.1)).mul(stir) as Float;
   // From far away the cracks are thinner than a pixel. What the eye still gets is the light round them, so that its heat can be read across the whole fight
   const far = smoothstep(18, 85, length(positionWorld.sub(cameraPosition))), round = smoothstep(0.06, 0.42, texture(source.roughnessMap!).level(float(4.5)).b);
-  const bloom = glowing(heat.mul(1.1).mul(stir) as Float).mul(round).mul(far).mul(4.5) as Vec3;
+  const bloom = glowing(heat.mul(1.1).mul(stir) as Float).mul(round).mul(far).mul(1.1) as Vec3;
   const own = material.emissiveNode as Vec3 | null, light = glowing(hot).mul(3).add(bloom) as Vec3;
   material.emissiveNode = own ? own.add(light) : light;
 }

@@ -15,14 +15,16 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), aim = new THREE.Vector3(
 type Move = 'prowl' | 'plume' | 'charge' | 'gale' | 'spent' | 'reel' | 'run' | 'lash' | 'act';
 /** So many times slower than Vael's is its body. What it does to others happens when its body does it, so these times come from its acts. */
 const WEIGHT = 1.75;
-/** Seconds that it glares at the player before it draws its neck back. */
-const GLARE = 0.55;
+/** Seconds that it glares at the player before it draws its neck back: long enough to turn right round. */
+const GLARE = 0.85;
 /** From one stroke of the wings to the next. */
 const STROKES = lengthOf('slam') * WEIGHT * 0.94;
 const MOVES: Record<Exclude<Move, 'prowl' | 'run' | 'act'>, { warns: number; lasts: number }> = {
   plume: { warns: GLARE + FLAME[0] * WEIGHT, lasts: (FLAME[1] - FLAME[0]) * WEIGHT }, charge: { warns: 1.5, lasts: 2.6 }, gale: { warns: DOWN * WEIGHT, lasts: 0.7 },
   spent: { warns: 0, lasts: 4 }, reel: { warns: 0, lasts: 3 }, lash: { warns: LASH * WEIGHT, lasts: 0.7 },
 };
+/** Blows hurt it this many times less while it fights, and while it is spent or reels. The way to wear it down is to live through its blows and strike when they are over. */
+const HIDE = { fights: 58, open: 21 };
 /** Below this strength it no longer holds back in the open: two strokes of the wings instead of one, and less rest. */
 const ANGRY = 0.83;
 
@@ -63,6 +65,7 @@ export class Tyrant {
   private readonly mind = new TyrantMind();
   private readonly state: FlightState;
   private before: Move = 'gale';
+  private readonly hand: Move[] = [];
   private turn = 0;
   private side = 1;
   private rest = 3;
@@ -83,7 +86,7 @@ export class Tyrant {
   private constructor(readonly dragon: Dragon) {
     this.puppet = new Puppet(dragon);
     this.state = startFlight({ x: 0, y: 0, z: 0 }, 0, 26);
-    this.who = Object.assign(fighter(this.state, this.mind), { bulk: 2.4, tough: 21, stout: true, plume: { reach: 92, wide: 0.24, hurts: 0.85 } });
+    this.who = Object.assign(fighter(this.state, this.mind), { bulk: 2.4, tough: HIDE.fights, stout: true, plume: { reach: 92, wide: 0.24, hurts: 0.85 } });
   }
 
   get spent(): boolean {
@@ -151,6 +154,7 @@ export class Tyrant {
   private begin(move: Move): void {
     this.move = move;
     this.since = 0;
+    this.who.tough = this.spent ? HIDE.open : HIDE.fights;
   }
 
   /** Once per step, before the rules of the fight. */
@@ -162,7 +166,8 @@ export class Tyrant {
     const p = this.puppet, away = to.set(vael.position.x, vael.position.y, vael.position.z).sub(p.at).length();
     if (this.mind.staggered) {
       this.mind.staggered = false;
-      if (this.guarded <= 0 && this.move !== 'spent') {
+      // Only a blow that it is winding up for can be broken off by a hit
+      if (this.guarded <= 0 && this.threat > 0 && this.threat < 1) {
         this.guarded = 9;
         this.begin('reel');
         this.news.push({ kind: 'reel', at: p.at });
@@ -175,7 +180,7 @@ export class Tyrant {
     this.stoke(dt);
   }
 
-  /** In the open: round the player, and at them. */
+  /** In the open: round the player, and at them. It keeps above them where it matters: the camera looks over Vael's back, and lower down Vael would hide it. */
   private hunt(vael: FlightState, away: number, flames: Flames, time: number, dt: number): void {
     const { puppet: p, since } = this, { position: q } = vael, speed = Math.max(Math.hypot(vael.air.x, vael.air.z), 14), late = clamp((away - 120) / 100, 0, 1), // left behind: it comes after them with great strokes
       fx = Math.sin(vael.heading), fz = Math.cos(vael.heading);
@@ -188,9 +193,9 @@ export class Tyrant {
       const sway = Math.sin(this.turn);
       p.update({ at: spot(64 + 10 * Math.cos(this.turn * 1.3), sway * 50, 14 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62 + 48 * late, grip: 26 + 24 * late }, time, dt);
       this.mind.tell('stalk', dt);
-      if (this.rest < 0 && away < 190) {
-        const next = (['plume', 'charge', 'gale'] as const).filter((m) => m !== this.before);
-        this.before = next[Math.floor(Math.random() * next.length)]!;
+      // It never strikes from behind: on the way to its place in front it would fly right through the player
+      if (this.rest < 0 && away < 190 && (p.at.x - q.x) * fx + (p.at.z - q.z) * fz > 25) {
+        this.before = this.draw();
         this.side = sway > 0 ? 1 : -1;
         this.begin(this.before);
         this.strokes = this.who.vigour < ANGRY ? 2 : 1;
@@ -203,7 +208,7 @@ export class Tyrant {
       case 'plume':
         // It rears up in the player's way, turns its throat on them and sweeps a fan of fire from one side to the other
         this.mind.tell(acts ? 'breathe' : 'warn', dt);
-        p.update({ at: spot(52 - 10 * share, this.side * lerp(24, -18, share), 10), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 60, grip: 34 }, time, dt);
+        p.update({ at: spot(52 - 10 * share, this.side * lerp(24, -18, share), 18), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 60, grip: 34 }, time, dt);
         this.point(vael);
         if (since >= GLARE && since - dt < GLARE) this.dragon.act(this.side > 0 ? 'sweep_left' : 'sweep_right');
         break;
@@ -224,7 +229,7 @@ export class Tyrant {
       case 'gale': {
         // Upright on the air: both wings go up, hang there, and every time they come down a wall of wind follows
         this.mind.tell(acts ? 'peel' : 'stalk', dt);
-        p.update({ at: spot(48, this.side * 10, 8), going: going.multiplyScalar(0.96), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 58, grip: 34 }, time, dt);
+        p.update({ at: spot(48, this.side * 10, 17), going: going.multiplyScalar(0.96), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 58, grip: 34 }, time, dt);
         this.beat(dt);
         break;
       }
@@ -235,11 +240,19 @@ export class Tyrant {
       default:
         // Out of breath: it sinks, all but hangs there on slack wings, and its glowing flank lies open
         this.mind.tell('cross', dt);
-        p.update({ at: spot(44, this.side * -14 + Math.sin(since * 1.1) * 6, 6 - 13 * smoothstep(since, 0, 1.6) + Math.sin(since * 1.7) * 3), going, face: Math.atan2(q.x - p.at.x, q.z - p.at.z) + this.side * 1.25, firm: true, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
+        p.update({ at: spot(44, this.side * -14 + Math.sin(since * 1.1) * 6, 16 - 11 * smoothstep(since, 0, 1.6) + Math.sin(since * 1.7) * 3), going, face: Math.atan2(q.x - p.at.x, q.z - p.at.z) + this.side * 1.25, firm: true, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
     }
     if (since < warns + lasts + (this.move === 'gale' ? (this.strokes - 1) * STROKES : 0)) return;
     this.begin(this.spent ? 'prowl' : 'spent');
     this.rest = (this.who.vigour < ANGRY ? 1.2 : 2.2) + Math.random() * 2;
+  }
+
+  /** The next blow. All three come before any comes again, and never the same twice running. */
+  private draw(): Move {
+    if (!this.hand.length) this.hand.push('plume', 'charge', 'gale');
+    const able = this.hand.filter((m) => m !== this.before), next = able[Math.floor(Math.random() * able.length)]!;
+    this.hand.splice(this.hand.indexOf(next), 1);
+    return next;
   }
 
   /** The strokes of a gale, begun with the move and felt each time the wings are down. */
@@ -290,12 +303,13 @@ export class Tyrant {
     this.mind.tell('evade', dt);
     this.rest -= dt;
     if (this.gap <= 0 || this.rest >= 0) return;
-    if (this.gap < 52) {
+    // Only whoever is right behind its tail, and so sees it coming
+    if (this.gap < 52 && front > away * 0.75) {
       this.begin('lash');
       this.side = -this.side;
       this.dragon.act(this.side > 0 ? 'lash_left' : 'lash_right');
       this.news.push({ kind: 'roar', at: p.at });
-    } else if (this.part === 3 && this.gap < 110) {
+    } else if (this.part === 3 && this.gap < 110 && front > away * 0.6) {
       this.begin('gale');
       this.strokes = 1;
       this.news.push({ kind: 'roar', at: p.at });

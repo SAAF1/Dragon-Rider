@@ -90,8 +90,9 @@ describe('the blows of Ignis-Maw', () => {
   const off = (t: Tyrant, q: { x: number; z: number }) => Math.abs(wrap(Math.atan2(q.x - t.puppet.at.x, q.z - t.puppet.at.z) - t.puppet.attitude.heading));
 
   it('faces the player when its fire comes, however fast they both fly', () => {
-    let most = 0, n = 0;
-    battle(120, () => undefined, (t, fight) => { if (t.who.blowing) { n++; most = Math.max(most, off(t, fight.vael.state.position)); } });
+    let most = 0, n = 0, near = 99;
+    battle(240, () => undefined, (t, fight) => { if (t.who.blowing) { n++; most = Math.max(most, off(t, fight.vael.state.position)); near = Math.min(near, t.puppet.at.distanceTo(fight.vael.state.position as THREE.Vector3)); } });
+    expect(near).toBeGreaterThan(18); // and does not fly through them
     expect(n).toBeGreaterThan(30);
     expect(most).toBeLessThan(0.6);
   });
@@ -137,6 +138,23 @@ describe('the blows of Ignis-Maw', () => {
     const near = battle(60, (t) => { t.who.least = 0.33; t.flee(circle, 0.05, []); }, (t, fight) => Object.assign(fight.vael.state.position, t.ahead(-40)));
     expect(near.told).toContain('lash');
     expect(actsOf(near.tyrant).some((a) => a.startsWith('lash'))).toBe(true);
+  });
+
+  it('is hurt far more while it is spent than while it fights, and reels only when it is struck before a blow', () => {
+    const lost = { spent: 0, other: 0 }, from = new Set<string>();
+    let was = 1, move = 'prowl';
+    const n = { spent: 0, other: 0 };
+    battle(150, () => undefined, (t, fight) => {
+      if (t.move === 'reel' && move !== 'reel') from.add(move);
+      const k = t.spent ? 'spent' : 'other';
+      lost[k] += was - t.who.vigour; n[k]++;
+      move = t.move;
+      t.who.vigour = was = 1;
+      fight.bolts.length = 0;
+      fight.bolts.push({ at: { ...t.who.state.position }, going: { x: 0, y: 0, z: 1 }, by: fight.vael, age: 0 });
+    });
+    expect(lost.spent / n.spent).toBeGreaterThan(2 * (lost.other / n.other));
+    for (const m of from) expect(['plume', 'charge', 'gale', 'lash']).toContain(m);
   });
 
   it('tells of every blow a second or more before it falls', () => {
