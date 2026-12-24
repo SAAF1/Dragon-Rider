@@ -445,6 +445,7 @@ def main():
     keep_middle = iv.copy()
     keep_middle[np.abs(iv[:, 0]) < 1e-7, 0] = 0
     f_in = inner.f - inner.f.min()
+    f_in = f_in[~((inner.kind[f_in] == 3) & (jaw[f_in] > 0.5)).all(1)]  # the lower ones have not come through yet
     add(keep_middle, f_in, (tone + 0.01 * np.sin(np.arange(len(iv)))[:, None])[f_in], inner.n, iw, 2)
     add(eye_v, eye_f, eye_uv[eye_f], eye_n, only(len(eye_v), "eye_L"), 2)
     out = {k: np.concatenate(x) for k, x in out.items()}
