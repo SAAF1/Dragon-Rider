@@ -7,7 +7,7 @@ import { pickLod, type Placement } from './assets';
 export const SHADOW_LAYER = 1;
 
 /** Distances where each lower level starts, as multiples of the formation's own radius. */
-const SWITCH_AT = [1.0, 3.4];
+const SWITCH_AT = [1.0, 2.7];
 /** The part of the world inside the sun's shadow map: a ball ahead of the camera. Matches SHADOW_RANGE in atmosphere.ts. */
 const SHADOW_AHEAD = 770;
 const SHADOW_BALL = 1250;

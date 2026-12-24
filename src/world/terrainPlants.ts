@@ -10,10 +10,10 @@ export type PlantRow = [number, number, number, number, number, number, number];
 
 const GLOW = 100;
 const VINES = 12;
-const LIMIT = 7500;
-const SHADOW_LIMIT = 1800;
+const LIMIT = 5600;
+const SHADOW_LIMIT = 1000;
 /** Everything grows within this distance. Beyond it plants thin out, and the rest get a little larger. */
-const FULL = 520;
+const FULL = 460;
 
 /** Atlas rectangle of a card, matching CARDS in pipeline/blender/terrain/plants.py. */
 export function cardRect(card: number): [number, number, number, number] {
@@ -84,12 +84,13 @@ export class PlantCards extends THREE.Group {
     material.positionNode = positionLocal.add(sway);
     // Darker at the root, where the crown shades itself.
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
-    const leaf = image.rgb.mul(look.x).mul(shade);
+    const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
+    const leaf = image.rgb.mul(look.x).mul(shade).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
     material.colorNode = leaf.mul(1.15);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
     const through = pow(max(dot(view, light.sun), 0), 6).mul(0.07);
-    const glow = vec3(0.12, 1.0, 0.86).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(2.6);
+    const glow = vec3(0.12, 1.0, 0.92).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(2.4);
     material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(light.colour).mul(through).add(leaf.mul(bounce(normalWorld, light)).mul(1.3)).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });

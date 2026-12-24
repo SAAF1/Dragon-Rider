@@ -17,9 +17,9 @@ export interface Water {
   update(time: number): void;
 }
 
-const COLUMNS = 6;
+const COLUMNS = 5;
 const LAYERS = 2;
-const ROWS = 26;
+const ROWS = 20;
 
 /** Every waterfall as one mesh of falling sheets, and one set of mist puffs. */
 export function buildFalls(falls: { fall: Fall; at: Placement }[], { sun, colour: sunColour }: Light): Water {

@@ -30,14 +30,15 @@ def formation(name, review):
     lods = s.lods()
     image = Image.fromarray(sculpt.bake(s, lods[0], s.shape.texture))
     image.save(common.PROCESSED / f"terrain_{name}.webp", quality=84, alpha_quality=80, method=6, exact=True)
-    dress(s, lods[0])
+    falls = dress(s, lods[0])
     for o in lods:
         mesh = o.data
         where = np.empty(len(mesh.vertices) * 3, np.float32)
         mesh.vertices.foreach_get("co", where)
-        glow = scatter.cave_mask(where.reshape(-1, 3), s.rows)
+        # Red: grotto light. Green: wet from a waterfall.
+        glow, wet = scatter.cave_mask(where.reshape(-1, 3), s.rows), scatter.wet_mask(where.reshape(-1, 3), falls)
         colour = mesh.color_attributes.new("glow", "FLOAT_COLOR", "POINT")
-        colour.data.foreach_set("color", np.stack([glow, glow, glow, np.ones_like(glow)], 1).ravel())
+        colour.data.foreach_set("color", np.stack([glow, wet, np.zeros_like(glow), np.ones_like(glow)], 1).ravel())
         o.data.materials.clear()
     common.export(lods, name)
     sculpt.log(f"{name}: LODs {[common.triangles(o) for o in lods]}")
@@ -57,11 +58,14 @@ def dress(s, rock):
     falls = []
     for start, degrees, width, drop in s.shape.falls:
         path = scatter.waterfall(s, start, np.radians(degrees), width, drop)
-        falls.append({"width": width, "path": [[x, z, -y] for x, y, z in path]})
+        falls.append({"width": width, "path": path})
+    plants = scatter.clear_water(plants, falls)
+    game = [{"width": f["width"], "path": [[x, z, -y] for x, y, z in f["path"]]} for f in falls]
     # Game axes: (x, y, z) here is (x, z, -y) there.
     rows = [[int(c), *(round(float(v), 1) for v in (x, z, -y, tall)), round(turn), round(float(b), 2)] for c, x, y, z, tall, turn, b in plants]
-    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": falls}, separators=(",", ":")) + "\n")
+    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": game}, separators=(",", ":")) + "\n")
     sculpt.log(f"{name}: {len(rows)} plants, {len(falls)} waterfalls")
+    return falls
 
 
 def redress(name):

@@ -1,6 +1,8 @@
 """Field to mesh to LODs, and the normal and occlusion bake."""
+import hashlib
 import sys
 import time
+from pathlib import Path
 
 import bpy
 import numpy as np
@@ -28,16 +30,20 @@ class Sculpt:
         low, high = self._bounds()
         if shape.floor is not None:
             low[2] = shape.floor - 6 * shape.step
-        self.beds = rock.bedding(rng, low[2], high[2], shape.columnar, slabs=shape.slabs)
+        self.beds = rock.bedding(rng, low[2], high[2], shape.columnar, slabs=shape.slabs,
+                                 turf_from=-1e9 if shape.floor is None else 26.0)
         if not mesh:
             return  # Only the field is wanted, to place plants and water.
         size = np.ceil((high - low) / shape.step).astype(int)
-        grid = rock.fill(low, shape.step, tuple(map(int, size)), self.rows, self.beds, self.seed)
+        grid = self._field(low, size)
         if shape.floor is not None:
             z = low[2] + np.arange(size[2]) * shape.step
             np.maximum(grid, (shape.floor - z).astype(np.float32), out=grid)
+        # Rock cannot stand as a sheet two metres thin: take off every tab and spike narrower than this.
+        width = max(3, int(round(4.6 / shape.step)) | 1)
+        np.maximum(grid, ndimage.minimum_filter(ndimage.maximum_filter(grid, width), width), out=grid)
         # Half a voxel of blur: hard steps in the field would otherwise mesh as staircases.
-        grid = ndimage.gaussian_filter(grid, 0.75)
+        grid = ndimage.gaussian_filter(grid, 0.6)
         grid[[0, -1]] = grid[:, [0, -1]] = grid[:, :, [0, -1]] = 5
         # Fracture can cut chips loose. Drop everything not joined to the main body.
         labels, count = ndimage.label(grid < 0)
@@ -50,12 +56,26 @@ class Sculpt:
         self._occlusion_volumes(grid, low)
         log(f"{name}: grid {tuple(size)}, {len(faces)} triangles sculpted")
 
+    def _field(self, low, size):
+        """The sampled field. Kept in .cache until the masses, the beds or rock.py change."""
+        code = (Path(__file__).with_name("rock.py")).read_bytes()
+        key = hashlib.sha1(code + self.rows.tobytes() + self.beds.tobytes() + low.tobytes() + size.tobytes()).hexdigest()[:16]
+        path = Path(__file__).resolve().parents[3] / ".cache" / "fields" / f"{self.name}.npz"
+        if path.exists():
+            with np.load(path) as kept:
+                if str(kept["key"]) == key:
+                    return kept["grid"].astype(np.float32)
+        grid = rock.fill(low, self.shape.step, tuple(map(int, size)), self.rows, self.beds, self.seed)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(path, key=key, grid=np.clip(grid, -60, 60).astype(np.float16))
+        return grid
+
     def _bounds(self):
         m = self.rows
         low, high = np.full(3, 1e9), np.full(3, -1e9)
         for r in m:
             if r[0] == rock.PRISM:
-                reach = r[10 + rock.RINGS + 2 * rock.SIDES:].max() * r[10:10 + rock.RINGS].max() * 1.12
+                reach = r[-1] * 1.12
                 a = (r[1] - reach + min(r[7], 0), r[2] - reach + min(r[8], 0), r[3])
                 b = (r[1] + reach + max(r[7], 0), r[2] + reach + max(r[8], 0), r[4] + reach * (abs(r[5]) + abs(r[6])))
             elif r[0] == rock.TUBE:

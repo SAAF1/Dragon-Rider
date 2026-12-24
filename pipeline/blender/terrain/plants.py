@@ -57,10 +57,10 @@ CARDS = [
     ("bush_b", "searsia_lucida", "searsia_lucida_a_LOD0", 0, (512, 512, 512, 512)),
     ("bush_c", "searsia_lucida", "searsia_lucida_b_LOD0", 60, (1024, 512, 512, 512)),
     ("bush_d", "shrub_02", "shrub_02_a", 0, (1536, 512, 512, 512)),
-    ("bush_e", "shrub_02", "shrub_02_c", 0, (0, 1024, 512, 512)),
+    ("grass", "grass_medium_01", "*", 0, (0, 1024, 512, 512)),
     ("bush_f", "wild_rooibos_bush", "wild_rooibos_bush_a", 0, (512, 1024, 512, 512)),
     ("fern_a", "fern_02", "fern_02_b", 0, (0, 1536, 512, 512)),
-    ("fern_b", "fern_02", "fern_02_c", 70, (512, 1536, 512, 512)),
+    ("swag", "periwinkle_plant", "swag", 0, (512, 1536, 512, 512)),
     ("vine_a", "periwinkle_plant", None, 0, (1024, 1024, 256, 1024)),
     ("vine_b", "periwinkle_plant", None, 1, (1280, 1024, 256, 1024)),
     ("vine_c", "periwinkle_plant", None, 2, (1536, 1024, 256, 1024)),
@@ -70,38 +70,78 @@ CARDS = [
 
 def _curtain(parts, seed):
     """Strands of creeper hanging in a sheet 1 unit wide and 4 tall, leaves thinning towards the tips."""
-    rng = np.random.default_rng(900 + seed)
-    stem = bpy.data.materials.new("stem")
-    stem.diffuse_color = (0.05, 0.04, 0.02, 1)
-    stem.use_nodes = True
-    stem.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.05, 0.045, 0.02, 1)
-    made = []
+    rng, stem, made = np.random.default_rng(900 + seed), _stem(), []
+    t = np.linspace(0, 1, 40)
     for i in range(6 + seed):
         x, length = rng.uniform(-0.36, 0.36), rng.uniform(1.1, 3.8) if i else 3.85
-        t = np.linspace(0, 1, 40)
         sway = ndimage.gaussian_filter1d(np.cumsum(rng.normal(0, 0.03, 40)), 3)
         path = np.stack([np.clip(x + sway, -0.44, 0.44), rng.uniform(-0.1, 0.1) + sway * 0.4, 4 - t * length], 1)
-        curve = bpy.data.curves.new("strand", "CURVE")
-        curve.dimensions, curve.bevel_depth = "3D", 0.006
-        line = curve.splines.new("POLY")
-        line.points.add(39)
-        line.points.foreach_set("co", np.c_[path, np.ones(40)].ravel())
-        curve.materials.append(stem)
-        strand = bpy.data.objects.new("strand", curve)
-        bpy.context.collection.objects.link(strand)
-        made.append(strand)
-        z = 0.0
-        while z < length:
-            at = np.array([np.interp(z / length, t, path[:, k]) for k in range(3)])
-            leaf = parts[rng.integers(len(parts))].copy()
-            bpy.context.collection.objects.link(leaf)
-            size = rng.uniform(0.35, 0.75) * (1.1 - 0.6 * z / length)
-            leaf.hide_render, leaf.parent = False, None
-            leaf.location, leaf.scale = at, (size,) * 3
-            leaf.rotation_mode = "XYZ"
-            leaf.rotation_euler = (np.radians(rng.uniform(120, 235)), rng.uniform(-0.6, 0.6), rng.uniform(0, 6.28))
-            made.append(leaf)
-            z += rng.uniform(0.012, 0.045) * (1 + z / length)
+        _strand(parts, rng, path, length, lambda s: 1.1 - 0.6 * s, made, stem)
+    return made
+
+
+def _strand(parts, rng, path, length, size, made, stem, thick=0.006):
+    """One creeper along a path of points, with leaves that thin out towards its end."""
+    t = np.linspace(0, 1, len(path))
+    curve = bpy.data.curves.new("strand", "CURVE")
+    curve.dimensions, curve.bevel_depth = "3D", thick
+    line = curve.splines.new("POLY")
+    line.points.add(len(path) - 1)
+    line.points.foreach_set("co", np.c_[path, np.ones(len(path))].ravel())
+    curve.materials.append(stem)
+    strand = bpy.data.objects.new("strand", curve)
+    bpy.context.collection.objects.link(strand)
+    made.append(strand)
+    s = 0.0
+    while s < length:
+        leaf = parts[rng.integers(len(parts))].copy()
+        bpy.context.collection.objects.link(leaf)
+        leaf.hide_render, leaf.parent = False, None
+        leaf.location = [np.interp(s / length, t, path[:, k]) for k in range(3)]
+        leaf.scale = (rng.uniform(0.55, 1.15) * size(s / length),) * 3
+        leaf.rotation_mode = "XYZ"
+        leaf.rotation_euler = (np.radians(rng.uniform(120, 235)), rng.uniform(-0.6, 0.6), rng.uniform(0, 6.28))
+        made.append(leaf)
+        s += rng.uniform(0.012, 0.045) * (1 + s / length)
+
+
+def _stem():
+    stem = bpy.data.materials.new("stem")
+    stem.use_nodes = True
+    stem.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.05, 0.045, 0.02, 1)
+    return stem
+
+
+def _swag(parts):
+    """Creepers slung in loops between two anchor points, 1 wide and 1 tall."""
+    rng, stem, made = np.random.default_rng(55), _stem(), []
+    t = np.linspace(0, 1, 40)
+    for left, right, sag in ((-0.46, 0.44, 0.78), (-0.4, 0.12, 0.42), (-0.05, 0.46, 0.5)):
+        x = left + (right - left) * t
+        path = np.stack([x, rng.uniform(-0.05, 0.05) + 0 * t, 0.99 - sag * (1 - (2 * t - 1) ** 2)], 1)
+        _strand(parts, rng, path, 1.5, lambda s: 0.34, made, stem, 0.0022)
+    for x, drop in ((-0.2, 0.3), (0.2, 0.22), (0.05, 0.4)):
+        z = 0.99 - 0.78 * (1 - (2 * ((x + 0.46) / 0.9) - 1) ** 2)
+        path = np.stack([x + 0 * t, 0 * t, np.maximum(z - drop * t, 0.01)], 1)
+        _strand(parts, rng, path, drop, lambda s: 0.28 * (1.1 - 0.6 * s), made, stem, 0.0018)
+    return made
+
+
+def _sward(parts):
+    """A ragged strip of tall and short tufts, 0.8 wide."""
+    rng = np.random.default_rng(77)
+    made = []
+    for i in range(34):
+        kind = [p for p in parts if ("tall" if i % 3 else "large") in p.name]
+        tuft = kind[rng.integers(len(kind))].copy()
+        bpy.context.collection.objects.link(tuft)
+        tuft.hide_render, tuft.parent = False, None
+        x = rng.uniform(-0.31, 0.31)
+        tuft.location = (x, rng.uniform(-0.1, 0.1), 0)
+        tuft.rotation_mode = "XYZ"
+        tuft.rotation_euler = (0, rng.uniform(-0.15, 0.3), rng.uniform(0, 6.28))
+        tuft.scale = (rng.uniform(1.1, 1.7) * (1.25 - abs(x) * 2),) * 3
+        made.append(tuft)
     return made
 
 
@@ -136,6 +176,14 @@ def photograph(only=None):
                 made = _curtain(parts, view)
                 bpy.context.view_layer.update()
                 centre, side, a, e = Vector((0, 0, 2)), 4.0, 0.0, 0.0
+            elif part == "swag":
+                made = _swag(parts)
+                bpy.context.view_layer.update()
+                centre, side, a, e = Vector((0, 0, 0.5)), 1.0, 0.0, 0.0
+            elif part == "*":
+                made = _sward(parts)
+                bpy.context.view_layer.update()
+                centre, side, a, e = Vector((0, 0, 0.4)), 0.82, 0.0, 0.0
             else:
                 made = []
                 o = bpy.data.objects[part]
@@ -167,8 +215,10 @@ def assemble():
         rgb = np.where(solid[..., None], card[..., :3], card[..., :3][tuple(nearest)])
         # Scans vary in exposure and hue. Pull each towards the plate's damp, slightly olive green.
         grey = rgb.mean(2, keepdims=True)
-        rgb = 0.62 * rgb + 0.38 * grey * np.array([0.92, 1.16, 0.52])
-        rgb *= np.array([0.27, 0.33, 0.16]).mean() / rgb[solid].mean()
+        green = 0.8 if name.startswith("vine") else 0.5  # The creeper scan is full of pink flowers.
+        rgb = (1 - green) * rgb + green * grey * np.array([0.86, 1.12, 0.46])
+        rgb *= (grey / np.percentile(grey[solid], 85) + 0.05) ** -0.3  # Opens up leaves that scanned nearly black.
+        rgb *= np.array([0.36, 0.42, 0.22]).mean() / rgb[solid].mean()
         # Keep a clear border, so mipmaps of neighbouring cards do not touch.
         alpha[:3] = alpha[:, :3] = alpha[:, -3:] = 0
         sheet[y:y + h, x:x + w] = np.concatenate([rgb, alpha], 2)

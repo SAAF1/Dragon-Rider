@@ -2,21 +2,23 @@
 import math
 
 import numpy as np
+from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from . import rock
 from .plants import CARDS
-from .shapes import SHAPES  # noqa: F401  (documents where the settings below are used)
 
 CARD = {name: i for i, (name, *_) in enumerate(CARDS)}
 TREES = [CARD[c] for c in ("tree_a", "tree_b", "tree_c", "tree_d")]
-BUSHES = [CARD[c] for c in ("bush_a", "bush_b", "bush_c", "bush_d", "bush_e", "bush_f")]
-FERNS = [CARD["fern_a"], CARD["fern_b"]]
+BUSHES = [CARD[c] for c in ("bush_a", "bush_b", "bush_c", "bush_d", "bush_f")]
+GRASS = [CARD["grass"]]
+FERNS = [CARD["fern_a"]]
+SWAG = CARD["swag"]
 VINES = [CARD[c] for c in ("vine_a", "vine_b", "vine_c", "vine_d")]
 GLOW = 100  # Added to the card number of a glowing plant.
 
-# How overgrown each formation is: trees, bushes, ferns and vines per 1000 square metres of suitable rock.
-WILD = {"isle": (7, 26, 12, 6), "arch": (7, 30, 12, 6), "stack": (0.12, 2.2, 1.2, 0.5), "spire": (0.5, 2.4, 1.0, 0.4), "arch_sea": (0.3, 2.5, 1, 1)}
+# How overgrown each formation is: trees, bushes, ferns, vines and grass tufts per 1000 square metres of suitable rock.
+WILD = {"isle": (6, 15, 12, 7, 16), "arch": (6, 15, 12, 7, 16), "stack": (0, 0.7, 1.2, 0, 24), "spire": (0.4, 1.6, 1.0, 0.3, 5), "arch_sea": (0.1, 1.5, 1, 0.6, 14)}
 
 
 def _samples(co, no, rng, per_square_metre):
@@ -71,10 +73,12 @@ def plants(sculpt, co, no, seed):
 
     caves = cave_mask(at, sculpt.rows)
     lit = caves < 0.05
-    grow(lit & (up > 0.72), wild[0], TREES, (13, 24), 0.05)
-    grow(lit & (up > 0.5), wild[1], BUSHES, (4, 9), 0.12)
+    grow(lit & (up > 0.72), wild[0], TREES, (17, 40), 0.05)
+    grow(lit & (up > 0.5), wild[1], BUSHES, (3, 7.5) if name.startswith(("isle", "arch_h", "arch_sm")) else (1.8, 4.5), 0.12)
     grow(lit & (up > 0.3), wild[2] + wild[1] * 0.6, FERNS + BUSHES[:3], (2.5, 5.5), 0.15)
-    grow(caves > 0.25, 75, FERNS + BUSHES[3:5], (1.6, 4.5), 0.15, GLOW)
+    grow(lit & (up > 0.55), wild[4], GRASS, (1.6, 3.4), 0.1)
+    # Glowing plants crowd together deep inside a grotto and never spill out over its lip.
+    grow((caves > 0.3) & (clump > -0.05), 260, FERNS + GRASS, (1.6, 5), 0.12, GLOW)
 
     # Creepers hang from rock faces just under a turf edge, and from the undersides of arches.
     turf = at[up > 0.6]
@@ -83,18 +87,41 @@ def plants(sculpt, co, no, seed):
         near, which = cKDTree(turf).query(at, distance_upper_bound=9)
         below = np.isfinite(near)
         below[below] = turf[which[below], 2] > at[below, 2] + 1
-        under = lit & (normal[:, 2] < -0.5) if name.startswith("arch") else np.zeros(len(at), bool)
-        for mask, rate, reach in ((steep & below, wild[3] * 2.2, 1.0), (under, wild[3] * 0.35, 1.3)):
+        under = lit & (normal[:, 2] < -0.5) & (clump > 0.1) if name.startswith("arch") else np.zeros(len(at), bool)
+        for mask, rate, reach in ((steep & below, wild[3] * 2.2, 1.0), (under, wild[3] * 0.55, 1.3)):
             for i in np.flatnonzero(mask & (roll < rate * crowd)):
-                tall = rng.uniform(12, 34) * reach
+                tall = rng.uniform(16, 52) * reach * (0.6 + 0.4 * min(crowd[i], 1.5))
                 out = normal[i] * np.array([1, 1, 0]) * 1.2
                 x, y, z = at[i] + out
                 # Turned to lie along the face.
                 turn = math.degrees(math.atan2(normal[i, 1], normal[i, 0])) + 90 + rng.uniform(-20, 20)
+                if reach > 1.2 and rng.random() < 0.3:  # Loops slung from the arch's underside.
+                    rows.append((SWAG, x, y, z - tall * 0.8, tall, rng.uniform(-25, 25), rng.uniform(0.75, 1.1)))
+                    continue
                 rows.append((VINES[rng.integers(4)], x, y, z - tall + 1.5, tall, turn, rng.uniform(0.75, 1.15)))
     rows = np.array(rows)
     rng.shuffle(rows)
     return rows
+
+
+def _to_falls(points, falls):
+    """Distance from each point to the nearest waterfall, in widths of that fall."""
+    near = np.full(len(points), 1e9)
+    for fall in falls:
+        path = np.array(fall["path"])
+        for a, b in zip(path[:-1], path[1:]):
+            t = np.clip(((points - a) @ (b - a)) / ((b - a) @ (b - a) + 1e-9), 0, 1)
+            near = np.minimum(near, np.linalg.norm(points - a - t[:, None] * (b - a), axis=1) / fall["width"])
+    return near
+
+
+def wet_mask(points, falls):
+    return np.clip(1.9 - _to_falls(points, falls) * 0.85, 0, 1).astype(np.float32)
+
+
+def clear_water(rows, falls):
+    """Pull up whatever grows in a stream or a waterfall."""
+    return rows[_to_falls(rows[:, 1:4], falls) > 0.75]
 
 
 def waterfall(sculpt, start, heading, width, drop):
@@ -136,7 +163,8 @@ def _drop(sculpt, start, heading, width, drop):
             break
         out, level = out + 2, min(ahead, level + 0.2)
         path.append((out, level + 0.6))
-    path = path[-5:]
+    # A stream feeds the lip: keep the last thirty metres of its bed.
+    path = path[-16::3]
     reach, z, swerve = out, level, 0.0
     fallen = 0.0
     while fallen < drop:
@@ -157,4 +185,6 @@ def _drop(sculpt, start, heading, width, drop):
     r = np.array([p[0] for p in path])
     for i in range(len(r) - 2, 0, -1):
         r[i] = max(r[i], r[i + 1] - 7.0)
+    smooth = ndimage.gaussian_filter1d(r, 2.0, mode="nearest")
+    r = np.maximum(smooth, np.where(np.arange(len(r)) < 7, r, r - 0.8))
     return [[round(start[0] + dx * a, 1), round(start[1] + dy * a, 1), round(z, 1)] for a, (_, z) in zip(r, path)], swerve

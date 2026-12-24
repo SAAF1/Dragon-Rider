@@ -83,21 +83,29 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, light: Light): 
   const sharp = pow(shape.abs(), vec3(4));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
-  const broad = triplanar(grain.colour, 34, weight);
-  const broadNormal = triplanar(grain.normal, 34, weight);
+  const broad = triplanar(grain.colour, 64, weight);
+  const broadNormal = triplanar(grain.normal, 64, weight);
   const fine = triplanar(grain.fine, 7, weight);
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
   const drift = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z.mul(0.8)), positionWorld.y.mul(1.4)).div(310)).b;
   const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.z.mul(0.7)), positionWorld.y).div(170)).g;
 
+  // Beds differ in tone, and rain draws long stains down the face.
+  const along = positionWorld.x.add(positionWorld.z.mul(0.83));
+  const band = texture(grain.fine, vec2(along.div(900), positionWorld.y.div(46).add(drift.mul(0.35)))).b;
+  const stain = texture(grain.fine, vec2(along.div(37), positionWorld.y.div(520))).b;
+  const beds = mix(vec3(0.74, 0.77, 0.82), vec3(1.42, 1.31, 1.16), smoothstep(0.38, 0.62, band));
+
   const speckle = mix(float(0.62), float(1.38), fine.value.b);
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(1.12);
+  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.42), smoothstep(0.52, 0.72, stain).mul(0.75))).mul(1.12);
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 
   const height = positionWorld.y.sub(drift.mul(16)).add(4);
-  const damp = float(1).sub(smoothstep(0, 17, height));
+  // Wet at the waterline and wherever a waterfall passes.
+  const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
+  const damp = max(float(1).sub(smoothstep(2, 30, height)), sprayed.mul(0.85));
   const turfFar = texture(grain.turf, positionWorld.xz.div(61)).rgb;
   const turfNear = texture(grain.turf, positionWorld.zx.div(11)).rgb;
   const turf = turfFar.mul(mix(vec3(1), turfNear.mul(6), 0.45));
@@ -115,6 +123,6 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, light: Light): 
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.
   const facing = smoothstep(-0.12, 0.22, dot(normalize(normalWorldGeometry), sun)).mul(smoothstep(0.12, 0.42, occlusion));
   material.normalNode = transformNormalToView(normalize(bumpy.sub(sun.mul(max(dot(bumpy, sun), 0)).mul(float(1).sub(facing)))));
-  material.emissiveNode = material.colorNode.mul(bounce(bumpy, light)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(vertexColor().r).mul(smoothstep(0.45, 0.75, fine.value.b)).mul(0.5));
+  material.emissiveNode = material.colorNode.mul(bounce(bumpy, light)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(pow(vertexColor().r, 1.6)).mul(smoothstep(0.45, 0.75, fine.value.b).mul(1.5).add(0.45)));
   return material;
 }
