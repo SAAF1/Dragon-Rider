@@ -3,6 +3,7 @@ import { attribute } from 'three/tsl';
 import { Buildings, flags, loadKit, mergePieces, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
 import { GROUPS, composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
 import { Folk, type Post, type Round } from './folk';
+import { Goats } from './goats';
 import { Gulls } from './gulls';
 import { LampLight, LAMPS } from './lamps';
 import type { WorldPart } from './index';
@@ -251,7 +252,7 @@ const FRONT: Record<string, number> = { hut: 5.4, longhouse: 10.2, hall: 13.4 };
 const BULKY = new Set(['table', 'bench', 'boat', 'logs', 'laundry', 'crane', 'rack']);
 
 /** Who lives where. Everybody has either a post or a round. */
-function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: Post[]; rounds: Round[]; shelters: THREE.Vector3[] } {
+function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: Post[]; rounds: Round[]; shelters: THREE.Vector3[]; goats: THREE.Vector3[] } {
   const posts: Post[] = [], rounds: Round[] = [], random = rng(5);
   const [great, south] = ['great', 'south'].map((name) => ledges.filter((l) => l.spire === SPIRES[name]));
   const lived = [great![0]!, great![1]!, great![2]!, south![0]!, south![1]!];
@@ -290,7 +291,8 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
       if (solid.every((o) => Math.abs(o.at.y - spot.y) > 2 || Math.hypot(o.at.x - spot.x, o.at.z - spot.z) > o.room)) shelters.push(spot);
     }
   }
-  return { posts, rounds, shelters };
+  const goats = [quay(-7.3, 1.5), quay(-5.3, -1.4), ...[1, 3].flatMap((i) => [0.4, 0.47].map((share, k) => { const l = lived[i]!; return l.point(l.near + (l.far - l.near) * share, 5.4 + k * 0.5); }))];
+  return { posts, rounds, shelters, goats };
 }
 
 /** Where a lantern's flame hangs, from the foot of its post. */
@@ -302,12 +304,12 @@ const WITHIN = 8;
 
 /** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
 export async function buildSkarhold(): Promise<WorldPart> {
-  const [kit, near, houses, props, models] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models()]);
+  const [kit, near, houses, props, models, goat] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models(), Goats.model()]);
   composeGroups(near, props);
   near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();
   object.add(new LampLight());
-  let village: Buildings[] = [], cranes: Cranes, folk: Folk | undefined, gulls: Gulls | undefined;
+  let village: Buildings[] = [], cranes: Cranes, folk: Folk | undefined, herd: Goats | undefined, gulls: Gulls | undefined;
   return {
     object,
     update(camera, time) {
@@ -345,15 +347,16 @@ export async function buildSkarhold(): Promise<WorldPart> {
         const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
         object.add(...village, cranes = new Cranes(near, props, winches.map((i) => i.matrix)), hung, flags(kit, cloth), flags(near, washing, 0, 'line'), smoke(chimneys), LAMPS.halos());
         // Rail posts, lantern posts and ridges of the lower village
-        const { posts, rounds, shelters } = peopleOf([...items, ...quay], ledges);
+        const { posts, rounds, shelters, goats } = peopleOf([...items, ...quay], ledges);
         const perches = [...ledges[0]!.items, ...ledges[1]!.items, ...ledges[2]!.items].flatMap((i) => {
           const top = i.piece === 'rail' ? [-2, 1.27, 0] : i.piece === 'lantern' ? [0, 2.96, 0] : i.piece === 'flagpole' ? [0, 9.58, 0] : i.piece === 'crane' ? [0, 9.75, 9.4] : undefined;
           return top ? [new THREE.Vector3(...(top as [number, number, number])).applyMatrix4(i.matrix)] : [];
         }).filter((p) => posts.every(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) > 1.6));
         object.add(gulls = new Gulls(perches, new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT), 22));
-        object.add(folk = new Folk(models, props, posts, rounds, shelters));
+        object.add(folk = new Folk(models, props, posts, rounds, shelters), herd = new Goats(goat, goats));
       }
       folk?.update(time, camera);
+      herd?.update(time, camera);
       gulls?.update(time, camera);
       for (const part of village) part.update(camera);
       cranes.update(time, camera);

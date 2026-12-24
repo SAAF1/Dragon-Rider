@@ -5,6 +5,8 @@ export interface Solid {
   position: ArrayLike<number>;
   index: ArrayLike<number>;
   matrix: ArrayLike<number>;
+  /** Its matrix changes as time goes by, and is read again. */
+  moves?: boolean;
 }
 
 export interface Contact {
@@ -26,7 +28,7 @@ interface Shape {
   start: Uint32Array;
   items: Uint32Array;
 }
-interface Copy { shape: Shape; m: Float64Array; inverse: Float64Array; stretch: number; x: number; y: number; z: number; radius: number }
+interface Copy { shape: Shape; m: Float64Array; inverse: Float64Array; stretch: number; x: number; y: number; z: number; radius: number; from?: ArrayLike<number> | undefined }
 
 /** The smallest useful box: smaller ones cost memory without saving triangles. */
 const MIN_CELL = 2;
@@ -71,13 +73,22 @@ function invert(m: Float64Array): Float64Array {
   return Float64Array.of(...r, -(r[0]! * x + r[3]! * y + r[6]! * z), -(r[1]! * x + r[4]! * y + r[7]! * z), -(r[2]! * x + r[5]! * y + r[8]! * z));
 }
 
+/** Bring something that moves up to date. */
+function follow(copy: Copy): void {
+  const { m, from } = copy as Required<Copy>, x = from[12]! - m[12]!, y = from[13]! - m[13]!, z = from[14]! - m[14]!;
+  if (!x && !y && !z) return;
+  m.set(from);
+  copy.inverse = invert(m);
+  copy.x += x; copy.y += y; copy.z += z;
+}
+
 /** Answers "how far is the nearest rock?" for points in the world, from the few triangles around each point. */
 export class Collider {
   private readonly copies: Copy[] = [];
 
   constructor(solids: Iterable<Solid>) {
     const shapes = new Map<ArrayLike<number>, Shape>();
-    for (const { position, index, matrix } of solids) {
+    for (const { position, index, matrix, moves } of solids) {
       let shape = shapes.get(position);
       if (!shape) shapes.set(position, shape = makeShape(position, index));
       const m = Float64Array.from(matrix);
@@ -88,7 +99,7 @@ export class Collider {
       const stretch = Math.max(...[0, 1, 2].map((r) => Math.hypot(inverse[r]!, inverse[r + 3]!, inverse[r + 6]!)));
       const widest = Math.max(...[0, 4, 8].map((c) => Math.hypot(m[c]!, m[c + 1]!, m[c + 2]!)));
       this.copies.push({
-        shape, m, inverse, stretch,
+        from: moves ? matrix : undefined, shape, m, inverse, stretch,
         x: m[0]! * cx + m[4]! * cy + m[8]! * cz + m[12]!, y: m[1]! * cx + m[5]! * cy + m[9]! * cz + m[13]!, z: m[2]! * cx + m[6]! * cy + m[10]! * cz + m[14]!,
         radius: Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2 * widest,
       });
@@ -100,6 +111,7 @@ export class Collider {
     best = reach;
     found = false;
     for (const copy of this.copies) {
+      if (copy.from) follow(copy);
       const dx = p.x - copy.x, dy = p.y - copy.y, dz = p.z - copy.z, near = copy.radius + reach;
       if (dx * dx + dy * dy + dz * dz < near * near) search(copy, p, reach);
     }

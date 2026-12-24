@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { Buildings, fireMaterial, flags, loadKit, placed, Surveyor, windTime, type Placed } from './architecture';
 import { loadAsset } from './assets';
-import { COURT } from './clearings';
 import { Stabled, type Bed } from './stabled';
 import { buildCourt, COURT as ARENA } from './court';
 import { swaying } from './dressing';
@@ -129,19 +128,22 @@ export function courtPrints(): { print: { inverse: THREE.Matrix4; low: THREE.Vec
 /** What fills each bay of the row, from the court's left to its right. */
 const BAYS = ['stall', 'stall', 'mess', 'mess', 'forge'] as const;
 const BAY = 7;
+/** The row stands at the back of the amphitheatre's floor, before the lowest seats, and looks out over it at the rings. */
+const ROW = new THREE.Matrix4().setPosition(COURT_AT.x, COURT_AT.y, COURT_AT.z - 22.5);
 
-/** Everything on the court, in its own metres: x along the buildings, z out to the open side. */
-function courtyard() {
+/** Everything on the court, in metres from the middle of the row's front: x along the buildings, z out to the open side. Its scenes play round the
+ * middle of the floor, so nobody works or walks within 12 m of (0, 26.5). */
+export function courtyard() {
   const at = (piece: string, x: number, z: number, degrees = 0, y = 0, mirror = false): Placed => {
     const p = placed(piece, v(x, y, z), THREE.MathUtils.degToRad(degrees), mirror ? [-1, 1, 1] : 1);
-    return { piece, matrix: COURT.clone().multiply(p.matrix) };
+    return { piece, matrix: ROW.clone().multiply(p.matrix) };
   };
   const bay = (i: number) => (i - 2) * BAY, half = (BAYS.length * BAY) / 2;
-  const stone = [at('court', 0, 0), ...BAYS.flatMap((fill, i) => [at('bay', bay(i), 0), at(fill, bay(i), 0)]), at('side_wall', half, 0), at('side_wall', -half, 0, 0, 0, true)];
+  const stone = [...BAYS.flatMap((fill, i) => [at('bay', bay(i), 0), at(fill, bay(i), 0)]), at('side_wall', half, 0), at('side_wall', -half, 0, 0, 0, true)];
   const cloth: Placed[] = [], lights: { at: THREE.Vector3; strength: number }[] = [], fires: { at: THREE.Vector3; size: number }[] = [];
-  const spot = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(COURT);
+  const spot = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(ROW);
   for (let i = 0; i <= BAYS.length; i++) cloth.push(at('pennon', bay(i) - BAY / 2, 0.62, 0, 7.55));
-  for (const [x, z] of [[-10.5, 1.6], [-3.5, 1.6], [3.5, 1.6], [10.5, 1.6], [-15, 24], [15, 24], [-5.4, 33.5], [5.4, 33.5]] as const) {
+  for (const [x, z] of [[-10.5, 1.6], [-3.5, 1.6], [3.5, 1.6], [10.5, 1.6], [-21, 24], [21, 24]] as const) {
     stone.push(at('standard', x, z));
     lights.push({ at: spot(x, 2.35, z), strength: 7 });
     fires.push({ at: spot(x, 1.82, z), size: 0.16 });
@@ -151,16 +153,16 @@ function courtyard() {
   const stands = [at('stand', 13.4, 2.6, 25), at('stand', 17.4, 3.4, -20), at('stand', -13.9, 2.2, 5)];
   const props = [at('barrels', 18.2, 0.4, 0), at('BUCKET', -9.9, -1.4, 0), at('BUCKET', -16.4, 0.9, 40), at('TUB', -6.1, 1.2, 0), at('STOOL', 11.6, -2.6, 0), at('CRATE', 7.6 + 3.1, -5.2, 10), at('CHEST', 16.4, -8.1, 180), at('BASKET', -10.7, -7.7, 30), at('BARREL', 2.6 + 0.4, -7.9, 0), at('BARREL', 3.0, -7.0, 90)];
 
-  const facing = (degrees: number) => Math.PI / 2 + THREE.MathUtils.degToRad(degrees);
+  const facing = THREE.MathUtils.degToRad;
   const post = (x: number, z: number, degrees: number, clip: string, more: Partial<Post> = {}): Post => ({ at: spot(x, 0, z), heading: facing(degrees), clip, ...more });
   const posts: Post[] = [
     post(bay(0) - 0.9, -2.9, 200, 'gut'), post(-13.9, 3.0, 185, 'gut'), post(bay(2) - 0.95, -3.4, 90, 'sit_talk'), post(bay(2) + 0.95, -3.2, -90, 'sit'), post(bay(3) + 0.95, -5.1, -90, 'sit_talk'),
-    post(bay(4) + 1.35, -3.3, 180, 'hammer', { holds: 'mallet' }), post(bay(4) - 0.6, -5.7, 185, 'gut'), post(5.2, 6.4, 40, 'talk'), post(6.1, 7.3, 220, 'listen'), post(17.0, 2.6, 160, 'gut'), post(-7.4, 30.2, 8, 'idle'),
+    post(bay(4) + 1.35, -3.3, 180, 'hammer', { holds: 'mallet' }), post(bay(4) - 0.6, -5.7, 185, 'gut'), post(5.2, 6.4, 40, 'talk'), post(6.1, 7.3, 220, 'listen'), post(17.0, 2.6, 160, 'gut'), post(-22.6, 32, 20, 'idle'),
   ];
   const rounds: Round[] = [
     { way: [spot(-9.8, 0, -2.2), spot(-9.4, 0, 2.6), spot(-12.6, 0, 3.6), spot(-15.9, 0, 1.8), spot(-16.2, 0, -1.6)], holds: 'bucket', rest: 6 },
     { way: [spot(9.6, 0, -2.4), spot(8.6, 0, 3.2), spot(0, 0, 4.4), spot(-1.7, 0, 0.6)], holds: 'crate', rest: 7 },
-    { way: [spot(-12, 0, 9), spot(-14, 0, 20), spot(-9, 0, 30), spot(6, 0, 31), spot(13, 0, 21)], rest: 9 },
+    { way: [spot(-15, 0, 9), spot(-19, 0, 20), spot(-19.5, 0, 31), spot(-15, 0, 40), spot(-9.5, 0, 46)], rest: 9 },
   ];
   // One sleeps rolled up, the other lies with its head towards the court
   const beds: Bed[] = [{ at: spot(bay(0) + 0.2, 0.2, -5.4), heading: facing(50), asleep: true }, { at: spot(bay(1), 0.2, -5.2), heading: facing(-14), asleep: false }];
