@@ -99,16 +99,21 @@ export class StoryHud {
     return this.queue.length + (this.lineLeft > 0 ? 1 : 0);
   }
 
+  /** Who is speaking, as in names.*, or nobody. */
+  speaker = '';
+
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
       this.speech.hidden = !next;
+      this.speaker = '';
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
         this.speech.replaceChildren(el('b', '', who), el('span', '', next));
         this.lineLeft = lineSeconds(t(next));
+        this.speaker = who.slice(who.indexOf('.') + 1);
       }
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();

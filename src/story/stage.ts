@@ -47,8 +47,8 @@ export interface StageParts {
 }
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
-export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number }
-export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32);
+export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number; /** How much the mist round it glows, 1 by itself. */ haze?: number }
+export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
 
 const BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
@@ -434,6 +434,34 @@ export class Stage {
     this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
   }
 
+  /**
+   * Film people who talk: whoever speaks is seen close, first from one side and then from the other, and the rest look at them. cast: who stands
+   * where, by the name under which they speak.
+   */
+  converse(cast: Readonly<Record<string, string>>, lamp: number, wide?: () => void): void {
+    const { speaker, left } = this.hud, who = cast[speaker];
+    if (!who) return wide?.();
+    const kael = who === 'kael', figure = this.folk.find((f) => f.object.name === who), face = kael ? this.hero.figure.face(new THREE.Vector3()) : this.face(who);
+    if (!kael && !figure) return;
+    const heading = kael ? this.hero.heading : figure!.object.rotation.y, side = left % 2 ? 1 : -1;
+    if (!kael) this.hero.gaze = face;
+    this.film(`${speaker}${left}`, face, { turn: heading + side * 0.5, up: -0.03, far: left % 3 ? 1.5 : 2.1, fov: 30, aside: side * 0.16, lamp });
+    for (const f of this.folk) if (f.object.visible && f.playing !== 'horn') f.play(f === figure ? 'talk' : 'listen', { fade: 0.4 });
+  }
+
+  /** The face of somebody on stage. */
+  face(who: string): THREE.Vector3 {
+    const figure = this.folk.find((f) => f.object.name === who)?.object, head = figure?.getObjectByName('head');
+    figure?.updateWorldMatrix(true, true);
+    return head ? new THREE.Vector3(0, 0.08, 0.06).applyMatrix4(head.matrixWorld) : this.hero.middle.clone();
+  }
+
+  /** Back to the player's own view. */
+  cutBack(): void {
+    this.hero.camera.shot = this.hero.gaze = this.hero.still = undefined;
+    this.filmed = '';
+  }
+
   /** Somebody who is on stage starts something else. */
   has(who: string, clip: string): void {
     this.folk.find((f) => f.object.name === who)?.play(clip);
@@ -442,12 +470,14 @@ export class Stage {
   private cuts = 0;
 
   private filmed = '';
+  /** The lamp that lights the face in a film shot. */
+  private key?: Glow | undefined;
 
   /**
    * A shot of a film. subject is what it is about, turn the side to look from (a heading, from the subject to the camera), up and far in metres, fov the lens.
    * Asking again with the same name changes nothing, so scenes may ask on every step. It cuts, unless glide is set.
    */
-  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number }): void {
+  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0, lamp = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number; /** Strength of a warm light on the subject, from beside the camera. */ lamp?: number }): void {
     const { camera } = this.hero;
     if (this.filmed === name && camera.shot) return;
     this.filmed = name;
@@ -457,6 +487,9 @@ export class Stage {
     const share = this.solids.sweep(subject, from, 0.3);
     if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.3));
     camera.shot = { from, at, fov, push, cut: !glide };
+    const side = turn + (aside > 0 ? -0.95 : 0.95);
+    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.02 } : undefined;
+    this.snap ||= !glide;
   }
 
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
@@ -511,6 +544,7 @@ export class Stage {
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
     this.sparks.update(dt);
+    for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
     this.flames.begin(time);
     if (this.torch.visible) {
       const tip = this.torch.tip(way);
@@ -620,15 +654,15 @@ export class Stage {
     this.columns.update(this.time);
     this.grotto.update(this.time);
     this.porch.update(this.time);
-    for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
+    for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     // The fight's own fires hold the light
     if (this.raid) {
       near.haze.value = 1;
       return void (this.snap = true);
     }
-    let glow = this.glow;
-    near.haze.value = 1;
+    let glow = this.hero.camera.shot && this.key ? this.key : this.glow;
+    near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
       glow = { at: torch.tip(v).setY(v.y + 0.12), colour: FLAME, strength: 6.5 * flicker + this.flare * 12, size: 0.5 };

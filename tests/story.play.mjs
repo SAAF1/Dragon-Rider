@@ -167,6 +167,8 @@ const LEGS = {
   },
   async tithe({ page, hold, watch, check, picture }) {
     await picture('tithe_evening');
+    await watch(3, (n) => n.left === 2);
+    for (const name of ['villager', 'halvard']) { await watch(8, (n) => n.speaker === name); await watch(0.8); await picture(`tithe_${name}`); }
     let s = await watch(90, (n) => n.step === 3, () => page.keyboard.press('KeyE'));
     check(s.step === 3, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
     s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
@@ -315,10 +317,13 @@ const LEGS = {
     await hold();
     await watch(3);
     await picture('horn_deck');
+    for (const name of ['halvard', 'kael']) { await watch(12, (n) => n.speaker === name); await watch(1); await picture(`horn_${name}`); }
     s = await watch(60, (n) => n.step > 3);
     check(s.step === 4, 'hears Halvard out');
     await hold();
     await watch(1.6);
+    await picture('horn_blown');
+    await watch(2.2);
     await picture('horn_roar');
     s = await watch(10, (n) => n.phase === 'over');
     check(s.phase === 'over', 'the story so far ends');
