@@ -14,7 +14,6 @@ type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
-/** tint makes a drake of another colour out of the same hide. */
 export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
