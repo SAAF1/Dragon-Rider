@@ -65,7 +65,22 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  private constructor(name: string, model: THREE.Group, hero = true) {
+  /** Several wild ones of another colour and build that share one model. They are never drawn at the finest level. */
+  static async wild(name: string, count: number, tint: THREE.Color, stage: Stage): Promise<Dragon[]> {
+    const { scene } = await loadAsset(name);
+    return Array.from({ length: count }, () => {
+      const dragon = new Dragon(name, clone(scene) as THREE.Group, false, tint);
+      dragon.build = stage;
+      dragon.finest = 1;
+      return dragon;
+    });
+  }
+
+  /** Its build in flight, and the finest level of detail it is worth. */
+  private build: Stage = 'tier_1_scout';
+  finest = 0;
+
+  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -103,7 +118,7 @@ export class Dragon implements WorldPart {
       node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
       if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
@@ -182,7 +197,7 @@ export class Dragon implements WorldPart {
     if (!this.body) {
       this.place(undefined, undefined, true);
       this.object.visible = true;
-      this.grow('tier_1_scout');
+      this.grow(this.build);
       this.body = new FlyingBody();
     }
     this.pose(this.body.update(motion, dt));
@@ -217,7 +232,7 @@ export class Dragon implements WorldPart {
       this.object.visible = true;
       this.age = -1;
       this.storm.value = 0;
-      this.levels.forEach((node, i) => { node.visible = i === 0; });
+      this.levels.forEach((node, i) => { node.visible = i === this.finest; });
     }
     if (this.age !== grown) this.between('stage_0_hatchling', 'tier_1_scout', grown, size);
     this.age = grown;
@@ -244,7 +259,7 @@ export class Dragon implements WorldPart {
   }
 
   private chooseLevel(camera: THREE.Camera): void {
-    const level = pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x, LOD_AT);
+    const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x / (this.finest ? 0.8 : 1), LOD_AT));
     this.levels.forEach((node, i) => { node.visible = i === level; });
   }
 }
