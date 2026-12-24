@@ -85,13 +85,22 @@ class Graft:
         """1 where a point belongs to the skull, 0 on the neck. Horns and ears belong to the skull however far back they reach."""
         base = self.place(np.array([[0, 0.06, 0.10]]))[0]
         skull = smoothstep(-0.16, 0.10, (p - base) @ np.array([0, -0.94, 0.34]))
+        return np.maximum(skull, self.along_lines(p, self.notes["horns"], 0.035, 0.055))
+
+    def horn(self, p):
+        """1 on the first line of "horns", which is the big horn itself. The rest are ears and spikes."""
+        return self.along_lines(p, self.notes["horns"][:1], 0.028, 0.036)
+
+    def along_lines(self, p, lines, full, none):
+        """1 within one distance of the lines (in the sculpt's own units), fading to 0 at the other."""
+        near = np.zeros(len(p))
         raw = (np.abs(p) * [1, 0, 0] + p * [0, 1, 1] - self.eye_to) / self.scale + self.eye * [0, 1, 1]
-        for line in self.notes["horns"]:
+        for line in lines:
             line = np.array(line)
             a, d = line[:-1], np.diff(line, axis=0)
             u = np.clip(((raw[:, None] - a) * d).sum(2) / (d * d).sum(1), 0, 1)
-            skull = np.maximum(skull, smoothstep(0.055, 0.035, np.linalg.norm(raw[:, None] - a - u[..., None] * d, axis=2).min(1)))
-        return skull
+            near = np.maximum(near, smoothstep(none, full, np.linalg.norm(raw[:, None] - a - u[..., None] * d, axis=2).min(1)))
+        return near
 
     def jaw(self, p, lower):
         """How much each point follows the lower jaw. lower says which side of the lips it is on."""
@@ -120,21 +129,23 @@ class Graft:
     def on_lips(self, v):
         return (v[:, 1] <= self.corner[0] + 1e-3) & (np.abs(self.above_lips(v)) < 1.5e-3)
 
+    def lower_side(self, v, f):
+        """1 for points of the split head that lie on the jaw's side of the lips, going by the triangles around them."""
+        height, total = self.above_lips(v[f].mean(1)), np.zeros(len(v))
+        for i in range(3):
+            np.add.at(total, f[:, i], height)
+        return (total < 0).astype(float)
+
     def rims(self, v, f):
         """The upper and lower lip of the half head: vertex numbers from the corner of the mouth to the front."""
         edge = np.sort(f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
         edge, count = np.unique(edge, axis=0, return_counts=True)
         edge = edge[count == 1]
         rim = np.unique(edge[(np.abs(self.above_lips(v)[edge]) < 0.02).all(1) & (v[edge][:, :, 1] < self.corner[0] + 0.02).all(1) & (v[edge][:, :, 0] > 0).any(1)])
-        height = self.above_lips(v[f].mean(1))
-        total, n = np.zeros(len(v)), np.zeros(len(v))
-        for i in range(3):
-            np.add.at(total, f[:, i], height)
-            np.add.at(n, f[:, i], 1)
-        side = total / np.maximum(n, 1)
+        lower = self.lower_side(v, f)[rim] > 0.5
         ends = rim[v[rim, 1].argmax()]
         order = lambda ids: ids[np.argsort(-v[ids, 1] + 1e-3 * (0.2 - v[ids, 0]) + np.where(v[ids, 0] < 0.3 * v[rim, 0].max(), 0.05 - 0.2 * v[ids, 0], 0))]
-        return [np.r_[ends, order(rim[(side[rim] > 0) == upper][rim[(side[rim] > 0) == upper] != ends])] for upper in (True, False)]
+        return [np.r_[ends, order(rim[(lower == side) & (rim != ends)])] for side in (False, True)]
 
     def inside(self, v, f):
         """Gums, palate, floor and back wall of the mouth, teeth and a tongue, for the half head."""

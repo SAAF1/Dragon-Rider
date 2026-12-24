@@ -32,10 +32,12 @@ import dragon_skin as skin
 from build_dragon import log
 from dragon_rig import STAGES
 from dragon_traces import VAEL
+from head_graft import LAP, Graft, around, leaning
 from sculpt_fit import Fit, oriented
 
 LENGTH_M = 10.0     # rough size the sculpt is brought to for fitting; the fit finds the real scale
 TARGET = 29000      # triangles for one side
+HEAD_TARGET = 7600  # of which a separately sculpted head gets this many
 THIN = (0.035, 0.10)  # wing skin lets the most light through below the first thickness and none above the second, in metres
 
 
@@ -77,6 +79,9 @@ def welded(v, f):
     """Texture seams split vertices. Join them again, so smoothing can cross the seams. Returns the new index of each vertex."""
     _, first, index = np.unique(np.round(v, 6), axis=0, return_index=True, return_inverse=True)
     return first, index.ravel()
+
+
+smoothstep = skin.smoothstep
 
 
 def bits(f, count):
@@ -146,10 +151,14 @@ def scatter(v, f, count, seed=0):
     return i, share, np.einsum("ij,ijk->ik", share, v[f[i]]), cross[i] / np.maximum(area[i], 1e-12)[:, None]
 
 
+SIZE, WAY, ARM, SCUTE, HORN, CLAW, ALONG, OWN, MOUTH, TOOTH = 0, slice(1, 4), 4, 5, 6, 7, 8, 9, 10, 11
+
+
 def skin_hints(dragon, half):
-    """What the template knows about its skin at each point of one side: scale size and direction, bare skin, belly plates, horn, claw, and how near the tip."""
+    """What the painter should know at each point of one side: scale size and direction, bare skin, belly plates, horn, claw, how near the tip,
+    and, for a separately sculpted head, whether to use the sculpt's own colours, the inside of the mouth, and teeth."""
     v, field = half["v"], build.surface_fields(dragon, half)
-    return v, np.c_[skin.Scales.size(dragon, v), skin.Scales.direction(dragon, v), field["arm"], field["scute"], half["kind_v"] == 1, half["kind_v"] == 2, half["along"]]
+    return v, np.c_[skin.Scales.size(dragon, v), skin.Scales.direction(dragon, v), field["arm"], field["scute"], half["kind_v"] == 1, half["kind_v"] == 2, half["along"], np.zeros((len(v), 3))]
 
 
 def fitted(rig, data, v, f, marks, hints):
@@ -189,11 +198,11 @@ def one_side(v, f):
     return obj
 
 
-def reduced(obj, target):
+def reduced(obj, target, keep=lambda v: v[:, 0] == 0):
     bpy.context.view_layer.objects.active = obj
-    keep = obj.vertex_groups.new(name="middle")
+    group = obj.vertex_groups.new(name="middle")
     v, f = build.arrays(obj)
-    keep.add(np.flatnonzero(v[:, 0] == 0).tolist(), 1.0, "REPLACE")
+    group.add(np.flatnonzero(keep(v)).tolist(), 1.0, "REPLACE")
     mod = obj.modifiers.new("cut", "DECIMATE")
     mod.ratio = min(1, target / len(f))
     mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = "middle", True, 0.5
@@ -241,6 +250,72 @@ def part_skins(v, n, f, wing, least, rounds=30):
         v += push[:, None] * n * 0.6
     log(f"{first:.1%} of the wing had crossed over to the wrong side, now {np.mean(there & (apart < 0)):.2%}")
     return v
+
+
+def without(obj, faces):
+    """Delete the marked triangles."""
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    mesh.faces.ensure_lookup_table()
+    bmesh.ops.delete(mesh, geom=[mesh.faces[i] for i in np.flatnonzero(faces)], context="FACES")
+    mesh.to_mesh(obj.data)
+    mesh.free()
+
+
+def new_head(path, notes, sculpt, rig, joints, rest, wf, w, growth, hints):
+    """Swap the sculpt's own head for one sculpted by itself (head_graft.py).
+
+    Returns which of the body's vertices are gone, the new head at full detail, and its light half with everything the body has.
+    """
+    col, graft = rig.column, Graft(json.loads(notes.read_text()), joints, rig.column)
+    obj = load(path)
+    drop_lining(obj)
+    drop_crumbs(obj)
+    v, f = build.arrays(obj)
+    first, index = welded(v, f)
+    limb = w[:, [i for b, i in col.items() if b.startswith(("wing_", "leg_"))]].sum(1)
+    v, colours = graft.meet(graft.place(v[first]), rest[limb < 0.3]), vertex_colours(obj)[first]
+    obj.data.vertices.foreach_set("co", v[index].ravel())
+    f = index[f]
+    spare = (graft.past(v) < -LAP)[f].any(1)
+    without(obj, spare)
+    f = f[~spare]
+    n = build.vertex_normals(v, f)
+    gone = (limb < 0.5) & (graft.past(rest) > 0)
+    without(sculpt, gone[wf].any(1))
+    known = np.flatnonzero((limb < 0.3) & (graft.past(rest) > -0.4))
+    known = known[np.unique(np.round(rest[known] / 0.03).astype(int), axis=0, return_index=True)[1]]
+
+    half = one_side(v, f)
+    mesh = bmesh.new()
+    mesh.from_mesh(half.data)
+    graft.open_lips(mesh)
+    mesh.to_mesh(half.data)
+    mesh.free()
+    lv, lf = reduced(half, HEAD_TARGET, lambda v: (v[:, 0] == 0) | graft.on_lips(v))
+    bpy.data.objects.remove(half)
+    inner = graft.inside(lv, lf)
+    ln = np.r_[n[cKDTree(oriented(v, n)).query(oriented(lv, build.vertex_normals(lv, lf)))[1]], inner.n]
+    lower, count = np.r_[graft.lower_side(lv, lf), inner.lower], len(lv)
+    lv, lf = np.r_[lv, inner.v], np.r_[lf, inner.f]
+    lw = around(rest[known], w[known], lv)
+    lw[:, col["head"]] += lw[:, col["jaw"]]
+    lw[:, col["jaw"]] = 0
+    lw *= 1 - graft.stiffness(lv)[:, None]
+    lw[:, col["head"]] += 1 - lw.sum(1)
+    drop = graft.jaw(lv, lower)
+    lw[:, col["jaw"]] = lw[:, col["head"]] * drop
+    lw[:, col["head"]] *= 1 - drop
+    lg = np.c_[leaning(rest[known], growth[known, :-1], lv), np.zeros(len(lv))]
+    lh = around(rest[known], hints[known], lv)
+    skin_v = np.arange(len(lv)) < count
+    lh[:, ARM] = lh[:, HORN] = lh[:, CLAW] = 0
+    lh[:, HORN] = graft.horn(lv) * skin_v
+    lh[:, OWN] = smoothstep(0.02, 0.24, graft.past(lv)) * skin_v
+    lh[count:, MOUTH], lh[count:, TOOTH] = inner.kind != 3, inner.kind == 3
+    eye = find_eye(v, n, colours, graft.place(graft.eye[None])[0], 0.018 * graft.scale)
+    log(f"new head with {count} points, mouth and teeth with {len(lv) - count}")
+    return gone, obj, SimpleNamespace(v=v, colours=colours, f=f), SimpleNamespace(v=lv, f=lf, n=ln, w=lw, g=lg, h=lh), eye
 
 
 def tidy(choice, f, smallest=150):
@@ -474,12 +549,18 @@ def scaly(dragon, v, f, uv, n, hints, size):
 
     scales = skin.Scales(dragon, v, f, size=lambda p: at(p, slice(0, 1))[:, 0], way=way)
     log(f"{len(scales.r)} scales")
-    _, _, _, _, arm, scute, horn, claw, along = hints.T
-    kind = np.where(horn[f].mean(1) > 0.5, 1, np.where(claw[f].mean(1) > 0.5, 2, 0))
+    kind = np.select([hints[f][:, :, k].mean(1) > 0.5 for k in (HORN, CLAW, TOOTH)], (1, 2, 3), 0)
     spine = np.c_[np.zeros(len(v)), dragon.tangent[dragon.tree.query(v[:, 1:3])[1]]]
     nothing, all_of_it = np.zeros(len(v)), np.ones(len(v))
-    fields = {"p": v, "n": n, "along": along, "ao": all_of_it, "head": nothing, "arm": arm, "scute": scute, "arc": dragon.arc_at(v), "arc_way": spine, "mouth": nothing, "lip": nothing}
-    return skin.SkinPainter(dragon, scales).paint({"uv": uv, "kind": kind, **{k: x[f] for k, x in fields.items()}}, size)
+    fields = {"p": v, "n": n, "along": hints[:, ALONG], "ao": all_of_it, "head": nothing, "arm": hints[:, ARM], "scute": hints[:, SCUTE],
+              "arc": dragon.arc_at(v), "arc_way": spine, "mouth": hints[:, MOUTH], "lip": hints[:, MOUTH]}
+    covering, corner = skin.rasterise(uv, size)
+    on = covering >= 0
+    share = np.c_[1 - corner[on].sum(1), corner[on]]
+    own, inner = np.zeros((2, size, size), np.float32)
+    own[on] = (hints[:, OWN][f[covering[on]]] * share).sum(1)
+    inner[on] = (np.maximum(hints[:, MOUTH], hints[:, TOOTH])[f[covering[on]]] * share).sum(1) > 0.5
+    return *skin.SkinPainter(dragon, scales).paint({"uv": uv, "kind": kind, **{k: x[f] for k, x in fields.items()}}, size), *skin.fill_gaps([own, inner], on)
 
 
 def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
@@ -488,11 +569,14 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
     colour, rough, hollow = baked["DIFFUSE"], baked["ROUGHNESS"][..., 1], baked["AO"][..., 1]
     normal = baked["NORMAL"]
     if coat:  # new scales, with the light and dark of the sculpt's own
-        fresh, relief, data = coat
+        fresh, relief, data, own, inner = coat
         grey = colour.mean(2)
         spread = ndimage.gaussian_filter(grey, len(grey) / 85)
-        colour = fresh * np.clip(grey / np.maximum(spread, 0.02), 0.6, 1.6)[..., None] ** 0.7
-        slope = sum(k * (x[..., :2] - 0.5) / np.maximum(x[..., 2:] - 0.5, 0.12) for x, k in ((normal, 1), (relief, 0.9)))
+        detail = np.where(inner > 0.5, 1, np.clip(grey / np.maximum(spread, 0.02), 0.6, 1.6) ** 0.7)
+        colour = skin.mix(fresh * detail[..., None], colour, own)  # a head sculpted by itself brings good colours of its own
+        colour = colour * (1.2 - 0.2 * inner)[..., None]  # plate 1: slate grey, not black, once the game's shade is on it
+        hollow = np.where(inner > 0.5, 0.75, hollow)
+        slope = sum(k[..., None] * (x[..., :2] - 0.5) / np.maximum(x[..., 2:] - 0.5, 0.12) for x, k in ((normal, 1 - inner), (relief, 0.9 - 0.55 * own)))
         normal = np.dstack([slope, np.ones_like(grey)])
         normal = normal / np.linalg.norm(normal, axis=2, keepdims=True) / 2 + 0.5
         rough, hollow = data[..., 1], hollow * data[..., 0]
@@ -510,7 +594,9 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)
         spot, above, noise = blend(v), skin.smoothstep(-0.25, 0.35, blend(n)[:, 2]), skin.Noise()
         rust = skin.smoothstep(0.50, 0.72, noise(spot, 1.6, 3) + 0.25 * (noise(spot * np.float32([3, 0.6, 1]), 6, 3) - 0.5))
-        top = skin.to_srgb(skin.mix(skin.mix(skin.lin("#34343a"), skin.lin("#45454b"), noise(spot, 9, 3)), skin.lin("#6a4130"), 0.7 * rust * (1 - third[on]) ** 2))
+        top = skin.mix(skin.mix(skin.lin("#34343a"), skin.lin("#45454b"), noise(spot, 9, 3)), skin.lin("#6a4130"), 0.7 * rust * (1 - third[on]) ** 2)
+        top = skin.to_srgb(skin.mix(top, skin.lin("#1d1d22"), 0.85 * third[on]))  # struts and the arm are nearly black
+        rough = np.maximum(rough, 0.55 + 0.12 * third)
         detail = np.clip(grey / np.maximum(ndimage.gaussian_filter(grey, 25), 0.02), 0.6, 1.5)[on][:, None]
         colour[on] += above[:, None] * (np.minimum(top * detail, 1) - colour[on])
         colour, = skin.fill_gaps([colour], on)
@@ -588,18 +674,34 @@ def main(name, path):
     near = joints[head] + (dragon.eyeball[0] - rig.bones["head"][0]) * sizes[head]
     eye = find_eye(rest, rn, colours, near, dragon.eyeball[1] * sizes[head])
 
+    head_file, extra_head = path.with_name(f"{name}_head_base.glb"), None
+    if head_file.exists() and "--own-head" not in sys.argv:
+        gone, head_obj, full, extra_head, eye = new_head(head_file, head_file.with_suffix(".marks.json"), sculpt, rig, joints, rest, wf, w, growth, hints)
+        wf = wf[~gone[wf].any(1)]
+        bpy.ops.object.select_all(action="DESELECT")
+        head_obj.select_set(True)
+        sculpt.select_set(True)
+        bpy.context.view_layer.objects.active = sculpt
+        bpy.ops.object.join()
+
     # One light side, with every property taken from the nearest point of the full sculpt
     half = one_side(rest, wf)
-    hv, hf = reduced(half, TARGET)
+    hv, hf = reduced(half, TARGET - (len(extra_head.f) if extra_head else 0))
     bpy.data.objects.remove(half)
     pick = cKDTree(oriented(rest, rn)).query(oriented(hv, build.vertex_normals(hv, hf)))[1]
-    hn, hw, hg = rn[pick].copy(), w[pick], growth[pick]
+    hn, hw, hg, hh, winged = rn[pick].copy(), w[pick], growth[pick], hints[pick], on_wing[pick]
+    hv = np.where(hv[:, :1] == 0, hv, part_skins(hv, hn, hf, winged, 0.012))
+    if extra_head:
+        hf = np.r_[hf, extra_head.f + len(hv)]
+        hv, hn, hw, hg, hh = (np.r_[a, getattr(extra_head, k)] for k, a in (("v", hv), ("n", hn), ("w", hw), ("g", hg), ("h", hh)))
+        left = ~gone
+        wf = np.r_[(np.cumsum(left) - 1)[wf], full.f + left.sum()]
+        rest, colours = np.r_[rest[left], full.v], np.r_[colours[left], full.colours]
     at_middle = hv[:, 0] == 0
     hn[at_middle, 0] = 0
     hn /= np.linalg.norm(hn, axis=1, keepdims=True)
     hw[at_middle] = (hw[at_middle] + hw[at_middle][:, rig.mirror]) / 2
     hw = rig.trimmed(hw)
-    hv[~at_middle] = part_skins(hv, hn, hf, on_wing[pick], 0.012)[~at_middle]
     deep = thickness(rest, wf, hv, hn)
     fingers = hw[:, [i for b, i in col.items() if b.startswith("wing_finger")]].sum(1)
     legs = hw[:, [i for b, i in col.items() if b.startswith("leg_")]].sum(1)  # the wing may rest against a thigh
@@ -621,7 +723,7 @@ def main(name, path):
         low.data.normals_split_custom_set_from_vertices(hn[used].tolist())
         baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours, eye)
         bpy.data.objects.remove(low)
-        coat = None if slot else scaly(dragon, pv, pf, uv, hn[used], hints[pick][used], size)
+        coat = None if slot else scaly(dragon, pv, pf, uv, hn[used], hh[used], size)
         maps.append(paint(baked, uv, pv, pf, hn[used], deep[used], slot, folder, coat))
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
         for k, x in (("v", mv), ("f", mf + start), ("uv", mu), ("n", mn), ("w", np.r_[hw[used], hw[used][~mid][:, rig.mirror]]),
