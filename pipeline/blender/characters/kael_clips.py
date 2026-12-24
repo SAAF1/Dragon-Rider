@@ -1,0 +1,239 @@
+"""Kael's animation clips. Each entry: seconds, whether it loops, the pose over time, and facts the game needs.
+
+Everything plays in place. `speed` is the ground speed in metres per second at which the feet do not slide, and `at` the moment
+something happens (a blow lands, the hook leaves the hand). Clips that do not loop end in the pose they should hold.
+In the ride clips the model's origin is the seat; everywhere else it is the ground between the feet.
+"""
+import numpy as np
+
+from motion import STAND, both, curve
+
+TAU = 2 * np.pi
+IDLE = {"pos": (0.012, 0, -0.012), "hip": (1, 1.5, 3), "spine": (-1, -2, -3), "footL": (0.0, 0.03, 0), "footR": (0.0, -0.05, 0), "stepL": (0, 8), "stepR": (0, 14),
+        **both(hand=(0.095, 0.05, -0.462), wrist=(6, 0)), "shrugL": (0, 0), "shrugR": (0, 0)}
+
+
+def eased(q):
+    return q * q * (3 - 2 * q)
+
+
+def swing(a, b, slope, q):
+    """From a to b, leaving and arriving at a given speed (per unit of q)."""
+    return a * (2 * q ** 3 - 3 * q ** 2 + 1) + b * (3 * q ** 2 - 2 * q ** 3) + slope * ((q ** 3 - 2 * q ** 2 + q) + (q ** 3 - q ** 2))
+
+
+def line(q, *points):
+    """Soft line through (phase, value) points of a cycle."""
+    from scipy.interpolate import PchipInterpolator
+    x, y = np.array(points, float).T
+    return float(PchipInterpolator(np.r_[x - 1, x, x + 1], np.r_[y, y, y])(q % 1))
+
+
+def footfall(q, front, speed, seconds, duty, pitch, lift):
+    """One foot over a cycle that starts when it lands: still on the ground while the body passes, then through the air."""
+    q %= 1
+    back = front - speed * seconds * duty
+    if q < duty:
+        ahead = front + (back - front) * q / duty
+    else:
+        ahead = swing(back, front, -speed * seconds * (1 - duty), (q - duty) / (1 - duty))
+    return ahead, (max(line(q, *lift), 0) if q > duty else 0.0), line(q, *pitch)
+
+
+def walk(seconds=1.0, speed=1.25):
+    def pose(t):
+        q = t / seconds
+        out = {"pos": (0.022 * np.sin(TAU * (q - 0.05)), 0.0, -0.040 - 0.017 * np.cos(2 * TAU * (q - 0.06))),
+               "hip": (3, -3.5 * np.sin(TAU * (q - 0.02)), -7 * np.cos(TAU * q)),
+               "spine": (1 + 1.2 * np.cos(2 * TAU * (q - 0.1)), 3.5 * np.sin(TAU * (q - 0.04)), 13 * np.cos(TAU * (q - 0.02))),
+               "head": (1 + 0.8 * np.cos(2 * TAU * (q - 0.15)), 0.6 * np.sin(TAU * q), 1.2 * np.cos(TAU * q))}
+        for s, shift in (("L", 0), ("R", 0.5)):
+            ahead, up, pitch = footfall(q - shift, 0.335, speed, seconds, 0.62,
+                                        ((0, -17), (0.09, 0), (0.34, 0), (0.50, 20), (0.62, 44), (0.70, 50), (0.84, 12), (0.95, -16)),
+                                        ((0.62, 0), (0.70, 0.045), (0.80, 0.055), (0.90, 0.035), (1.0, 0)))
+            out[f"foot{s}"], out[f"step{s}"], out[f"knee{s}"] = (-0.045, ahead, up), (pitch, 5), (0.08, 1, 0)
+            arm = -np.cos(TAU * (q - shift - 0.03))  # opposite to the leg
+            out[f"hand{s}"] = (0.075 - 0.025 * max(arm, 0), 0.055 + 0.175 * arm, -0.452 + 0.055 * max(arm, 0) + 0.012 * min(arm, 0))
+            out[f"elbow{s}"], out[f"wrist{s}"] = (0.3, -1, 0), (8 - 7 * np.cos(TAU * (q - shift - 0.13)), 0)
+            out[f"shrug{s}"] = (0, 5 * arm)
+            out[f"grip{s}"] = (0.3,)
+        return out
+    return pose
+
+
+def run(seconds=20 / 30, speed=3.9):
+    def pose(t):
+        q = t / seconds
+        out = {"pos": (0.012 * np.sin(TAU * (q - 0.02)), 0.0, -0.062 - 0.042 * np.cos(2 * TAU * (q - 0.14))),
+               "hip": (11, -4 * np.sin(TAU * (q + 0.02)), -11 * np.cos(TAU * (q - 0.02))),
+               "spine": (6 + 2 * np.cos(2 * TAU * (q - 0.2)), 4 * np.sin(TAU * q), 24 * np.cos(TAU * (q - 0.03))),
+               "head": (5 + 1.5 * np.cos(2 * TAU * (q - 0.22)), 0, 2.5 * np.cos(TAU * q))}
+        for s, shift in (("L", 0), ("R", 0.5)):
+            ahead, up, pitch = footfall(q - shift, 0.265, speed, seconds, 0.32,
+                                        ((0, -9), (0.05, 0), (0.15, 2), (0.24, 28), (0.32, 58), (0.44, 88), (0.58, 78), (0.76, 14), (0.92, -8)),
+                                        ((0.32, 0), (0.42, 0.14), (0.56, 0.31), (0.72, 0.24), (0.86, 0.10), (1.0, 0)))
+            out[f"foot{s}"], out[f"step{s}"], out[f"knee{s}"] = (-0.075, ahead, up), (pitch, 2), (0.05, 1, 0.1)
+            arm = -np.cos(TAU * (q - shift - 0.04))
+            out[f"hand{s}"] = (0.075 - 0.065 * arm, 0.115 + 0.20 * arm, -0.245 + 0.085 * arm)
+            out[f"elbow{s}"], out[f"wrist{s}"] = (0.42, -1, -0.25), (4, 6 * arm)
+            out[f"shrug{s}"], out[f"grip{s}"] = (2, 9 * arm), (0.62,)
+        return out
+    return pose
+
+
+def idle():
+    a = {**IDLE, "head": (0, 0, 2)}
+    breath = {"spine": (-3.2, -2.5, -3), **both(shrug=(2.2, -1), hand=(0.10, 0.045, -0.463))}
+    shifted = {**IDLE, "pos": (-0.014, 0.004, -0.014), "hip": (1, -1.5, 2), "spine": (-1, 2, -2), "head": (1, 1, -9)}
+    return curve([(0, a), (1.4, {**a, **breath, "head": (-1, 0, 5)}), (3.0, shifted), (4.4, {**shifted, **breath, "spine": (-3.2, 2.2, -2), "head": (-0.5, 1, -11)}), (6.0, a)],
+                 True, 6.0, lag={"hand": 0.10, "head": 0.05})
+
+
+CROUCH = {"pos": (0, -0.05, -0.23), "hip": (30, 0, 0), "spine": (14, 0, 0), "head": (8, 0, 0), **both(foot=(0, 0, 0), step=(0, 8), hand=(0.16, -0.24, -0.36), wrist=(0, 0), grip=(0.3,))}
+AIR = {"pos": (0, 0, 0.03), "hip": (8, 0, 4), "spine": (4, 0, -8), "head": (6, 0, 0), "hang": (1,),
+       "legL": (0.04, 0.30, -0.56), "legR": (0.05, -0.12, -0.70), "toesL": (22,), "toesR": (40,),
+       "handL": (0.36, 0.12, 0.05), "handR": (0.33, 0.24, -0.04), **both(elbow=(0.5, -0.7, -0.7), grip=(0.2,), shrug=(8, 0), wrist=(-10, 0))}
+FALL = {**AIR, "pos": (0, 0, 0.0), "hip": (12, 0, 3), "spine": (2, 0, -5), "head": (16, 0, 0),
+        "legL": (0.06, 0.17, -0.68), "legR": (0.07, -0.13, -0.66), "handL": (0.41, 0.08, 0.10), "handR": (0.40, 0.14, 0.04)}
+
+
+def jump():
+    stand = {**STAND, **both(hand=(0.095, 0.05, -0.462))}
+    push = {"pos": (0, 0.03, 0.055), "hip": (6, 0, 0), "spine": (-4, 0, 0), "head": (-8, 0, 0), **both(step=(44, 5), hand=(0.13, 0.36, -0.02), shrug=(10, 0))}
+    return curve([(0, stand), (0.15, CROUCH), (0.27, {**stand, **push}), (0.31, {**stand, **push, "hang": (0.0,)}), (0.50, AIR), (0.80, FALL)], False, 0.8, lag={"hand": 0.02})
+
+
+def fall():
+    other = {**FALL, "hip": (13, 2, -2), "spine": (3, -2, 3), "legL": (0.07, 0.10, -0.70), "legR": (0.06, -0.06, -0.69), "handL": (0.40, 0.14, 0.03), "handR": (0.41, 0.06, 0.12)}
+    return curve([(0, FALL), (0.55, other), (1.1, FALL)], True, 1.1, lag={"hand": 0.06})
+
+
+def land():
+    touch = {**STAND, "pos": (0, 0, -0.03), "hip": (10, 0, 0), "spine": (2, 0, 0), "head": (12, 0, 0), **both(foot=(0.02, 0, 0), step=(10, 6), hand=(0.36, 0.14, -0.02), elbow=(0.5, -0.7, -0.6), shrug=(6, 0))}
+    deep = {"pos": (0, -0.07, -0.30), "hip": (36, 0, 0), "spine": (18, 0, 0), "head": (16, 0, 0), **both(step=(0, 6), hand=(0.22, 0.26, -0.32), elbow=(0.5, -0.8, -0.2), shrug=(0, 6))}
+    rise = {"pos": (0, -0.01, -0.06), "hip": (9, 0, 0), "spine": (3, 0, 0), "head": (2, 0, 0), **both(hand=(0.12, 0.10, -0.445), elbow=(0.35, -1, 0))}
+    end = {**STAND, **both(foot=(0.02, 0, 0), step=(0, 6), hand=(0.095, 0.05, -0.462))}
+    return curve([(0, touch), (0.05, {**both(step=(0, 6)), "pos": (0, -0.01, -0.09)}), (0.17, deep), (0.26, {"pos": (0, -0.07, -0.29)}), (0.58, rise), (0.85, end)],
+                 False, 0.85, lag={"hand": 0.04, "head": 0.03})
+
+
+def glide():
+    a = {"pos": (0, 0, 0.0), "hip": (50, 0, 0), "spine": (-6, 0, 0), "head": (12, 0, 0), "hang": (1,), "legL": (0.02, -0.10, -0.74), "legR": (0.0, -0.21, -0.68),
+         "toesL": (52,), "toesR": (56,), **both(knee=(0.1, 1, 0), hand=(0.075, 0.375, -0.17), elbow=(0.75, -0.55, -0.55), aim=(1,), point=(-0.12, 0.92, 0.25), palm=(0, 0.25, -1), grip=(0.95,), shrug=(9, 8))}
+    b = {**a, "pos": (0.02, 0.01, 0.025), "hip": (48, 2.5, 1), "spine": (-7, -1.5, 0), "head": (10, 1, 3), "legL": (0.03, -0.15, -0.72), "legR": (0.01, -0.15, -0.70)}
+    c = {**a, "pos": (-0.02, -0.01, -0.01), "hip": (52, -2.5, -1), "spine": (-5, 1.5, 0), "head": (13, -1, -3), "legL": (0.02, -0.20, -0.69), "legR": (0.0, -0.10, -0.73)}
+    return curve([(0, a), (0.9, b), (1.8, {**a, "legL": (0.02, -0.21, -0.68), "legR": (0.0, -0.10, -0.74)}), (2.7, c), (3.6, a)], True, 3.6, lag={"leg": 0.18, "toes": 0.25, "head": 0.08}, smooth=True)
+
+
+GUARD = {"pos": (0.0, 0.02, -0.075), "hip": (7, 0, -14), "spine": (6, 0, 4), "head": (4, 0, 0), "footL": (0.02, 0.17, 0), "footR": (0.03, -0.17, 0), "stepL": (0, 4), "stepR": (0, 34),
+         "kneeL": (0.1, 1, 0), "kneeR": (0.45, 1, 0), "handR": (0.05, 0.36, -0.10), "elbowR": (0.5, -0.5, -1), "aimR": (1,), "pointR": (-0.15, 0.95, 0.20), "palmR": (-1, -0.1, 0), "gripR": (1,),
+         "handL": (0.10, 0.27, -0.27), "elbowL": (0.6, -0.8, -0.5), "gripL": (0.45,), "wristL": (0, 0)}
+
+
+def torch_idle():
+    b = {**GUARD, "pos": (0.018, 0.03, -0.085), "spine": (4.5, 1, 7), "head": (3, 0, 5), "handR": (0.06, 0.355, -0.085), "handL": (0.11, 0.26, -0.255), **both(shrug=(2, 0))}
+    c = {**GUARD, "pos": (-0.015, 0.012, -0.08), "spine": (6.5, -1, 0), "head": (4, 0, -6), "handR": (0.03, 0.365, -0.09)}
+    return curve([(0, GUARD), (0.9, b), (2.0, c), (2.8, GUARD)], True, 2.8, lag={"hand": 0.09, "head": -0.08})
+
+
+def torch_swing_left():
+    back = {"pos": (-0.035, -0.045, -0.095), "hip": (4, 0, -30), "spine": (0, -4, -30), "head": (4, 0, 2), "handR": (0.33, 0.06, 0.10), "elbowR": (0.4, -0.8, -0.7), "pointR": (0.75, 0.45, 0.45), "palmR": (-0.45, 0.9, 0.0),
+            "handL": (0.0, 0.36, -0.14), "shrugR": (8, -8)}
+    hit = {"pos": (0.03, 0.09, -0.125), "hip": (12, 0, 6), "spine": (10, 2, 16), "head": (5, 0, 4), "handR": (0.05, 0.47, -0.04), "elbowR": (0.7, -0.4, -0.6), "pointR": (-0.1, 1, 0.05), "palmR": (-1, -0.1, 0.0),
+           "handL": (0.18, 0.05, -0.32), "shrugR": (4, 14), "stepR": (16, 28)}
+    past = {"pos": (0.045, 0.10, -0.13), "hip": (13, 0, 20), "spine": (13, 4, 34), "head": (6, 0, 14), "handR": (-0.27, 0.33, -0.14), "elbowR": (0.9, 0.2, -0.5), "pointR": (-0.95, 0.3, -0.1), "palmR": (-0.3, -0.95, 0.0),
+            "handL": (0.23, -0.10, -0.36), "stepR": (24, 26)}
+    return curve([(0, GUARD), (0.20, back), (0.25, back), (0.36, hit), (0.46, past), (0.54, {"spine": (12, 3, 32)}), (0.85, GUARD)], False, 0.85, lag={"hip": -0.02, "head": 0.02, "handL": 0.03})
+
+
+def torch_swing_right():
+    back = {"pos": (0.03, -0.02, -0.10), "hip": (8, 0, 14), "spine": (8, 4, 32), "head": (5, 0, 4), "handR": (-0.25, 0.27, 0.02), "elbowR": (0.9, 0.1, -0.5), "pointR": (-0.85, 0.35, 0.40), "palmR": (-0.35, -0.95, 0.0),
+            "handL": (0.20, 0.0, -0.34), "shrugR": (4, 14)}
+    hit = {"pos": (0.0, 0.07, -0.12), "hip": (11, 0, -12), "spine": (8, -1, -6), "head": (5, 0, -2), "handR": (0.10, 0.475, -0.02), "elbowR": (0.7, -0.3, -0.7), "pointR": (0.0, 1, 0.05), "palmR": (-1, 0.0, 0.0),
+           "handL": (0.10, 0.22, -0.27), "shrugR": (5, 6)}
+    past = {"pos": (-0.04, 0.03, -0.115), "hip": (7, 0, -34), "spine": (4, -5, -32), "head": (5, 0, -14), "handR": (0.40, 0.20, -0.06), "elbowR": (0.4, -0.7, -0.7), "pointR": (0.9, 0.4, 0.0), "palmR": (-0.4, 0.9, 0.0),
+            "handL": (0.02, 0.34, -0.20)}
+    return curve([(0, GUARD), (0.20, back), (0.25, back), (0.36, hit), (0.46, past), (0.54, {"spine": (4, -4, -30)}), (0.85, GUARD)], False, 0.85, lag={"hip": -0.02, "head": 0.02, "handL": 0.03})
+
+
+def stagger():
+    struck = {"pos": (-0.02, -0.09, -0.05), "hip": (-6, -2, -12), "spine": (-17, -5, -20), "head": (14, -4, -14), "handL": (0.34, 0.25, -0.12), "handR": (0.38, 0.10, -0.12), **both(elbow=(0.6, -0.8, -0.4), grip=(0.1,), shrug=(10, 0)),
+              "footR": (0.03, -0.13, 0.07), "stepR": (10, 14)}
+    caught = {"pos": (-0.02, -0.19, -0.13), "hip": (8, -2, -14), "spine": (6, -3, -8), "head": (2, 0, -4), "footR": (0.06, -0.36, 0), "stepR": (4, 22), "stepL": (0, 8), "handL": (0.22, 0.32, -0.25), "handR": (0.30, 0.16, -0.30), **both(shrug=(3, 0))}
+    lift = {"pos": (0.022, -0.05, -0.05), "hip": (6, 1, -4), "spine": (4, 0, -3), "head": (2, 0, 0), "footR": (0.03, -0.19, 0.05), "stepR": (26, 16), "handL": (0.13, 0.14, -0.42), "handR": (0.15, 0.10, -0.42)}
+    return curve([(0, IDLE), (0.13, struck), (0.32, caught), (0.55, {**caught, "pos": (-0.01, -0.17, -0.14), "spine": (9, -2, -6)}), (0.62, {"footR": (0.06, -0.36, 0), "stepR": (18, 22), "pos": (0.0, -0.14, -0.11)}), (0.80, lift),
+                  (0.95, {"footR": IDLE["footR"], "stepR": IDLE["stepR"], "pos": (0.01, -0.02, -0.03)}), (1.2, IDLE)], False, 1.2, lag={"head": 0.045, "hand": 0.03})
+
+
+def reach():
+    ready = {"pos": (0, -0.03, -0.09), "hip": (16, 0, 0), "spine": (6, 0, 4), "head": (20, 0, -4), "handR": (0.10, 0.22, -0.36)}
+    low = {"pos": (0.0, -0.09, -0.28), "hip": (47, 0, 8), "spine": (22, -3, 16), "head": (52, 0, -2), "handR": (0.0, 0.40, -0.27), "elbowR": (0.7, -0.6, -0.2), "aimR": (0.8,), "pointR": (-0.1, 0.85, -0.45), "palmR": (-0.55, -0.35, -0.8), "gripR": (0.05,),
+           "handL": (0.13, -0.02, -0.40), "elbowL": (0.6, -0.8, 0), "shrugR": (0, 12)}
+    taken = {**{k: v for k, v in low.items()}, "gripR": (0.7,), "handR": (0.0, 0.41, -0.275), "head": (50, 0, -3)}
+    up = {"pos": (0.01, -0.02, -0.06), "hip": (10, 0, 2), "spine": (4, 0, 2), "head": (12, 0, -2), "handR": (0.02, 0.30, -0.24), "aimR": (0.4,), "handL": (0.10, 0.05, -0.45), "gripR": (0.7,)}
+    feet = {k: IDLE[k] for k in ("footL", "footR", "stepL", "stepR")}
+    return curve([(0, IDLE), (0.22, {**ready, **feet}), (0.62, low), (0.70, {"gripR": (0.05,)}), (0.84, taken), (0.98, taken), (1.35, up), (1.7, IDLE)], False, 1.7, lag={"head": -0.05, "handR": 0.03})
+
+
+def kneel():
+    start = {**IDLE}
+    step = {"pos": (0.03, 0.05, -0.10), "hip": (8, 0, 0), "spine": (4, 0, 0), "head": (14, 0, 0), "footL": (0.0, 0.20, 0.06), "stepL": (-4, 4), "stepR": (12, 6)}
+    plant = {"pos": (0.02, 0.09, -0.16), "footL": (0.01, 0.36, 0), "stepL": (0, 4), "stepR": (34, 4), "hip": (14, 0, 0), "spine": (6, 0, 0), "handL": (0.10, 0.26, -0.38), "footR": IDLE["footR"]}
+    down = {"pos": (0.015, 0.07, -0.425), "hip": (9, 0, -3), "spine": (12, 0, 4), "head": (26, 0, 0), "footL": (0.01, 0.36, 0), "stepL": (0, 4), "footR": (-0.01, -0.36, 0), "stepR": (72, 0), "kneeR": (0.05, 1, -0.6),
+            "handL": (0.0, 0.37, -0.30), "elbowL": (0.8, -0.7, -0.1), "wristL": (20, 0), "gripL": (0.25,), "handR": (0.10, 0.08, -0.45), "gripR": (0.3,)}
+    slid = {"footR": (-0.01, -0.20, 0.0), "stepR": (62, 2), "pos": (0.02, 0.09, -0.31), "hip": (16, 0, -2), "spine": (8, 0, 2)}
+    return curve([(0, start), (0.22, step), (0.40, plant), (0.66, slid), (0.92, {**down, "pos": (0.015, 0.065, -0.435), "spine": (15, 0, 4)}), (1.25, down)], False, 1.25, lag={"handL": 0.05, "head": 0.03})
+
+
+def hook_throw():
+    ready = {**GUARD, "hip": (3, 0, -20), "handR": (0.12, 0.24, -0.26), "aimR": (0.6,)}
+    wind = {"pos": (-0.05, -0.12, -0.11), "hip": (-3, -3, -44), "spine": (-12, -8, -34), "head": (-14, 0, -4), "handR": (0.28, -0.14, 0.16), "elbowR": (0.8, -0.6, -0.4), "pointR": (0.35, -0.55, 0.75), "palmR": (-0.4, 0.7, 0.6), "aimR": (0.7,),
+            "handL": (0.02, 0.44, 0.10), "gripL": (0.1,), "shrugR": (12, -8), "stepL": (-8, 4)}
+    release = {"pos": (0.02, 0.12, -0.085), "hip": (11, 2, 4), "spine": (8, 4, 20), "head": (-16, 0, 0), "handR": (0.02, 0.34, 0.33), "elbowR": (0.8, 0.0, -0.5), "pointR": (0.0, 0.75, 0.65), "palmR": (-0.1, 0.65, -0.75), "gripR": (0.1,),
+               "handL": (0.20, 0.06, -0.30), "shrugR": (16, 14), "stepL": (0, 4), "stepR": (30, 24)}
+    follow = {"pos": (0.035, 0.15, -0.13), "hip": (19, 2, 16), "spine": (18, 4, 32), "head": (-10, 0, 4), "handR": (-0.12, 0.42, -0.14), "elbowR": (0.9, -0.1, -0.3), "pointR": (-0.4, 0.8, -0.5), "palmR": (-0.6, -0.2, -0.8),
+              "handL": (0.24, -0.10, -0.36), "stepR": (44, 22), "shrugR": (4, 14)}
+    return curve([(0, ready), (0.38, wind), (0.46, wind), (0.62, release), (0.78, follow), (0.90, {"spine": (17, 4, 30)}), (1.35, ready)], False, 1.35, lag={"hip": -0.03, "head": 0.0, "handL": 0.03})
+
+
+SEAT = -0.81
+RIDE = {"pos": (0, 0.03, SEAT), "hip": (16, 0, 0), "spine": (20, 0, 0), "head": (10, 0, 0), "hang": (1,), "world": (1,),
+        **both(leg=(0.30, 0.16, -0.50), knee=(0.75, 1, 0.25), toes=(-14,), hand=(0.036, 0.40, 0.305), elbow=(0.85, -0.6, -0.5), aim=(1,), point=(-0.45, 0.85, -0.25), palm=(-0.45, -0.25, -0.85), grip=(0.95,), shrug=(2, 8))}
+
+
+def ride(change=None, sway=1.0):
+    a = {**RIDE, **(change or {})}
+    moved = lambda **by: {k: tuple(np.add(a[k], v)) for k, v in by.items()}
+    up = {**a, **moved(pos=(0, 0.004, 0.022 * sway), hip=(-3 * sway, 0, 0), spine=(3.5 * sway, 0, 0), head=(-1, 0, 0), legL=(0, 0, -0.018), legR=(0, 0, -0.018))}
+    down = {**a, **moved(pos=(0, -0.004, -0.006 * sway), hip=(2.5 * sway, 0, 0), spine=(-2 * sway, 0, 0), head=(1.5, 0, 0), legL=(0, 0.012, 0.012), legR=(0, 0.012, 0.012))}
+    return curve([(0, a), (0.6, up), (1.2, a), (1.8, down), (2.4, a)], True, 2.4, lag={"spine": 0.08, "head": 0.16, "leg": 0.06}, smooth=True)
+
+
+def lean(side):
+    by = {"pos": (0.035 * side, 0.03, SEAT), "hip": (18, 11 * side, 6 * side), "spine": (20, 15 * side, 9 * side), "head": (10, 9 * side, 20 * side)}
+    inside, outside = ("L", "R") if side > 0 else ("R", "L")
+    by |= {f"leg{inside}": (0.27, 0.10, -0.555), f"leg{outside}": (0.33, 0.21, -0.44), f"elbow{inside}": (0.9, -0.5, -0.8), f"elbow{outside}": (0.9, -0.5, 0.0)}
+    return ride(by, 0.8)
+
+
+CLIPS = {
+    "idle": (6.0, True, idle(), {}),
+    "walk": (1.0, True, walk(), {"speed": 1.25}),
+    "run": (20 / 30, True, run(), {"speed": 3.9}),
+    "jump": (0.8, False, jump(), {"at": 0.29}),
+    "fall": (1.1, True, fall(), {}),
+    "land": (0.85, False, land(), {}),
+    "glide": (3.6, True, glide(), {}),
+    "torch_idle": (2.8, True, torch_idle(), {}),
+    "torch_swing_left": (0.85, False, torch_swing_left(), {"at": 0.36}),
+    "torch_swing_right": (0.85, False, torch_swing_right(), {"at": 0.36}),
+    "stagger": (1.2, False, stagger(), {}),
+    "reach": (1.7, False, reach(), {"at": 0.84}),
+    "kneel": (1.25, False, kneel(), {}),
+    "hook_throw": (1.35, False, hook_throw(), {"at": 0.62}),
+    "ride": (2.4, True, ride(), {}),
+    "ride_lean_left": (2.4, True, lean(1), {}),
+    "ride_lean_right": (2.4, True, lean(-1), {}),
+    "ride_crouch": (2.4, True, ride({"hip": (34, 0, 0), "spine": (30, 0, 0), "head": (14, 0, 0), "pos": (0, 0.0, SEAT + 0.02), **both(leg=(0.29, 0.06, -0.50), elbow=(1.0, -0.3, -0.6))}, 0.6), {}),
+}
+GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "hook_throw")
