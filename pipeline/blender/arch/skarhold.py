@@ -58,9 +58,12 @@ def courses(kit, roof, strip, r, exposure, column, thick, rows_in_strip=1, u_sca
                 band = (v0 + h * k, v0 + h * (k + rows))
             else:
                 band = (v0, v1)
+            if lod == 0 and rows_in_strip > 1:
+                shingles(kit, roof, side, t0, t1, n, band, column * 0.6, thick, u_scale, moss, r, last=c == n - 1)
+                continue
             u = [y / u_scale + c * 1.37 for y in ys]
             wild = 1.0 if lod == 0 else 0.0
-            edge = [t1 + (0.35 + r.uniform(-0.3, 0.45) * wild) * 0.28 / n for _ in ss] if c < n - 1 else [t1 + r.uniform(-0.06, 0.1) / n * wild for _ in ss]
+            edge = [t1 + (0.35 + r.uniform(-0.8, 1.0) * wild) * 0.28 / n for _ in ss] if c < n - 1 else [t1 + r.uniform(-0.06, 0.1) / n * wild for _ in ss]
             lift = [thick * (1 + r.uniform(-0.3, 0.3) * wild) for _ in ss]
             tint = [[0.5 + r.uniform(-0.13, 0.13) * (wild or 0.4) for _ in ss] for _ in range(3)]
             grid = [[roof.point(side, t0, s, 0.02) for s in ss]]
@@ -79,6 +82,11 @@ def courses(kit, roof, strip, r, exposure, column, thick, rows_in_strip=1, u_sca
                 c_, d = roof.point(side, 1, s, -0.1), roof.point(side, 0, s, -0.1)
                 order = (a, b, c_, d) if side * s > 0 else (b, a, d, c_)
                 kit.quad(order, strip, r, tint=0.35)
+    if rows_in_strip > 1 and lod == 0:  # Boards under the shingles, which show where one is missing.
+        some = np.linspace(-1, 1, 5)
+        for side in (-1, 1):
+            grid = [[roof.point(side, t, s, 0.0) for s in some] for t in (0, 0.33, 0.67, 1)]
+            kit.sheet_grid(grid, kit.lane("wood", r), [roof.point(1, 0.5, s).y for s in some], [1, 0.67, 0.33, 0], tint=0.24, smooth=False, flip=side > 0)
     # The underside, so nobody sees through the eaves.
     for side in (-1, 1):
         ts, some = (0, 0.33, 0.67, 1) if lod < 2 else (0, 1), np.linspace(-1, 1, (5, 4, 2)[lod])
@@ -86,7 +94,33 @@ def courses(kit, roof, strip, r, exposure, column, thick, rows_in_strip=1, u_sca
         kit.sheet_grid(low, kit.lane("wood", r), [roof.point(1, 0.5, s).y for s in some], [1 - t for t in ts], tint=0.2, smooth=False, flip=side < 0)
 
 
-def ridge_cap(kit, roof, r, strip, sticks=True, moss=0.6):
+def shingles(kit, roof, side, t0, t1, n, band, width, thick, u_scale, moss, r, last):
+    """One course laid in separate pieces of two or three shingles, each with its own length, lift and tint."""
+    s = -1.0
+    while s < 1 - 1e-3:
+        step = width * r.uniform(0.6, 1.3) * 2 / roof.length
+        e = 1.0 if s + step * 1.4 > 1 else s + step
+        if r.random() < 0.012:
+            s = e
+            continue
+        low = t1 + r.uniform(0.04, 0.3) / n * (0.4 if last else 1)
+        lift, twist = thick * r.uniform(0.75, 1.5), thick * r.uniform(-0.35, 0.35)
+        gap = 0.012 / roof.length
+        a, b = roof.point(side, t0, s + gap, 0.015), roof.point(side, t0, e - gap, 0.015)
+        c, d = roof.point(side, low, e - gap, lift + twist), roof.point(side, low, s + gap, lift - twist)
+        c2, d2 = roof.point(side, low, e - gap, -0.03), roof.point(side, low, s + gap, -0.03)
+        u0 = r.uniform(0, 1)
+        u1 = u0 + (b - a).length / u_scale / kit.metres
+        v0, v1 = band
+        tint = 0.52 + r.normal() * 0.09
+        quads = [((a, b, c, d), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], tint), ((d, c, c2, d2), [(u0, v0 + 0.004), (u1, v0 + 0.004), (u1, v0), (u0, v0)], 0.3)]
+        for corners, uv, shade in quads:
+            order = [3, 2, 1, 0] if side > 0 else [0, 1, 2, 3]
+            kit.add([corners[i] for i in order], [(0, 1, 2, 3)], [[uv[i] for i in order]], False, moss, shade)
+        s = e
+
+
+def ridge_cap(kit, roof, r, strip, sticks=True, moss=0.6, pitch=1.5, stick=0.12):
     """A rolled ridge held down by pairs of crossed poles, as on every roof in the plate."""
     lod = kit.lod
     n = {0: 12, 1: 5, 2: 3}[lod]
@@ -94,14 +128,14 @@ def ridge_cap(kit, roof, r, strip, sticks=True, moss=0.6):
     kit.tube(pts, [0.3 + r.uniform(-0.04, 0.04) for _ in pts], strip, sides=6 if lod == 0 else 4, r=r, moss=moss, tint=0.45, caps=lod == 0)
     if not sticks or lod == 2:
         return
-    count = round(roof.length / 1.5) if lod == 0 else round(roof.length / 3)
+    count = round(roof.length / pitch) if lod == 0 else round(roof.length / pitch / 2)
     for s in np.linspace(-0.93, 0.93, count):
         for side in (-1, 1):
-            low = roof.point(side, 0.17, s, 0.2)
+            low = roof.point(side, 0.11, s, 0.24)
             high = roof.point(-side, 0, s, 0) + Vector((-side * 0.42, r.uniform(-0.08, 0.08), 0.75 + r.uniform(-0.12, 0.12)))
             low.y += side * 0.06
             high.y += side * 0.06
-            kit.beam(low, high, 0.11, 0.11, r, up=(0, 1, 0), taper=0.75, ends=lod == 0, bevel=0.2)
+            kit.beam(low, high, stick, stick, r, up=(0, 1, 0), taper=0.75, ends=lod == 0, bevel=0.2)
 
 
 def bargeboards(kit, roof, r, crossed=1.5, wide=0.42):
@@ -169,7 +203,7 @@ def prow_head(kit, base, r, size=1.0):
 
 
 # --- walls ----------------------------------------------------------------------------------------------------------
-def plank_wall(kit, a, b, z0, tops, r, strip="wood", skip=(), tint=0.45, lean=0.0):
+def plank_wall(kit, a, b, z0, tops, r, strip="wood", skip=(), tint=0.55):
     """Upright planks from a to b (ground points, seen from the left-hand side of a->b). tops(x) is the height at x metres."""
     a, b = Vector((*a, 0)), Vector((*b, 0))
     along = b - a
@@ -202,7 +236,7 @@ def plank_wall(kit, a, b, z0, tops, r, strip="wood", skip=(), tint=0.45, lean=0.
         for lo, hi in spans:
             if hi - lo > 0.15:
                 foot = r.uniform(0, 0.06) if kit.lod == 0 else 0
-                kit.beam(p + Vector((0, 0, lo + foot)), p + Vector((0, 0, hi)), w - 0.02, 0.07, r, up=out, strip=strip, tint=tint + r.uniform(-0.13, 0.13), ends=False, sides=(1, 1, 0, 1), bevel=0.25)
+                kit.beam(p + Vector((0, 0, lo + foot)), p + Vector((0, 0, hi)), w - 0.02, 0.07, r, up=out, strip=strip, tint=tint + r.uniform(-0.2, 0.24), ends=False, sides=(1, 1, 0, 1), bevel=0.25)
         x += w
 
 
@@ -271,25 +305,31 @@ def frame(kit, w, l, base, wall, roof, r, bays, front_door=True):
     x, y = w / 2 + 0.05, l / 2 + 0.05
     for sx in (-1, 1):
         kit.beam((sx * x, -y - 0.3, base + 0.12), (sx * x, y + 0.3, base + 0.12), 0.34, 0.34, r)
-        kit.beam((sx * x, -y - 0.75, wall - 0.3), (sx * x, y + 0.75, wall - 0.3), 0.34, 0.34, r, bow=0.02)
+        kit.beam((sx * x, -y - 0.75, wall - 0.5), (sx * x, y + 0.75, wall - 0.5), 0.34, 0.34, r, bow=0.02)
         for k in range(bays + 1):
             py = -y + 2 * y * k / bays
-            kit.post(sx * (x + 0.04), py, base, wall, 0.38, r, tint=0.55)
+            kit.post(sx * (x + 0.04), py, base, wall, 0.5 if k in (0, bays) else 0.4, r, tint=0.6)
             if lod == 0 and 0 < k < bays:
-                kit.beam((sx * (x + 0.04), py, wall - 1.0), (sx * roof.half * 0.9, py, roof.point(1, 0.9, 0).z - 0.3), 0.16, 0.18, r, up=(0, 1, 0))
+                kit.beam((sx * (x + 0.04), py, wall - 1.0), (sx * roof.half * 0.86, py, roof.point(1, 0.86, 0).z - 0.45), 0.16, 0.18, r, up=(0, 1, 0))
         if lod == 0:
             kit.beam((sx * (x + 0.08), -y, base + (wall - base) * 0.55), (sx * (x + 0.08), y, base + (wall - base) * 0.55), 0.12, 0.2, r)
     for sy in (-1, 1):
-        kit.beam((-x, sy * y, wall), (x, sy * y, wall), 0.34, 0.36, r)
+        kit.beam((-x - 0.4, sy * (y + 0.1), wall), (x + 0.4, sy * (y + 0.1), wall), 0.44, 0.5, r, tint=0.6)
+        for sx in (-1, 1):
+            kit.post(sx * w * 0.27, sy * (y + 0.05), base, wall, 0.36, r, tint=0.58)
         kit.beam((-x, sy * y, base + 0.12), (x, sy * y, base + 0.12), 0.34, 0.3, r)
         # A king post, braces and a collar in the gable.
-        kit.post(0, sy * (y + 0.06), wall, roof.ridge(sy) - 0.3, 0.28, r)
-        h = wall + (roof.top - wall) * 0.42
+        h = wall + (roof.top - wall) * 0.46
+        kit.post(0, sy * (y + 0.06), h, roof.ridge(sy) - 0.3, 0.28, r)
         half = roof.half * (roof.ridge(sy) - h) / (roof.ridge(sy) - roof.point(1, 1, sy).z)
-        kit.beam((-half, sy * (y + 0.08), h), (half, sy * (y + 0.08), h), 0.22, 0.26, r)
+        half = half * 0.93 - 0.2
+        kit.beam((-half, sy * (y + 0.08), h), (half, sy * (y + 0.08), h), 0.32, 0.36, r, tint=0.6)
+        if lod == 0:  # Oak pegs where the timbers cross.
+            for px, pz in [(sx * k, pz) for sx in (-1, 1) for k, pz in ((w * 0.27, wall), (x - 0.1, wall), (half * 0.55, h))] + [(0, h)]:
+                kit.beam((px, sy * (y + 0.2), pz), (px, sy * (y + 0.42), pz), 0.1, 0.1, r, strip="end", tint=0.6, bevel=0.3)
         if lod == 0:
             for sx in (-1, 1):
-                kit.beam((sx * x * 0.72, sy * (y + 0.09), wall + 0.1), (sx * 0.1, sy * (y + 0.09), h + 0.9), 0.18, 0.18, r, up=(0, 1, 0))
+                kit.beam((sx * x * 0.72, sy * (y + 0.09), wall + 0.1), (sx * 0.1, sy * (y + 0.09), h + 0.9), 0.26, 0.26, r, up=(0, 1, 0), tint=0.58)
     if lod == 0:
         # Rafter tails under the eaves.
         for s in np.linspace(-0.95, 0.95, round(l / 1.1)):
@@ -297,21 +337,34 @@ def frame(kit, w, l, base, wall, roof, r, bays, front_door=True):
                 kit.beam(roof.point(side, 0.72, s, -0.2), roof.point(side, 0.98, s, -0.2), 0.12, 0.16, r)
 
 
-def chimney(kit, at, h, r, w=1.1):
+def chimney(kit, at, h, r, w=1.1, roof=None):
+    """A rubble stack through the roof, with a stone skirt where it meets the slope and a capping slab."""
     lod = kit.lod
+    k = w / 2
     with kit.at(at):
-        for i, (ax, ay, bx, by) in enumerate(((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1))):
-            k = w / 2
-            kit.quad([(ax * k, ay * k, 0), (bx * k, by * k, 0), (bx * k * 0.86, by * k * 0.86, h), (ax * k * 0.86, ay * k * 0.86, h)], "fieldstone", r, moss=0.2)
-        kit.quad([(-w * .4, -w * .4, h - 0.05), (w * .4, -w * .4, h - 0.05), (w * .4, w * .4, h - 0.05), (-w * .4, w * .4, h - 0.05)], "iron", r, tint=0.0)
+        for ax, ay, bx, by in ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1)):
+            kit.quad([(ax * k, ay * k, 0), (bx * k, by * k, 0), (bx * k * 0.9, by * k * 0.9, h), (ax * k * 0.9, ay * k * 0.9, h)], "fieldstone", r, moss=0.2, tint=0.45)
+        kit.beam((0, -k * 1.15, h), (0, k * 1.15, h), w * 1.15, 0.16, r, strip="fieldstone", tint=0.4, bevel=0.3)
+        kit.quad([(-k * .6, -k * .6, h + 0.09), (k * .6, -k * .6, h + 0.09), (k * .6, k * .6, h + 0.09), (-k * .6, k * .6, h + 0.09)], "iron", r, tint=0.0)
         if lod == 0:
-            for z in np.arange(0.3, h, 0.62):
-                k = w / 2 * (1 - 0.14 * z / h)
-                for a in range(4):
-                    for o in (-0.55, 0.45):
-                        c, s_ = math.cos(a * PI / 2), math.sin(a * PI / 2)
-                        ox = o * k + r.uniform(-0.06, 0.06)
-                        kit.rock((c * k - s_ * ox, s_ * k + c * ox, z), (0.24, r.uniform(0.42, 0.62), 0.42), r, turn=a * PI / 2, moss=0.15)
+            for a in range(4):
+                c, s_ = math.cos(a * PI / 2), math.sin(a * PI / 2)
+                z = r.uniform(0, 0.3)
+                while z < h - 0.2:
+                    tall = r.uniform(0.26, 0.5)
+                    o = r.uniform(-0.55, 0.55) * k
+                    d = k * (1 - 0.1 * z / h) - 0.03
+                    kit.rock((c * d - s_ * o, s_ * d + c * o, z + tall / 2), (r.uniform(0.16, 0.24), r.uniform(0.5, 0.85) * w * 0.8, tall), r, turn=a * PI / 2 + r.uniform(-0.06, 0.06), moss=0.15, tint=0.5 + r.uniform(-0.12, 0.12))
+                    z += tall * r.uniform(0.85, 1.15)
+    if roof and lod < 2:  # The skirt.
+        x0, y0, _ = at
+        s = 2 * y0 / roof.length
+        n = 5 if lod == 0 else 2
+        for i in range(n):
+            t = (i + 0.5) / n * 2 - 1
+            for x, y, size in ((x0 + t * (k + 0.15), y0 - k - 0.12, 0.5), (x0 + t * (k + 0.15), y0 + k + 0.12, 0.5), (x0 + k + 0.12, y0 + t * k, 0.5), (x0 - k - 0.12, y0 + t * k, 0.45)):
+                z = roof.point(1, max(x, 0) / roof.half, s).z
+                kit.rock((x, y, z + 0.12), (size * 1.1, size, 0.42), r, moss=0.45)
 
 
 # --- buildings ------------------------------------------------------------------------------------------------------
@@ -337,18 +390,28 @@ def house(kit, w, l, wall, rise, cover, name, base=0.6, bays=4, windows=2, head=
         window(kit, (-x - 0.04, -y + s, sill), -PI / 2, walls, lit=lit)
     door(kit, -y, kit.random(name + "door"), z=base)
     if rise > 5 and kit.lod < 2:
-        window(kit, (0, -y - 0.04, wall + rise * 0.24), 0, walls, w=0.7, h=0.8, lit=lit)
+        window(kit, (0, -y - 0.04, wall + rise * 0.13), 0, walls, w=1.1, h=1.1, lit=lit)
     frame(kit, w, l, base, wall, roof, kit.random(name + "frame"), bays)
     cover_r = kit.random(name + "roof")
     if cover == "thatch":
-        courses(kit, roof, "thatch", cover_r, 1.3, 0.42, 0.17, moss=moss)
+        courses(kit, roof, "thatch", cover_r, 1.45, 0.24, 0.085, moss=moss * 0.7)
         ridge_cap(kit, roof, cover_r, "thatch", moss=moss)
     else:
         courses(kit, roof, "shingle", cover_r, 0.52, 1.25, 0.09, rows_in_strip=5, u_scale=3.4, moss=moss)
-        ridge_cap(kit, roof, cover_r, "wood", moss=moss * 0.6)
+        ridge_cap(kit, roof, cover_r, "wood", moss=moss * 0.6, pitch=2.7, stick=0.17)
     bargeboards(kit, roof, kit.random(name + "barge"), crossed)
+    if head:  # A shingled hood on carved brackets over the door.
+        r2 = kit.random(name + "hood")
+        hood = Roof(2.6, 1.5, base + 2.95, 1.25, 0.35, 0.2, 0.0, 0.15)
+        with kit.at((0, -y - 0.95, 0)):
+            courses(kit, hood, "shingle", r2, 0.4, 0.8, 0.07, rows_in_strip=5, u_scale=2.6, moss=0.5)
+            if kit.lod < 2:
+                bargeboards(kit, hood, r2, 0.45, 0.24)
+                for sx in (-1, 1):
+                    kit.beam((sx * 1.3, 0.9, base + 1.7), (sx * 1.3, -0.65, base + 2.85), 0.24, 0.26, r2, up=(1, 0, 0), strip="carved", tint=0.62)
+                    kit.beam((sx * 1.3, 0.95, base + 2.95), (sx * 1.3, -0.8, base + 2.95), 0.26, 0.26, r2, tint=0.62)
     if smoke:
-        chimney(kit, (w * 0.16, l * 0.18, roof.top - rise * 0.55), rise * 0.55 + 1.3, kit.random(name + "chimney"))
+        chimney(kit, (w * 0.16, l * 0.18, roof.top - rise * 0.55), rise * 0.55 + 1.3, kit.random(name + "chimney"), roof=roof)
     if head:
         prow_head(kit, roof.point(1, 0, -1) + Vector((0, 0.1, 0.35)), kit.random(name + "head"), head)
     # Three stone steps up to the door.
@@ -482,21 +545,28 @@ def deck(kit):
         kit.quad([(-w / 2, front - 0.01, -0.5), (w / 2, front - 0.01, -0.5), (w / 2, front - 0.01, 0), (-w / 2, front - 0.01, 0)], "wood", r, tint=0.4)
     for y in ((-5.7, -1.8, 2.2) if lod < 2 else (-5.7,)):
         kit.beam((-w / 2 - 0.25, y, -0.42), (w / 2 + 0.25, y, -0.42), 0.36, 0.42, r, bow=0.02)
-    for x in (-5.0, -1.7, 1.7, 5.0) if lod < 2 else (-5.0, 1.7):
-        dx = r.uniform(-0.15, 0.15)
-        kit.beam((x, front + 0.2, -0.78), (x, back, -0.78), 0.4, 0.42, r)
-        # Long braces back to the rock, a strut half way, and an outrigger.
-        kit.beam((x, -5.6, -0.95), (x + dx, 5.5, -11.5), 0.42, 0.42, r, up=(0, 1, 0), bow=0.05, tint=0.5)
-        if lod < 2:
-            kit.beam((x, -1.8, -0.95), (x + dx, 5.5, -7.2), 0.34, 0.36, r, up=(0, 1, 0), tint=0.45)
-            kit.beam((x + dx * 0.4, -2.0, -4.35), (x, -1.9, -0.9), 0.26, 0.28, r, up=(0, 1, 0))
-            kit.post(x, 2.2, -5.0, -0.9, 0.34, r)
-    if lod == 0:
-        for a, b in ((-5.0, -1.7), (1.7, 5.0)):
-            kit.beam((a, -2.0, -4.3), (b, -2.05, -4.3), 0.2, 0.24, r)
-            kit.beam((a, -5.2, -1.2), (b, -2.2, -4.1), 0.16, 0.18, r)
-        for x in (-5.0, -1.7, 1.7, 5.0):
-            lashing(kit, (x, -5.6, -0.85), 0.36, r)
+    frames = (-3.6, 2.6)
+    for i, x in enumerate(frames):
+        dx, low = r.uniform(-0.5, 0.5), r.uniform(-1.6, 0.6)
+        kit.beam((x, front + 0.2, -0.82), (x, back, -0.82), 0.5, 0.5, r)
+        if lod == 2:
+            kit.beam((x, -5.4, -0.95), (x + dx, 5.5, -10.5 + low), 0.55, 0.55, r, up=(0, 1, 0), ends=False)
+            continue
+        sides = 9 if lod == 0 else 5
+        log = lambda a, b, size: kit.tube([a, Vector(a).lerp(Vector(b), 0.5) + Vector((r.uniform(-.06, .06), r.uniform(-.06, .06), 0)), b], [size, size * 0.96, size * 1.08], "wood", sides=sides, r=r, tint=0.5 + r.uniform(-0.08, 0.1), caps=lod == 0)
+        # A braced triangle: a long strut to the rock, a post that stands on it, a tie back to the wall.
+        log((x, -5.4, -0.9), (x + dx, 5.5, -10.5 + low), 0.32)
+        log((x, -1.4, -4.7 + low * 0.35), (x, -1.2, -0.9), 0.24)
+        log((x, -1.4, -4.5 + low * 0.35), (x + dx * 0.3, 5.5, -4.6 + low * 0.3), 0.2)
+        log((x, 1.9, -0.9), (x, 2.1, -7.2 + low * 0.7), 0.26)
+        if lod == 0:
+            for y, z in ((-5.35, -0.95), (-1.35, -4.6 + low * 0.35)):
+                lashing(kit, (x, y, z), 0.42, r)
+    if lod < 2:
+        a, b = frames
+        kit.beam((a, -1.4, -4.4), (b, -1.4, -4.4), 0.26, 0.3, r)
+        kit.beam((a, -4.9, -1.6), (b, -1.6, -4.2), 0.2, 0.22, r)
+        kit.beam((b, -4.9, -1.6), (a, -1.7, -4.2), 0.2, 0.22, r)
 
 
 def lashing(kit, at, size, r):
