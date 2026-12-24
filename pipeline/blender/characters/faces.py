@@ -1209,7 +1209,7 @@ def open_up(name):
     middle = rigging.make_mesh("middle", bare.v, bare.f, bare.uv, bare.n, material_ids=bare.m, materials=[m for m in materials if m.name != "hair"])
     ahead = lambda v: smooth(marks.front + 60, marks.front + 40, v[:, 1] / MM) * smooth(marks.chin - 12, marks.chin, v[:, 2] / MM) * smooth(marks.brow_top + 12, marks.brow_top, v[:, 2] / MM) * (np.abs(v[:, 0]) < 0.075)
     old = bpy.data.objects[f"{name}_LOD1"]
-    target = common.triangles(old) + 900
+    target = common.triangles(old) - 1600  # the openings, eyes and mouth come on top
     few = for_crowds(bare, marks) if marks.crowd else None
     bpy.data.objects.remove(old)
     rigging.reduce(middle, target, keep=0.85 * ahead(bare.v))

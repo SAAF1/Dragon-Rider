@@ -59,7 +59,7 @@ In the game, `src/characters/figure.ts` loads and plays them, and `src/character
 - The part that moves is an object of its own, `<name>_FACE0` and `_FACE1`. Only that one carries shapes, which keeps them small.
 - three.js tells shaders with morph targets apart by attribute ids, which attributes of compressed files lack. `ownShapes()` in `src/characters/figure.ts` gives them some; without it one face wears the shapes of another.
 - `compress.mjs` works out how normals turn with each shape. Blender cannot do it with our own normals.
-- What a face costs: two draws more within 4.6 m (skin, eyes with teeth), a third within 3 m (the shadow under the lids) and a fourth for Soren's blind eye; one more beyond, where eyes and teeth sit in small pictures on the skin's texture. The sharp shadow of body and face together is one draw. A face out of view or beyond 15 m does not move.
+- What a face costs: two draws more within 3.8 m (skin, eyes with teeth), a third within 3 m (the shadow under the lids) and a fourth for Soren's blind eye; one more beyond, where eyes and teeth sit in small pictures on the skin's texture. The sharp shadow of body and face together is one draw. A face out of view or beyond 15 m does not move.
 - Crowds (`src/world/herd.ts`) put the parts together again with `wholeLevel()`, and use `<name>_CROWD` of 2000 triangles from 5 m on.
 - The face replaces some paint as well: the shadow between closed lips, grey smears from the backdrop, and the lids.
 

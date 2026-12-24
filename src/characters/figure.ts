@@ -44,6 +44,8 @@ export interface PlayOptions {
 
 /** Distances in metres where lower levels of detail take over. */
 const LOD_AT = [4.6, 24] as const;
+/** The same for people with a face, whose first level holds a third more than others. */
+const PEOPLE_AT = [3.8, 24] as const;
 /** Metres up to which the soft shadow under a person's lids is drawn. */
 const LID_SHADES = 3;
 /** What `playing` says while mix() is in charge. */
@@ -239,7 +241,7 @@ export class Figure {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
     const seen = inView(camera, this.here, 2.6);
     if (this.face) this.face.distance = seen ? distance : Infinity; // a face that nobody sees need not move
-    this.show(seen ? Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)) : Infinity);
+    this.show(seen ? Math.max(this.finest, pickLod(distance / this.detail, this.face ? PEOPLE_AT : LOD_AT)) : Infinity);
     for (const node of this.lidShades) node.visible = distance < LID_SHADES;
     if (this.shade) this.shade.visible = castsSharply(this.here, 1.5);
   }
