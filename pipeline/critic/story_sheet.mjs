@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { FROM, LEGS, towards } from '../../tests/story.play.mjs';
+import { FROM, HAS, LEGS, towards } from '../../tests/story.play.mjs';
 import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -174,10 +174,10 @@ async function open(leg, scene) {
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   page.on('crash', () => problems.push(`${leg}: the page crashed, most likely for lack of memory`));
-  await page.addInitScript(([quality, saved]) => {
+  await page.addInitScript(([quality, saved, won]) => {
     localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
-    if (saved) localStorage.setItem('dragonsky.story', JSON.stringify({ scene: saved }));
-  }, [args.quality, scene]);
+    if (saved) localStorage.setItem('dragonsky.story', JSON.stringify({ ...won, scene: saved }));
+  }, [args.quality, scene, HAS[leg] ?? {}]);
   const pace = (turns, look) => page.evaluate(([t, l]) => { Object.assign(window.__PACE__, { steps: 0, turns: t }); window.__PACE__.look = l ?? undefined; }, [turns, look ?? null]);
   /** Draw some pictures and wait for each: the software renderer falls behind without a word. */
   const settle = (n) => page.evaluate(async (count) => {
