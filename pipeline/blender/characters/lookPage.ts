@@ -120,7 +120,7 @@ window.drawViews = async (name, views, columns, width, height) => {
 
 window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const vael = await Dragon.load(name);
-  const rider = name === 'crimson_drake' ? undefined : await Rider.load(vael, name === 'vael' ? 'kael' : 'astrid');
+  const rider = name === 'crimson_drake' ? undefined : await (name === 'vael' ? Rider.load(vael) : Rider.load(vael, 'astrid', ['saddle']));
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');

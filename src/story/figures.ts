@@ -79,6 +79,7 @@ export class Egg extends THREE.Group {
     const parts = shell.children.flatMap((node) => (node.name.startsWith('storm_egg_piece') ? [node] : []));
     const up = new THREE.Vector3(0, 1, 0), box = new THREE.Box3();
     parts.forEach((part, i) => {
+      part.traverse((node) => { node.castShadow = false; }); // they lie flat on the ground
       const piece = new THREE.Group();
       const from = box.setFromObject(part, true).getCenter(new THREE.Vector3());
       piece.position.copy(from);
