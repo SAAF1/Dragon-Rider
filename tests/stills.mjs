@@ -4,6 +4,7 @@
  *   npx vite build && node tests/stills.mjs --scene a3_ascent [--step 1] --at 2,4,6.5 [--size 1280x720] [--quality balanced] [--out renders/stills] [--dist dist]
  *
  * --at: seconds of game time after the scene, or that step of it, began. --look "right,up,ahead,right,up,ahead" puts the camera beside whoever is played.
+ * --cost lists what the triangles of each picture were spent on.
  */
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ import { follow } from './pilot.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: {
   scene: { type: 'string' }, step: { type: 'string' }, at: { type: 'string' }, size: { type: 'string', default: '1280x720' }, quality: { type: 'string', default: 'balanced' },
-  out: { type: 'string', default: 'renders/stills' }, dist: { type: 'string', default: 'dist' }, look: { type: 'string' }, renderer: { type: 'string', default: 'webgl' }, frames: { type: 'string', default: '5' }, hud: { type: 'boolean', default: true }, progress: { type: 'string', default: '{}' },
+  out: { type: 'string', default: 'renders/stills' }, dist: { type: 'string', default: 'dist' }, look: { type: 'string' }, renderer: { type: 'string', default: 'webgl' }, frames: { type: 'string', default: '5' }, hud: { type: 'boolean', default: true }, cost: { type: 'boolean', default: false }, progress: { type: 'string', default: '{}' },
 } });
 const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Number), copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 rmSync(out, { recursive: true, force: true });
@@ -71,6 +72,7 @@ for (const moment of args.at.split(',').map(Number)) {
   await page.setViewportSize({ width: 128, height: 72 });
   const drawn = await page.evaluate(() => window.__STORY__());
   console.log(`${moment} s: ${s.scene} step ${s.step} ${s.phase}, at ${Object.values(s.at).map((v) => v.toFixed(0))}${s.flight ? `, ${s.flight.speed.toFixed(0)} m/s` : ''}${s.failures ? `, ${s.failures} failures` : ''}, ${drawn.triangles} triangles, ${drawn.drawCalls} draws`);
+  if (args.cost) for (const { triangles, layers, name } of (await page.evaluate(() => window.__COST__())).slice(0, 32)) console.log(`  ${String(Math.round(triangles)).padStart(7)} ${['', 'seen', 'far shadow', 'seen, far shadow', 'near shadow', 'seen, near shadow'][layers] ?? layers} ${name}`);
 }
 await browser.close();
 await server.close();

@@ -1,6 +1,6 @@
 /**
  * Plays the story with real keys, one leg per scene: deck to ledge from "new game"; ledge to egg; the lynx, lost once and then
- * won; the hatching; Halvard's warning; the first fish; four meals; the first flight; the raid; and Halvard's horn, up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
+ * won; the hatching; Halvard's warning; the first fish; four meals; the first flight; the raid; and Halvard's horn, up to the title screen. Each leg must hand over to the next scene. Act III has a leg for each scene and each trial. --leg takes several, with commas. Fails on any console error.
  *
  *   npx vite build && npm run story [-- --leg defend] [--out renders/story]
  */
@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { follow } from './pilot.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
@@ -369,16 +370,98 @@ const LEGS = {
     await picture('horn_blown');
     await watch(2.2);
     await picture('horn_roar');
-    s = await watch(10, (n) => n.phase === 'over');
-    check(s.phase === 'over', 'the story so far ends');
-    await watch(20, () => false, () => hold()); // the closing card, up to the title screen
-    await page.waitForSelector('main.title', { timeout: 60_000 });
-    const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
-    check(saved === '{"scene":"a3_ascent"}', `saves ${saved}`);
-    check(!(await read()), 'and returns to the title screen');
+    s = await watch(14, (n) => n.scene !== 'a2_horn');
+    check(s.scene === 'a3_ascent', `ends Act II and goes on to ${s.scene}`);
+    void read; void page;
+  },
+  async ascent({ hold, watch, check, picture }) {
+    const go = (n) => hold(...follow(n));
+    let s = await watch(45, (n) => n.step > 0, go);
+    check(s.step === 1 && s.failures === 0, `climbs into the cloud, ${s.at.y.toFixed(0)} m up at ${s.clock.toFixed(0)} s`);
+    s = await watch(12, (n) => n.step === 2, go);
+    check(s.step === 2 && s.wings.filter(Boolean).length === 3, 'bursts out of it, and three cadets come');
+    await watch(5, undefined, go);
+    await picture('ascent_rings');
+    s = await watch(70, (n) => n.scene !== 'a3_ascent', go);
+    check(s.scene === 'a3_welcome', `lands on the court and goes on to ${s.scene}`);
+  },
+  async welcome({ hold, watch, check, picture }) {
+    const go = (n) => hold(...follow(n));
+    let s = await watch(25, (n) => n.step === 2, go);
+    check(s.step === 2, 'walks up to Soren and Astrid');
+    await watch(2, undefined, go);
+    await picture('welcome_astrid');
+    s = await watch(75, (n) => n.scene !== 'a3_welcome', go);
+    check(s.scene === 'a3_trials', `hears them out and goes on to ${s.scene}`);
+  },
+  ...Object.fromEntries([['rings', 2, 95], ['dive', 3, 70], ['thermal', 4, 140], ['catch', 5, 60]].map(([id, step, seconds]) => [`trial_${id}`, async ({ page, hold, watch, check, picture }) => {
+    await watch(3, (n) => n.phase === 'playing');
+    await page.evaluate((n) => window.__JUMP__(n), step);
+    let s = await watch(3, (n) => n.step === step), shown = false;
+    // Twice, should the first go be a poor one: that is what the game allows
+    for (let go = 0; go < 2 && s.part !== 'won'; go++) s = await watch(seconds, (n) => n.part === 'won' || (go === 0 && n.part === 'lost'), async (n) => {
+      await hold(...follow(n));
+      if (!shown && (id === 'catch' ? n.leap === 'fall' : n.run?.next === 2)) { shown = true; await picture(`trial_${id}`); }
+    });
+    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
+    check(s.part === 'won' && saved.medals?.[id] > 0, `${id}: medal ${saved.medals?.[id]} in ${saved.best?.[id]} s with ${s.run?.missed} gates missed`);
+    await hold();
+    s = await watch(16, (n) => n.step !== step || n.scene !== 'a3_trials');
+    check(s.step !== step || s.scene !== 'a3_trials', 'and goes on');
+  }])),
+  async armory({ page, hold, watch, check, picture }) {
+    const go = (n) => hold(...follow(n));
+    let s = await watch(20, (n) => n.step === 1, go);
+    s = await watch(12, (n) => n.filmed, go);
+    await watch(1.6);
+    await picture('armory_saddle');
+    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
+    check(saved.gear?.join() === 'saddle', `buys ${saved.gear}`);
+    s = await watch(60, (n) => n.scene !== 'a3_armory', go);
+    check(s.scene === 'a3_spar', `mounts and goes on to ${s.scene}`);
+  },
+  async spar({ hold, watch, check, picture }) {
+    const go = (n) => hold(...follow(n));
+    let s = await watch(75, (n) => n.step === 2, go);
+    check(s.step === 2, `races Astrid through six rings, by ${s.clock.toFixed(0)} s`);
+    let warned = false, near = Infinity;
+    s = await watch(130, (n) => n.step === 3, async (n) => {
+      await go(n);
+      const r = n.bout?.rivals[0];
+      if (r) near = Math.min(near, Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z));
+      if (!warned && n.bout?.incoming) { warned = true; await picture('spar_warning'); }
+    });
+    check(s.step === 3 && warned, `fights a bout with her until the squall, by ${s.clock.toFixed(0)} s`);
+    s = await watch(30, (n) => n.scene !== 'a3_spar', go);
+    check(s.scene === 'a3_awakening', `goes on to ${s.scene}`);
+  },
+  async awakening({ page, hold, watch, read, check, picture }) {
+    const go = (n) => hold(...follow(n));
+    let s = await watch(30, (n) => n.step === 2, go);
+    check(s.step === 2 && s.failures === 0, 'dives between Astrid and the bolt');
+    // Do nothing: the chance passes and the scene goes back
+    await hold();
+    s = await watch(14, (n) => n.failures > 0);
+    check(s.failures === 1, 'wings that stay closed miss it, and the dive begins again');
+    s = await watch(40, (n) => n.step === 3, go);
+    await watch(1.6, undefined, go);
+    await picture('awakening_drinks');
+    s = await read();
+    check(s.veins > 1.5, `drinks the bolt: veins at ${s.veins.toFixed(1)}`);
+    s = await watch(25, (n) => n.step === 5, go);
+    check(s.step === 5 && s.failures === 1, 'breaks the ice with Tempest-Fire');
+    await hold();
+    s = await watch(50, (n) => n.phase === 'over');
+    check(s.phase === 'over', 'Soren says the name, and the act ends');
+    await watch(20, () => false);
+    const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
+    check(saved.scene === 'a4_maelstrom', `saves ${saved.scene}`);
   },
 };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
+/** What has been won before a leg begins. */
+const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
+const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
+const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -423,7 +506,8 @@ async function play(leg) {
       // Draw now and then, to count what is drawn
       if (++looks % 60 === 0) {
         await pace(0, 1);
-        await settle(1);
+        // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
+        await settle(3);
         await pace(0, 1e9);
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
@@ -464,11 +548,11 @@ async function play(leg) {
         gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       });
     });
-    await page.addInitScript((scene) => {
+    await page.addInitScript(([scene, won]) => {
       localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
-      if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene }));
+      if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene, ...won }));
       else localStorage.removeItem('dragonsky.story');
-    }, FROM[leg]);
+    }, [FROM[leg], HAS[leg] ?? {}]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
     await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
@@ -495,7 +579,7 @@ async function play(leg) {
 }
 
 // Two at a time
-const waiting = args.leg ? [args.leg] : Object.keys(LEGS);
+const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
 await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await play(leg); }));
 await browser.close();
 await server.close();

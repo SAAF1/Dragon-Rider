@@ -3,19 +3,22 @@ import { idleFeet, type Controls } from '../play/controls';
 import { StoryHud, type Mark } from '../ui/storyHud';
 import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
+import { ACT_THREE } from './actThree';
 import type { CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
 import { FightHud } from '../ui/fightHud';
 import { LEDGE } from './places';
 import { Runner, type Scene } from './runner';
-import { saveProgress } from './save';
+import { Winnings } from './save';
+import { ShopCard } from '../ui/shopCard';
+import { TrialHud } from '../ui/trialHud';
 import type { Stage } from './stage';
 import * as THREE from 'three/webgpu';
 
 /** Every scene that is built, by its name in docs/STORY_SCRIPT.md. */
-export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO };
+export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_THREE };
 /** Scenes that open an act, with its title. */
-const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title' };
+const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title', a3_ascent: 'story.act_3_title' };
 export const FIRST_SCENE = 'a1_hum';
 /** The acts that can be played, each with the scene it opens with. */
 export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.slice(0, 2), scene, title: title! }));
@@ -39,14 +42,18 @@ export class StorySession {
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
     this.hud = stage.hud = new StoryHud(ui, true);
     this.fightHud = new FightHud(ui, false);
-    this.act = scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
+    stage.trial = new TrialHud(ui.querySelector<HTMLElement>('.story')!);
+    stage.shop = new ShopCard(ui.querySelector<HTMLElement>('.story')!);
+    const won = stage.winnings = new Winnings(scene);
+    this.act = scene.startsWith('a3') ? 'story.act_3_title' : scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
       world: stage,
       say: (lines) => stage.say(lines),
       hush: () => this.hud.hush(),
+      ready: (id) => stage.ready(id),
       started: (id, { place, objective }) => {
-        saveProgress({ scene: id });
+        won.reach(id, id === FIRST_SCENE);
         this.hud.scene(place, objective);
         const opening = TITLES[id];
         if (opening) this.hud.title(this.act = opening, CARD);
@@ -54,7 +61,7 @@ export class StorySession {
       },
       checkpoint: () => this.hud.tell('hud.checkpoint'),
       finished: (next) => {
-        saveProgress({ scene: next });
+        won.reach(next);
         this.hud.title(this.act, CARD);
         this.hud.tell('hud.checkpoint');
         this.closing = CARD;
@@ -75,10 +82,18 @@ export class StorySession {
     stage.breathing = !!stage.ride && controls.fire && runner.curtain < 0.6;
     if (stage.raid && controls.aimed) stage.raid.fight!.lock();
     feet.tool = flying ? controls.hooked : feet.tool;
+    const { ride } = stage;
+    if (ride && runner.phase === 'playing' && !stage.director.showing) {
+      if (controls.vaulted) ride.vault();
+      if (controls.whistled) ride.whistle();
+      if (controls.opened && ride.leap?.away) ride.leap.spread();
+    }
+    if (ride?.grapple) ride.grapple.wanted = controls.hooking && !stage.director.showing;
+    stage.pressed = controls;
     const asked = this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage);
     // Those who have read a line may go on
     if (feet.use && !asked) hud.next();
-    stage.update(dt, time, feet, pilot);
+    stage.update(dt * stage.tempo, time, feet, pilot);
     runner.update(dt);
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
@@ -90,12 +105,13 @@ export class StorySession {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
-    const { fight, flying: state } = stage;
+    const { fight } = stage, state = stage.ride?.kael ?? stage.flying;
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: filmed, wait: stage.performance.busy,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
+      bars: stage.score,
       watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
-      flying: !stage.director.showing && state && { speed: state.airspeed, height: state.position.y },
+      flying: !filmed && state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
     this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
@@ -106,14 +122,17 @@ export class StorySession {
     const { stage, runner, camera } = this;
     const { hero, fight } = stage;
     const flat = ({ x, y, z }: Vec3) => ({ x, y, z });
-    const site = LEDGE.local(hero.position);
+    const site = LEDGE.local(hero.position), flown = stage.ride?.kael ?? stage.flying;
     const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
     return {
       caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
-      flight: stage.flying && { speed: stage.flying.airspeed, pitch: stage.flying.pitch, heading: stage.flying.heading, lift: hero.lift },
+      bout: stage.skirmish?.fight && { parries: stage.skirmish.fight.parries, mine: stage.skirmish.fight.vael.touched ?? 0, target: stage.skirmish.fight.target && flat(stage.skirmish.fight.target.state.position), incoming: stage.skirmish.notice.incoming, rivals: stage.skirmish.fight.rivals.map((r) => ({ plan: r.mind!.plan, touched: r.touched ?? 0, bank: r.state.bank, pitch: r.state.pitch, speed: r.state.airspeed, ...flat(r.state.position) })) }, veins: stage.parts.vael.veins,
+      leap: stage.leap?.mode, fall: stage.leap?.away ? stage.leap.sinking : 0, run: stage.run && { next: stage.run.next, time: stage.run.time, missed: stage.run.missed, clean: stage.run.clean, done: stage.run.done }, part: stage.stageOf || undefined, gate: stage.run?.gate && { ...stage.run.gate }, course: stage.run?.course.id, drift: stage.leap?.away ? stage.leap.drift : undefined,
+      flight: flown && { speed: flown.airspeed, pitch: flown.pitch, heading: flown.heading, bank: flown.bank, lift: hero.lift },
       goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,
+      wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
       cue: this.hud.talk.cue && { ...this.hud.talk.cue, part: this.hud.talk.part, t: this.hud.talk.t, count: this.hud.talk.count },
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
       raid: stage.raid && { village: stage.village, vigour: stage.raid.fight!.vael.vigour, breath: stage.raid.fight!.vael.breath, down: stage.raid.fight!.down, routed: stage.routed, burning: stage.raid.burning.size, incoming: stage.raid.notice.incoming, target: stage.raid.fight!.target?.state.position, rivals: stage.raid.fight!.rivals.map((r) => ({ ...flat(r.state.position), plan: r.mind!.plan, vigour: r.vigour, clear: stage.clearance(r.state.position) })) },

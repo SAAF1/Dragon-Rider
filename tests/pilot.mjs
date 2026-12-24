@@ -34,7 +34,10 @@ function lineUp(n, share = 0.5, most = 90) {
 function dive(n) {
   if (!n.goal) return [];
   const to = lineUp(n, 0.35, 60), steep = Math.atan2(n.goal.y - n.at.y, flat(n.at, n.goal)) < -0.35, keys = fly(n, to, n.flight.speed < 50);
-  return steep ? [...keys.filter((k) => k !== 'Space' && k !== 'KeyW'), 'ShiftLeft'] : keys;
+  if (!steep) return keys;
+  // At this speed the nose must follow the line closely, or the next gate goes by overhead
+  const up = Math.atan2(to.y - n.at.y, flat(n.at, to)) - n.flight.pitch;
+  return [...keys.filter((k) => k === 'KeyA' || k === 'KeyD'), ...(up < -0.08 ? ['KeyS'] : up > 0.05 ? ['KeyW'] : []), ...(up < 0.1 ? ['ShiftLeft'] : [])];
 }
 
 /** Round and round in the warm air, wings still, until high enough for the gate; then across. */
@@ -44,6 +47,15 @@ function soar(n) {
   if (n.at.y > n.goal.y + 4 || d > 75) return fly(n, { ...n.goal, y: n.at.y }, false);
   const ring = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - (Math.PI / 2) * Math.max(0, Math.min(1.6, 1 + (38 - d) / 38)) - n.flight.heading), more = Math.max(-1.1, Math.min(1.1, -ring * 1.6 - 0.5)) - n.flight.bank;
   return [...(more < -0.12 ? ['KeyA'] : more > 0.12 ? ['KeyD'] : []), ...(n.flight.speed > 17 ? ['KeyW'] : [])];
+}
+
+/** Keep on the rival's tail, fire when the nose is near, and roll when fire comes. */
+function spar(n) {
+  const foe = n.bout.rivals[0];
+  if (!foe) return [];
+  if (n.bout.incoming) return Math.floor(n.clock * 4) % 2 ? ['KeyQ'] : [];
+  const keys = fly(n, foe, n.flight.speed < 40), off = Math.abs(wrap(Math.atan2(foe.x - n.at.x, foe.z - n.at.z) - n.flight.heading));
+  return off < 0.45 && Math.floor(n.clock * 2) % 2 ? [...keys, 'KeyR'] : keys;
 }
 
 /** Off Vael's back: steer the fall, open the glider for the second gate, whistle when nothing is left to do. */
@@ -61,9 +73,15 @@ function leaping(n) {
 
 /** Go to the goal, and press what the hint asks for once there. */
 export function follow(n) {
-  if (n.filmed || n.phase !== 'playing') return [];
+  if (n.phase !== 'playing') return [];
+  if (n.flight && n.filmed && n.hint?.includes('KeyE')) return ['KeyE'];
+  if (n.filmed) return [];
   if (n.leap && n.leap !== 'no') return leaping(n);
   if (n.part === 'won') return [];
+  if (n.bout) return spar(n);
+  // Hold what the hint asks for: wings spread to drink lightning, or fire
+  if (n.flight && n.hint?.includes('KeyE') && !n.goal) return ['KeyE'];
+  if (n.flight && n.hint?.includes('KeyR') && n.goal) return [...fly(n, n.goal, false), 'KeyR'];
   if (n.hint?.includes('KeyV') && flat(n.at, n.goal) < 125) return Math.floor(n.clock * 5) % 2 ? ['KeyV'] : [];
   if (n.course === 'dive') return dive(n);
   if (n.course === 'thermal') return soar(n);

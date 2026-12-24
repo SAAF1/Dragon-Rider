@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { inView, loadAsset, pickLod } from '../world/assets';
 import { fur } from '../world/fur';
 import { COATS } from '../world/wildlife';
@@ -186,6 +186,7 @@ export class Figure {
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
     this.show(inView(camera, this.here, 2.6) ? Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)) : Infinity);
+    if (this.shade && !castsSharply(this.here, 1.5)) this.shade.visible = this.dim!.visible = false;
   }
 
   private show(level: number): void {

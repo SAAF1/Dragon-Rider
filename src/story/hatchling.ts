@@ -12,6 +12,8 @@ const PACE = 2.2, STEP = 2.6;
 const YOUNG_UNTIL = 0.2, YOUNG_STEP = 1.5;
 /** Scale of a hatchling, where a scout is 1: about 0.9 m from nose to tail, like a big cat. */
 const NEWBORN = 0.13;
+/** The same for a soarer, who is as grown as 2. */
+const SOARER = 1.12;
 
 const spot = new THREE.Vector3(), ahead = new THREE.Vector3();
 
@@ -74,7 +76,7 @@ export class Hatchling {
 
   /** Scale, where a scout is 1. */
   get size(): number {
-    return NEWBORN + (1 - NEWBORN) * this.grown;
+    return this.grown > 1 ? 1 + (SOARER - 1) * (this.grown - 1) : NEWBORN + (1 - NEWBORN) * this.grown;
   }
 
   /** Metres from its middle to the tip of its nose. */
@@ -164,7 +166,7 @@ export class Hatchling {
     for (let i = 1; i <= 4; i++) set(`neck_0${i}`, -this.lookX * 0.13 - 7 + now.peck * 15 + sleep * 15 + breath * 0.5, this.lookY * 0.16 + sleep * 27, shiver * 4 + now.tilt * 3);
     set('head', -this.lookX * 0.3 + 20 - now.peck * 12, this.lookY * 0.34 + sleep * 18, now.tilt * 27 + shiver * 8);
     for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
-    const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * (1 - this.grown))));
+    const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * Math.max(1 - this.grown, 0))));
     const fold = 1 - open * 0.8;
     pair('wing_shoulder', 0, 58 * fold, 4 * fold + open * 26 + shiver * 3);
     pair('wing_elbow', 0, -118 * fold, -6 * fold);
@@ -185,7 +187,7 @@ export class Hatchling {
       set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
     }
     const drop = down * 0.65 * size - Math.abs(Math.sin((this.stride / step) * Math.PI * 2)) * 0.13 * size * this.gait;
-    this.dragon.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, this.grown, size);
+    this.dragon.stand(spot.copy(at).setY(at.y - drop + up), this.heading, turns, this.grown, size, dt);
   }
 
   /**

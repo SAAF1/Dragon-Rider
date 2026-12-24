@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Collider } from '../physics/collider';
 
 type Moving<T> = T | ((t: number) => T);
 /** One film shot. Everything may move with t, the seconds since it began. */
@@ -15,6 +16,8 @@ export interface Shot {
   lag?: number;
   /** Radians that the horizon leans. */
   roll?: Moving<number>;
+  /** For shots that travel through the world: the camera comes closer where rock would stand in front of it. */
+  rocks?: Collider;
 }
 
 const now = <T>(value: Moving<T>, t: number): T => (typeof value === 'function' ? (value as (t: number) => T)(t) : value);
@@ -87,6 +90,7 @@ export class Director {
       eye.copy(now(shot.from, t));
       if (shot.lag) look.lerp(at, 1 - Math.exp(-shot.lag * dt));
       else look.copy(at);
+      if (shot.rocks) eye.lerpVectors(look, eye, shot.rocks.sweep(look, eye, 0.6));
       facing.setFromRotationMatrix(matrix.lookAt(eye, look, THREE.Object3D.DEFAULT_UP));
       fov = now(shot.fov ?? 40, t);
       const hand = calm ? 0 : (shot.hand ?? 0.6) * 0.0032 * (fov / 40);

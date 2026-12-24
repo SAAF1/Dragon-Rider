@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three/webgpu';
+import { DECK } from '../src/story/places';
+import { QUAY } from '../src/world/skarhold';
 import { GROUPS, trayAt } from '../src/world/dressing';
 
 /** Names of the models in a .glb file. */
@@ -38,5 +41,16 @@ describe('the crane', () => {
     }
     expect(high - low).toBeGreaterThan(30);
     expect(trayAt(-3)).toBeGreaterThanOrEqual(low);
+  });
+});
+
+describe("the fishers' deck", () => {
+  it('keeps clear of everybody whom the story puts there', () => {
+    const turn = (17 * Math.PI) / 180;
+    // Kael, the elder, the villagers and Vael in actOne.ts and actTwo.ts
+    for (const { x, z } of [DECK.spawn, ...DECK.folk, new Vector3(-1603.2, 0, 520), new Vector3(-1600.7, 0, 520.4), new Vector3(-1597, 0, 522.9), new Vector3(-1596.4, 0, 520.3)]) {
+      const [dx, dz] = [x - DECK.spawn.x, z - DECK.spawn.z], left = dx * Math.cos(turn) - dz * Math.sin(turn), out = dx * Math.sin(turn) + dz * Math.cos(turn);
+      for (const [piece, l, o] of QUAY) expect(Math.hypot(l - left, o - out), `${piece} at ${left.toFixed(1)}, ${out.toFixed(1)}`).toBeGreaterThan(piece === 'landing' ? 3.4 : 1.2);
+    }
   });
 });

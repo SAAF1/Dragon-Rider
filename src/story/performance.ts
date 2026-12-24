@@ -4,6 +4,7 @@ import { Reach, type Actor } from '../characters/actor';
 import { Acting } from '../characters/acting';
 import type { Collider } from '../physics/collider';
 import { wrap } from '../physics/flightModel';
+import { SUN } from '../rendering/sun';
 import type { Director, Shot } from '../play/director';
 import { closeUp, over, two, type Face } from './film';
 import type { Hatchling } from './hatchling';
@@ -66,7 +67,8 @@ class KaelParty implements Party {
 
 class ActorParty implements Party {
   readonly size = 1;
-  constructor(readonly name: string, readonly actor: Actor) {}
+  /** led: a scene turns this head by itself. */
+  constructor(readonly name: string, readonly actor: Actor, readonly led = false) {}
   get acting(): Acting { return this.actor.acting; }
   get heading(): number { return this.actor.heading; }
   get face(): THREE.Vector3 { return this.actor.face; }
@@ -122,6 +124,16 @@ export class Performance {
     this.stop();
   }
 
+  /** People who come and go with scenes of their own, and whose heads those scenes turn. */
+  private guests: readonly ActorParty[] = [];
+  invite(actors: readonly { name: string; actor: Actor }[]): void {
+    this.guests = actors.map(({ name, actor }) => new ActorParty(name, actor, true));
+  }
+
+  private get visitors(): readonly ActorParty[] {
+    return this.guests.filter(({ actor }) => actor.figure.object.visible);
+  }
+
   /** Everyone who is there, by the names in content/copy.json. */
   get cast(): ReadonlySet<string> {
     const all = new Set(this.parties.map((p) => p.name));
@@ -131,7 +143,7 @@ export class Performance {
 
   private get parties(): Party[] {
     const { hero } = this.kael;
-    return [...(hero.object.visible && hero.mode === 'walk' ? [this.kael] : []), ...this.people, ...(this.vael.chick.shown ? [this.vael] : [])];
+    return [...(hero.object.visible && hero.mode === 'walk' ? [this.kael] : []), ...this.people, ...this.visitors, ...(this.vael.chick.shown ? [this.vael] : [])];
   }
 
   /** Film the talk that begins now. */
@@ -252,24 +264,26 @@ export class Performance {
       if (cue) this.shoot(cue);
     }
 
+    const led = this.visitors.length > 0;
     const line = talk.line, speaker = line && this.who(line.who, this.count(line));
     for (const party of this.parties) {
       const { acting } = party, look = this.eyes.get(party)?.();
       if (party === this.vael) {
-        if (look) this.vael.chick.watch = look;
+        if (look && !led) this.vael.chick.watch = look;
         continue;
       }
       if (!acting) continue;
       acting.speaking = party === speaker ? talk.mouth : 0;
       acting.line = party === speaker ? { text: line!.text, seconds: line!.seconds, at: talk.t } : undefined;
+      if (party instanceof ActorParty && party.led) continue;
       if (acting.gaze) acting.gaze.at = look;
       // Kael's head is turned by Person, which knows more poses
-      else if (this.spoke.size || look) { acting.eyes = look; kael.hero.gaze = look; }
+      else if (!led && (this.spoke.size || look)) { acting.eyes = look; kael.hero.gaze = look; }
       if (party instanceof ActorParty) party.actor.speaking = party === speaker && acting.gesture === 'none' && line!.voice !== 'whisper';
     }
     // Kael's feet follow when the neck cannot
     const at = this.eyes.get(kael)?.(), { hero } = kael;
-    if (at && hero.still === 'idle') {
+    if (at && !led && hero.still === 'idle') {
       const off = wrap(headingTo(hero.position, at) - hero.heading);
       if (Math.abs(off) > 0.75) hero.face(hero.heading + off, 1 - Math.exp(-3.4 * dt));
     }
@@ -389,8 +403,9 @@ export class Performance {
     const way = p ? b.copy(p.face).sub(s.face).setY(0) : b.set(Math.sin(s.heading), 0, Math.cos(s.heading));
     this.flank.crossVectors(way, UP).normalize();
     const middle = p ? s.face.add(p.face).multiplyScalar(0.5) : s.face, from = this.filming?.from;
-    const other = from ? this.flank.dot(c.copy(from).sub(middle)) < 0
-      : this.free(middle, middle.clone().addScaledVector(this.flank, 3.4), []) < this.free(middle, middle.clone().addScaledVector(this.flank, -3.4), []);
+    // Where there is room, and never with the sun behind the camera
+    const worth = (side: 1 | -1) => this.free(middle, middle.clone().addScaledVector(this.flank, 3.4 * side), []) - 0.35 * side * this.flank.dot(SUN.direction.value);
+    const other = from ? this.flank.dot(c.copy(from).sub(middle)) < 0 : worth(1) < worth(-1);
     if (other) this.flank.negate();
   }
 
@@ -455,9 +470,9 @@ export class Performance {
     return p && p !== s ? headingTo(face, p.face) : eyes ? headingTo(face, eyes) : s.heading;
   }
 
-  /** The lamp stands on the side to which the face looks, so that it models the face instead of flattening it. */
+  /** The lamp stands on the side to which the face looks, well away from the camera, so that it models the face instead of flattening it. */
   private light(shot: Shot, s: Party, toward: number): Shot {
-    const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, { face } = s, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -0.8 : 0.8), far = 1.9 * Math.max(s.size, 0.6);
+    const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, { face } = s, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -1.2 : 1.2), far = 1.9 * Math.max(s.size, 0.6);
     this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (this.filming?.lamp ?? 1.5) * Math.max(s.size, 0.7) ** 2 * (s === this.vael ? DARK : 1) };
     return shot;
   }

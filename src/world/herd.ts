@@ -293,7 +293,7 @@ export class Herd extends THREE.Group {
 
   update(dt: number, camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const { switchAt = [1.7, 5, 20], until = 320 } = this.options, count = [0, 0, 0, 0, 0];
+    const { switchAt = [1.7, 5, 20], until = 130 } = this.options, count = [0, 0, 0, 0, 0];
     for (const one of this.members) {
       one.step(dt);
       if (one.hidden) continue;

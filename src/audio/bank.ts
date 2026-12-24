@@ -47,6 +47,9 @@ const THINGS = {
   step_rock: effect(-10, 1, 4, 45, 0.08),
   step_wood: effect(-9, 1, 4, 45, 0.08),
   step_grass: effect(-12, 1, 4, 35, 0.08),
+  whistle: effect(-3, 3, 20, 600, 0.02),
+  thunder: effect(4, 3, 400, 6000, 0.06),
+  tempest: effect(3, 3, 60, 1800, 0.03),
   torch_whoosh: effect(-4, 2, 5, 90, 0.08),
 
   lynx_growl: effect(-6, 2, 6, 140, 0.07),
