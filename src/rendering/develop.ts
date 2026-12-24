@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, exp, exp2, float, floor, Fn, fract, length, log2, max, min, mix, pow, screenCoordinate, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, dot, exp, exp2, float, floor, Fn, fract, length, log2, max, min, mix, pow, screenCoordinate, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Surroundings } from '../light/surroundings';
 
@@ -31,7 +31,10 @@ export class Develop {
   private pipeline!: THREE.RenderPipeline;
   private started = false;
 
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly light: Surroundings) {}
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly light: Surroundings) {
+    // Worked out once per corner of a mesh and not for every pixel
+    light.middle = varying(exp2(float(MIDDLE).sub(this.stops()))) as unknown as THREE.Node<'float'>;
+  }
 
   /** What the light of the scene is multiplied by to make a print of it, as the eye was one picture ago. */
   get exposure(): THREE.Node<'float'> {
@@ -45,7 +48,7 @@ export class Develop {
    */
   private stops(): THREE.Node<'float'> {
     const { light } = this;
-    const apart = this.eyeNow.sample(vec2(0.5)).x.sub(light.meter);
+    const apart = this.eyeNow.sample(vec2(0.5)).level(float(0)).x.sub(light.meter);
     const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
     return float(MIDDLE).sub(eye.mul(0.86)).add(this.key) as unknown as THREE.Node<'float'>;
   }

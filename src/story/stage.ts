@@ -3,11 +3,11 @@ import { length, normalView, positionLocal, positionView, smoothstep, vec3 } fro
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { Dragon } from '../dragon/dragon';
+import { steadyMotion } from '../dragon/flight';
 import type { Collider } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
-import { Director } from '../play/director';
 import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
@@ -18,20 +18,36 @@ import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
 import { AIR } from '../light/worldField';
 import type { Jet, Thermal } from '../physics/wind';
-import type { Mark, StoryHud } from '../ui/storyHud';
+import type { Bar, Mark, StoryHud } from '../ui/storyHud';
 import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
 import { Person } from './person';
 import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
+import { Troupe } from './troupe';
+import { Gates } from './gates';
+import { StormIce } from './stormIce';
+import { Flames } from '../combat/flames';
+import { Lightning } from '../combat/lightning';
+import { Skirmish } from '../combat/skirmish';
+import { Rain } from '../play/rain';
+import { Rack } from './armoryScene';
+import type { ShopCard } from '../ui/shopCard';
+import type { TrialHud } from '../ui/trialHud';
+import type { Run } from '../play/trials';
+import type { Winnings } from './save';
+import { Leap } from '../play/leap';
+import { Grapple } from '../play/grapple';
+import { tuned } from '../play/gear';
+import { Director } from '../play/director';
+import { steer } from '../combat/mind';
+import type { Course } from '../play/wingmate';
 import { RaySchool } from './rays';
 import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
-import { Flames } from '../combat/flames';
-import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
 import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
 import { buildNest, gateRing, Sparks, sunShaft, updraftColumns, type Set } from './sets';
@@ -47,6 +63,7 @@ export interface StageParts {
   rider: Rider | undefined;
   /** The weather of each part of the world, for scenes that do not ask for their own. */
   regions: Region[];
+  renderer: THREE.WebGPURenderer;
   /** Fetches the wild dragons, once. */
   wild(): Promise<Skirmish>;
 }
@@ -71,8 +88,6 @@ const shade = new THREE.Color();
 /** The cast, the sets and everything that scenes can ask of them. Built once, the first time the story starts. */
 export class Stage {
   readonly root = new THREE.Group();
-  /** Takes the camera for take-offs and landings. */
-  readonly director = new Director();
   readonly sparks = new Sparks();
   readonly chick: Hatchling;
   /** What the player pressed in this step of the game. */
@@ -114,6 +129,63 @@ export class Stage {
     if (!kael) throw new Error('No model of Kael');
     const solids = gatherSolids(parts.world);
     return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young, rays);
+  }
+
+  /** Films a scene when asked to, and then gives the camera back. */
+  readonly director = new Director();
+  /** The people and dragons of the Aether Ring, once prepare() has fetched them. */
+  troupe!: Troupe;
+  /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
+  leap?: Leap | undefined;
+  grapple?: Grapple;
+  rack!: Rack;
+  /** A bout or a battle in the air, once a scene calls for one. */
+  skirmish!: Skirmish;
+  readonly lightning = new Lightning();
+  readonly rain = new Rain();
+  /** Vael's own fire, once the storm is in it. */
+  readonly tempest = new Flames(true);
+  ice!: StormIce;
+  /** How fast the world runs: below 1 for a moment that must be seen. */
+  tempo = 1;
+  shop!: ShopCard;
+  gates!: Gates;
+  /** What the player has won. */
+  winnings!: Winnings;
+  trial!: TrialHud;
+  /** The run on a course that is under way. */
+  run?: Run | undefined;
+  /** Who is ahead in a friendly bout, for the screen. */
+  score?: readonly Bar[] | undefined;
+  /** Where a scene with parts of its own is, for tests. */
+  stageOf = '';
+  /** Keys that a scene in the air may read: fire and use. */
+  pressed?: { fire: boolean; whistled: boolean; opened: boolean; spread: boolean };
+  private fetching?: Promise<void> | undefined;
+  /** Vael flies by itself along this instead of answering the player. */
+  course?: Course | undefined;
+  private readonly alone = idlePilot();
+
+  /** Fetch what a scene needs before it begins. True once everything is there. */
+  ready(scene: string): boolean {
+    if (!/^a[34]_/.test(scene) || this.troupe) return true;
+    this.fetching ??= this.prepare(scene).catch((error: unknown) => { this.fetching = undefined; console.error(error); });
+    return false;
+  }
+
+  async prepare(scene: string): Promise<void> {
+    if (!/^a[34]_/.test(scene) || this.troupe) return;
+    const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
+    if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
+    [this.gates, this.rack] = await Promise.all([Gates.build(), Rack.load()]);
+    this.skirmish = await Skirmish.load(this.parts.vael, 0);
+    this.ice = new StormIce();
+    this.root.add(this.rack.object, this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
+    this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
+    this.root.add(troupe.object, this.gates.object);
+    await renderer.compileAsync(troupe.object, camera, whole);
+    troupe.clear();
+    this.troupe = troupe;
   }
 
   private readonly gate = gateRing();
@@ -164,6 +236,8 @@ export class Stage {
     FIRES.near.glow.value.setRGB(0, 0, 0);
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
+    this.troupe?.clear();
+    this.director.drop();
     this.dismount();
     this.parts.rider?.wear({ saddle: true, fin: true, winch: true });
     audio.flight(null);
@@ -201,13 +275,28 @@ export class Stage {
     // At home in the glade Kael puts the wings down
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
+    this.troupe?.clear();
+    this.skirmish?.leave();
+    this.lightning.clear();
+    this.tempest.clear();
+    this.ice?.hide();
+    this.rain.strength = 0;
+    this.tempo = 1;
+    this.parts.vael.veins = 0;
+    this.gates?.show([]);
+    this.trial?.clear();
+    this.shop?.clear();
+    this.rack?.show(undefined);
+    this.run = this.score = undefined;
+    this.stageOf = '';
+    this.director.drop();
+    this.course = undefined;
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
     this.shoal.visible = this.rays.visible = this.gate.visible = false;
     this.watch = undefined;
     this.embers = [];
-    this.director.drop();
     this.gather();
     this.dim = this.caught = 0;
     this.reeling = Infinity;
@@ -223,34 +312,67 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(7.4, 1.7, 1.8), colour: TEAL, strength: 15, size: 2 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(6.4, 2.2, 2.2), colour: TEAL, strength: 14, size: 4.5 };
     this.snap = true;
   }
 
   /** Mount Vael in mid-air. */
-  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = []): void {
+  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = [], { vault = false, thermals = [] as readonly Thermal[] } = {}): void {
     const { camera, vael, effects, rider } = this.parts;
-    rider?.wear({ saddle: true });
+    const { gear } = this.winnings;
+    if (rider) {
+      rider.wear({ saddle: true, fin: gear.includes('fin'), winch: gear.includes('winch') });
+      rider.seated = true;
+    }
+    vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
     this.chick.hide();
     this.hero.away = true;
     this.skimmed = 0;
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
-    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets });
-    this.columns.show([], jets);
+    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets, thermals, tuning: tuned(gear) });
+    if (gear.includes('winch')) this.ride.grapple = this.grapple;
+    if (vault) this.ride.leap = this.leap;
+    this.columns.show(thermals, jets);
     this.hero.position.copy(at);
+  }
+
+  /** Kael sits on Vael, who stands. */
+  mounted = false;
+  private readonly resting = steadyMotion();
+
+  /** From the air onto the ground in one movement, with Kael still in the saddle. */
+  alight(at: THREE.Vector3, heading: number, age = this.winnings.gear.length ? 2 : 1): void {
+    this.parts.vael.ease(0.7);
+    this.ride = undefined;
+    this.parts.effects.clear();
+    audio.flight(null);
+    this.hero.put(at, heading);
+    this.hero.away = this.mounted = true;
+    this.chick.put(at, heading, age);
   }
 
   private dismount(): void {
     this.endRaid();
+    this.mounted = this.hero.away = false;
     this.parts.vael.finest = 0;
+    this.leap?.end();
+    this.grapple?.release();
     if (!this.ride) return;
     this.ride = undefined;
     this.hero.away = false;
     this.parts.effects.clear();
     this.parts.vael.place(undefined, undefined, false);
     audio.flight(null);
+  }
+
+  /** Vael on the ground wears what has been bought, with Kael on foot. */
+  dress(): void {
+    const { rider } = this.parts, { gear } = this.winnings;
+    if (!rider) return;
+    rider.wear({ saddle: gear.includes('saddle'), fin: gear.includes('fin'), winch: gear.includes('winch') });
+    rider.seated = false;
   }
 
   /** Light up an arch to fly through, or none. */
@@ -547,15 +669,20 @@ export class Stage {
     if (hero.camera.attend !== undefined) hero.gaze = LEDGE.at(this.foe!.x, 0.5, this.foe!.z);
     else if (this.fight) hero.gaze = undefined;
     if (this.ride) {
-      const wishes = pilot ?? idlePilot();
+      if (this.course) {
+        const { position: p } = this.ride.state, { to, pace } = this.course;
+        steer(this.ride.state, { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z }, pace, this.alone);
+      }
+      const wishes = this.course ? this.alone : pilot ?? idlePilot(), { skirmish } = this;
       this.raid?.guide(wishes, dt);
+      if (skirmish?.fight) skirmish.guide(wishes, dt);
       this.ride.update(wishes, time, dt);
       this.raid?.play(this.breathing, time, dt);
-      const { x, y, z } = this.ride.state.position;
+      if (skirmish?.fight) skirmish.play(!!this.pressed?.fire && !this.director.showing, time, dt);
+      const { x, y, z } = this.ride.kael.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
     } else hero.update(dt, time, feet, pilot);
-    if (this.director.update(this.parts.camera, dt, this.calm)) this.parts.picture.restart();
     // After a cut the old view must not melt into the new one
     if (this.cuts !== hero.camera.cuts) this.parts.picture.restart();
     this.cuts = hero.camera.cuts;
@@ -591,6 +718,11 @@ export class Stage {
     this.purr?.move(this.chick.at);
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
+    if (this.mounted) {
+      const { vael, rider } = this.parts, { x, y, z } = vael.object.position;
+      vael.object.updateMatrixWorld(true);
+      rider?.fly({ x, y, z, heading: this.chick.heading, pitch: 0, bank: 0 }, Object.assign(this.resting, { speed: 0, time }), dt);
+    }
     this.sparks.update(dt);
     for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
     this.flames.begin(time);
@@ -605,21 +737,25 @@ export class Stage {
     this.fish.visible = !!this.fishAt && !this.rays.visible;
     this.ray.visible = !!this.fishAt && this.rays.visible;
     this.ray.rotation.set(0.15, hero.heading, 0.1 * Math.sin(time * 2));
+    const { camera, picture } = this.parts;
+    this.troupe?.update(dt, time, this.hud?.line);
+    if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
+    if (this.director.update(camera, dt, this.calm)) picture.restart();
   }
 
   /** The wild dragons of free flight, once they are here. */
-  private skirmish?: Skirmish;
+  private drakes?: Skirmish;
   /** Those that a scene has called, until it ends. */
   raid?: Skirmish;
 
   /** Fetch the drakes before they are needed. */
   callDrakes(): void {
-    void this.parts.wild().then((s) => { this.skirmish = s; }, console.error);
+    void this.parts.wild().then((s) => { this.drakes = s; }, console.error);
   }
 
   /** Two Crimson Sky-Drakes come down on the village. False while they are not here yet. */
   startRaid(): boolean {
-    const { skirmish, ride } = this;
+    const { drakes: skirmish, ride } = this;
     if (!skirmish) return false;
     if (!ride || this.raid) return !!this.raid;
     this.crowded();
@@ -708,6 +844,13 @@ export class Stage {
     this.columns.update(this.time);
     if (this.beam.visible) this.aimShaft();
     for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
+    this.hero.figure.choose(camera);
+    this.troupe?.draw(camera, this.time);
+    this.gates?.draw(dt);
+    if (this.skirmish?.fight) this.skirmish.update(camera, this.time);
+    this.lightning.draw(camera, dt);
+    this.rain.draw(camera, dt);
+    this.ice?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     // The fight's own fires hold the light
     if (this.raid) {
@@ -726,10 +869,11 @@ export class Stage {
     this.snap = false;
     lit.size += ((glow?.size ?? 1) - lit.size) * share;
     lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength / (glow.size * glow.size)) : shade.setRGB(0, 0, 0), share);
-    if (glow) {
+    if (glow && !this.tempest.burning && !this.skirmish?.aflame) {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
-    near.glow.value.copy(lit.colour);
+    // Dragon fire keeps the light to itself while it burns
+    if (!this.tempest.burning && !this.skirmish?.aflame) near.glow.value.copy(lit.colour);
   }
 
   /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
@@ -756,7 +900,7 @@ export class Stage {
 
   /** What the sharp shadows and the eye should stay with. */
   get focus(): THREE.Vector3 {
-    return this.ride ? this.parts.vael.object.position : this.hero.position;
+    return this.ride && !this.leap?.away ? this.parts.vael.object.position : this.hero.position;
   }
 
   get facing(): number {

@@ -50,7 +50,7 @@ export const STORY_MOODS = {
   /** The sun breaks through as the shell opens. */
   hatched: { height: 9, haze: 4, cover: 0.6, low: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
   /** The far north's blue hour: no true night, but dark enough for lanterns. */
-  village_evening: { height: 1, haze: 1, cover: 0.5, low: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 },
+  village_evening: { height: -5, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1 },
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
   after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
   /** Blue hour with mist on the water: dark enough for lantern beams, light enough to see the rock that hides one. */

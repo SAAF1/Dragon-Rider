@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, fog, max, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
+import { cameraPosition, dot, exp, float, fog, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { shared } from '../light/shared';
 import { LIGHT, SkyLight } from '../light/surroundings';
-import { strike } from '../light/fires';
+import { FIRES, strike } from '../light/fires';
+import { KEY, type Candle } from '../light/key';
+import { LAMPS } from '../world/lamps';
 import type { CloudField } from './clouds';
 import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
@@ -17,6 +19,14 @@ export const HERO_LAYER = 2;
 /** Half the width in metres of the landscape's shadow map, and of the sharp one that follows the dragon. */
 const SHADOW_RANGE = 1100;
 const HERO_RANGE = 14;
+/** What the sharp shadow map follows. */
+const middle = new THREE.Vector3(), off = new THREE.Vector3();
+/** Whether something this big can throw a sharp shadow, wherever it stands along the light. The rest need not be drawn for it. */
+export function castsSharply(at: THREE.Vector3, radius: number): boolean {
+  off.copy(at).sub(middle);
+  if (KEY.lit) return off.length() < HERO_RANGE + radius;
+  return off.addScaledVector(SUN.direction.value, -off.dot(SUN.direction.value)).length() < HERO_RANGE * Math.SQRT2 + radius;
+}
 
 function aim(shadow: THREE.DirectionalLightShadow, range: number, ...layers: number[]): void {
   const cam = shadow.camera;
@@ -41,6 +51,10 @@ export class Atmosphere {
   private readonly sea = makeSea({ light: this.light, cover: this.cover, time: this.time });
   /** Holds the sharp shadow map. Not in the scene, so it adds no light of its own. */
   private readonly hero = new THREE.DirectionalLight();
+  /** How the sharp shadow map is drawn from the sun, and from a lamp near the hero. */
+  private readonly fromSun = this.hero.shadow.camera;
+  private readonly fromLamp = new THREE.PerspectiveCamera(105, 1, 0.2, 40);
+  private last = 0;
   /** For players who asked for less motion. */
   calm = false;
   /** Where the sun stands: radians from +z towards +x. */
@@ -53,11 +67,13 @@ export class Atmosphere {
     this.sun.castShadow = true;
     aim(this.sun.shadow, SHADOW_RANGE, SHADOW_ONLY_LAYER);
     aim(this.hero.shadow, HERO_RANGE, HERO_LAYER);
+    this.fromLamp.layers.set(HERO_LAYER);
     // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
     const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
     // Bumps drawn on a surface that faces away from the sun must not catch it
     const facing = smoothstep(-0.1, 0.03, dot(normalWorldGeometry, SUN.direction));
-    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero)).mul(field.sunlight(positionWorld)).mul(facing);
+    const sharp = KEY.shade = lit(this.hero);
+    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(mix(sharp, float(1), KEY.on)).mul(field.sunlight(positionWorld)).mul(facing);
     this.group.add(this.dome, this.sea.mesh, this.sun, this.sun.target, new SkyLight(this.light));
     scene.add(this.group);
 
@@ -72,7 +88,7 @@ export class Atmosphere {
       shadow.map?.dispose();
       shadow.map = null;
       // Push the lookup off the surface by about a pixel and a half
-      shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / size) * 1.5;
+      shadow.normalBias = ((shadow === this.sun.shadow ? SHADOW_RANGE : HERO_RANGE) * 2 / size) * 1.5;
     }
   }
 
@@ -121,11 +137,32 @@ export class Atmosphere {
     const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
     this.sun.target.position.copy(ahead.divideScalar(20).round().multiplyScalar(20));
     this.hero.target.position.copy(hero);
+    middle.copy(hero);
+    this.lend(hero, time);
     for (const light of [this.sun, this.hero]) {
-      light.position.copy(light.target.position).addScaledVector(SUN.direction.value, 3000);
+      if (light === this.hero && KEY.lit) light.position.copy(KEY.at.value);
+      else light.position.copy(light.target.position).addScaledVector(SUN.direction.value, 3000);
       light.updateMatrixWorld();
       light.target.updateMatrixWorld();
     }
+  }
+
+  /** After sunset the sharp shadow map goes to the lamp that lights the hero most. */
+  private lend(hero: THREE.Vector3, time: number): void {
+    const dt = Math.abs(time - this.last), { near } = FIRES, candles: Candle[] = [];
+    this.last = time;
+    if (this.mood.height < -0.5) {
+      candles.push(...LAMPS.candles(hero, HERO_RANGE));
+      const { r, g, b } = near.glow.value, at = near.from.value, far = at.distanceTo(hero);
+      if (far < HERO_RANGE) candles.push({ id: near, at, arrives: ((r * 0.21 + g * 0.72 + b * 0.07) / 0.53) * (near.size.value ** 2 / (far * far + 0.4)) });
+    }
+    KEY.choose(candles.filter((c) => c.arrives > 0.02), near, dt);
+    if (!dt || dt > 0.5) KEY.settle();
+    const { shadow } = this.hero, view = KEY.lit ? this.fromLamp : this.fromSun;
+    if (shadow.camera === (view as THREE.Camera)) return;
+    view.coordinateSystem = shadow.camera.coordinateSystem;
+    view.updateProjectionMatrix();
+    (shadow as { camera: THREE.Camera }).camera = view;
   }
 
   /** The sun itself, with the bright air right round it. */
@@ -137,7 +174,8 @@ export class Atmosphere {
   private makeDome(): THREE.Mesh {
     const { light } = this;
     const dir = normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>;
-    const base = light.smoothSky(dir, 1).toVar();
+    // Towards the horizon the sky is seen through ever more mist, so it meets the far sea without a line
+    const base = mix(light.smoothSky(dir, 1), light.haze(dir), exp(max(dir.y, 0).mul(-26))).toVar();
 
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     // No alpha on open sky: whatever then adds some glows in front of it

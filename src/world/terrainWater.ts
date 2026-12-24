@@ -9,6 +9,9 @@ import { overSolid, softly } from '../rendering/behind';
 import { tornWater, vapour } from '../rendering/froth';
 import { rng } from './noise';
 import type { Placement } from './assets';
+import { BROOK, buildBrooks } from './brook';
+import { POOL } from './glade';
+import { GLADE } from './terrainLayout';
 import { fallCourse, STEPS, type Course } from './fallCourse';
 import type { Shore } from './shore';
 import { LIGHT } from '../light/surroundings';
@@ -108,7 +111,9 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
 
   const position: number[] = [], life: number[] = [], which: number[] = [], index: number[] = [];
   const kind: number[] = [], where: number[] = [];
+  const small = courses.filter((c) => c.half[0]! * 2 < BROOK), brooks = buildBrooks(small, GLADE.position[1] + POOL.level);
   courses.forEach((course, row) => {
+    const brook = small.includes(course);
     side.set(-course.out.z, 0, course.out.x);
     for (let layer = 0; layer < LAYERS; layer++) {
       const first = position.length / 3;
@@ -121,13 +126,15 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
           which.push(row);
         }
       }
-      for (let r = 0; r < ROWS; r++) {
+      // brook.ts draws the small ones. Their places stay in the list, for whoever wants to hear them
+      for (let r = 0; r < ROWS && !brook; r++) {
         for (let c = 0; c < COLUMNS; c++) {
           const a = first + r * (COLUMNS + 1) + c, b = a + COLUMNS + 1;
           index.push(a, b, a + 1, a + 1, b, b + 1);
         }
       }
     }
+    if (brook) return;
     const width = course.half[0]! * 2, foot = course.half[STEPS - 1]! * 2;
     const loose = (what: number, size: number, at: number, aside: number, seconds: number, force: number) => {
       kind.push(row, what, random(), size);
@@ -161,9 +168,15 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
   sheets.frustumCulled = loose.frustumCulled = false;
 
   const object = new THREE.Group();
-  object.add(sheets, loose);
+  object.add(sheets, loose, brooks.object);
   const feet = courses.filter((c) => c.arrives).map(({ points, half }) => ({ x: points[STEPS - 1]!.x, z: points[STEPS - 1]!.z, reach: half[STEPS - 1]! * 1.5 + 6 }));
-  return { object, feet, update: (t) => void (time.value = t) };
+  return {
+    object, feet,
+    update(t, camera) {
+      time.value = t;
+      brooks.update(t, camera);
+    },
+  };
 }
 
 /** Two sheets that always turn their width to the eye, as wide as the fall is seen from there: in front, from the side, from below. */
