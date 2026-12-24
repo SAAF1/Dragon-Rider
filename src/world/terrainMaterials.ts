@@ -75,12 +75,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   ));
   // Project along the mesh, not the baked detail: where that leans away from the real surface, the pictures would smear.
   // The smooth normal is averaged round corners, so the true one of each face has the larger say.
-  // Near the camera closeRock.ts has worked out which way to lay the picture, by the large faces that the small ones are cut from.
+  // Near the camera closeRock.ts has worked out which way to lay the picture, by the surface as it stands once its blocks have been pushed out.
   const smooth = normalize(close ? varying(attribute<'vec3'>('lay', 'vec3')) as unknown as typeof normalWorldGeometry : normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
   // The skin of fine blocks near the camera is all small facets. If each chose its own way to lay the picture, rock would look like crumpled paper.
-  // Only the sides of the blocks, which stand well away from the rest, choose for themselves: laid like the rest, the picture would run down them in streaks.
-  const agree = dot(face, smooth).abs(), say = close ? smoothstep(0.62, 0.3, agree).mul(2.4).add(0.12) : float(1.6);
-  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(say))).abs(), vec3(close ? 7 : 5));
+  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(close ? 0.12 : 1.6))).abs(), vec3(close ? 7 : 5));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
   const broad = triplanar(grain.colour, 64, weight);

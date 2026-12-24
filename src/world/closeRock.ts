@@ -68,11 +68,19 @@ const smooth = (a: number, b: number, v: number) => {
 };
 const v = new THREE.Vector3(), q = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3();
 
-/** The way that a triangle looks. */
-function facing(points: Float32Array, a: number, b: number, c: number, out: THREE.Vector3): void {
-  v.fromArray(points, a * 3);
-  side.fromArray(points, c * 3).sub(v);
-  out.fromArray(points, b * 3).sub(v).cross(side).normalize();
+/** Add the way that a triangle of the finished surface looks to what its corners know of it, by its size. */
+function lean(out: Float32Array, a: number, b: number, c: number): void {
+  const at = (i: number, into: THREE.Vector3) => {
+    const k = i * STRIDE, rise = out[k + 14]!;
+    return into.set(out[k]! + out[k + 3]! * rise, out[k + 1]! + out[k + 4]! * rise, out[k + 2]! + out[k + 5]! * rise);
+  };
+  at(a, v);
+  at(c, side).sub(v);
+  at(b, flat).sub(v).cross(side);
+  for (const i of [a, b, c]) {
+    const k = i * STRIDE + 15;
+    out[k]! += flat.x; out[k + 1]! += flat.y; out[k + 2]! += flat.z;
+  }
 }
 
 /** Real relief for whatever rock is near the camera. Seen from afar the formations are coarse; close by, this grows blocks, ledges and cracks out of them. */
@@ -221,15 +229,12 @@ export class CloseRock extends THREE.Group {
     while (!plan() && edge < 40) edge *= 1.4;
     const first = this.space.take(corners);
     if (first < 0) return false;
-    const mirrored = cell.rock.instance.matrix.determinant() < 0;
 
     for (const t of cell.triangles) {
       const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!];
       const [ab, bc, ca] = [steps(span(a, b)), steps(span(b, c)), steps(span(c, a))], n = Math.max(ab, bc, ca);
       const row = (i: number) => used + i * (n + 1) - (i * (i - 1)) / 2;
       const start = first;
-      facing(points, a, b, c, flat);
-      if (mirrored) flat.negate();
       for (let i = 0; i <= n; i++) {
         for (let j = 0; j <= n - i; j++) {
           // i steps towards c, j towards b
@@ -258,17 +263,25 @@ export class CloseRock extends THREE.Group {
           }
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
-          // At a sharp fold the smooth normal is far from that of the face, and a picture laid by it would smear. There the large face decides
-          const share = 4 * smooth(0.82, 0.35, nx * flat.x + ny * flat.y + nz * flat.z);
-          out[k + 15] = nx + flat.x * share; out[k + 16] = ny + flat.y * share; out[k + 17] = nz + flat.z * share;
+          out[k + 15] = out[k + 16] = out[k + 17] = 0;
         }
       }
       for (let i = 0; i < n; i++) {
         for (let j = 0; j < n - i; j++) {
           const p = start + row(i) + j, up = start + row(i + 1) + j;
           faces.push(p, p + 1, up);
-          if (j < n - i - 1) faces.push(p + 1, up + 1, up);
+          lean(out, p, p + 1, up);
+          if (j < n - i - 1) {
+            faces.push(p + 1, up + 1, up);
+            lean(out, p + 1, up + 1, up);
+          }
         }
+      }
+      // Pushed out by metres on one side and not on the other, a slope ends up looking quite another way than the coarse rock. The pictures are laid
+      // by where it looks now, or they would run down it in streaks
+      for (let i = 0, k = start * STRIDE; i < ((n + 1) * (n + 2)) / 2; i++, k += STRIDE) {
+        const [x, y, z, nx, ny, nz] = [out[k + 15]!, out[k + 16]!, out[k + 17]!, out[k + 3]!, out[k + 4]!, out[k + 5]!], long = Math.hypot(x, y, z) || 1, way = x * nx + y * ny + z * nz < 0 ? -1 : 1;
+        out[k + 15] = (x / long) * way + nx * 0.3; out[k + 16] = (y / long) * way + ny * 0.3; out[k + 17] = (z / long) * way + nz * 0.3;
       }
       used += ((n + 1) * (n + 2)) / 2;
     }
