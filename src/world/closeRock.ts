@@ -30,8 +30,8 @@ export const CLOSE = {
     this.reach.value = talk ? 55 : detail.reach;
   },
 };
-/** Milliseconds that a picture may take after a cut, when nobody sees that it stalls. */
-const CUT = 450;
+/** Milliseconds that a picture may take after a cut, when nobody sees that it stalls: enough for a laptop to finish, and a limit for ultra. */
+const CUT = 1600;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
 
@@ -467,9 +467,9 @@ export class CloseRock extends THREE.Group {
       }
       // Pushed out by metres on one side and not on the other, a slope ends up looking quite another way than the coarse rock. The pictures are laid
       // by where it looks now, or they would run down it in streaks
-      for (let i = 0, k = start * STRIDE; i < ((n + 1) * (n + 2)) / 2; i++, k += STRIDE) {
-        const [x, y, z, nx, ny, nz] = [out[k + 15]!, out[k + 16]!, out[k + 17]!, out[k + 3]!, out[k + 4]!, out[k + 5]!], long = Math.hypot(x, y, z) || 1, way = x * nx + y * ny + z * nz < 0 ? -1 : 1;
-        out[k + 15] = (x / long) * way + nx * 0.3; out[k + 16] = (y / long) * way + ny * 0.3; out[k + 17] = (z / long) * way + nz * 0.3;
+      for (let i = 0, k = (start + used) * STRIDE; i < ((n + 1) * (n + 2)) / 2; i++, k += STRIDE) {
+        const [x, y, z, nx, ny, nz] = [out[k + 15]!, out[k + 16]!, out[k + 17]!, out[k + 3]!, out[k + 4]!, out[k + 5]!], long = Math.hypot(x, y, z) || 1, mine = long === 1 && !x && !y && !z ? 1 : 0.3, way = x * nx + y * ny + z * nz < 0 ? -1 : 1;
+        out[k + 15] = (x / long) * way + nx * mine; out[k + 16] = (y / long) * way + ny * mine; out[k + 17] = (z / long) * way + nz * mine;
       }
       used += ((n + 1) * (n + 2)) / 2;
     }
