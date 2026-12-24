@@ -23,6 +23,8 @@ const a2_tithe: Scene<Stage> = {
     w.egg.visible = false;
     w.dressDeck();
     w.blowUp([]);
+    // Halvard speaks from the hall's steps, high above. These two look up and mutter
+    w.gather({ at: DECK.folk[0]!, facing: new THREE.Vector3(-1590, 0, 500), clip: 'listen' }, { at: DECK.folk[1]!, facing: DECK.folk[0]!, clip: 'talk' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
     // The lantern on the crane, and hearths behind it

@@ -7,25 +7,33 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Figure, type ClipFacts } from '../src/characters/figure';
 
+/** megabytes: textures that stay compressed on the GPU take a quarter of the memory there, and two or three times as much on disk. */
 interface Cast { triangles: number[]; megabytes: number; clips: string[]; sockets: string[]; feet: string[]; moving: string[]; grounded: string[]; tall: [string, number, number] }
 /** What the game relies on. Kael's first level is above the usual budget on purpose: her face is seen up close. */
 const CAST: Record<string, Cast> = {
   kael: {
-    triangles: [60_000, 12_500, 1300], megabytes: 8,
+    triangles: [60_000, 12_500, 1300], megabytes: 14,
     clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
     sockets: ['hand_R', 'hand_L', 'back', 'belt'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'],
     grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
-    triangles: [12_000, 4100, 1000], megabytes: 5,
+    triangles: [12_000, 4100, 1000], megabytes: 6,
     clips: ['idle', 'prowl', 'run', 'crouch', 'lunge', 'hit', 'flee', 'snarl'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['prowl', 'run', 'flee'], grounded: ['idle', 'prowl', 'crouch', 'snarl'], tall: ['scapula.L', 0.95, 1.1],
   },
   crag_ram: {
-    triangles: [12_000, 5500, 1000], megabytes: 5, clips: ['idle', 'graze', 'walk'],
+    triangles: [12_000, 5500, 1000], megabytes: 6, clips: ['idle', 'graze', 'walk'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['walk'], grounded: ['idle', 'graze', 'walk'], tall: ['scapula.L', 0.8, 1],
   },
 };
+
+const VILLAGER = {
+  triangles: [20_000, 7100, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
+  sockets: ['hand_R', 'hand_L'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'haul', 'hammer'],
+};
+CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
+CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {
@@ -107,7 +115,7 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
     const [bone, low, high] = cast.tall;
     expect(node(bone).getWorldTranslation()[1]).toBeGreaterThan(low);
     expect(node(bone).getWorldTranslation()[1]).toBeLessThan(high);
-    for (const foot of cast.feet.slice(0, 2)) expect(node(foot).getWorldTranslation()[2]).toBeGreaterThan(name === 'kael' ? 0 : 0.1);
+    for (const foot of cast.feet.slice(0, 2)) expect(node(foot).getWorldTranslation()[2]).toBeGreaterThan(name.startsWith('crag') ? 0.1 : 0);
     expect(node(cast.feet[0]!).getWorldTranslation()[0]).toBeGreaterThan(0); // left is +x
   });
   it('neither sinks into the ground nor floats above it', () => {
@@ -176,6 +184,16 @@ describe('Figure', () => {
     expect(height()).toBeCloseTo(1);
     expect(() => kael.play('dance')).toThrow(/dance/);
   });
+  it('mixes looping clips by share, and leaves the mix for a single clip', () => {
+    const kael = new Figure('kael', { ...model(), animations: [['low', 1], ['high', 3]].map(([name, height]) => new AnimationClip(name as string, 1, [new VectorKeyframeTrack('head.position', [0, 1], [0, height as number, 0, 0, height as number, 0])])) } as unknown as GLTF);
+    const height = () => kael.object.getObjectByName('head')!.position.y;
+    kael.mix({ low: 0.5, high: 0.5 });
+    kael.step(0.1);
+    expect(height()).toBeCloseTo(2);
+    kael.play('low', { fade: 0 });
+    kael.step(0.1);
+    expect(height()).toBeCloseTo(1);
+  });
   it('picks a level by distance and hands out sockets', () => {
     const kael = new Figure('kael', model());
     const shown = () => [0, 1, 2].filter((l) => kael.object.getObjectByName(`kael_LOD${l}`)!.visible);
@@ -186,5 +204,17 @@ describe('Figure', () => {
     }
     expect(kael.socket('hand_R')?.name).toBe('socket_hand_R');
     expect(kael.socket('tail')).toBeUndefined();
+  });
+});
+
+describe("Vael's gear", () => {
+  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
+    await MeshoptDecoder.ready;
+    const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`);
+    const nodes = doc.getRoot().listNodes();
+    const triangles = [0, 1].map((level) => nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0));
+    expect(triangles[0]).toBeLessThanOrEqual(limit);
+    expect(triangles[1]).toBeLessThan(triangles[0]! * 0.4);
+    expect(sockets.filter((s) => !nodes.some((n) => n.getName() === s))).toEqual([]);
   });
 });

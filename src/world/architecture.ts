@@ -77,8 +77,8 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   // Sun and salt bleach what is exposed, in the same downward streaks. AO keeps it out of the corners.
   const bleached = clamp(rain.mul(3.2).sub(1.15), 0, 1).mul(masks.r).mul(name === 'arch_timber' ? 0.4 : 0.3);
   const aged = mix(varied, vec3(1.36, 1.3, 1.18).mul(luminance(varied)), bleached);
-  const lift = name === 'arch_timber' ? 0.68 : 1;
-  const weathered = name === 'arch_timber' ? mix(aged, vec3(luminance(aged)), 0.3) : aged;
+  const lift = name === 'arch_timber' ? vec3(0.98, 0.79, 0.61) : vec3(1);
+  const weathered = name === 'arch_timber' ? mix(aged, vec3(luminance(aged)), 0.12) : aged;
   const worn = weathered.mul(lift).mul(shade).mul(masks.b.mul(1.9).add(0.25)).mul(patch.mul(0.8).add(0.7)).mul(rain.mul(0.64).add(0.78));
   const grow = masks.g.mul(normalWorldGeometry.y.mul(0.45).add(0.55)).add(patch.mul(1.6).sub(0.8));
   const mossy = smoothstep(0.38, 0.72, grow).mul(step(0.02, masks.g)).mul(0.85);

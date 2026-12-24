@@ -68,7 +68,8 @@ def build():
     # Broad scale: 64 m of cliff. Tall narrow cracks in places, big plain faces with few joints in others.
     size = 2048
     cracked, plain = _cliff("marble_cliff_01", 2, size), _cliff("marble_cliff_03", 1, size)
-    mix = np.clip((_cloud(size, 3, 5) - 0.5) * 7 + 0.62 + (plain[..., 0] - cracked[..., 0]) * 0.9, 0, 1)[..., None]
+    # Each place shows one scan or the other, whichever stands out further: a blend of two photographs is only a blur
+    mix = np.clip(((_cloud(size, 3, 5) - 0.5) * 3 + 0.12 + (plain[..., 5] - cracked[..., 5]) * 1.4) * 9 + 0.5, 0, 1)[..., None]
     tone, warm, nx, ny, rough, height = np.moveaxis(cracked + (plain - cracked) * mix, 2, 0)
     tone, warm = tone[..., None], warm[..., None]
     dark, light, rust = _srgb("#1c1c1c"), _srgb("#9d9990"), _srgb("#7f6d56")

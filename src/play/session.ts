@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { AIR } from '../light/worldField';
 import { audio } from '../audio';
+import type { Rider } from '../characters/rider';
 import type { Dragon, FlightAttitude } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { steadyMotion } from '../dragon/flight';
@@ -13,7 +14,6 @@ import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
-import type { Rider } from './rider';
 import type { FlightEffects } from './flightEffects';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
@@ -104,8 +104,8 @@ export class FlightSession {
   readonly log = { hits: 0, wet: 0 };
 
   constructor(
-    private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, calm: boolean, private readonly rider?: Rider, from?: { at: Vec3; heading: number; jets?: readonly Jet[] },
+    private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
+    private readonly effects: FlightEffects, calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[] },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
@@ -186,7 +186,7 @@ export class FlightSession {
     motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
     motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
     this.dragon.fly(drawn, motion, passed, spin);
-    this.rider?.update(this.dragon, drawn.bank, s.tuck, passed, this.camera);
+    this.rider?.fly(drawn, motion, passed, spin);
     audio.flight(s);
     // Each downstroke throws air at whatever lies below
     AIR.beat(drawn, 2 + s.airspeed * 0.12 + 15 * s.effort * Math.max(0, Math.sin(s.beat * Math.PI * 2)));
@@ -233,6 +233,7 @@ export class FlightSession {
     const { drawn, state: s } = this;
     towards.copy(push).normalize().applyQuaternion(facing.setFromEuler(angles.set(-drawn.pitch, drawn.heading, drawn.bank + s.spin, 'YXZ')).invert());
     this.dragon.hit(towards, strength);
+    this.rider?.hit(towards, strength);
   }
 
   /** Metres of free space round the camera, up to 5, for tests. */

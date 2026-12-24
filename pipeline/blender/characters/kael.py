@@ -67,6 +67,20 @@ def skeleton():
     return bones
 
 
+def weight_lines(bones):
+    """Where weights.Volume measures from: {bone: [(start, end), ...]}"""
+    lines = {b: [(h, t)] for b, (h, t, _) in bones.items() if b != "root"}
+    for side in (1, -1):  # ribs and pelvis are wider than their bones
+        lines["spine_03"] += [((0.05 * side, 0.05, 1.29), (0.11 * side, 0.05, 1.31))]
+        lines["spine_02"] += [((0.03 * side, 0.03, 1.17), (0.09 * side, 0.03, 1.19))]
+        lines["hips"] += [((0.03 * side, 0.05, 0.95), (0.10 * side, 0.05, 0.965))]
+        name = "LR"[side < 0]
+        lines[f"forearm_{name}"] = [(bones[f"forearm_{name}"][0], bones[f"forearm_twist_{name}"][0])]
+        a, b = np.array([0.50 * side, -0.02, 0.975]), np.array([0.535 * side, -0.045, 0.925])
+        lines[f"hand_{name}"] += [(a, b)]
+    return lines
+
+
 def collar(p):
     """Height above the sloping plane where the bust's head meets the body: over the scarf in front, under the helmet's rim behind."""
     return p[:, 2] - 1.464 - 0.37 * p[:, 1]
@@ -227,15 +241,7 @@ def model():
     texels, colours = np.concatenate([l[3] for l in looks]), np.concatenate([l[4] for l in looks])
 
     bones = skeleton()
-    lines = {b: [(h, t)] for b, (h, t, _) in bones.items() if b != "root"}
-    for side in (1, -1):  # ribs and pelvis are wider than their bones
-        lines["spine_03"] += [((0.05 * side, 0.05, 1.29), (0.11 * side, 0.05, 1.31))]
-        lines["spine_02"] += [((0.03 * side, 0.03, 1.17), (0.09 * side, 0.03, 1.19))]
-        lines["hips"] += [((0.03 * side, 0.05, 0.95), (0.10 * side, 0.05, 0.965))]
-        name = "LR"[side < 0]
-        lines[f"forearm_{name}"] = [(bones[f"forearm_{name}"][0], bones[f"forearm_twist_{name}"][0])]
-        a, b = np.array([0.50 * side, -0.02, 0.975]), np.array([0.535 * side, -0.045, 0.925])
-        lines[f"hand_{name}"] += [(a, b)]
+    lines = weight_lines(bones)
     solid = sculpt.load("kael_base", HEIGHT, clean=False)  # still has its inner walls, so it is watertight
     points, faces = build.arrays(solid)
     bpy.data.objects.remove(solid)

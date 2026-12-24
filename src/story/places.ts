@@ -10,8 +10,9 @@ export const DECK = {
   heading: 0.5,
   /** The gap in the railing beside the crane. */
   rail: new THREE.Vector3(-1599.4, 284.6, 527.5),
-  villager: new THREE.Vector3(-1605.2, 283.4, 520.2),
-  villagerTurn: 2.1,
+  /** Where villagers work and talk, and the crane's wheel. */
+  folk: [new THREE.Vector3(-1605.4, 283.4, 520.6), new THREE.Vector3(-1596.6, 283.4, 522.6)],
+  wheel: new THREE.Vector3(-1604.6, 283.4, 524),
 };
 
 /** Under the sea arch: z points from the back wall into the opening, x along the wall to the south. */

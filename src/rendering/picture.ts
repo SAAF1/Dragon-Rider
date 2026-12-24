@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, dot, float, Fn, exp, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
+  abs, clamp, dot, float, Fn, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
   screenCoordinate, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
@@ -123,14 +123,14 @@ export class Picture {
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
-      const white = SUN.colour.mul(cloud.x).add((light.cloudShade as unknown as THREE.Node<'vec3'>).mul(cloud.y).mul(0.95)).toVar();
+      const cloudAt = u.eye.add(way.mul(cloud.z)).toVar() as unknown as THREE.Node<'vec3'>;
+      const white = SUN.colour.mul(cloud.x).add((light.cloudHollow as unknown as THREE.Node<'vec3'>).mul(cloud.y).mul(1.05)).toVar();
       // Far clouds fade into the haze like everything else
-      const haze = exp(pow(cloud.z.mul(light.mist), 1.6).negate()).oneMinus();
+      const haze = light.mistShare(u.eye as unknown as THREE.Node<'vec3'>, cloudAt);
       // Whatever burns near a cloud lights it up from there
-      const cloudAt = u.eye.add(way.mul(cloud.z)) as THREE.Node<'vec3'>;
       white.addAssign(fireOn(cloudAt).mul(0.24).mul(cloud.y));
-      const halo = fireHalo(u.eye as unknown as THREE.Node<'vec3'>, way as THREE.Node<'vec3'>, min(far, cloud.w.greaterThan(0.5).select(far, cloud.z)) as THREE.Node<'float'>).mul(light.mist.mul(5).add(0.0006)).mul(1.6);
-      const lit = mix(white, light.haze(way as THREE.Node<'vec3'>).mul(cloud.w.oneMinus()), max(haze, smoothstep(8000, 11000, cloud.z)));
+      const halo = fireHalo(u.eye as unknown as THREE.Node<'vec3'>, way as THREE.Node<'vec3'>, min(far, cloud.w.greaterThan(0.5).select(far, cloud.z)) as THREE.Node<'float'>).mul(light.mist.mul(5).add(0.0006)).mul(3.2);
+      const lit = mix(white, light.haze(way as THREE.Node<'vec3'>).mul(cloud.w.oneMinus()), max(haze, smoothstep(8000, 11000, cloud.z).mul(smoothstep(0.03, 0.006, way.y))));
       const beams = float(0).toVar();
       for (const [x, y] of [[0, 0], [2, 1], [-1, 2], [-2, -1], [1, -2]] as const) {
         beams.addAssign(texture(this.beams.texture).sample(here.add(vec2(x, y).div(u.small))).x.mul(0.2));
@@ -161,7 +161,9 @@ export class Picture {
       const open = pow(vec3(bounce.a), mix(vec3(1.35), hue.mul(0.5).add(0.35).oneMinus().mul(1.1).add(1), 0.6)).toVar();
       const relit = own.mul(mix(open, vec3(contact), sunny)).add(bounce.rgb.mul(hue).mul(0.16)).add(min(mist, raw.rgb));
       const near = solid.select(relit, raw.rgb);
-      return vec4(near.mul(cloud.w).add(lit).add(streaming).add(halo), 1);
+      // Fire, sparks and beams leave no depth, so far cloud would cover them. On open sky, what is brighter than the sky is one of those
+      const glows = max(raw.rgb.sub(light.smoothSky(way as THREE.Node<'vec3'>, 1)).sub(this.atmosphere.disc(way as THREE.Node<'vec3'>)), 0).mul(smoothstep(0.05, 0.4, raw.a)).mul(solid.select(float(0), float(1))).mul(smoothstep(1500, 5000, cloud.z)).mul(cloud.w.oneMinus());
+      return vec4(near.mul(cloud.w).add(glows).add(lit).add(streaming).add(halo), 1);
     })();
   }
 }

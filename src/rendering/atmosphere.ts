@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, clamp, dot, float, fog, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, fog, max, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, uniform, vec4 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { LIGHT, SkyLight } from '../light/surroundings';
-import { fireOn, strike } from '../light/fires';
+import { strike } from '../light/fires';
 import type { CloudField } from './clouds';
 import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
@@ -34,7 +34,6 @@ export class Atmosphere {
   readonly light = LIGHT;
   mood: Mood = MOODS.arches_golden;
   private readonly cover = uniform(0.5);
-  private readonly storm = uniform(0);
   private readonly time = uniform(0);
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly dome: THREE.Mesh;
@@ -48,6 +47,7 @@ export class Atmosphere {
 
   constructor(scene: THREE.Scene, private readonly field: CloudField) {
     this.light.cloudBelow = (p) => field.below(p);
+    this.light.cloudAbove = (p) => field.patches(p);
     this.dome = this.makeDome();
     this.sun.castShadow = true;
     aim(this.sun.shadow, SHADOW_RANGE, SHADOW_ONLY_LAYER);
@@ -95,7 +95,7 @@ export class Atmosphere {
   private set(mood: Mood, atOnce: boolean): void {
     this.mood = mood;
     this.cover.value = this.field.cover.value = mood.cover;
-    this.storm.value = mood.storm;
+    this.field.storm.value = mood.storm;
     SWELL.value = mood.swell;
     this.light.become(mood, atOnce);
   }
@@ -121,43 +121,20 @@ export class Atmosphere {
     }
   }
 
+  /** The sun itself, with the bright air right round it. */
+  disc(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+    const toSun = max(dot(way, SUN.direction), 0);
+    return (SUN.colour as unknown as THREE.Node<'vec3'>).mul(pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5))) as THREE.Node<'vec3'>;
+  }
+
   private makeDome(): THREE.Mesh {
-    const { light, cover, time } = this;
+    const { light } = this;
     const dir = normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>;
-    const up = clamp(dir.y, 0, 1);
-    const toSun = max(dot(dir, SUN.direction), 0);
-    const sun = SUN.colour as unknown as THREE.Node<'vec3'>;
     const base = light.smoothSky(dir, 1).toVar();
-    const disc = sun.mul(pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5)));
-    const plane = dir.xz.div(up.add(0.12)).mul(1.3).add(vec2(time.mul(0.002), 0));
-    // Broad fields of cloud, folded into billows, with torn wisps on those
-    const { field } = this;
-    const noise = (at: THREE.Node<'vec2'>) => {
-      const broad = field.sample(vec3(at.mul(0.16), 0.31)).r.toVar();
-      const billow = field.sample(vec3(at.mul(0.47).add(broad.mul(0.16)), 0.67)).r;
-      const torn = field.sample(vec3(at.mul(1.35).add(broad.mul(0.3)), 0.12)).g;
-      const thread = field.sample(vec3(at.mul(4.3).add(billow.mul(0.4)), 0.83)).g;
-      return broad.mul(0.58).add(billow.mul(0.24)).add(torn.oneMinus().mul(0.12)).add(thread.oneMinus().mul(0.06));
-    };
-    const density = noise(plane).toVar();
-    // Measured: this leaves the asked share of the sky filled
-    const edge = float(0.606).sub(cover.mul(0.4));
-    const thick = smoothstep(edge, edge.add(0.18), density).mul(smoothstep(0.01, 0.16, dir.y)).toVar();
-    // How much cloud the sunlight has crossed: what lies a little nearer the sun
-    const towards = SUN.direction.xz.sub(dir.xz).mul(0.22);
-    const ahead = noise(plane.add(towards) as THREE.Node<'vec2'>).toVar();
-    const before = smoothstep(edge, edge.add(0.3), ahead);
-    // The side of each billow that turns to the light, from -1 to 1: storms are deep, so theirs stand out most
-    const relief = clamp(density.sub(ahead).mul(9), -1, 1), depth = this.storm.mul(0.4).add(0.22);
-    const arrives = before.mul(-2.6).exp(), forward = pow(toSun, 6).mul(1.1).add(pow(toSun, 60).mul(2)).add(0.16);
-    // These clouds lie some three kilometres up
-    const high = cameraPosition.add(dir.mul(max(float(3400).sub(cameraPosition.y), 300).div(up.add(0.03))));
-    const lit = (light.cloudShade as unknown as THREE.Node<'vec3'>).mul(mix(float(1.05), mix(float(0.55), float(0.3), this.storm), thick)).mul(relief.mul(depth).add(1)).add(sun.mul(arrives).mul(forward).mul(mix(float(1), float(0.45), thick)).mul(relief.mul(depth).mul(1.4).add(1))).add(fireOn(high as THREE.Node<'vec3'>, vec3(0, -1, 0)).mul(0.24).mul(relief.mul(0.5).add(1)));
-    // Far clouds are seen through as much air as the sky behind them
-    const cloudy = mix(base, lit, smoothstep(0, 0.22, dir.y).mul(0.75).add(0.25));
 
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-    material.colorNode = mix(base.add(disc), cloudy, thick.mul(0.94));
+    // No alpha on open sky: whatever then adds some glows in front of it
+    material.outputNode = vec4(base.add(this.disc(dir)), 0);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_RADIUS, 32, 16), material);
     dome.renderOrder = -1;
     dome.frustumCulled = false;

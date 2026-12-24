@@ -74,29 +74,33 @@ export class Develop {
     this.pipeline.render();
   }
 
-  /** Brightness in stops, a quarter of the size. */
+  /** Brightness in stops, a quarter of the size, and how much redder and bluer than green it is. */
   private shrink(whole: THREE.TextureNode): THREE.Node {
     return Fn(() => {
-      const sum = float(0).toVar();
+      const sum = float(0).toVar(), all = vec3(0).toVar();
       for (const [x, y] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) {
-        sum.addAssign(log2(max(dot(whole.sample(uv().add(this.u.pixel.mul(vec2(x, y)))).rgb, LUMA), 1e-4)).mul(0.25));
+        const light = whole.sample(uv().add(this.u.pixel.mul(vec2(x, y)))).rgb.toVar();
+        sum.addAssign(log2(max(dot(light, LUMA), 1e-4)).mul(0.25));
+        all.addAssign(light);
       }
-      return vec4(sum, 0, 0, 1);
+      const hue = log2(max(all, 1e-4)).toVar();
+      return vec4(sum, clamp(hue.x.sub(hue.y), -2, 2), clamp(hue.z.sub(hue.y), -2, 2), 1);
     })();
   }
 
-  /** How bright the scene is as a whole. The middle of the view counts most, and tiny very bright or dark spots hardly at all. */
+  /** How bright and of what colour the scene is as a whole. The middle of the view counts most, and tiny very bright or dark spots hardly at all. */
   private look(logs: THREE.TextureNode): THREE.Node {
     return Fn(() => {
-      const sum = float(0).toVar(), weights = float(0).toVar();
+      const sum = vec3(0).toVar(), weights = float(0).toVar();
       for (let y = 0; y < 9; y++) {
         for (let x = 0; x < 16; x++) {
           const u = (x + 0.5) / 16, v = (y + 0.5) / 9, weight = Math.exp(-((u - 0.5) ** 2 * 3 + (v - 0.5) ** 2 * 4));
-          sum.addAssign(clamp(logs.sample(vec2(u, v)).x, -7, 3).mul(weight));
+          const seen = logs.sample(vec2(u, v)).toVar();
+          sum.addAssign(vec3(clamp(seen.x, -7, 3), seen.y, seen.z).mul(weight));
           weights.addAssign(weight);
         }
       }
-      return vec4(mix(this.eyeSeen.sample(vec2(0.5)).x, sum.div(weights), this.u.settle), 0, 0, 1);
+      return vec4(mix(this.eyeSeen.sample(vec2(0.5)).rgb, sum.div(weights), this.u.settle), 1);
     })();
   }
 
@@ -115,7 +119,7 @@ export class Develop {
     })();
   }
 
-  /** A film's response: a gentle toe, a straight middle, and a long shoulder that never quite reaches white. */
+  /** One layer's response: a gentle toe, a straight middle, and a long shoulder that never quite reaches white. */
   private curve(x: Vec3): Vec3 {
     const A = 0.22, B = 0.3, C = 0.1, D = 0.2, E = 0.02, F = 0.3, white = 6;
     const f = (v: Vec3) => v.mul(v.mul(A).add(C * B)).add(D * E).div(v.mul(v.mul(A).add(B)).add(D * F)).sub(E / F) as Vec3;
@@ -123,12 +127,30 @@ export class Develop {
     return f(x.mul(2.15) as Vec3).div(top) as Vec3;
   }
 
+  /**
+   * From light to print. As in AgX, the three layers first share a little of their light with each other, so a flame or a sunlit wing pales towards
+   * white as it gets brighter, and no colour hits its limit and turns to neon. AgX's own curve is not used: it makes gold pink.
+   */
+  private film(light: Vec3): Vec3 {
+    const shared = mix(light, vec3(dot(light, LUMA)), 0.1).toVar();
+    const layers = this.curve(shared as Vec3).toVar();
+    const grey = dot(shared, LUMA).toVar(), tone = this.curve(vec3(grey)).x.toVar();
+    // Layers that answer one by one drift in hue, orange to yellow and blue to cyan, so part of the true hue is put back where there is room for it
+    const pure = shared.div(max(grey, 1e-4)).mul(tone).toVar();
+    const kept = mix(pure, vec3(tone), smoothstep(0.7, 1.5, max(max(pure.x, pure.y), pure.z)));
+    const print = mix(layers, kept, 0.4).toVar(), shade = dot(print, LUMA).toVar();
+    return max(mix(vec3(shade), print, float(1.27).sub(smoothstep(0.45, 1, shade).mul(0.2))), 0) as Vec3;
+  }
+
   private print(whole: THREE.TextureNode): THREE.Node {
-    const glare = bloom(whole, 0.055, 0.75, 1.2);
+    const glare = bloom(whole, 1, 0.75, 0);
     const { light } = this;
     return Fn(() => {
       const here = uv();
-      const seen = vec3(whole.sample(here).rgb.add(glare.rgb)).toVar();
+      // A lens spreads a little of all light, far and wide, and takes it from where it was. Round the very brightest spots film itself glows red
+      const spilt = glare.rgb.div(3).toVar();
+      const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.075)).toVar();
+      seen.addAssign(max(spilt.sub(seen), 0).mul(vec3(0.05, 0.016, 0.004)));
       // Partly by what is seen, and partly by the light that falls on it, so that cloud stays white and basalt black.
       // It does not settle all the way either: dusk stays darker than noon.
       // Between what is in view and what the light itself is worth, so storms stay dark and noon stays bright. Where everything in view
@@ -136,40 +158,35 @@ export class Develop {
       const apart = this.eyeNow.sample(vec2(0.5)).x.sub(light.meter).toVar();
       const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
       const exposure = float(MIDDLE).sub(eye.mul(0.86)).add(this.key).toVar();
-      seen.divAssign(mix(vec3(1), light.tone, 0.62));
+      const neutral = mix(vec3(1), light.tone, 0.62).toVar();
+      // In blue shade the eye, and whoever sets a film camera, lean the other way. Gold and red are left as they are: that warmth is the point of them
+      const cast = this.eyeNow.sample(vec2(0.5)).yz.sub(vec2(log2(neutral.x.div(neutral.y)), log2(neutral.z.div(neutral.y)))).toVar();
+      const cold = clamp(cast.y.sub(cast.x), 0, 1.6).mul(0.62).toVar();
+      neutral.mulAssign(vec3(exp2(cold.negate()), 1, exp2(cold)));
+      seen.divAssign(neutral.div(dot(neutral, LUMA)));
 
       const level = log2(max(dot(seen, LUMA), 1e-4)).toVar();
       // The wide brightness here, trusting only the neighbours that are about as bright, so that edges stay sharp
       const logs = texture(this.logs.texture), base = texture(this.base.texture);
       const cell = here.div(this.u.pixel).sub(0.5), corner = floor(cell).toVar(), share = cell.sub(corner);
-      const wide = float(0).toVar(), near = float(0).toVar(), weights = float(1e-4).toVar();
+      const wide = float(0).toVar(), weights = float(1e-4).toVar();
       for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
         const place = corner.add(vec2(x + 0.5, y + 0.5)).mul(this.u.pixel).toVar();
         const part = (x ? share.x : share.x.oneMinus()).mul(y ? share.y : share.y.oneMinus()).toVar();
-        near.addAssign(logs.sample(place).x.mul(part));
         const weight = part.add(0.03).mul(exp(logs.sample(place).x.sub(level).div(1.2).pow2().negate())).toVar();
         wide.addAssign(base.sample(place).x.mul(weight));
         weights.addAssign(weight);
       }
       wide.assign(mix(level, wide.div(weights), smoothstep(0.001, 0.08, weights)));
 
-      // Wide areas come closer together in brightness; what is finer than they are is kept, and the finest strengthened
+      // Wide areas come closer together in brightness, and what is finer than they are is kept. Nothing is sharpened: that is the light's work
       const from = wide.add(exposure).sub(MIDDLE).toVar();
       const to = from.lessThan(0).select(from.mul(0.9), from.mul(0.92));
-      const detail = level.sub(wide), fine = level.sub(near);
-      const crisp = clamp(fine, -0.8, 0.8).mul(0.42);
-      const print = to.add(MIDDLE).add(detail.mul(1.16)).add(crisp);
+      const print = to.add(MIDDLE).add(level.sub(wide).mul(1.04));
       const shown = seen.mul(exp2(print.sub(level))).toVar();
 
-      // Colour film: each layer answers by itself, which bleaches bright light, but part of the true hue is kept
-      const layers = this.curve(shown);
-      const grey = dot(shown, LUMA).toVar(), tone = this.curve(vec3(grey)).x.toVar();
-      const pure = shown.div(max(grey, 1e-4)).mul(tone);
-      const over = max(max(pure.x, pure.y), pure.z);
-      const kept = mix(pure, vec3(tone), smoothstep(0.75, 1.6, over));
-      const colour = mix(layers, kept, 0.45).toVar();
+      const colour = this.film(shown).toVar();
       const shade = dot(colour, LUMA).toVar();
-      colour.assign(max(mix(vec3(shade), colour, float(1.16).sub(smoothstep(0.5, 1, shade).mul(0.12))), 0));
 
       // Shadows lean to the light that fills them, and highlights to the sun
       const tint = (c: Vec3) => mix(vec3(1), c.div(max(dot(c, LUMA), 1e-4)), 0.16);

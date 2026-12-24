@@ -44,6 +44,7 @@ const a1_hum: Scene<Stage> = {
     w.clear('world');
     w.putEgg(nest);
     w.dressDeck();
+    w.gather({ at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.hero.mayGlide = true;
     w.set(STORY_MOODS.hum, 2.2, 'calm_flight');

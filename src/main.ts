@@ -12,10 +12,9 @@ import { Atmosphere } from './rendering/atmosphere';
 import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
-import { Figure } from './characters/figure';
 import { Controls } from './play/controls';
-import { Rider } from './play/rider';
 import { FlightEffects } from './play/flightEffects';
+import { Rider } from './characters/rider';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { FIRST_SCENE, SCENES, StorySession } from './story/session';
@@ -36,7 +35,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -48,7 +47,10 @@ async function main(): Promise<void> {
   const shotId = params.get('shot');
   let shot = shotId ? viewById(shotId) : undefined;
   const stray = params.get('stray');
-  if (shotId && !shot && !stray) throw new Error(`Unknown or unavailable shot: ${shotId}`);
+  // ?eye=x,y,z,x,y,z looks from one place at another. ?vael=ahead,right,up,heading,pitch,bank,beat puts the dragon there
+  const eye = params.get('eye')?.split(',').map(Number);
+  const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
+  if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
@@ -58,14 +60,14 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, vael, clouds, kael] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load(), Figure.load('kael')]);
-  if (!kael) throw new Error('No model of Kael');
-  kael.object.visible = false;
+  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
-  scene.add(world.object, vael.object, kael.object);
+  scene.add(world.object, vael.object);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
+  const rider = await Rider.load(vael);
+  if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
@@ -103,6 +105,12 @@ async function main(): Promise<void> {
     atmosphere.follow(weather.now, weather.heading);
     atmosphere.light.become(weather.now, true);
   }
+  if (eye) {
+    shot = {
+      id: 'eye', zone: 'arches', look: 'arches_golden', time: 60, dragon: { ahead, right, up, heading, pitch, bank, beat, effort: 0.7 },
+      camera: { position: [eye[0]!, eye[1]!, eye[2]!], target: [eye[3]!, eye[4]!, eye[5]!], fov: 60 },
+    };
+  }
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
@@ -112,7 +120,7 @@ async function main(): Promise<void> {
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
-  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show, kael });
+  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show, rider });
 }
 
 interface View3D {
@@ -126,18 +134,18 @@ interface View3D {
 
 interface Shell extends View3D {
   vael: Dragon;
+  rider: Rider | undefined;
   world: THREE.Object3D;
   settings: Settings;
   applySettings: (s: Settings) => void;
   show: (view: View) => void;
-  kael: Figure;
 }
 
 /** Each part of the world with the weather of its plate. */
 const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, kael }: Shell): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, rider }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
@@ -165,7 +173,6 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     game?.end?.();
     game = flight = story = weather = undefined;
     effects.clear();
-    kael.object.visible = false;
     audio.pause(false);
     audio.flight(null);
     audio.mood('title');
@@ -202,7 +209,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const take = () => {
     rocks ??= gatherSolids(world);
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
-    const session = flight = new FlightSession(camera, vael, rocks, effects, still.matches, new Rider(kael));
+    const session = flight = new FlightSession(camera, vael, rider, rocks, effects, still.matches);
     const controls = listen(() => controlList(settings.invertPitch));
     const hud = flightHud(ui, settings.invertPitch);
     game = {
@@ -228,7 +235,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, kael, regions: regionsOf() }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf() }, still.matches);
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }
@@ -282,6 +289,11 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
       camera.position.set(...view.camera.position).add(offset);
       camera.lookAt(target.set(...view.camera.target));
     }
+  };
+  // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
+  if (params.has('probe')) window.__ADVANCE__ = (steps) => {
+    for (let i = 0; i < steps; i++) advance(1 / 20);
+    return window.__STORY__?.();
   };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
@@ -343,6 +355,8 @@ async function captureFrame({ renderer, scene, camera, atmosphere, parts, pictur
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };
   for (let i = 0; i < 2; i++) {
+    // A few updates later, as in play, whatever turned out to be empty has gone
+    if (i) for (let k = 0; k < 4; k++) for (const part of parts) part.update?.(camera, time);
     renderer.info.reset();
     picture.restart();
     picture.render(scene, camera, 0, i ? 12 : 1);

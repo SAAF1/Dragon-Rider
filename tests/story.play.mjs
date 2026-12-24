@@ -283,24 +283,37 @@ async function play(leg) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  /** Play on until done says so, or for a number of seconds of game time. steer may press keys. */
+  let looks = 0;
+  /**
+   * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
+   * steps of 1/20 s at a time, so every run goes the same way however slow the machine is.
+   */
   const watch = async (seconds, done = () => false, steer) => {
     let s = await read();
     const from = s.clock;
     while (s.clock - from < seconds && !done(s)) {
       await steer?.(s);
-      await page.waitForTimeout(8);
-      const next = await read();
+      const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
       s = next;
-      if (s.phase === 'playing' && s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
-      if (s.phase === 'playing') { worst.looks++; if (s.cameraClear < 0.15) worst.inside++; }
-      worst.triangles = Math.max(worst.triangles, s.triangles);
-      worst.drawCalls = Math.max(worst.drawCalls, s.drawCalls);
+      if (s.phase === 'playing') {
+        worst.looks++;
+        if (s.cameraClear < 0.15) worst.inside++;
+        if (s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
+      }
+      // Draw now and then, to count what is drawn
+      if (++looks % 60 === 0) {
+        await pace(0, 1);
+        await settle(1);
+        await pace(0, 1e9);
+        const { triangles, drawCalls } = await read();
+        worst.triangles = Math.max(worst.triangles, triangles);
+        worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
+      }
     }
     return s;
   };
-  /** steps of game time per turn of the loop, and turns per picture. */
+  /** steps of game time per turn of the drawing loop, and turns per picture. */
   const pace = (steps, turns) => page.evaluate(([steps, turns]) => Object.assign(window.__PACE__, { steps, turns }), [steps, turns]);
   /** Draw some frames and wait for each. */
   const settle = (n) => page.evaluate(async (count) => {
@@ -317,7 +330,7 @@ async function play(leg) {
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
     await page.setViewportSize(SMALL);
-    await pace(2, 12);
+    await pace(0, 1e9);
   };
   try {
     // The software renderer falls behind without a word and hoards what it still has to draw. Wait for it on every frame
@@ -344,7 +357,7 @@ async function play(leg) {
     // The software renderer builds every shader on the first few frames
     await pace(0, 1);
     await settle(4);
-    await pace(2, 12);
+    await pace(0, 1e9);
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && s.grounded, `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
@@ -358,7 +371,7 @@ async function play(leg) {
   await context.close();
 }
 
-// Two at a time: more would only wait for each other's shaders
+// Two at a time
 const waiting = args.leg ? [args.leg] : Object.keys(LEGS);
 await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await play(leg); }));
 await browser.close();

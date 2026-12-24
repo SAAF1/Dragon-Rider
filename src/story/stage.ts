@@ -18,8 +18,8 @@ import type { Jet, Thermal } from '../physics/wind';
 import type { Mark, StoryHud } from '../ui/storyHud';
 import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
 import { Person } from './person';
-import type { Figure } from '../characters/figure';
-import { Rider } from '../play/rider';
+import { Figure } from '../characters/figure';
+import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
@@ -37,7 +37,7 @@ export interface StageParts {
   vael: Dragon;
   world: THREE.Object3D;
   effects: FlightEffects;
-  kael: Figure;
+  rider: Rider | undefined;
   /** The weather of each part of the world, for scenes that do not ask for their own. */
   regions: Region[];
 }
@@ -93,16 +93,16 @@ export class Stage {
   private readonly trail: ReturnType<typeof swingTrail>;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [ledge, grotto, porch, glider, egg, pack, fish, shoal] = await Promise.all([
-      buildLedge(LEDGE), buildGrotto(GROTTO), buildPorch(PORCH), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
+    const [folkA, folkB, kael, ledge, grotto, porch, glider, egg, pack, fish, shoal] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('kael'), buildLedge(LEDGE), buildGrotto(GROTTO), buildPorch(PORCH), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
     ]);
+    if (!kael) throw new Error('No model of Kael');
     const solids = gatherSolids(parts.world, [...solidsIn(ledge), ...solidsIn(grotto), ...solidsIn(porch)]);
     sowLedge(ledge, solids);
     sowGrotto(grotto, solids);
-    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(parts.kael), glider, calm), egg, pack, fish, porch, shoal, calm);
+    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, porch, shoal, calm, [folkA, folkB].filter((f) => f !== undefined));
   }
 
-  private readonly rider: Rider;
   private readonly gate = gateRing();
   /** Vael in the air with Kael on their back. */
   ride?: FlightSession;
@@ -121,15 +121,14 @@ export class Stage {
   private constructor(
     private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean,
+    private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[],
   ) {
     this.chick = new Hatchling(parts.vael);
-    this.rider = new Rider(parts.kael);
     this.gate.visible = false;
     this.trail = swingTrail();
     this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, porch.object, shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), porch.object, shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -153,7 +152,7 @@ export class Stage {
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
     this.dismount();
-    this.parts.kael.object.visible = false;
+    this.parts.rider?.wear({ saddle: true, fin: true, winch: true });
     audio.flight(null);
     this.chick.hide();
   }
@@ -191,8 +190,11 @@ export class Stage {
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
     this.dismount();
+    // The gear of the grown dragon hangs on the same bones
+    this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
     this.porch.object.visible = outside;
     this.shoal.visible = this.gate.visible = false;
+    this.gather();
     this.dim = this.caught = 0;
     this.reeling = Infinity;
     this.fishAt = undefined;
@@ -213,14 +215,15 @@ export class Stage {
 
   /** Mount Vael in mid-air. */
   takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = []): void {
-    const { camera, vael, effects } = this.parts;
+    const { camera, vael, effects, rider } = this.parts;
+    rider?.wear({ saddle: true });
     this.chick.hide();
     this.hero.away = true;
     this.skimmed = 0;
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
-    this.ride = new FlightSession(camera, vael, this.solids, effects, this.calm, this.rider, { at, heading, jets });
+    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets });
     this.columns.show([], jets);
     this.hero.position.copy(at);
   }
@@ -229,7 +232,6 @@ export class Stage {
     if (!this.ride) return;
     this.ride = undefined;
     this.hero.away = false;
-    this.hero.figure.forget();
     this.parts.effects.clear();
     this.parts.vael.place(undefined, undefined, false);
     audio.flight(null);
@@ -292,6 +294,18 @@ export class Stage {
 
   /** The next picture shows the glow at once, without easing. */
   private snap = true;
+
+  /** Bring villagers on, each busy with one of their clips and turned to face a place. */
+  gather(...places: readonly { at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
+    this.folk.forEach((figure, i) => {
+      const place = places[i];
+      figure.object.visible = !!place;
+      if (!place) return;
+      figure.object.position.copy(this.ground(place.at));
+      figure.object.rotation.y = Math.atan2(place.facing.x - place.at.x, place.facing.z - place.at.z);
+      figure.play(place.clip, { fade: 0 });
+    });
+  }
 
   /** The updrafts and boards of the first scene. */
   dressDeck(): void {
@@ -511,6 +525,7 @@ export class Stage {
     this.columns.update(this.time);
     this.grotto.update(this.time);
     this.porch.update(this.time);
+    for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     let glow = this.glow;
     if (torch.visible) {

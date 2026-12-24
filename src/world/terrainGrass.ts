@@ -171,7 +171,9 @@ export class Grass extends THREE.Group {
 
     const view = normalize(positionWorld.sub(cameraPosition));
     const through = pow(max(dot(view, SUN.direction), 0), 4).mul(up.mul(0.85).add(0.15)).mul(0.2).add(up.mul(0.035)).mul(close.mul(0.5).add(0.5));
-    material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul(SUN.colour).mul(through).mul(LIGHT.sunShare(positionWorld));
+    // A thin blade also passes on what falls on its far side, from sky, cloud and rock all round
+    const around = varying(LIGHT.fill(foot.add(vec3(0, 0.6, 0)) as THREE.Node<'vec3'>, vec3(0, 1, 0))).mul(up.mul(0.75).add(0.1)).mul(0.17);
+    material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(through).mul(LIGHT.sunShare(positionWorld)).add(around));
     return material;
   }
 

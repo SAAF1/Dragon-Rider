@@ -69,7 +69,7 @@ export class Hero {
     this.camera = new FootCamera(view, solids);
     this.line = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshStandardNodeMaterial({ color: 0xa58a5b, roughness: 1 }));
     this.line.frustumCulled = false;
-    this.object.add(glider, this.line);
+    this.object.add(figure.object, glider, this.line);
   }
 
   readonly object = new THREE.Group();
@@ -262,7 +262,7 @@ export class Hero {
       body.position.copy(this.position);
     }
     // Backed into a corner, the camera would look at the inside of Kael's jacket
-    body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
+    body.visible = !this.away && (this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95);
     const far = this.mode === 'hook' ? this.hold!.at : this.tether;
     line.visible = !!far;
     if (far) {

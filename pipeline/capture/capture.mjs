@@ -13,13 +13,15 @@ import { checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/captures' }, renderer: { type: 'string', default: 'webgl' }, mood: { type: 'string', default: '' }, stray: { type: 'string' }, eye: { type: 'string' }, vael: { type: 'string' }, size: { type: 'string', default: '1920x1080' } },
 });
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const { shots, extraViews, currentMilestone } = json('src/core/shots.json');
 const budgets = json('src/core/budgets.json');
 // --stray 1,2,3: views from random places, hours and weathers, one per number
-const all = args.stray ? args.stray.split(',').map((n) => ({ id: `stray_${n}`, stray: n, availableFrom: 0 })) : [...shots, ...extraViews].filter((s) => !args.only || s.id === args.only);
+// --eye "x,y,z,x,y,z;...": from one place towards another, for looking closely at a thing. --vael "ahead,right,up,heading,pitch,bank,beat" puts the dragon before it. --size makes any of these smaller and quicker
+const [width, height] = args.size.split('x').map(Number);
+const all = args.eye ? args.eye.split(';').map((eye, i) => ({ id: `eye_${i + 1}`, eye, availableFrom: 0 })) : args.stray ? args.stray.split(',').map((n) => ({ id: `stray_${n}`, stray: n, availableFrom: 0 })) : [...shots, ...extraViews].filter((s) => !args.only || s.id === args.only);
 if (!all.length) throw new Error(`No shot called ${args.only}`);
 
 const out = join(ROOT, args.out);
@@ -40,13 +42,13 @@ async function capture(shot) {
     console.log(`pending  ${shot.id} (subject arrives in milestone ${shot.availableFrom})`);
     return { id: shot.id, status: 'pending', availableFrom: shot.availableFrom };
   }
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
   let probe = null;
   try {
-    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}`);
+    await page.goto(`${base}?shot=${shot.id}&renderer=${args.renderer}&mood=${encodeURIComponent(args.mood)}${shot.stray ? `&stray=${shot.stray}` : ''}${shot.eye ? `&eye=${shot.eye}` : ''}${args.vael ? `&vael=${args.vael}` : ''}`);
     await page.waitForFunction(() => window.__DRAGONSKY__, null, { timeout: 240_000 });
     probe = await page.evaluate(() => window.__DRAGONSKY__ ?? null);
     await page.screenshot({ path: join(out, `${shot.id}.png`), timeout: 120_000 });

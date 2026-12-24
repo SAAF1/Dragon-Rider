@@ -10,11 +10,6 @@ export class Person {
 
   constructor(private readonly figure: Figure) {}
 
-  /** Something else has moved the figure: start afresh. */
-  forget(): void {
-    this.act = '';
-  }
-
   get object(): THREE.Object3D {
     return this.figure.object;
   }
