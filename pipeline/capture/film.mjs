@@ -49,6 +49,8 @@ const SHOTS = {
       return { x: p.x + c.out.x * far - c.out.z * back, y: 24, z: p.z + c.out.z * far + c.out.x * back, heading: Math.atan2(c.out.z, -c.out.x) + 0.12, pace: 24 };
     },
   },
+  // Towards a column of warm air of the free sky, and round in it
+  soar: { before: [[[], 0.3]], during: ['KeyD'], put: () => ({ x: 480 + 27, y: 760, z: 220 - 8, heading: 0, pace: 24 }) },
   // Low over the top of the nearest island
   hover: {
     before: [[['Space', 'KeyE'], 0.4]], during: ['Space', 'KeyE'],

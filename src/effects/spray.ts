@@ -5,8 +5,6 @@ import type { Pool } from './pool';
 
 /** From how many metres a fall throws off spray of its own, and from where on it does so with all its might. Further away, terrainWater.ts draws it. */
 export const SPRAY_SEEN = 190, SPRAY_WHOLE = 110;
-/** As many falls at once, the nearest first. */
-const MOST = 2;
 /** Pieces per second from a fall of ten metres' width: white water thrown out where it lands, veils torn off its front, drops beside it and drops at the foot. */
 const BOIL = 15, VEIL = 26, FLUNG = 34, SPLASH = 30;
 /** Seconds of spray that hang about already when somebody comes upon a fall all at once. */
@@ -18,15 +16,18 @@ const at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vect
 const off = () => (Math.random() - 0.5) * 2;
 const { smoothstep, lerp } = THREE.MathUtils;
 
+/** As many falls at once, the nearest first, and from how much further away. */
+export const SPRAY = { most: 2, reach: 1 };
+
 /** The falls that throw off spray for an eye, and with how much of their might. terrainWater.ts leaves the foot of these to it. */
 export function sprayed(falls: readonly Course[], eye: Vec3): { fall: Course; strength: number }[] {
   const found: { fall: Course; strength: number }[] = [];
   for (const fall of falls) {
     if (fall.half[0]! * 2 < 4) continue; // brook.ts has those
-    const strength = 1 - smoothstep(distanceTo(fall, eye), SPRAY_WHOLE, SPRAY_SEEN);
+    const strength = 1 - smoothstep(distanceTo(fall, eye) / SPRAY.reach, SPRAY_WHOLE, SPRAY_SEEN);
     if (strength > 0.02) found.push({ fall, strength });
   }
-  found.sort((a, b) => b.strength - a.strength).splice(MOST);
+  found.sort((a, b) => b.strength - a.strength).splice(SPRAY.most);
   return found;
 }
 

@@ -4,15 +4,15 @@ import { EFFECTS } from '.';
 
 /** Metres below the wings in which their wind stirs up what lies on the ground. */
 export const WASH_REACH = 11;
-/** Metres of a wingtip's way between two puffs of vapour. */
-const EVERY = 0.6;
+/** Metres of a wingtip's way between two pieces of its trail of vapour. */
+const EVERY = 1.4;
 /** Pull, in multiples of the weight, at which the first vapour shows, and at which it is thickest. Level flight is 1, a steep turn 2. */
 const SHOWS = 1.55, THICK = 2.7;
 /** How thick the cloud must be round Vael to count as inside, and how thin to count as out again. */
 const INSIDE = 0.5, OUTSIDE = 0.08;
 const STRAW = [0xd8bf7a, 0x9a9448, 0xa87c42, 0xc4bd80].map((c) => new THREE.Color(c));
 
-const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
+const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), step = new THREE.Vector3();
 const off = () => (Math.random() - 0.5) * 2;
 const { smoothstep } = THREE.MathUtils;
 
@@ -23,7 +23,7 @@ export function dustRing(at: Vec3, strength: number, wide = 1.6): void {
     const turn = ((k + Math.random()) / many) * Math.PI * 2, pace = (5 + Math.random() * 5) * (0.5 + strength * 0.5), x = Math.cos(turn), z = Math.sin(turn);
     pool.puff(a.set(at.x + x * wide, at.y + 0.15, at.z + z * wide), b.set(x * pace, 0.9 + Math.random() * 1.6, z * pace), { size: 0.5 + Math.random() * 0.45, grow: 3.8, life: 1.3 + Math.random() * 1.1, rise: 0.4, white: 0.75, cover: 0.62 * strength, drag: 2.4, carried: 0.4 });
   }
-  for (let k = Math.round(26 * strength * pool.share); k > 0; k--) {
+  for (let k = Math.round(60 * strength * pool.share); k > 0; k--) {
     const turn = Math.random() * 6.3, pace = 3 + Math.random() * 8, x = Math.cos(turn), z = Math.sin(turn);
     pool.chaff(a.set(at.x + x * wide * Math.random(), at.y + 0.05, at.z + z * wide * Math.random()), b.set(x * pace, 0, z * pace), { size: 0.04 + Math.random() * 0.07, life: 0.9 + Math.random() * 1.1, colour: STRAW[Math.floor(Math.random() * STRAW.length)]!, high: 0.5 + Math.random() * 1.8 * strength });
   }
@@ -31,7 +31,9 @@ export function dustRing(at: Vec3, strength: number, wide = 1.6): void {
 
 /** What a dragon's wings do to the air that one can see: vapour torn off the tips when they pull, a hole punched into a cloud, straw blown off the ground. */
 export class WingWash {
-  private readonly tips = [0, 1].map(() => ({ last: new THREE.Vector3(), owed: 0 }));
+  private readonly tips = [0, 1].map(() => ({ last: new THREE.Vector3() }));
+  /** What comes off each wingtip, and off the middle of each wing: where it was, the part of a piece that is still owed, metres so far. */
+  private readonly lines = [0, 1, 2, 3].map((i) => ({ last: new THREE.Vector3(), owed: 0, run: i * 40, of: i * 2.3 }));
   private known = false;
   private inCloud = false;
   private torn = 0;
@@ -47,38 +49,39 @@ export class WingWash {
     const pace = way.length();
     if (this.known && this.tips[0]!.last.distanceTo(tips[0]!) > 20) this.known = false; // carried off somewhere else
     this.cloud(at, pace, dt);
-    this.vapour(s, at, tips, pace);
+    this.vapour(s, at, tips, pace, dt);
     this.downwash(s, at, pace);
     this.tips.forEach((t, i) => t.last.copy(tips[i]!));
     this.known = true;
   }
 
-  private vapour(s: FlightState, at: Vec3, tips: readonly THREE.Vector3[], pace: number): void {
+  private vapour(s: FlightState, at: Vec3, tips: readonly THREE.Vector3[], pace: number, dt: number): void {
     // Damp air shows it sooner
-    const damp = EFFECTS.cloudAt(at) * 0.5, pull = Math.max(smoothstep(s.load + damp, SHOWS, THICK), this.clinging) * smoothstep(pace, 15, 27);
-    if (!this.known) return;
-    const { pool } = EFFECTS;
-    this.tips.forEach((t, i) => {
-      const tip = tips[i]!, far = t.last.distanceTo(tip);
-      t.owed = pull > 0.03 ? t.owed + far / EVERY : 0;
-      // Each puff turns the way the air rolls over that tip: up on the outside, down on the inside
-      side.copy(tip).sub(at as THREE.Vector3).setY(0).normalize();
-      for (; t.owed >= 1; t.owed--) {
-        // Shreds of a cloud are torn off all along the hand, in pieces of any size, and are dragged along a little
-        const shred = this.clinging, share = 1 - Math.min((t.owed * EVERY) / Math.max(far, 1e-3), 1), roll = Math.random() * 6.3, loose = 0.1 + shred * 0.5 * Math.random();
-        a.lerpVectors(t.last, tip, share).addScaledVector(side, Math.cos(roll) * loose - shred * Math.random() * 2.2).setY(a.y + Math.sin(roll) * loose);
-        b.copy(side).multiplyScalar(-Math.sin(roll) * 1.3).setY(Math.cos(roll) * 1.3).addScaledVector(way, shred * Math.random() * 0.7);
-        pool.puff(a, b, { soft: true, size: (0.34 + 0.2 * pull) * (1 + shred * (Math.random() * 1.6 - 0.3)), grow: 3.4, life: 0.5 + pull * 0.8, rise: -0.35, white: 1, cover: 0.5 * pull * (1 - shred * 0.6 * Math.random()), drag: 2.4, carried: 0.5 });
+    const damp = EFFECTS.cloudAt(at) * 0.5, quick = smoothstep(pace, 15, 27), shred = this.clinging, pull = Math.max(smoothstep(s.load + damp, SHOWS, THICK), shred) * quick;
+    // Pulled as hard as they can, the wings carry a veil on their backs that is gone at once. The last shreds of a cloud come off there too
+    const veil = Math.max(smoothstep(s.load + damp, 2.45, 3.2) * smoothstep(pace, 24, 36), shred * quick);
+    this.lines.forEach((line, i) => {
+      const inner = i > 1, tip = tips[i % 2]!, strength = inner ? veil : pull;
+      a.copy(tip);
+      if (inner) a.lerp(at as THREE.Vector3, 0.5).setY(a.y + 0.3);
+      const far = line.last.distanceTo(a);
+      if (!this.known || strength < 0.03 || far < 1e-3) {
+        line.owed = 0;
+        line.last.copy(a);
+        return;
       }
+      step.copy(a).sub(line.last).divideScalar(far);
+      // One piece for every so many metres, wherever in the picture's time that falls
+      for (line.owed += far / EVERY; line.owed >= 1; line.owed--) {
+        const back = Math.min((line.owed - 1) * EVERY, far), before = (back / far) * dt;
+        b.copy(a).addScaledVector(step, -back);
+        line.run += EVERY;
+        EFFECTS.pool.trail(b, step, side.copy(way).multiplyScalar(inner ? 0.35 : 0.05).setY(way.y * 0.05 - 0.4), {
+          long: EVERY, run: line.run, of: line.of, wide: (inner ? 0.5 : 0.17) + 0.2 * strength + shred * 0.45, grow: inner ? 2 : 4.5, life: inner ? 0.3 + shred * 0.7 : 0.6 + strength * 0.9, cover: (inner ? 0.36 : 0.5) * strength,
+        }, before);
+      }
+      line.last.copy(a);
     });
-    // Pulled as hard as they can, the wings carry a veil on their backs that is gone at once
-    const veil = smoothstep(s.load + damp, 2.45, 3.2) * smoothstep(pace, 24, 36);
-    if (veil < 0.05) return;
-    for (const [i, t] of this.tips.entries()) {
-      if (Math.random() > (t.last.distanceTo(tips[i]!) / 1.6) * veil) continue;
-      a.copy(at as THREE.Vector3).lerp(tips[i]!, 0.25 + Math.random() * 0.55).setY(a.y + 0.45);
-      pool.puff(a, b.copy(way).multiplyScalar(0.8), { soft: true, size: 0.9, grow: 2, life: 0.22 + Math.random() * 0.12, rise: 0, white: 1, cover: 0.3 * veil, drag: 0.6, carried: 0 });
-    }
   }
 
   private cloud(at: Vec3, pace: number, dt: number): void {
