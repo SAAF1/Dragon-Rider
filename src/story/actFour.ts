@@ -950,6 +950,11 @@ const HOMEWARD = [
 
 /** How hard Vael beats their wings. While Kael is in the picture from close by they glide, or a wing would sweep through it. */
 const easy = (w: Stage, beat: number) => (/^(05|08|10)$|^0[12]$/.test(w.hud.talk.cue?.id ?? '') ? 0.1 : beat);
+/** Kael looks out over the clouds, to the side where the light is. */
+function toLight(w: Stage): void {
+  const { position: p, heading: h } = w.ride!.state;
+  w.parts.rider!.glance = new THREE.Vector3(p.x + Math.sin(h + 0.85) * 200, p.y + 12, p.z + Math.cos(h + 0.85) * 200);
+}
 const homeward = (w: Stage) => (w.hero.position.x < 700 ? new THREE.Vector3(900, 1040, -220) : RINGS);
 
 const a4_dawn: Scene<Stage> = {
@@ -1019,15 +1024,15 @@ const a4_dawn: Scene<Stage> = {
       goal: () => RINGS,
       until: (w) => w.near(RINGS, 70) || w.hero.position.z < -1960,
     },
-    // Through all three rings, side by side, and out into the morning. First only Kael, who says it to Vael's neck
+    // Through all three rings, side by side, and out into the morning. First only Kael, and the light
     aloft(lines('a4_dawn', 10, 10), { '10': (w) => overHorns(w, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200, z: RINGS.z - 900 }, 0.1), 0, {
-      update(w, dt) { beside(w, dt); toVael(w); },
+      update(w, dt) { beside(w, dt); toLight(w); },
     }),
     {
       // And from there on without us, until they are two small shapes in all that light
       say: lines('a4_dawn', 11),
       enter(w) {
-        const { position: q, heading: h } = w.ride!.state, stands = new THREE.Vector3(q.x - Math.sin(h + 0.4) * 17, q.y + 3, q.z - Math.cos(h + 0.4) * 17);
+        const { position: q, heading: h } = w.ride!.state, stands = near(new THREE.Vector3(q.x, q.y, q.z), h, 13, 5, 58); // clear of the rings: they come, pass, and are gone
         act(w).film({
           seconds: 60, fov: 50, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200 + t * 8, z: RINGS.z - 900 }, 0.8),
           pose(t, eye, at) {
@@ -1088,9 +1093,7 @@ const a4_open_sky: Scene<Stage> = {
     }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, easy(w, 0.5)), 2.6, {
       update(w) {
         toVael(w, w.hud.talk.cue?.id !== '01');
-        // First out over the clouds, to the side where the light is
-        const { position: p, heading: h } = w.ride!.state;
-        if (w.hud.talk.cue?.id === '01') w.parts.rider!.glance = new THREE.Vector3(p.x + Math.sin(h + 0.85) * 200, p.y + 12, p.z + Math.cos(h + 0.85) * 200);
+        if (w.hud.talk.cue?.id === '01') toLight(w);
       },
     }),
     {
