@@ -180,7 +180,9 @@ else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, w
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const only_ = process.argv.indexOf('--only');
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${only_ > 0 ? `_${process.argv[only_ + 1].replaceAll(',', '')}` : ''}${gpu ? '_webgpu' : ''}.jpg`;
-writeFileSync(out, await page.screenshot({ type: 'jpeg', quality: 90 }));
+// Not a screenshot: with WebGPU in software the browser takes too long over one
+const sheet = await page.evaluate(() => document.querySelector('body > canvas').toDataURL('image/jpeg', 0.9));
+writeFileSync(out, Buffer.from(sheet.split(',')[1], 'base64'));
 console.log(out);
 await browser.close();
 await server.close();
