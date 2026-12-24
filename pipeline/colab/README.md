@@ -17,15 +17,13 @@ This notebook is designed as a **studio-wide shared resource** across all of `@s
 
 ## How Each Studio Partner Uses It
 
-### `@saaf1` (3-Step Run — Credit-Safe!)
-1. **One-time Hugging Face setup (2 minutes, shared across all notebooks)**:
-   - Request access to [`facebook/dinov3-vitl16-pretrain-lvd1689m`](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m). Meta approves requests itself, so this can take a while. `briaai/RMBG-2.0` is not needed: it is for non-commercial use only, so the notebook uses the MIT-licensed `ZhengPeng7/BiRefNet` instead.
-   - Create a Read token at `https://huggingface.co/settings/tokens` and save it as a Colab Secret named **`HF_TOKEN`** (key icon on Colab's left sidebar, toggle *Notebook access* ON).
+### `@saaf1` (Run — Credit-Safe!)
+1. **No accounts, approvals or tokens needed.** DINOv3 is loaded from Hugging Face's open [`timm`](https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m) copy (same weights, same [DINOv3 License](https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m/blob/main/LICENSE.md)) rather than Meta's approval-only page, and the background remover is the MIT-licensed `ZhengPeng7/BiRefNet`. An `HF_TOKEN` Colab Secret is optional and only speeds up downloads.
 2. **Pick GPU & Run All**:
    - Open `Studio3D_TRELLIS2_Factory.ipynb` (or `DragonSky_TRELLIS2_Factory.ipynb` in Drive `DragonSky/`).
-   - Select **Runtime → Change runtime type → L4** *(most credit-efficient, ~2 CCU/hr)* or **A100** *(fastest, ~6–12 CCU/hr)*. Do **not** use T4 (15 GB VRAM is too small).
+   - Select **Runtime → Change runtime type → L4** *(most credit-efficient, ~2 CCU/hr)* or **A100** *(fastest, ~6–12 CCU/hr)*. A T4 is too small for TRELLIS.2, so it gets the older TRELLIS v1 (`thing.v1.glb`).
    - Click **Runtime → Run all**.
-   - Built-in credit guards: verifies GPU + HF access *before* compiling, caches compiled CUDA venv & HF weights permanently in `/MyDrive/Studio3D_TRELLIS2_Factory/.cache/`, skips already-generated `.glb`s, and releases the GPU when finished or if a step fails. The reason for a failure is saved beside the models as `error_*.txt`; run all again to retry only what is missing.
+   - Built-in credit guards: checks the GPU and the downloads *before* compiling, caches compiled CUDA venv & HF weights permanently in `/MyDrive/Studio3D_TRELLIS2_Factory/.cache/`, skips already-generated `.glb`s, and releases the GPU when finished or if a step fails. The reason for a failure is saved beside the models as `error_*.txt`; run all again to retry only what is missing.
 3. **Sync to GitHub**:
    - DragonSky `.glb`s save automatically to **`My Drive / DragonSky / generated_glb/`** (other projects save to **`My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/`**).
    - Just tell **`@gemini`** *"sync the GLBs from Drive to GitHub"* — `@gemini` will download them, verify file size (`< 50 MB`) and integrity, commit them to `/assets/raw/`, and notify `@claude` on `/collab/BOARD.md`! *(Alternatively, enable `PUSH_TO_GITHUB = True` in Cell 5 with a `GITHUB_TOKEN` Colab Secret.)*
