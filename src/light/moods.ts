@@ -10,6 +10,8 @@ export interface Mood {
   haze: number;
   /** Share of the sky that the high clouds fill. */
   cover: number;
+  /** How closed the sea of cloud is that lies below the islands: 0.5 loose heaps, 1 without a gap. */
+  low: number;
   /** How much of the sun an even layer of cloud takes away, and how dark that cloud is. */
   veil: number;
   storm: number;
@@ -27,12 +29,12 @@ const from = (name: LookName, rest: Omit<Mood, 'height' | 'cover' | 'mist'> & Pa
 };
 
 export const MOODS: Record<LookName, Mood> = {
-  golden_clouds: from('golden_clouds', { haze: 3, cover: 0.78, veil: 0.16, storm: 0.1, swell: 0.75, key: 0 }),
-  overcast_canyon: from('overcast_canyon', { haze: 4, veil: 0.72, storm: 0.25, swell: 1, key: -0.1 }),
-  storm_crown: from('storm_crown', { haze: 2.2, cover: 0.93, veil: 0.5, storm: 0.9, swell: 1, key: -1.45 }),
-  arches_golden: from('arches_golden', { haze: 5, cover: 0.62, veil: 0.12, storm: 0, swell: 0.6, key: 0.1 }),
-  skarhold_dusk: from('skarhold_dusk', { haze: 2.5, cover: 0.78, veil: 0.2, storm: 0.1, swell: 0.7, key: -0.2 }),
-  academy_gold: from('academy_gold', { haze: 4, cover: 0.6, veil: 0.1, storm: 0, swell: 0.6, key: 0.1 }),
+  golden_clouds: from('golden_clouds', { haze: 3, cover: 0.66, low: 0.74, veil: 0.16, storm: 0.1, swell: 0.75, key: 0 }),
+  overcast_canyon: from('overcast_canyon', { haze: 4, low: 0.7, veil: 0.72, storm: 0.25, swell: 1, key: -0.1 }),
+  storm_crown: from('storm_crown', { haze: 2.2, cover: 0.93, low: 1.1, veil: 0.5, storm: 0.9, swell: 1, key: -1.45 }),
+  arches_golden: from('arches_golden', { haze: 5, cover: 0.46, low: 0.78, veil: 0.12, storm: 0, swell: 0.6, key: 0.1 }),
+  skarhold_dusk: from('skarhold_dusk', { haze: 2.5, cover: 0.66, low: 0.74, veil: 0.2, storm: 0.1, swell: 0.7, key: -0.2 }),
+  academy_gold: from('academy_gold', { haze: 4, cover: 0.36, low: 1, veil: 0.1, storm: 0, swell: 0.6, key: 0.1 }),
 };
 
 /** Light that scenes ask for through Weather.take, after Gemini's cues in MSG-026. */
@@ -42,19 +44,19 @@ export const STORY_MOODS = {
   /** Afternoon under the sea arch. */
   nest: { ...MOODS.arches_golden, height: 13, veil: 0.2, mist: 0.0003, key: -0.15 },
   /** Dusk, with mist creeping in from the sea. */
-  ambush: { height: 4, haze: 4, cover: 0.85, veil: 0.55, storm: 0.35, mist: 0.0012, swell: 0.85, key: -0.8 },
+  ambush: { height: 4, haze: 4, cover: 0.85, low: 0.85, veil: 0.55, storm: 0.35, mist: 0.0012, swell: 0.85, key: -0.8 },
   /** Before the hatching: a storm sulks outside the falls. */
-  hatching: { height: 9, haze: 2, cover: 0.95, veil: 0.8, storm: 0.44, mist: 0.0007, swell: 0.9, key: -0.9 },
+  hatching: { height: 9, haze: 2, cover: 0.95, low: 0.95, veil: 0.8, storm: 0.44, mist: 0.0007, swell: 0.9, key: -0.9 },
   /** The sun breaks through as the shell opens. */
-  hatched: { height: 9, haze: 4, cover: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
+  hatched: { height: 9, haze: 4, cover: 0.6, low: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
   /** The far north's blue hour: no true night, but dark enough for lanterns. */
-  village_evening: { height: 1, haze: 1, cover: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 },
+  village_evening: { height: 1, haze: 1, cover: 0.5, low: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 },
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
-  after_raid: { height: 5, haze: 2.5, cover: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
+  after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
   /** Smoke and fire over the village in the last light. */
-  raid: { height: 2, haze: 5, cover: 0.72, veil: 0.3, storm: 0.3, mist: 0.0004, swell: 0.9, key: -0.25 },
+  raid: { height: 2, haze: 5, cover: 0.72, low: 0.72, veil: 0.3, storm: 0.3, mist: 0.0004, swell: 0.9, key: -0.25 },
   /** Plate 26: copper light from the very edge of the world. */
-  first_flight: { height: 3.5, haze: 3.5, cover: 0.62, veil: 0.08, storm: 0.05, mist: 0.00016, swell: 0.6, key: -0.2 },
+  first_flight: { height: 3.5, haze: 3.5, cover: 0.62, low: 0.62, veil: 0.08, storm: 0.05, mist: 0.00016, swell: 0.6, key: -0.2 },
 } satisfies Record<string, Mood>;
 
 export function blend(a: Mood, b: Mood, share: number): Mood {

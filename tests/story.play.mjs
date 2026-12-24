@@ -79,8 +79,14 @@ const LEGS = {
     await page.keyboard.press('KeyE');
     s = await watch(3, (n) => n.step === 2);
     check(s.still === 'kneel', `kneels at the egg, at ${s.site.x.toFixed(1)}, ${s.site.z.toFixed(1)}`);
-    await watch(3);
+    await watch(2);
     await picture('nest_egg');
+    await watch(20, (n) => n.left === 2);
+    await watch(1.5);
+    await picture('nest_face');
+    await watch(20, (n) => n.left === 1);
+    await watch(1.8);
+    await picture('nest_behind');
     s = await watch(40, (n) => n.scene !== 'a1_nest');
     check(s.scene === 'a1_defend', `goes on to ${s.scene}`);
     void read;
@@ -388,7 +394,7 @@ async function play(leg) {
   }, n);
   const picture = async (name) => {
     await pace(0, 1);
-    await page.setViewportSize({ width: 960, height: 540 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });

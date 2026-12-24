@@ -22,7 +22,7 @@ const START_SPEED = 21;
 const EDGE = WORLD_SIZE * 0.72;
 
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
-function solidsOf(world: THREE.Object3D): Solid[] {
+function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: number }): Solid[] {
   const solids: Solid[] = [];
   const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
     solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements });
@@ -30,13 +30,16 @@ function solidsOf(world: THREE.Object3D): Solid[] {
   world.traverse((node) => {
     if (node instanceof RockLods) {
       const { geometry } = node.solid();
-      for (const { matrix } of node.instances) add(geometry, matrix);
-    } else if (node instanceof Buildings) {
+      for (const { matrix, centre, radius } of node.instances) if (!near || centre.distanceTo(near.at) < radius + near.reach) add(geometry, matrix);
+    } else if (!near && node instanceof Buildings) {
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
     }
   });
   return solids;
 }
+
+/** Only the natural rock round a place. */
+export const gatherRock = (world: THREE.Object3D, at: THREE.Vector3, reach: number): Collider => new Collider(solidsOf(world, { at, reach }));
 
 /** more: sets that the story brings along. */
 export const gatherSolids = (world: THREE.Object3D, more: readonly { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []): Collider =>
