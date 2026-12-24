@@ -117,6 +117,37 @@ export class CloudField {
     return clamp(base.sub(worn.mul(torn).mul(base.oneMinus())).mul(mix(float(2.4), float(6.5), up)), 0, 1);
   }
 
+  /** The noise at a point, for the parts of the game that do not run on the graphics chip. channel: 0 billows, 1 wisps. */
+  private read(x: number, y: number, z: number, channel: 0 | 1): number {
+    const data = this.noise.image.data as unknown as Uint8Array, n = NOISE_SIZE;
+    const [u, v, w] = [x, y, z].map((c) => (c - Math.floor(c)) * n - 0.5) as [number, number, number], [i, j, k] = [Math.floor(u), Math.floor(v), Math.floor(w)];
+    let sum = 0;
+    for (let c = 0; c < 8; c++) {
+      const [a, b, d] = [c & 1, (c >> 1) & 1, c >> 2], share = (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j) * (d ? w - k : 1 - w + k);
+      sum += data[((((k + d + n) % n) * n + ((j + b + n) % n)) * n + ((i + a + n) % n)) * 2 + channel]! * share;
+    }
+    return sum / 255;
+  }
+
+  /** The same as thickness(), worked out for one place: is Vael in a cloud? Keep the two alike. */
+  thicknessAt({ x, y, z }: { x: number; y: number; z: number }): number {
+    if (y < LOWEST - 60 || y > HIGHEST + 100) return 0;
+    const { smoothstep: step, lerp: blend, clamp: keep } = THREE.MathUtils, { x: wx, z: wz } = this.wind.value;
+    const near = (zone: 'arches' | 'academy' | 'crown', inner: number, outer: number) => 1 - step(Math.hypot(x - ZONES[zone].centre[0], z - ZONES[zone].centre[1]), inner, outer);
+    const arches = near('arches', 1350, 2100), academy = near('academy', 1000, 1700), crown = near('crown', 1300, 2300), beyond = step(Math.hypot(x, z + 800), 2700, 4600);
+    const wide = this.read((x + wx) / 6800, (z + wz) / 6800, 0.37, 0), head = step(this.read((x + wx) / 2700, (z + wz) / 2700, 0.71, 0), 0.32, 0.86);
+    const grown = blend(blend(0.5, 1.75, head), blend(0.75, 1.2, head), Math.max(arches, academy, crown));
+    const floor = blend(blend(blend(470, 520, arches), 1050, academy), 1330, crown);
+    const tall = blend(blend(blend(wide * 520 + 130, wide * 110 + 160, arches), wide * 200 + 290, academy), wide * 240 + 420, crown) * grown;
+    const cover = keep(this.low.value * 0.62 + (wide - 0.5) * 0.75 + Math.max(arches * 0.62, academy * 0.56, crown * 0.56, beyond * 0.34), 0, 0.96);
+    const drift = (k: number, sx: number, sy: number, channel: 0 | 1) => this.read((x + wx * k) / sx, y / sy, (z + wz * k) / sx, channel);
+    const billow = drift(1, 980, 760, 0), bulge = drift(1.3, 560, 480, 1) * 0.55 + drift(1.6, 210, 210, 1) * 0.45;
+    const level = (y - floor + (bulge - 0.6) * 150) / tall, up = keep(level * 3, 0, 1);
+    const base = (billow * step(level, 0, 0.26) * (1 - step(level, 0.3, 1)) - (1 - cover)) / Math.max(cover, 0.05);
+    const worn = blend(bulge, (1 - bulge) * 1.35, up), torn = blend(0.66, 0.4, step(cover, 0.82, 0.96));
+    return keep((base - worn * torn * (1 - base)) * blend(2.4, 6.5, up), 0, 1);
+  }
+
   /** The clouds between the end of the near ones and the horizon, a bank every few kilometres. */
   distant(p: Vec3): Float {
     const drift = p.add(this.wind);
