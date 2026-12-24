@@ -380,7 +380,8 @@ def mesh_object(name, data, mats):
 
 
 def lower_detail(obj, data, name, ratio):
-    """A decimated copy. Weights, growth and normals come from the nearest points of the full model."""
+    """A decimated copy. Weights, growth and normals come from the nearest points of the full model that face the same way:
+    on a thin wing the nearest point of all is as often on the other side, and its normal would light the skin from behind."""
     small = obj.copy()
     small.data = obj.data.copy()
     small.name = name
@@ -395,11 +396,16 @@ def lower_detail(obj, data, name, ratio):
     slot_v = np.zeros(len(v), int)
     slot_v[f.ravel()] = np.repeat(slot, 3)
     pick = np.zeros(len(v), int)
+    flat = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    facing = np.stack([np.bincount(f.ravel(), np.repeat(flat[:, k], 3), len(v)) for k in range(3)], 1)
+    facing /= np.maximum(np.linalg.norm(facing, axis=1, keepdims=True), 1e-12)
+    turn = 0.02 * np.ptp(data["v"], axis=0).max()  # facing the other way counts for as much as twice this distance
+    whole = np.c_[data["v"], data["n"] * turn]
     for s in range(3):
         rows, mine = np.flatnonzero(data["slot_v"] == s), slot_v == s
         if not mine.any():
             continue
-        pick[mine] = rows[cKDTree(data["v"][rows]).query(v[mine])[1]]
+        pick[mine] = rows[cKDTree(whole[rows]).query(np.c_[v, facing * turn][mine])[1]]
     return small, {k: data[k][pick] for k in ("n", "w", *STAGES)} | {"v": v}
 
 
