@@ -163,7 +163,9 @@ async function main(): Promise<void> {
       shot = { ...shot, time: clock - 1 / 30 };
     }
     const stand = { renderer, scene, camera, atmosphere, parts, picture };
-    await captureFrame(stand, shot.time, vael.object.position, Number(params.get('settle') ?? 10));
+    // Sharp shadows are drawn round Vael, or round whatever a free view looks at
+    const seen = () => camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(camera.position);
+    await captureFrame(stand, shot.time, eye && !params.has('vael') ? seen() : vael.object.position, Number(params.get('settle') ?? 10));
     // For pipeline/capture/look.mjs: more pictures without loading the world again. With dt, time goes on from the picture before
     if (eye) window.__LOOK__ = async ({ eye: [a, b, c, d, e, f], mood, aside, time, settle, dt }) => {
       const eyes: View = { ...shot!, time, camera: { position: [a!, b!, c!], target: [d!, e!, f!], fov: 60 } };
@@ -173,7 +175,7 @@ async function main(): Promise<void> {
         camera.near = 0.25;
         camera.updateProjectionMatrix();
       }
-      await captureFrame(stand, time, camera.position, settle);
+      await captureFrame(stand, time, seen(), settle);
       return window.__DRAGONSKY__!;
     };
     return;
@@ -528,6 +530,7 @@ async function captureFrame({ renderer, scene, camera, atmosphere, parts, pictur
   atmosphere.update(camera, time, hero);
   await atmosphere.light.ready;
   for (const part of parts) part.update?.(camera, time);
+  atmosphere.update(camera, time, hero); // the village has only now lit its lamps
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };

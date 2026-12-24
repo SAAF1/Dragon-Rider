@@ -307,7 +307,7 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(7.4, 1.7, 1.8), colour: TEAL, strength: 15, size: 2 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(6.4, 2.2, 2.2), colour: TEAL, strength: 14, size: 4.5 };
     this.snap = true;
   }
 

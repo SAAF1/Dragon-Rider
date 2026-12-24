@@ -3,6 +3,7 @@ import {
   abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, smoothstep, sqrt, texture, texture3D, vec2, vec3,
 } from 'three/tsl';
 import { fireOn } from './fires';
+import { KEY } from './key';
 import { shared } from './shared';
 import { arriving, directions, noGlow, shine, type Glow } from './harmonics';
 import type { Grid } from './openness';
@@ -418,7 +419,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
   setup(builder: THREE.NodeBuilder): undefined {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
-    context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
+    context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
     if (material.userData.hero) context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, context.irradiance));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
