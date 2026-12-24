@@ -329,7 +329,6 @@ dialog.covered::backdrop { display: none; }
 .aim .meter { position: absolute; left: -2.4rem; top: 2.7rem; }
 .aim .bar { width: 5rem; height: .58rem; }
 
-@media (prefers-reduced-motion: reduce) {
-  .veil i, .chevrons, .danger-mark, .angry, .bar em, .waiting, .wordmark path, .wordmark path.ground, .panel[open] { animation: none; }
-  .plate::before, .reaches { transition: none; }
-}
+/* Less motion, as chosen in the settings or on the computer: see main.ts */
+.calm :is(.veil i, .chevrons, .danger-mark, .angry, .bar em, .waiting, .wordmark path, .panel[open]) { animation: none; }
+.calm .plate::before, .calm .reaches { transition: none; }

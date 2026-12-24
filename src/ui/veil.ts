@@ -29,7 +29,7 @@ export class Veil {
     this.node.className = 'veil closed mist';
     clearTimeout(this.waiting);
     if (tip) this.waiting = window.setTimeout(() => { this.text.textContent = t(tip); this.text.style.opacity = '1'; }, 1900);
-    await new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 260 : 1150));
+    await new Promise((done) => setTimeout(done, 1150));
   }
 
   open(): void {

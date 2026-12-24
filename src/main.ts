@@ -195,12 +195,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Less motion: as the player chose, or else as the computer is set. */
   const calm = () => settings.calm ?? still.matches;
-  atmosphere.calm = calm();
+  const quieten = () => { atmosphere.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
+  quieten();
   const change = (s: Settings) => {
     saveSettings(s);
     applySettings(s);
     audio.setVolumes(s.volumes);
-    atmosphere.calm = calm();
+    quieten();
   };
   const canvas = renderer.domElement;
   /** The reach that the player looks at from the title, or none: then it is Vael on the roost ledge. */
