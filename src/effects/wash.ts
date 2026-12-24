@@ -23,7 +23,7 @@ export function dustRing(at: Vec3, strength: number, wide = 1.6): void {
     const turn = ((k + Math.random()) / many) * Math.PI * 2, pace = (5 + Math.random() * 5) * (0.5 + strength * 0.5), x = Math.cos(turn), z = Math.sin(turn);
     pool.puff(a.set(at.x + x * wide, at.y + 0.15, at.z + z * wide), b.set(x * pace, 0.9 + Math.random() * 1.6, z * pace), { size: 0.5 + Math.random() * 0.45, grow: 3.8, life: 1.3 + Math.random() * 1.1, rise: 0.4, white: 0.75, cover: 0.62 * strength, drag: 2.4, carried: 0.4 });
   }
-  for (let k = Math.round(26 * strength * pool.share); k > 0; k--) {
+  for (let k = Math.round(60 * strength * pool.share); k > 0; k--) {
     const turn = Math.random() * 6.3, pace = 3 + Math.random() * 8, x = Math.cos(turn), z = Math.sin(turn);
     pool.chaff(a.set(at.x + x * wide * Math.random(), at.y + 0.05, at.z + z * wide * Math.random()), b.set(x * pace, 0, z * pace), { size: 0.04 + Math.random() * 0.07, life: 0.9 + Math.random() * 1.1, colour: STRAW[Math.floor(Math.random() * STRAW.length)]!, high: 0.5 + Math.random() * 1.8 * strength });
   }

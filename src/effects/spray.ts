@@ -5,8 +5,6 @@ import type { Pool } from './pool';
 
 /** From how many metres a fall throws off spray of its own, and from where on it does so with all its might. Further away, terrainWater.ts draws it. */
 export const SPRAY_SEEN = 190, SPRAY_WHOLE = 110;
-/** As many falls at once, the nearest first. */
-const MOST = 2;
 /** Pieces per second from a fall of ten metres' width: white water thrown out where it lands, veils torn off its front, drops beside it and drops at the foot. */
 const BOIL = 15, VEIL = 26, FLUNG = 34, SPLASH = 30;
 /** Seconds of spray that hang about already when somebody comes upon a fall all at once. */
@@ -20,6 +18,10 @@ const { smoothstep, lerp } = THREE.MathUtils;
 
 /** What leaves a great waterfall on its way: it is this that makes it stand in the air, and not hang there like a curtain. */
 export class FallSpray {
+  /** As many falls at once, the nearest first. */
+  most = 2;
+  /** From how much further away. */
+  reach = 1;
   private readonly near = new Map<Course, { owed: number[]; strength: number }>();
 
   /** One second of a fall's spray counts as four purses, which are emptied piece by piece, however long a picture takes. */
@@ -27,10 +29,10 @@ export class FallSpray {
     const found: { fall: Course; strength: number }[] = [];
     for (const fall of falls) {
       if (fall.half[0]! * 2 < 4) continue; // brook.ts has those
-      const strength = 1 - smoothstep(distanceTo(fall, eye), SPRAY_WHOLE, SPRAY_SEEN);
+      const strength = 1 - smoothstep(distanceTo(fall, eye) / this.reach, SPRAY_WHOLE, SPRAY_SEEN);
       if (strength > 0.02) found.push({ fall, strength });
     }
-    found.sort((a, b) => b.strength - a.strength).splice(MOST);
+    found.sort((a, b) => b.strength - a.strength).splice(this.most);
     for (const fall of this.near.keys()) if (!found.some((f) => f.fall === fall)) this.near.delete(fall);
     for (const { fall, strength } of found) {
       const known = this.near.get(fall), owed = known?.owed ?? [Math.random(), Math.random(), Math.random(), Math.random()];

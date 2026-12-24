@@ -6,6 +6,7 @@ import { loadTexture } from '../rendering/ktx2';
 import { LAMPS } from '../world/lamps';
 import { Pool, type Hold } from './pool';
 import { Shimmer } from './shimmer';
+import { LITTER } from './litter';
 import { FallSpray } from './spray';
 import type { Course } from '../world/fallCourse';
 
@@ -34,6 +35,8 @@ interface Flash { at: THREE.Vector3; colour: THREE.Color; strength: number; born
 class Effects {
   readonly object = new THREE.Group();
   pool!: Pool;
+  /** Films of a flame and of a rolling puff of smoke, 8 by 8 pictures each. */
+  films: readonly [THREE.Texture, THREE.Texture] = [new THREE.Texture(), new THREE.Texture()];
   readonly arcs = new Arcs();
   /** Hot air over a fire bends what is seen through it: EFFECTS.shimmer.over(at, 1.5, 4) in every picture. */
   readonly shimmer = new Shimmer();
@@ -54,11 +57,22 @@ class Effects {
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
       map.anisotropy = 1;
     }
+    this.films = [films[0]!, films[1]!];
     this.pool = new Pool(films[0]!, films[1]!);
     this.arcs.object.name = 'static';
-    this.object.add(this.pool.object, this.arcs.object, this.shimmer.object);
+    this.object.add(this.pool.object, this.pool.litter, this.arcs.object, this.shimmer.object);
     return this.object;
   }
+
+  /** How much of everything this computer can take. See SMALL_THINGS in core/settings.ts. */
+  scale({ share, reach, falls }: { share: number; reach: number; falls: number }): void {
+    this.pool.share = share;
+    LITTER.share = Math.max(share, 1); // so cheap that nobody has to go without
+    this.reach = reach;
+    this.spray.most = falls;
+    this.spray.reach = reach;
+  }
+  reach = 1;
 
   tick(time: number): void {
     if (time < this.now - 1) {
@@ -215,7 +229,7 @@ export class Torchlight {
   }
 }
 
-const GLARE = new THREE.Color(0.9, 0.28, 0.06);
+const GLARE = new THREE.Color(7.5, 2.1, 0.34);
 
 /** Burning wood: tongues of several sizes along whatever burns, a rolling column of black smoke, and embers that the heat takes up. */
 export class Blaze {
@@ -258,7 +272,7 @@ export class Blaze {
     });
     for (let k = this.soot.due(9 * this.smoke * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
-      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.6 + Math.random() * 0.35), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.62, grow: 5, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
+      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.12 + Math.random() * 0.5), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.5, grow: 6, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
     }
     for (let k = this.bits.due(9 * size * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
