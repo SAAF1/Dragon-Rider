@@ -105,6 +105,9 @@ export class StoryHud {
   private readonly speechFade: Fade;
   private readonly prompt = new Prompt();
   private readonly lesson = new Prompt('lesson');
+  /** Which key lets a scene run by, for those who only watch: the key and a double arrow, with words once they are written. */
+  private readonly skip = new Prompt('skip');
+  private skipLeft = 0;
   /** The title of the act kept the last lines waiting, so they are still to be heard. */
   private held = false;
   private readonly field = el('div', 'marks');
@@ -147,7 +150,7 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.lesson.node, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.boss.node, this.notices.node, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.boss.node, this.notices.node, low, side, this.curtain, this.card, el('div', 'hurry', undefined, this.skip.node)));
     this.eye.setAttribute('role', 'img');
     this.eyeFade = new Fade(this.eye);
     this.boutFade = new Fade(this.bout);
@@ -166,7 +169,14 @@ export class StoryHud {
     this.stopSpark();
     this.prompt.dispose();
     this.lesson.dispose();
+    this.skip.dispose();
     this.shy.dispose();
+  }
+
+  /** Show once that holding a key makes the scene run by faster. */
+  offerHurry(): void {
+    this.skipLeft = 6;
+    this.skip.show('hud.hurry', FOOT_KEYS.use, 'foot');
   }
 
   scene(place: CopyKey, objective: CopyKey): void {
@@ -273,6 +283,8 @@ export class StoryHud {
     else this.lesson.show();
     this.lesson.tick(dt, floor.ask('lesson', this.lesson.wanted), floor.talking);
     this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted), floor.talking && !this.lesson.wanted);
+    this.skipLeft -= dt;
+    this.skip.tick(dt, this.skipLeft > 0 && written('hud.hurry'), this.skipLeft > 0);
     floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.boss.show(quiet || covered ? undefined : state.boss);
