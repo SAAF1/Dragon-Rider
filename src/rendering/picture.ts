@@ -145,7 +145,7 @@ export class Picture {
         const end = this.clouds.ends.sample(place).r.toVar(), read = this.clouds.picture.sample(place).toVar();
         const weight = near.add(0.02).div(abs(end.sub(min(far, 60000))).div(far).mul(40).add(1)).toVar();
         // That ray went on past the edge of this rock, and what it found lies behind it
-        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9)));
+        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9))).and(far.lessThan(6500)); // the far end of the sea is no rock
         sum.addAssign(behind.select(vec4(0, 0, far, 1), read).mul(weight));
         weights.addAssign(weight);
       }
