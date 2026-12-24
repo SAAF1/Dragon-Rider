@@ -217,6 +217,7 @@
   "a4_open_sky": {
     "_scene": { "wants": "Nothing. For once, nobody wants anything.", "turns_on": "02_kael" },
     "01_kael": { "mood": "calm", "voice": "quiet", "to": "vael", "look": "sky", "before": 1.0, "gesture": "none" },
-    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.8, "after": 1.4, "gesture": "none" }
+    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.8, "after": 0.4, "gesture": "none" },
+    "02a_vael": { "does": "chirps, and it is an answer", "before": 0.2, "after": 2.6 }
   }
 }

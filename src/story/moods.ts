@@ -48,3 +48,8 @@ export function moodOf(text: string, who: string): { mood: Mood; strength: numbe
   const loud = Math.min(text.match(/!|\b[A-Z]{2,}\b/g)?.length ?? 0, 2), hushed = /\.\.\./.test(text) && !loud;
   return { mood, strength: Math.min(0.45 + 0.12 * weight + 0.13 * loud - (hushed ? 0.05 : 0), 0.95) };
 }
+
+/** The face of whoever listens, by the mood of the words. */
+export const HEARS: Readonly<Record<Mood, readonly [Mood, number]>> = {
+  calm: ['calm', 0.5], warm: ['warm', 0.6], amused: ['amused', 0.5], awed: ['awed', 0.4], proud: ['warm', 0.4], afraid: ['strained', 0.5], angry: ['strained', 0.65], grieving: ['grieving', 0.45], strained: ['strained', 0.35],
+};

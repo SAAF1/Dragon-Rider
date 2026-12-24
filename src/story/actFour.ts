@@ -3,7 +3,9 @@ import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { written } from '../core/copy';
 import { FOOT_KEYS, KEYS } from '../play/controls';
+import { aloft } from './aloft';
 import type { Hint, Scene, Step } from './runner';
+import { rider } from './sparScene';
 import { Spire } from './spire';
 import type { Stage } from './stage';
 import { lines } from './talk';
@@ -101,7 +103,7 @@ const a4_maelstrom: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: lines('a4_maelstrom', 1, 3),
+      say: lines('a4_maelstrom', 1, 2),
       enter(w) {
         const s = enterStorm(w, 0, 'calm_flight'), at = RING.clone();
         s.gale = 0.25;
@@ -112,9 +114,9 @@ const a4_maelstrom: Scene<Stage> = {
         w.shift({ ...STORM_STEPS[0]!, veil: 0.72, storm: 0.7, key: -0.9, cover: 0.8 }, 0.01);
         // Both of them, small before the wall that they fly at. The camera comes down behind them and joins the flight
         s.film({
-          seconds: 9.5, out: 2.6, fov: 58, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: -260, y: 2090, z: -2000 }, 0.5),
+          seconds: 60, fov: 58, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: -260, y: 2090, z: -2000 }, 0.5),
           pose(t, eye, at) {
-            const p = w.ride!.state.position, near = smootherstep(t, 0, 8), a = LAUNCH + Math.PI + lerp(-0.62, -0.2, near), out = lerp(62, 27, near);
+            const p = w.ride!.state.position, near = smootherstep(t, 0, 13), a = LAUNCH + Math.PI + lerp(-0.62, -0.2, near), out = lerp(62, 27, near);
             const mx = p.x + Math.cos(LAUNCH) * 8, mz = p.z - Math.sin(LAUNCH) * 8;
             eye.set(mx + Math.sin(a) * out, p.y + lerp(15, 5, near), mz + Math.cos(a) * out);
             at.set(mx + Math.sin(LAUNCH) * 60, p.y + lerp(10, 3, near), mz + Math.cos(LAUNCH) * 60);
@@ -123,14 +125,21 @@ const a4_maelstrom: Scene<Stage> = {
       },
       update(w, dt) { beside(w, dt); },
       goal: () => new THREE.Vector3(-260, 2140, -2000),
-      until: (w, t) => t > 13 && quiet(w),
+      until: (w, t) => t > 9 && quiet(w),
     },
+    // What the two of them would rather not say, wing to wing before the wall
+    aloft(lines('a4_maelstrom', 3), {
+      '03': (w) => onAstrid(w),
+      '04': (w) => onAstrid(w, 24),
+      '05': (w) => onKael(w),
+    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: -260, y: 2090, z: -2000 }, 0.5), 2.2, {
+      update(w, dt) { beside(w, dt); across(w, w.hud.talk.cue?.id !== '04'); },
+    }),
     {
-      say: lines('a4_maelstrom', 4),
-      enter: (w) => { w.shift(STORM_STEPS[0]!, 9); w.storm!.astrid?.roll(-1); audio.vael('chirp', w.hero.position); },
-      update(w, dt, t) { beside(w, dt, t > 5.5); act(w).gale = lerp(0.25, 1, clamp(t / 12, 0, 1)); },
+      enter: (w) => { across(w, false); w.shift(STORM_STEPS[0]!, 9); w.storm!.astrid?.roll(-1); audio.vael('chirp', w.hero.position); },
+      update(w, dt, t) { beside(w, dt, t > 2.5); act(w).gale = lerp(0.25, 1, clamp(t / 12, 0, 1)); },
       goal: () => new THREE.Vector3(-260, 2140, -2000),
-      until: (w, t) => t > 8 && quiet(w),
+      until: (_, t) => t > 7,
     },
     {
       // Into the wall. The wings learn what thunderclouds are for
@@ -183,6 +192,24 @@ function beside(w: Stage, dt: number, leaves = false): void {
   }
   const side = 17 + 2.5 * sway;
   astrid.update({ at: new THREE.Vector3(s.position.x + Math.cos(h) * side + Math.sin(h) * (9 + 4 * sway), s.position.y + 2.5 + 1.6 * Math.sin(w.time * 0.9), s.position.z - Math.sin(h) * side + Math.cos(h) * (9 + 4 * sway)), going, fast: 90, grip: 60 }, w.time, dt);
+}
+
+/** Kael and Astrid look across at each other. */
+function across(w: Stage, on = true): void {
+  const mine = w.parts.rider, hers = act(w).astrid?.rider;
+  if (mine) mine.glance = on ? hers?.face : undefined;
+  if (hers) hers.glance = on ? mine?.face : undefined;
+}
+const onKael = (w: Stage, side: 1 | -1 = 1, fov = 30) => rider(w.ride!.state, () => w.parts.rider!.face, side, fov, 4.2);
+const onAstrid = (w: Stage, fov = 32) => {
+  const { astrid } = act(w);
+  return rider({ get position() { return astrid!.at; }, get heading() { return astrid!.attitude.heading; } }, () => astrid!.rider!.face, -1, fov, 4.2);
+};
+
+/** Kael looks down at Vael's head, as one does at somebody whom one carries on a talk with. */
+function toVael(w: Stage, on = true): void {
+  const mine = w.parts.rider, head = w.parts.vael.object.getObjectByName('head');
+  if (mine) mine.glance = on && head ? head.getWorldPosition(new THREE.Vector3()) : undefined;
 }
 
 /** The nearest thick cloud before Vael. Looked for now and then. */
@@ -876,13 +903,17 @@ const a4_dawn: Scene<Stage> = {
       goal: () => RINGS,
       until: (w) => w.near(RINGS, 70) || w.hero.position.z < -1960,
     },
+    // Through all three rings, side by side, and out into the morning. First only Kael, who says it to Vael's neck
+    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, -1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20, z: RINGS.z - 900 }, 0.6), 0, {
+      update(w, dt) { beside(w, dt); toVael(w); },
+    }),
     {
-      // Through all three rings, side by side, and out into the morning
-      say: lines('a4_dawn', 10),
+      // And from there out, until they are two small shapes in all that light
+      say: lines('a4_dawn', 11),
       enter(w) {
         const s = act(w);
         s.film({
-          seconds: 13, in: 1.6, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
+          seconds: 13, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
           pose(t, eye, at) {
             const { position: q, heading: h } = w.ride!.state, back = smootherstep(t, 1, 12.5), r = lerp(17, 88, back);
             eye.set(q.x - Math.sin(h + 0.4) * r, q.y + lerp(3, 17, back), q.z - Math.cos(h + 0.4) * r);
@@ -898,7 +929,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w, t) => t > 13 && quiet(w),
     },
   ],
-  end: (w) => { act(w).welcome(false); act(w).astrid?.dragon.hide(); },
+  end: (w) => { act(w).welcome(false); act(w).astrid?.dragon.hide(); toVael(w, false); },
 };
 
 /** The world after the storm: three pillars burn in a clear sky. */
@@ -918,15 +949,27 @@ const a4_open_sky: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: lines('a4_open_sky', 1),
       enter(w) {
         const s = calm(w), at = new THREE.Vector3(1450, 1790, -1350);
         s.ride(at, heading(at, EYE), s.jets, 0.6);
         w.set({ ...DAWN, height: 9 }, 1.1, 'calm_flight');
         // Every place has its own weather again, and the crown a new one
         for (const region of w.parts.regions) if (region.mood.tempest) region.mood = CALM_CROWN;
-        w.free(25);
       },
+      until: (_, t) => t > 0.1,
+    },
+    // Nobody wants anything. Kael says so, asks, and Vael answers
+    aloft(lines('a4_open_sky', 1), {
+      '01': (w) => onKael(w, 1, 34),
+      '02': (w) => onKael(w, -1, 26),
+      '02a': (w) => {
+        audio.vael('joy', w.hero.position);
+        const s = w.ride!.state, head = w.parts.vael.object.getObjectByName('head')!, face = () => head.getWorldPosition(new THREE.Vector3());
+        return { from: (t) => new THREE.Vector3(s.position.x, s.position.y, s.position.z).add(new THREE.Vector3(Math.sin(s.heading + 0.42) * (13 - t * 0.5), 1.6, Math.cos(s.heading + 0.42) * (13 - t * 0.5))), at: face, fov: 40 };
+      },
+    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, 0.5), 2.6, { update: (w) => toVael(w, w.hud.talk.cue?.id !== '01') }),
+    {
+      enter(w) { toVael(w, false); w.free(25); },
       // The rest belongs to the player
       until: () => false,
     },

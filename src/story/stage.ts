@@ -32,6 +32,7 @@ import { Shoal } from './shoal';
 import { Horn } from './horn';
 import { Actor } from '../characters/actor';
 import { Performance } from './performance';
+import { SaddleFaces } from './saddle';
 import { Barker } from './talk';
 import { LAMPS } from '../world/lamps';
 import { Troupe } from './troupe';
@@ -585,6 +586,8 @@ export class Stage {
     this.beam.place(free ?? on);
   }
 
+  private readonly saddle = new SaddleFaces();
+
   /** Somebody else is speaking. */
   private heard = false;
 
@@ -806,6 +809,8 @@ export class Stage {
     if (this.chick.shown) this.chick.floor = this.ground(this.chick.at).y;
     this.chick.update(dt, time);
     this.performance.update(this.hud.talk, dt, time);
+    const hers = this.stormy ? this.storm?.astrid : this.troupe?.wings[0];
+    this.saddle.update({ kael: this.ride && this.parts.rider, astrid: hers?.dragon.object.visible ? hers.rider : undefined, cadet: this.stormy ? undefined : this.troupe?.wings[1]?.rider }, this.hud.talk, dt);
     for (const actor of this.people.values()) actor.update(dt, time);
     if (this.mounted) {
       const { vael, rider } = this.parts, { x, y, z } = vael.object.position;

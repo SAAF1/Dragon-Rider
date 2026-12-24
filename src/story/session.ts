@@ -82,7 +82,7 @@ export class StorySession {
   get watching(): boolean {
     const { stage, runner } = this;
     if (this.done) return true;
-    if (runner.curtain > 0.6 || stage.dim > 0.6 || stage.director.showing) return !this.asks;
+    if (runner.curtain > 0.6 || stage.dim > 0.6 || stage.director.showing || stage.storm?.filming) return !this.asks;
     return stage.hero.mode === 'walk' && !stage.ride && !!stage.hero.still && !this.asks;
   }
 
