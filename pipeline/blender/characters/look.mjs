@@ -191,7 +191,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: width * columns, height: height * Math.ceil(views.length / columns) } });
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
-await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
+await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html?${gpu ? 'renderer=webgpu' : ''}${process.argv.includes('--ultra') ? '&ultra' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: gpu ? 400_000 : 60_000 });
 if (shell) await page.evaluate((a) => window.drawEgg(...a), [views, columns, width, height]);
 else if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);
