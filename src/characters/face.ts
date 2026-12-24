@@ -38,6 +38,9 @@ export const SHAPES_USED = [
 /** What speech leaves of a mood's own mouth: one can smile while speaking, but not press the lips together. */
 const WHILE_SPEAKING: Look = { press: 0.1, frown: 0.55, stretch: 0.5, jaw: 0.35, smile_L: 0.95, smile_R: 0.95, funnel: 0.3, lower_down: 0.4 };
 
+/** Mouths that hang down at rest under a beard have further to go. */
+const SMILES: Readonly<Record<string, number>> = { soren: 1.6, villager_a: 1.8 };
+
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
 /** A bone that turns about the figure's own axes, whatever way the bone itself lies. */
@@ -94,6 +97,7 @@ export class Face {
     let seed = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7 + 7919 * Face.count++) || 1;
     this.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     this.head = head!;
+    this.smiles = SMILES[name] ?? 1;
     let skeleton: THREE.Skeleton | undefined;
     for (const level of levels) level.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -133,8 +137,8 @@ export class Face {
     const { side, up } = this.pointed();
     // Stressed words lift the brows a little
     const accent = speaking ? Math.min((this.mouth.jaw ?? 0) / 8, 1) * talk * 0.16 : 0;
-    const both = (shape: string, more = 0) => { this.set(`${shape}_L`, at(`${shape}_L`) + more); this.set(`${shape}_R`, at(`${shape}_R`) + more); };
-    both('smile'); both('cheek'); both('squint', talk * 0.04); both('wide');
+    const both = (shape: string, more = 0, times = 1) => { this.set(`${shape}_L`, at(`${shape}_L`) * times + more); this.set(`${shape}_R`, at(`${shape}_R`) * times + more); };
+    both('smile', 0, this.smiles); both('cheek'); both('squint', talk * 0.04); both('wide');
     both('brow_up', this.lift(accent, dt));
     both('sneer', breath * 0.03);
     this.set('brow_down', at('brow_down'));
@@ -161,6 +165,7 @@ export class Face {
     this.jaw.turn(turn.setFromAxisAngle(X, THREE.MathUtils.degToRad(Math.max(at('jaw') + (this.mouth.jaw ?? 0) + breath * 0.25, 0))));
   }
 
+  private readonly smiles: number;
   private lifted = 0;
   private lift(goal: number, dt: number): number {
     return (this.lifted += (goal - this.lifted) * (1 - Math.exp(-dt / 0.14)));
