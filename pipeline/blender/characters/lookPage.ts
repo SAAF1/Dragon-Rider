@@ -3,6 +3,7 @@ import { Dragon } from '../../../src/dragon/dragon';
 import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { Figure } from '../../../src/characters/figure';
+import { Egg, loadFish } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
 import { MOODS, type Mood } from '../../../src/light/moods';
@@ -16,8 +17,10 @@ export interface View { clip?: string; time?: number; from: [number, number, num
 export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 /** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
 export interface Chick { wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
+/** The egg, `after` seconds from its hatching. */
+export interface Hatched { after: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 declare global {
-  interface Window { drawChick?: (views: Chick[], columns: number, width: number, height: number) => Promise<void>; drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawEgg?: (views: Hatched[], columns: number, width: number, height: number) => Promise<void>; drawChick?: (views: Chick[], columns: number, width: number, height: number) => Promise<void>; drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -211,6 +214,51 @@ window.drawChick = async (views, columns, width, height) => {
     target.set(...at).add(here);
     camera.position.set(...from).add(here);
     camera.up.set(0, 1, 0);
+    camera.fov = lens;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    atmosphere.update(camera, 40, target);
+    await new Promise<void>((done) => {
+      let frame = 0;
+      void renderer.setAnimationLoop(() => {
+        picture.restart();
+        picture.render(scene, camera, 0, frame ? 6 : 1);
+        if (!frame++) return;
+        void renderer.setAnimationLoop(null);
+        ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
+        done();
+      });
+    });
+  }
+  document.body.replaceChildren(sheet);
+};
+
+/** The egg after `after` seconds of being hatched (whole if 0), with a fish beside it, 1 m from the eye and more. */
+window.drawEgg = async (views, columns, width, height) => {
+  const egg = await Egg.load(), fish = await loadFish();
+  scene.add(egg, fish);
+  egg.position.copy(PLACE);
+  fish.position.copy(PLACE).add(new THREE.Vector3(-0.5, 0.06, 0.6));
+  fish.rotation.set(0, 1.2, 1.4);
+  const sheet = document.createElement('canvas');
+  sheet.width = width * columns;
+  sheet.height = height * Math.ceil(views.length / columns);
+  const ink = sheet.getContext('2d')!;
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.near = 0.05;
+  const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
+  ahead.lookAt(0, 0, -1);
+  for (const [i, { after, from, at, lens = 30, light = 'noon' }] of views.entries()) {
+    const { aside, ...mood } = LIGHTS[light];
+    atmosphere.apply('arches_golden', ahead, aside, mood);
+    egg.reset();
+    if (after) egg.split();
+    for (let t = 0; t < after; t += 1 / 60) egg.update(1 / 60, 0.2, 1.2, t);
+    egg.update(1e-4, 0.2, 1.2, 0);
+    target.set(...at).add(PLACE);
+    camera.position.set(...from).add(PLACE);
     camera.fov = lens;
     camera.lookAt(target);
     camera.updateProjectionMatrix();

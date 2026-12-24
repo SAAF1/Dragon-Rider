@@ -14,17 +14,22 @@ import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { idlePilot } from './physics/flightModel';
-import { Controls } from './play/controls';
+import { bindKeys, Controls } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
-import { FIRST_SCENE, SCENES, StorySession } from './story/session';
+import { ACTS, FIRST_SCENE, SCENES, StorySession } from './story/session';
 import { loadProgress } from './story/save';
 import { Stage } from './story/stage';
 import { FightHud } from './ui/fightHud';
-import { controlList, flightHud, footControlList, pauseDialog } from './ui/flightScreens';
-import { bootScreen, titleScreen } from './ui/screens';
+import { flightHud } from './ui/flightScreens';
+import { startMenus } from './ui/menus';
+import { Roost } from './ui/roost';
+import { openRoost } from './ui/roostScreen';
+import { hasRoost, roostOf } from './ui/roostState';
+import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
+import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
 import { ZONES, type ZoneId } from './world/zones';
@@ -39,14 +44,13 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
 const ui = document.getElementById('ui')!;
 
 async function main(): Promise<void> {
-  bootScreen(ui, 'ui.boot.loading');
   const settings = loadSettings();
   const shotId = params.get('shot');
   let shot = shotId ? viewById(shotId) : undefined;
@@ -56,6 +60,7 @@ async function main(): Promise<void> {
   const stand = params.get('dragon') ?? 'vael';
   const eye = params.get('eye')?.split(',').map(Number);
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
+  const veil = shotId || stray || eye ? undefined : new Veil(document.body, 'ui.boot.loading');
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
@@ -75,6 +80,7 @@ async function main(): Promise<void> {
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
+    document.documentElement.style.setProperty('--text', String(s.textSize));
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
@@ -167,25 +173,29 @@ async function main(): Promise<void> {
       await captureFrame(stand, time, camera.position, settle);
       return window.__DRAGONSKY__!;
     };
-    // What the last picture was made of: triangles times copies of every mesh that shows, dearest first
-    if (eye) window.__COST__ = () => {
-      const cost: { name: string; layers: number; triangles: number }[] = [];
-      scene.traverseVisible((node) => {
-        const { geometry, count = 1, material } = node as THREE.InstancedMesh;
-        if (!geometry) return;
-        const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
-        const above: string[] = [];
-        for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
-        cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
-      });
-      return cost.sort((a, b) => b.triangles - a.triangles);
-    };
+    if (eye) window.__COST__ = () => costOf(scene);
     return;
   }
 
   audio.world(findFalls(world.object), VILLAGE);
   audio.start(settings.volumes);
-  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, rider, world: world.object, settings, applySettings, show });
+  bindKeys(settings.keys);
+  startMenus();
+  await play({ veil: veil!, renderer, scene, camera, atmosphere, parts, picture, vael, rider, world: world.object, settings, applySettings, show });
+}
+
+/** What a picture is made of: triangles times copies of every mesh that shows, dearest first. */
+function costOf(scene: THREE.Scene): { name: string; layers: number; triangles: number }[] {
+  const cost: { name: string; layers: number; triangles: number }[] = [];
+  scene.traverseVisible((node) => {
+    const { geometry, count = 1, material } = node as THREE.InstancedMesh;
+    if (!geometry) return;
+    const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
+    const above: string[] = [];
+    for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
+    cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
+  });
+  return cost.sort((a, b) => b.triangles - a.triangles);
 }
 
 interface View3D {
@@ -198,6 +208,7 @@ interface View3D {
 }
 
 interface Shell extends View3D {
+  veil: Veil;
   vael: Dragon;
   rider: Rider | undefined;
   world: THREE.Object3D;
@@ -210,12 +221,22 @@ interface Shell extends View3D {
 const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, rider }: Shell): Promise<void> {
+async function play({ veil, renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show, rider }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  atmosphere.calm = still.matches;
+  /** Less motion: as the player chose, or else as the computer is set. */
+  const calm = () => settings.calm ?? still.matches;
+  const quieten = () => { atmosphere.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
+  quieten();
+  const change = (s: Settings) => {
+    saveSettings(s);
+    applySettings(s);
+    audio.setVolumes(s.volumes);
+    quieten();
+  };
   const canvas = renderer.domElement;
-  let zone: ZoneId = 'arches';
-  let view = viewById(ZONES[zone].view)!;
+  /** The reach that the player looks at from the title, or none: then it is Vael on the roost ledge. */
+  let zone: ZoneId | undefined;
+  let view = viewById(ZONES.arches.view)!;
   /** What the player is in the middle of. */
   interface Game { controls: Controls; pause?: HTMLDialogElement; step(dt: number): void; end?(): void }
   let game: Game | undefined;
@@ -223,6 +244,8 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   let story: StorySession | undefined;
   let stage: Stage | undefined;
   let loading = false;
+  /** The title fades, and the story is about to load. */
+  let leaving = false;
   let rocks: Collider | undefined;
   const effects = new FlightEffects();
   scene.add(effects.object);
@@ -238,10 +261,20 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     return skirmish = made;
   };
 
-  const look = (id: ZoneId) => {
+  const roost = new Roost({ dragon: vael, rider, camera, atmosphere, picture, });
+  if (params.has('probe')) window.__ROOST__ = roost;
+  const look = (id: ZoneId | undefined) => {
     zone = id;
+    if (!id) return roost.enter();
+    roost.leave();
     view = viewById(ZONES[id].view)!;
     show(view);
+  };
+  /** The title fades and takes no more orders. */
+  const leave = () => {
+    const screen = document.querySelector<HTMLElement>('main.title');
+    screen?.classList.add('leaving');
+    if (screen) screen.inert = true;
   };
   const title = () => {
     game?.controls.dispose();
@@ -252,22 +285,37 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     audio.pause(false);
     audio.flight(null);
     audio.mood('title');
-    look(zone);
-    const saved = loadProgress();
-    titleScreen(ui, settings, zone, saved === undefined ? 'new' : saved === null ? 'broken' : saved.scene in SCENES ? 'going' : 'ahead', {
-      zone: look,
-      settings: (s) => {
-        saveSettings(s);
-        applySettings(s);
-        audio.setVolumes(s.volumes);
+    zone = undefined;
+    vael.place(undefined, undefined, false);
+    roost.enter();
+    const saved = loadProgress(), scene = saved?.scene, next = scene === undefined ? undefined : SCENES[scene];
+    titleScreen(ui, settings, zone, {
+      state: saved === undefined ? 'new' : saved === null ? 'broken' : next ? 'going' : 'ahead',
+      act: next && ACTS.findLast((act) => scene!.startsWith(act.id))?.title, place: next?.place,
+      acts: ACTS.filter((act) => scene && act.id < scene.slice(0, 2)),
+    }, {
+      zone: look, settings: change,
+      fly: () => {
+        if (zone) return take();
+        leave();
+        void veil.close().then(() => { if (!game) take(roost.launch); veil.open(); });
       },
-      fly: take,
-      begin: () => void tell(FIRST_SCENE),
+      begin: (from) => void tell(from ?? FIRST_SCENE),
       resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
+      ...(hasRoost(scene) && { roost: () => {
+        const state = roostOf(scene);
+        const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
+        if (!roost.active) look(undefined);
+        roost.look('roost');
+        openRoost(ui, {
+          state: () => state, fit: () => state,
+          preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
+        }, () => roost.look('title'));
+      } }),
     });
   };
-  /** Keys that can be paused. list shows what they do, and retry goes back to a checkpoint. */
-  const listen = (list: () => HTMLElement, retry?: () => void): Controls => {
+  /** Keys that can be paused. In the story, the pause shows the mission and can go back to a checkpoint. */
+  const listen = (session?: StorySession): Controls => {
     const controls: Controls = new Controls(canvas, () => {
       if (!game) return;
       if (game.pause) return game.pause.close(); // the gamepad's start button, or a key that got through
@@ -275,19 +323,24 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
         game!.pause = undefined;
         controls.setActive(true);
         audio.pause(false);
+        session?.remind();
       };
       controls.setActive(false);
       audio.pause(true);
-      game.pause = pauseDialog(ui, list(), { resume, title, ...(retry && { retry: () => { resume(); retry(); } }) });
+      game.pause = pauseDialog(ui, settings, {
+        settings: change, resume, title: () => void veil.close().then(() => { title(); veil.open(); }), ...(session && { retry: () => { resume(); session.retry(); } }),
+      }, session?.mission);
     });
     return controls;
   };
-  const take = () => {
+  /** Free flight, from in front of the camera or from a ledge. */
+  const take = (from?: { at: THREE.Vector3; heading: number }) => {
+    roost.leave();
     rocks ??= gatherSolids(world);
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
-    const session = flight = new FlightSession(camera, vael, rider, rocks, effects, still.matches);
-    const controls = listen(() => controlList(settings.invertPitch));
-    const hud = flightHud(ui, settings.invertPitch), fightHud = new FightHud(ui);
+    const session = flight = new FlightSession(camera, vael, rider, rocks, effects, calm(), from);
+    const controls = listen();
+    const hud = flightHud(ui), fightHud = new FightHud(ui);
     let quiet = 0, music = 'calm_flight';
     void wild().then((s) => { if (flight === session) s.enter(session, rocks!); }, console.error);
     game = {
@@ -314,10 +367,11 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
           skirmish.play(controls.fire, clock, dt);
           const next = skirmish.hunted ? 'fight' : 'calm_flight';
           if (next !== music) audio.mood(music = next);
-          fightHud.show(skirmish, camera);
+          fightHud.show(skirmish, camera, dt);
         }
-        hud.show(session.state, session.notice);
+        hud.show(session.state, session.notice, dt, skirmish?.hunted);
       },
+      end: () => { hud.dispose(); fightHud.dispose(); },
     };
     controls.setActive(true);
     audio.stage = 'grown';
@@ -325,22 +379,26 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   };
   /** Play the story from a scene. The first time, its cast and sets have to be loaded. */
   const tell = async (first: string) => {
-    if (loading) return;
+    if (loading || leaving) return;
+    leaving = true;
+    // The mist rolls in over the ledge, the first time long enough to hide the loading, and rolls off again over the story
+    leave();
+    await veil.close('ui.boot.loading');
     loading = true;
-    bootScreen(ui, 'ui.boot.loading');
+    roost.leave();
     vael.place(undefined, undefined, false);
     try {
       if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf(), wild }, still.matches);
+        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, effects, rider, regions: regionsOf(), wild }, calm());
         stage.setActive(true);
         await renderer.compileAsync(scene, camera);
       }
     } finally {
-      loading = false;
+      loading = leaving = false;
     }
     stage.time = clock;
-    const session = story = new StorySession(stage, camera, ui, first, title);
-    const controls = listen(() => (stage!.flying ? controlList(settings.invertPitch) : footControlList()), () => session.retry());
+    const session = story = new StorySession(stage, camera, ui, first, () => { veil.cut('ink'); title(); veil.open(); });
+    const controls = listen(session);
     game = {
       controls,
       step: (dt) => {
@@ -351,11 +409,14 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
       end: () => session.dispose(),
     };
     controls.setActive(true);
+    veil.open();
   };
 
-  look(zone);
+  // The title comes last: from then on, everything below has to be there
+  roost.enter();
   await renderer.compileAsync(scene, camera);
   title();
+  veil.open();
 
   if (params.has('probe') || params.has('film')) {
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
@@ -379,8 +440,11 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const advance = (dt: number) => {
     if (game?.pause) game.controls.poll();
     else if (game) game.step(dt);
-    else if (!loading) {
-      if (!still.matches) clock += dt;
+    else if (roost.active) {
+      if (!calm()) clock += dt;
+      roost.update(dt, clock, calm());
+    } else if (!loading) {
+      if (!calm()) clock += dt;
       // A slow drift around the view, so the title feels alive.
       offset.set(Math.sin(clock * 0.05) * 45, Math.sin(clock * 0.037) * 14, 0);
       camera.position.set(...view.camera.position).add(offset);
@@ -388,6 +452,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     }
   };
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
+  if (params.has('probe')) window.__COST__ = () => costOf(scene);
   if (params.has('probe')) window.__ADVANCE__ = (steps) => {
     for (let i = 0; i < steps; i++) advance(1 / 20);
     return window.__STORY__?.();

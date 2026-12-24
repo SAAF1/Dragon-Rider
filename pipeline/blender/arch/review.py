@@ -4,7 +4,7 @@ import math
 import bpy
 
 import common
-from . import aether, mesh, near, skarhold
+from . import aether, court, mesh, near, skarhold
 
 
 def _place(kits, make, name, sheet, at=(0, 0, 0), turn=0.0, lod=0, ao=4.0):
@@ -156,10 +156,25 @@ def near_set():
     return out, {"close": (12, 6), "front34": (35, 14)}
 
 
-SETS = {"near": near_set, "skarhold": skarhold_set, "aether": aether_set, "beacon_lit": beacon_set(), "beacon_dormant": beacon_set(True)}
+def court_set():
+    """The row of buildings with a piece of the court before it."""
+    kits, out = {}, []
+    T = lambda name, x, y=0.0, z=0.0, turn=0.0: out.append(_place(kits, court.ASSETS[name], name, "court", (x, y, z), math.radians(turn), ao=court.AO.get(name, 0.8)))
+    T("court", 0)
+    for i, fill in enumerate(("stall", "stall", "mess", "mess", "forge")):
+        T("bay", (i - 2) * 7)
+        T(fill, (i - 2) * 7)
+    for x in (-7, 0, 7):
+        T("standard", x + 3.5, -1.4)
+        T("pennon", x + 3.5, -0.7, 7.4)
+    T("stand", 11, -2.2, 0, 30)
+    return out, {"close": (24, 5)}
+
+
+SETS = {"court": court_set, "near": near_set, "skarhold": skarhold_set, "aether": aether_set, "beacon_lit": beacon_set(), "beacon_dormant": beacon_set(True)}
 # Where each set's close view looks, and from how far.
-CLOSE = {"near": ((0.5, 0, 0.8), 17), "skarhold": ((-8, -6, 7), 42), "aether": ((-290, -60, 92), 520), "beacon_lit": ((0, -10, 175), 260), "beacon_dormant": ((0, -10, 165), 260)}
-FRAME = {"near": ((-2, 0, 1.5), 34), "skarhold": ((-6, 0, 4), 158), "aether": ((0, 0, 195), 1980), "beacon_lit": ((0, 0, 126), 920), "beacon_dormant": ((0, 0, 126), 920)}
+CLOSE = {"court": ((0, 0, 2.6), 36), "near": ((0.5, 0, 0.8), 17), "skarhold": ((-8, -6, 7), 42), "aether": ((-290, -60, 92), 520), "beacon_lit": ((0, -10, 175), 260), "beacon_dormant": ((0, -10, 165), 260)}
+FRAME = {"court": ((0, -10, 2), 90), "near": ((-2, 0, 1.5), 34), "skarhold": ((-6, 0, 4), 158), "aether": ((0, 0, 195), 1980), "beacon_lit": ((0, 0, 126), 920), "beacon_dormant": ((0, 0, 126), 920)}
 
 
 def render(name, angles=None, samples=48):

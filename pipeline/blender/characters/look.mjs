@@ -4,6 +4,7 @@
  *   node pipeline/blender/characters/look.mjs kael face            close-ups
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
+ *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
  *   node pipeline/blender/characters/look.mjs ignis_maw near|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
@@ -18,7 +19,8 @@ const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice
 const beast = ['crimson_drake', 'cinder_blood', 'ignis_maw', 'vael'].includes(name);
 const riding = name === 'ride' || beast;
 const chick = name === 'chick';
-const file = readFileSync(`${ROOT}assets/processed/${riding || chick ? 'kael' : name}.glb`);
+const shell = name === 'shell';
+const file = readFileSync(`${ROOT}assets/processed/${riding || chick || shell ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
 const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`)?.extras.clips ?? '{}');
 const animal = name.startsWith('crag_');
@@ -41,8 +43,12 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     on('glide', 1.8, ['kael_glider', 'soar', 1.2], [-2.2, 2.4, -3.6]), on('idle', 0, ['kael_glider', 'folded', 0], [2.2, 1.6, -3.4], [0, 1.0, 0]), on('walk', 0.3, ['kael_glider', 'folded', 0], [3.4, 1.4, 1.6], [0, 1.0, 0]),
     ...[0.12, 0.25, 0.38].map((t) => on('jump', 0.3 + t, ['kael_glider', 'open', t], [2.2, 1.8, -4.0], [0, 1.1, 0], 40)),
   ];
-} else
-if (chick) {
+} else if (shell) {
+  columns = 3;
+  [width, height] = [640, 520];
+  const far = [[0.9, 0.85, 1.9], [0, 0.1, 0]];
+  views = [[0, ...far], [0.2, ...far], [0.45, ...far], [3, ...far], [3, [0.5, 0.55, 1.0], [0.05, 0.12, 0]], [3, [-0.5, 0.75, 1.3], [-0.45, 0.05, 0.55], 24]].map(([after, from, at, lens]) => ({ after, from, at, lens, light: kind }));
+} else if (chick) {
   columns = 3;
   [width, height] = [640, 520];
   const face = [[0.42, 0.42, 1.25], [0, 0.32, 0.36]], whole = [[1.5, 0.75, 1.7], [0, 0.2, 0.02]];
@@ -161,7 +167,8 @@ page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && co
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: gpu ? 400_000 : 60_000 });
-if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);
+if (shell) await page.evaluate((a) => window.drawEgg(...a), [views, columns, width, height]);
+else if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);
 else if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
