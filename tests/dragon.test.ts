@@ -71,7 +71,7 @@ describe('Vael', () => {
 });
 
 describe('free flight', () => {
-  const level = { beat: 0.3, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
+  const level = { beat: 0.3, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, speed: 20, roll: 0, turnRate: 0, climbRate: 0 };
   const side = (turns: Record<string, number[]>, name: string) => turns[name]![1]!;
   it('is the plain flight pose when nothing special happens', () => {
     const plain = flightPose(level);

@@ -15,6 +15,10 @@ def lin(hex_colour):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
+def to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((np.maximum(c, 0) + 0.055) / 1.055) ** 2.4)
+
+
 def to_srgb(c):
     c = np.clip(c, 0, 1)
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
@@ -344,6 +348,28 @@ def grow_veins(points, roots, scale=1.0, rounds=160):
     return line, np.tile(load[child], 6)
 
 
+def vein_net(flat, targets, roots, noise, rng, scale=1.0):
+    """Veins at flat positions in metres: branches that grow from the roots towards the targets, and a fine net between them.
+
+    Returns how much of a vein each position is, and its distance from the nearest branch.
+    """
+    line, load = grow_veins(targets, roots, scale)
+    radius = 0.0025 * load ** 0.40 * scale ** 0.8
+    veins = cKDTree(line)
+    d, i = veins.query(flat, k=3, workers=-1)
+    vein = np.exp(-((d / radius[np.minimum(i, len(line) - 1)]) ** 2)).max(1).astype(np.float32)
+    # Between the branches, a net of fine vessels: the wandering borders between scattered cells
+    wander = np.c_[flat, 0 * flat[:, 0]].astype(np.float32)
+    wander = flat + 0.09 * scale * (np.stack([noise(wander, 5 / scale, 3), noise(wander + 40, 5 / scale, 3)], 1) - 0.5)
+    lo, hi = flat.min(0), flat.max(0)
+    for spacing, strength in ((0.30, 0.50), (0.12, 0.25)):
+        spacing *= scale
+        cells = np.stack(np.meshgrid(*[np.arange(a, b + spacing, spacing) for a, b in zip(lo, hi)]), -1).reshape(-1, 2)
+        near2 = cKDTree(cells + rng.uniform(-0.5, 0.5, cells.shape) * spacing).query(wander, k=2, workers=-1)[0]
+        vein = np.maximum(vein, strength * np.exp(-(((near2[:, 1] - near2[:, 0]) / (0.028 * spacing + 0.0022)) ** 2)).astype(np.float32))
+    return vein, d[:, 0]
+
+
 def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, seed=5):
     """Wing skin over a grid of flat positions: colour, normal, and veins-roughness-thickness.
 
@@ -357,22 +383,9 @@ def paint_membrane(xy, sheets_xy, bones, rim, wrist, size, noise, upper=False, s
     # Roots every so often along the bones, targets scattered over the skin
     scale = min(1.0, float(np.ptp(sheets_xy, axis=0).max()) / 3)
     targets = sheets_xy[rng.choice(len(sheets_xy), 420)] + rng.normal(size=(420, 2)) * 0.05 * scale
-    line, load = grow_veins(targets, bones[::45], scale)
-    radius = 0.0025 * load ** 0.40 * scale ** 0.8
+    vein, d = vein_net(flat, targets, bones[::45], noise, rng, scale)
     to_rim = cKDTree(rim).query(flat, workers=-1)[0].astype(np.float32)
-    veins = cKDTree(line)
-    d, i = veins.query(flat, k=3, workers=-1)
-    vein = np.exp(-((d / radius[np.minimum(i, len(line) - 1)]) ** 2)).max(1).astype(np.float32)
-    # Between the branches, a net of fine vessels: the wandering borders between scattered cells
-    wander = np.c_[flat, 0 * flat[:, 0]].astype(np.float32)
-    wander = flat + 0.09 * scale * (np.stack([noise(wander, 5 / scale, 3), noise(wander + 40, 5 / scale, 3)], 1) - 0.5)
-    lo, hi = flat.min(0), flat.max(0)
-    for spacing, strength in ((0.30, 0.50), (0.12, 0.25)):
-        spacing *= scale
-        cells = np.stack(np.meshgrid(*[np.arange(a, b + spacing, spacing) for a, b in zip(lo, hi)]), -1).reshape(-1, 2)
-        near2 = cKDTree(cells + rng.uniform(-0.5, 0.5, cells.shape) * spacing).query(wander, k=2, workers=-1)[0]
-        vein = np.maximum(vein, strength * np.exp(-(((near2[:, 1] - near2[:, 0]) / (0.028 * spacing + 0.0022)) ** 2)).astype(np.float32))
-    glow = np.exp(-(d[:, 0] / 0.02) ** 2).astype(np.float32)
+    glow = np.exp(-(d / 0.02) ** 2).astype(np.float32)
     rel = flat - wrist
     rho, theta = np.linalg.norm(rel, axis=1), np.arctan2(rel[:, 1], rel[:, 0])
     polar = np.stack([rho * 26, theta * 5, 0 * rho], 1).astype(np.float32)

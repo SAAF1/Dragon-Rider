@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, max, normalize, normalWorld, positionWorld, pow, texture, uniform, vec3 } from 'three/tsl';
+import {
+  cameraPosition, dot, max, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep, texture, uniform, vec3,
+} from 'three/tsl';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { loadAsset, pickLod } from '../world/assets';
@@ -38,7 +40,7 @@ const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
 
 /** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
-function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }): THREE.Material {
+function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: { time: number; speed: number }): THREE.Material {
   const material = new THREE.MeshStandardNodeMaterial({
     map: source.map, normalMap: source.normalMap, normalScale: source.normalScale, roughnessMap: source.roughnessMap, metalness: 0,
   });
@@ -50,6 +52,11 @@ function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: nu
   // Light that has been through the skin comes out redder, and the more so the darker the skin
   const skin = texture(source.map!).rgb.pow(vec3(1.15, 1.55, 1.9)).mul(vec3(1.15, 0.95, 0.8));
   const veins = vec3(0.13, 0.42, 0.9).mul(data.r).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);
+  // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.
+  const time = uniform(0).onRenderUpdate(() => air.time), speed = uniform(0).onRenderUpdate(() => air.speed);
+  const at = positionGeometry;
+  const wave = sin(at.x.mul(4.2).add(at.z.mul(3)).add(time.mul(17))).add(sin(at.z.mul(8).sub(at.x.mul(2)).add(time.mul(29))).mul(0.5));
+  material.positionNode = positionLocal.add(vec3(0, wave.mul(smoothstep(0.8, 4, at.x.abs())).mul(speed).mul(0.016), 0));
   material.emissiveNode = skin.mul(SUN.colour).mul(through).add(veins);
   return material;
 }
@@ -60,6 +67,10 @@ export class Dragon implements WorldPart {
   private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
   private readonly storm = { value: 0 };
+  /** What the wing skin feels: seconds, and airspeed as a share of 30 m/s. */
+  private readonly air = { time: 0, speed: 0.6 };
+  private readonly tipMesh: THREE.SkinnedMesh;
+  private readonly tips: { vertex: number; at: THREE.Vector3 }[];
   private placement?: Placement;
   private moving = false;
   private body?: FlyingBody;
@@ -79,6 +90,20 @@ export class Dragon implements WorldPart {
     const stand = this.levels[2]!.clone();
     stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     this.levels[2]!.parent!.add(stand);
+    let widest: THREE.SkinnedMesh | undefined, span = 0;
+    this.levels[2]!.traverse((node) => {
+      if (!(node instanceof THREE.SkinnedMesh)) return;
+      node.geometry.computeBoundingBox();
+      if (node.geometry.boundingBox!.max.x > span) [widest, span] = [node, node.geometry.boundingBox!.max.x];
+    });
+    this.tipMesh = widest!;
+    const at = widest!.geometry.attributes.position!;
+    const furthest = (side: number) => {
+      let best = 0;
+      for (let i = 1; i < at.count; i++) if (at.getX(i) * side > at.getX(best) * side) best = i;
+      return best;
+    };
+    this.tips = [1, -1].map((side) => ({ vertex: furthest(side), at: new THREE.Vector3() }));
     const thin = new Map<THREE.Material, THREE.Material>();
     model.traverse((node) => {
       if ((node as THREE.Bone).isBone) {
@@ -91,7 +116,7 @@ export class Dragon implements WorldPart {
       if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       if (!source.name.endsWith('_membrane')) return;
-      if (!thin.has(source)) thin.set(source, membraneMaterial(source, this.storm));
+      if (!thin.has(source)) thin.set(source, membraneMaterial(source, this.storm, this.air));
       node.material = thin.get(source)!;
     });
   }
@@ -99,6 +124,13 @@ export class Dragon implements WorldPart {
   /** Hand gear and effects their attachment point, for example 'socket_saddle'. */
   socket(name: string): THREE.Object3D | undefined {
     return this.object.getObjectByName(name);
+  }
+
+  /** Where the tips of the left and right wing are in the world, as last posed. The vectors are reused. */
+  wingtips(): readonly THREE.Vector3[] {
+    const mesh = this.tipMesh;
+    this.object.updateMatrixWorld(true);
+    return this.tips.map(({ vertex, at }) => mesh.localToWorld(mesh.getVertexPosition(vertex, at)));
   }
 
   /** Grow into a stage: proportions through bone scales, surface through the shape key of the same name. */
@@ -157,6 +189,9 @@ export class Dragon implements WorldPart {
     lift.set(0, -MIDDLE * this.object.scale.y, 0).applyQuaternion(this.object.quaternion);
     this.object.position.set(at.x, at.y, at.z).add(lift);
     this.pose(this.body.update(motion, dt));
+    this.breathe(motion.beat, motion.effort * (1 - motion.tuck));
+    this.air.time += dt;
+    this.air.speed = Math.min(motion.speed / 30, 2);
   }
 
   update(camera: THREE.Camera, time: number): void {
@@ -164,7 +199,16 @@ export class Dragon implements WorldPart {
     if (!this.placement) return;
     const beat = this.moving ? time * BEATS_PER_SECOND : this.placement.beat;
     this.pose(flightPose({ beat, effort: this.placement.effort, time }));
+    this.air.time = time;
     this.chooseLevel(camera);
+  }
+
+  /** The body answers the wings: thrown up by the downstroke, sinking and tipping its nose while they rise. */
+  private breathe(beat: number, effort: number): void {
+    const phase = (beat - Math.floor(beat)) * Math.PI * 2;
+    this.object.translateY(-Math.cos(phase - 0.9) * 0.24 * effort);
+    this.object.translateZ(Math.sin(phase - 0.4) * 0.1 * effort);
+    this.object.rotateX(Math.sin(phase - 0.6) * 0.035 * effort);
   }
 
   private chooseLevel(camera: THREE.Camera): void {

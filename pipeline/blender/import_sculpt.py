@@ -588,11 +588,23 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         share = np.c_[1 - corner[on].sum(1), corner[on]]
         third[on] = skin.smoothstep(*THIN, (deep[f[covering[on]]] * share).sum(1))
         third, = skin.fill_gaps([third], on)
+        # The sculpt's speckles make way for veins that grow out of the struts
+        rng, spot = np.random.default_rng(5), np.einsum("ij,ijk->ik", share, v[f[covering[on]]]).astype(np.float32)
+        firm = deep > THIN[1]
+        soft, strut = v[~firm, :2], v[firm, :2]
+        targets = soft[rng.choice(len(soft), 460)] + rng.normal(size=(460, 2)) * 0.05
+        vein, _ = skin.vein_net(spot[:, :2], targets, strut[rng.choice(len(strut), 60)], skin.Noise(), rng)
+        first = np.zeros_like(rough)
+        first[on] = vein * (1 - third[on])
+        first, = skin.fill_gaps([first], on)
+        smooth = np.dstack([ndimage.gaussian_filter(colour[..., k], 22) for k in range(3)])
+        shade = np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / 0.10)[:, None] * (1 - third[on][:, None])
+        under = skin.lin("#34100b") * 0.9
+        colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, 0.66 * vein * (1 - third[on])), under, 0.4 * shade[:, 0]))
         grey = colour.mean(2)
-        first = np.clip((ndimage.gaussian_filter(grey, 10) - grey) / 0.05, 0, 1) * (1 - third)  # dark lines are veins
         # Seen from above the wings are charcoal with patches of rust
         blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)
-        spot, above, noise = blend(v), skin.smoothstep(-0.25, 0.35, blend(n)[:, 2]), skin.Noise()
+        above, noise = skin.smoothstep(-0.25, 0.35, blend(n)[:, 2]), skin.Noise()
         rust = skin.smoothstep(0.50, 0.72, noise(spot, 1.6, 3) + 0.25 * (noise(spot * np.float32([3, 0.6, 1]), 6, 3) - 0.5))
         top = skin.mix(skin.mix(skin.lin("#34343a"), skin.lin("#45454b"), noise(spot, 9, 3)), skin.lin("#6a4130"), 0.7 * rust * (1 - third[on]) ** 2)
         top = skin.to_srgb(skin.mix(top, skin.lin("#1d1d22"), 0.85 * third[on]))  # struts and the arm are nearly black

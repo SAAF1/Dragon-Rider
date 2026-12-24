@@ -54,7 +54,7 @@ export function flightPose({ beat, effort, time }: FlightPose, turns: Turns = {}
   put(turns, 'jaw', -3.5, 0, 0); // sculpted slightly open
   for (let i = 1; i <= 4; i++) put(turns, `neck_0${i}`, 3.5 - 1.5 * effort * swing(0.1), 1.5 * sway(0.7, i * 0.3), 0);
   put(turns, 'head', -9 + 4 * effort * swing(0.15), 2 * sway(0.7, 1.6), 0);
-  for (let i = 1; i <= 8; i++) put(turns, `tail_0${i}`, -1.5 + 1.2 * effort * swing(0.2 + i * 0.05), 3.2 * sway(1.1, i * 0.55), 0);
+  for (let i = 1; i <= 8; i++) put(turns, `tail_0${i}`, TAIL_CURVE[i - 1]! + 1.6 * effort * swing(0.2 + i * 0.06), 3.2 * sway(1.1, i * 0.55), 0);
   // Legs trail behind, folded against the body
   pair(turns, 'leg_front', 48, 0, 4);
   pair(turns, 'leg_front_lower', -62, 0, 0);
@@ -67,6 +67,8 @@ export function flightPose({ beat, effort, time }: FlightPose, turns: Turns = {}
 }
 
 const TAIL = 8;
+/** Down from the hips, level, and up again at the fin, as on plate 1. Positive raises the tip. */
+const TAIL_CURVE = [-3, -1, 2, 4, 5, 5, 4, 3];
 
 /** What the flight model adds to the pose. Angles and rates in degrees. */
 export interface FlightMotion extends FlightPose {
@@ -75,6 +77,8 @@ export interface FlightMotion extends FlightPose {
   flare: number;
   /** Lift in multiples of the dragon's weight: it bends the wings up. */
   load: number;
+  /** Metres per second. */
+  speed: number;
   roll: number;
   /** How fast the body turns: right and up are positive. */
   turnRate: number;

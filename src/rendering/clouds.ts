@@ -102,7 +102,7 @@ export class Clouds {
   constructor(private readonly field: CloudField, depth: THREE.DepthTexture) {
     this.picture = texture(this.mixed.texture);
     (this.march.material as THREE.NodeMaterial).fragmentNode = this.marchNode(texture(depth));
-    (this.blend.material as THREE.NodeMaterial).fragmentNode = this.blendNode();
+    (this.blend.material as THREE.NodeMaterial).fragmentNode = this.blendNode(texture(depth));
   }
 
   get width(): number {
@@ -207,18 +207,24 @@ export class Clouds {
   }
 
   /** Mix this frame's grainy clouds with the past, as long as the past still fits what is around the pixel now. */
-  private blendNode(): THREE.Node {
+  private blendNode(depth: THREE.TextureNode): THREE.Node {
     const { u } = this;
     const fresh = texture(this.fresh.texture);
     return Fn(() => {
       const here = uv();
       const now = fresh.sample(here).toVar();
-      const low = now.toVar(), high = now.toVar(), sum = now.toVar();
-      for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) {
-        const next = fresh.sample(here.add(u.pixel.mul(vec2(x, y)))).toVar();
+      const low = now.toVar(), high = now.toVar(), sum = now.toVar(), count = float(1).toVar();
+      const reach = (place: THREE.Node<'vec2'>) => length(getViewPosition(place, depth.sample(place).r, u.unproject));
+      const far = reach(here).toVar();
+      for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const place = here.add(u.pixel.mul(vec2(x, y))).toVar();
+        const next = fresh.sample(place).toVar();
         low.assign(min(low, next));
         high.assign(max(high, next));
-        sum.addAssign(next);
+        // Rays that ended on a nearer rock saw less cloud: averaging them in would draw a bright line round it
+        const alike = float(1).div(abs(reach(place).sub(far)).div(far).mul(60).add(1)).toVar();
+        sum.addAssign(next.mul(alike));
+        count.addAssign(alike);
       }
       const way = normalize(u.toWorld.mul(vec4(getViewPosition(here, float(0.5), u.unproject), 0)).xyz);
       const point = u.eye.add(way.mul(now.z));
@@ -226,7 +232,7 @@ export class Clouds {
       const place = getScreenPosition(before.xyz, u.lastProjection).toVar();
       const inside = place.x.greaterThan(0).and(place.x.lessThan(1)).and(place.y.greaterThan(0)).and(place.y.lessThan(1)).and(before.z.lessThan(0));
       const old = clamp(this.pastPicture.sample(place), low, high);
-      return mix(mix(now, sum.div(9), 0.5), old, inside.select(u.keep, 0));
+      return mix(mix(now, sum.div(count), 0.6), old, inside.select(u.keep, 0));
     })();
   }
 }

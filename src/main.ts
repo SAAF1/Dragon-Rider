@@ -8,6 +8,7 @@ import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
+import { FlightEffects } from './play/flightEffects';
 import { FlightSession, gatherSolids } from './play/session';
 import type { Collider } from './physics/collider';
 import { flightHud, pauseDialog } from './ui/flightScreens';
@@ -113,6 +114,8 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   let view = viewById(ZONES[zone].view)!;
   let flight: { session: FlightSession; controls: Controls; hud: ReturnType<typeof flightHud>; pause?: HTMLDialogElement } | undefined;
   let rocks: Collider | undefined;
+  const effects = new FlightEffects();
+  scene.add(effects.object);
 
   const look = (id: ZoneId) => {
     zone = id;
@@ -122,6 +125,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const title = () => {
     flight?.controls.dispose();
     flight = undefined;
+    effects.clear();
     look(zone);
     titleScreen(ui, settings, zone, {
       zone: look,
@@ -134,7 +138,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   };
   const take = () => {
     rocks ??= gatherSolids(world);
-    const session = new FlightSession(camera, vael, rocks, still.matches);
+    const session = new FlightSession(camera, vael, rocks, effects, still.matches);
     const controls = new Controls(canvas, () => {
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through

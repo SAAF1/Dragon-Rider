@@ -10,6 +10,7 @@ import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
+import type { FlightEffects } from './flightEffects';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
 const LONGEST_FRAME = 0.1;
@@ -62,7 +63,7 @@ export class FlightSession {
   /** The dragon one step ago, to draw it between steps. */
   private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
   private readonly drawn: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
-  private readonly motion: FlightMotion = { beat: 0, effort: 1, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
+  private readonly motion: FlightMotion = { beat: 0, effort: 1, time: 0, tuck: 0, flare: 0, load: 1, speed: 20, roll: 0, turnRate: 0, climbRate: 0 };
   private left = 0;
   private flown = 0;
   private crashed = -Infinity;
@@ -70,7 +71,10 @@ export class FlightSession {
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
   readonly log = { hits: 0, wet: 0 };
 
-  constructor(camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider, calm: boolean) {
+  constructor(
+    private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rocks: Collider,
+    private readonly effects: FlightEffects, calm: boolean,
+  ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
     start.y = Math.max(start.y - 1.5, 12);
@@ -123,11 +127,14 @@ export class FlightSession {
     motion.tuck = s.tuck;
     motion.flare = s.flare;
     motion.load = s.load;
+    motion.speed = s.airspeed;
     motion.roll = s.bankRate * degrees;
     motion.turnRate = passed > 0 && this.flown > 0.1 ? (-wrap(drawn.heading - oldHeading) / passed) * degrees : 0;
     motion.climbRate = passed > 0 && this.flown > 0.1 ? ((drawn.pitch - oldPitch) / passed) * degrees : 0;
     this.dragon.fly(drawn, motion, passed);
     this.chase.update(drawn, s, this.impact, (x, z) => swellHeight(x, z, time), time, passed);
+    const sea = swellHeight(drawn.x, drawn.z, time);
+    this.effects.update(s, this.dragon.wingtips(), drawn.y - sea, sea, this.camera.position, time, passed);
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
