@@ -39,6 +39,8 @@ const focus = (page) => page.evaluate(() => {
   const n = document.activeElement;
   return n === document.body ? '' : n.dataset.name ?? (n.getAttribute('aria-label') || n.closest('label')?.textContent || n.textContent);
 });
+/** A dialog says that it closed a moment after the key, so give it up to two seconds. */
+const soon = async (ask) => { for (let i = 0; i < 40; i++) { if (await ask()) return true; await new Promise((done) => setTimeout(done, 50)); } return false; };
 const heading = (page) => page.evaluate(() => [...document.querySelectorAll('dialog[open]')].at(-1)?.querySelector('h2').textContent ?? '');
 const seen = (page) => page.evaluate(() => {
   const { left, top, right, bottom } = document.activeElement.getBoundingClientRect();
@@ -67,11 +69,11 @@ const seen = (page) => page.evaluate(() => {
   const cap = () => page.evaluate(() => document.querySelector('[data-name="air.beat"] kbd').textContent);
   check(await cap() === 'X' && await focus(page) === 'air.beat', 'a key can be changed, and the focus stays');
   await press('Enter', 'Escape');
-  check(await cap() === 'X' && await heading(page) === ui.controls.title, 'Escape only gives up the change');
+  check(await soon(async () => await cap() === 'X' && await heading(page) === ui.controls.title), 'Escape only gives up the change');
   await press('Escape');
-  check(await heading(page) === ui.title_screen.cta_settings && await focus(page) === ui.controls.title, 'Escape goes back one step, to where one was');
+  check(await soon(async () => await heading(page) === ui.title_screen.cta_settings && await focus(page) === ui.controls.title), 'Escape goes back one step, to where one was');
   await press('Escape');
-  check(await heading(page) === '' && await focus(page) === ui.title_screen.cta_settings, 'and back to the title');
+  check(await soon(async () => await heading(page) === '' && await focus(page) === ui.title_screen.cta_settings), 'and back to the title');
   await page.context().close();
 }
 {
@@ -89,9 +91,9 @@ const seen = (page) => page.evaluate(() => {
   check(await heading(page) === ui.controls.title, 'its lower face button opens');
   check(await page.evaluate((name) => [...document.querySelectorAll('.tabs button')].find((b) => b.textContent === name).getAttribute('aria-pressed'), ui.controls.gamepad) === 'true', 'the controls show the gamepad first');
   await push(1);
-  check(await heading(page) === ui.pause.title && await seen(page), 'its right face button goes back');
+  check(await soon(async () => await heading(page) === ui.pause.title && await seen(page)), 'its right face button goes back');
   await push(1);
-  check(await heading(page) === '', 'and out of the pause');
+  check(await soon(async () => await heading(page) === ''), 'and out of the pause');
   await page.context().close();
 }
 for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
