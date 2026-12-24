@@ -564,8 +564,9 @@ def scenes() -> dict:
             bright = band(np.tanh(3.2 * x / np.abs(x).max()), 250, 3800)
             out += [(x, 0, at), (bright / level(bright), 0, at + .03), (shape(noise(n, 300, 2400), 1, .3, .3, 0), -27, at)]
         return mix(*out)
-    out['horn_1'] = echo(call([(.36, 1.25, 0), (.54, 2.5, 1.05)]), (.42, -11), (.95, -15), (1.7, -20))
-    out['horn_answer_1'] = band(echo(call([(.54, 1.4, 0), (.72, 2.6, 1.2)]), (.5, -6), (1.1, -10), (1.9, -14)), 150, 1500)
+    # Far above, another horn answers it
+    answer = band(echo(call([(.54, 1.4, 0), (.72, 2.6, 1.2)]), (.5, -6), (1.1, -10), (1.9, -14)), 150, 1500)
+    out['horn_1'] = mix((echo(call([(.36, 1.25, 0), (.54, 2.5, 1.05)]), (.42, -11), (.95, -15), (1.7, -20)), 0, 0), (answer / level(answer), -11, 5.4))
     out['watch_horn_1'] = echo(call([(.8, .42, 0), (.8, .42, .5), (.8, 1.3, 1.0)]), (.3, -11), (.7, -15))
 
     # People, never close enough for words
@@ -679,6 +680,7 @@ def build_sounds(only) -> None:
     if alone:
         before = json.loads((folder / 'SOURCES.json').read_text())
         files, sources = files | set(before['files']), {s['page']: s for s in before['sources']} | sources
+    files = {f for f in files if (folder / f).exists()}
     (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(files), 'changes': changes, 'sources': sorted(sources.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
     print(len(made), 'sounds,', sum(p.stat().st_size for p in folder.glob('*.ogg')) // 1024, 'KB')
 

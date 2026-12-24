@@ -215,10 +215,8 @@ export class Stage {
     this.root.add(
       ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object, rays, this.ray, ...this.lampBeams,
     );
-    hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
-    hero.on.step = () => audio.play(this.timber ? 'step_wood' : 'step_rock', hero.position);
     this.root.visible = false;
     parts.scene.add(this.root);
   }
@@ -378,6 +376,7 @@ export class Stage {
 
   /** Light up an arch to fly through, or none. */
   showGate(arch?: { at: THREE.Vector3; heading: number; radius: number }): void {
+    if (this.gate.visible) audio.play('gate_pass', this.gate.position);
     this.gate.visible = !!arch;
     if (!arch) return;
     this.gate.position.copy(arch.at);
@@ -394,6 +393,11 @@ export class Stage {
   /** A leaping fish that the hook could reach from the glider. */
   get prey(): THREE.Vector3 | undefined {
     return this.hero.mode === 'glide' && this.caught === 0 && this.reeling > 1 ? (this.rays.visible ? this.rays : this.shoal).near(this.hero.position, REACH)?.at : undefined;
+  }
+
+  /** How thick the air is with mist or cloud just now. */
+  get mist(): number {
+    return this.weather.now.mist;
   }
 
   /** Metres above the waves. */
@@ -593,12 +597,14 @@ export class Stage {
 
   /** Blue static from the egg. */
   static(n: number): void {
+    audio.crackle(this.egg.position, Math.min(1, 0.3 + n / 40));
     v.copy(this.egg.position);
     v.y += 0.55;
     this.sparks.throw(n, v, way.set(0, 1.4, 0), 2.2, BLUE, 0.5, 0.022);
   }
 
   spark(at: THREE.Vector3, n: number, spread: number): void {
+    audio.crackle(at, Math.min(1, 0.2 + n / 60));
     this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
   }
 

@@ -146,6 +146,7 @@ export class FlightSession {
     const strength = Math.min(1, flyer.knock.length() / 24) * (bumper.wet ? 0.5 : 1);
     if (strength > 0.12 && strength > this.sore + 0.1) {
       this.sore = strength;
+      audio.play(bumper.wet ? 'splash' : 'knock', s.position, { gain: 0.3 + strength });
       s.stagger = Math.max(s.stagger, strength * 0.7);
       this.shaken(flyer.knock, strength);
     }

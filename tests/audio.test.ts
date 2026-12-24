@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { MOODS, SOUNDS, TAKES, track } from '../src/audio/bank';
 import { AudioEngine } from '../src/audio/engine';
 import {
-  busGains, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearVillage, panOf, pickTake, placeFor, windFor, type Ear, type Motion, type Playing,
+  busGains, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, untilBar, windFor, type Ear, type Motion, type Playing,
 } from '../src/audio/mixer';
 import { findFalls } from '../src/audio/places';
 import { DEFAULTS, parseSettings } from '../src/core/settings';
+import { SCORE } from '../src/story/foley';
+import { SCENES } from '../src/story/session';
 import type { Placement } from '../src/world/assets';
 import { buildFalls } from '../src/world/terrainWater';
 
@@ -20,12 +22,15 @@ describe('sound files', () => {
   it('gives every sound a file and every file a sound', () => {
     expect([...TAKES.keys()].sort()).toEqual(Object.keys(SOUNDS).sort());
   });
-  it('has all six pieces of music with a place to go round', () => {
+  it('has every piece of music with a place to go round', () => {
     expect(oggs('music').sort()).toEqual(MOODS.map((m) => `${m}.ogg`).sort());
     for (const mood of MOODS) {
-      const { url, from, to } = track(mood);
+      const { url, from, to, bar } = track(mood);
       expect(url).toBeTruthy();
-      expect(to - from).toBeGreaterThan(60);
+      expect(to - from).toBeGreaterThan(40);
+      // It goes round in whole bars, so whatever follows on a bar line fits
+      const bars = (to - from) / bar;
+      if (!['last_fight', 'tension', 'title'].includes(mood)) expect(Math.abs(bars - Math.round(bars)), mood).toBeLessThan(0.03);
       expect(statSync(new URL(`music/${mood}.ogg`, raw)).size).toBeLessThan(2.5e6);
     }
   });
@@ -94,6 +99,34 @@ describe('places', () => {
     expect(hearSea(600)).toBe(0);
     expect(hearVillage(0)).toBe(1);
     expect(hearVillage(700)).toBe(0);
+  });
+});
+
+describe('time and space', () => {
+  it('changes music on the next bar line', () => {
+    expect(untilBar(0, 2, 0.5)).toBeCloseTo(0.5);
+    expect(untilBar(0.5, 2, 0.5)).toBe(0);
+    expect(untilBar(7.1, 2, 0.5)).toBeCloseTo(1.4);
+    for (let t = 0; t < 40; t += 0.13) expect(untilBar(t, 1.7143, 0.01)).toBeLessThan(1.7143);
+  });
+  it('brings thunder later from further away', () => {
+    expect(lag(340)).toBeCloseTo(1);
+    expect(lag(1700)).toBeCloseTo(5);
+    expect(lag(20)).toBeLessThan(0.1);
+    expect(lag(9000)).toBe(7);
+  });
+  it('swallows what is bright inside a cloud', () => {
+    expect(muffled(0)).toBe(19000);
+    expect(muffled(1)).toBeCloseTo(900);
+    expect(muffled(0.5)).toBeLessThan(5000);
+  });
+  it('hears spray only low and fast over the sea', () => {
+    expect(hearSkim(3, 35)).toBeGreaterThan(0.9);
+    expect(hearSkim(3, 8)).toBe(0);
+    expect(hearSkim(30, 40)).toBe(0);
+  });
+  it('has a score for every scene of the first three acts', () => {
+    expect(Object.keys(SCORE).sort()).toEqual(Object.keys(SCENES).filter((s) => /^a[123]/.test(s)).sort());
   });
 });
 

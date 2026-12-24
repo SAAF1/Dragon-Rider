@@ -465,6 +465,8 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps) => {
     for (let i = 0; i < steps; i++) advance(1 / 20);
+    camera.updateMatrixWorld();
+    audio.listen(camera);
     return window.__STORY__?.();
   };
   if (params.has('probe')) window.__JUMP__ = (step) => story?.jump(step);

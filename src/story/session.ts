@@ -14,6 +14,7 @@ import { ShopCard } from '../ui/shopCard';
 import { TrialHud } from '../ui/trialHud';
 import type { Stage } from './stage';
 import * as THREE from 'three/webgpu';
+import { Foley } from './foley';
 
 /** Every scene that is built, by its name in docs/STORY_SCRIPT.md. */
 export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...ACT_TWO, ...ACT_THREE };
@@ -33,6 +34,7 @@ export class StorySession {
   readonly runner: Runner<Stage>;
   private readonly hud: StoryHud;
   private readonly fightHud: FightHud;
+  private readonly foley: Foley;
   private closing = 0;
   /** Title of the act being played. */
   private act: CopyKey;
@@ -47,6 +49,7 @@ export class StorySession {
     const won = stage.winnings = new Winnings(scene);
     this.act = scene.startsWith('a3') ? 'story.act_3_title' : scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
+    this.foley = new Foley(stage);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
       world: stage,
       say: (lines) => stage.say(lines),
@@ -94,6 +97,7 @@ export class StorySession {
     // Those who have read a line may go on
     if (feet.use && !asked) hud.next();
     stage.update(dt * stage.tempo, time, feet, pilot);
+    this.foley.update(runner.id, runner.phase === 'closing' || this.done, dt);
     runner.update(dt);
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
@@ -160,6 +164,7 @@ export class StorySession {
   }
 
   dispose(): void {
+    this.foley.end();
     this.hud.dispose();
     this.stage.setActive(false);
     this.fightHud.dispose();
