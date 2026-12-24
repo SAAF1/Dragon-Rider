@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
 import { THRIFT } from './thrift';
-import { facingOf, Gaze, turnedAway, type Facing } from './gaze';
+import { Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
@@ -16,17 +17,24 @@ export const HEIGHTS = 512;
 const CELL = 12;
 export const CLOSE_REACH = 125;
 /** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
-const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
-/** Room for this many corners in all, and at most this many in one cell. */
-const ROOM = 108_000, CELL_ROOM = 2600;
+const EDGES = [0.2, 0.45, 1, 1.9] as const, HAND_OVER = [3.5, 22, 52] as const;
+/** share: less than 1 lets coarser rock take over sooner, while people fill the picture. reach: metres to which rock is rebuilt at all. */
+export const CLOSE = { share: 1, reach: uniform(CLOSE_REACH) };
+/** Room for this many corners in all, and at most this many in one cell. An arm's length from a wall, stones of half a metre are flat faces that fill the
+ * picture, so the cells right beside the camera get more. */
+const ROOM = 108_000, CELL_ROOM = [7000, 2600, 2600, 2600] as const;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
-const PATIENCE = 2.5;
+const PATIENCE = 2;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
-interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing }
-interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; /** How far blocks may stand out: little on small rocks. */ relief: number }
+/** Coarse triangles with longer edges than this are cut into pieces, which are sorted into cells one by one: a cliff has triangles of thirty metres, and
+ * detail should go where the camera is and not to a whole face. A piece is only a number: its triangle's, times MOST, and its own in there. */
+export const PIECE = 6;
+const FINEST = 4, MOST = 4 ** FINEST;
+interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; pieces: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing | undefined }
+interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; work?: Generator<undefined, void>; /** How far blocks may stand out: little on small rocks. */ relief: number }
 interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeometry; index: THREE.BufferAttribute; mesh: THREE.Mesh; cells: Set<Cell>; changed: boolean }
 export interface Near { print: Footprint; centre: THREE.Vector3; radius: number }
 
@@ -68,6 +76,63 @@ const smooth = (a: number, b: number, v: number) => {
 };
 const v = new THREE.Vector3(), q = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3();
 
+/** How far a face should bulge at a place, to be as round as the normals at its corners say. */
+function bulging(points: Float32Array, normals: Float32Array, a: number, b: number, c: number, wa: number, wb: number, wc: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+  let bulge = 0;
+  for (let corner = 0; corner < 3; corner++) {
+    const o = (corner ? (corner > 1 ? c : b) : a) * 3, share = corner ? (corner > 1 ? wc : wb) : wa, mx = normals[o]!, my = normals[o + 1]!, mz = normals[o + 2]!;
+    bulge += share * ((points[o]! - x) * mx + (points[o + 1]! - y) * my + (points[o + 2]! - z) * mz) * (mx * nx + my * ny + mz * nz);
+  }
+  return bulge;
+}
+
+/** Into how many steps an edge is cut, by its length alone, so that both faces that share it agree. */
+const cuts = (length: number) => 2 ** Math.min(Math.max(Math.ceil(Math.log2(length / PIECE)), 0), FINEST);
+/** For a triangle cut into 1, 2, 4... steps: the three corners of each piece, each as steps towards c and steps towards b. */
+const PIECES = Array.from({ length: FINEST + 1 }, (_, power) => {
+  const n = 2 ** power, out: number[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+    out.push(i, j, i, j + 1, i + 1, j);
+    if (j < n - i - 1) out.push(i, j + 1, i + 1, j + 1, i + 1, j);
+  }
+  return Uint8Array.from(out);
+});
+
+/** A piece of a coarse triangle: which triangle, the shares that its corners a, b and c have in each corner of the piece, and where those are. */
+interface Bit { t: number; share: Float64Array; at: Float64Array }
+export const newBit = (): Bit => ({ t: 0, share: new Float64Array(9), at: new Float64Array(9) });
+const bit = newBit();
+
+const stepsAlong = (points: Float32Array, i: number, j: number) => cuts(Math.hypot(points[i * 3]! - points[j * 3]!, points[i * 3 + 1]! - points[j * 3 + 1]!, points[i * 3 + 2]! - points[j * 3 + 2]!));
+
+/** How many pieces a triangle comes in. */
+export function piecesOf({ points, index }: Pick<Shell, 'points' | 'index'>, t: number): number {
+  const a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
+  return Math.max(stepsAlong(points, a, b), stepsAlong(points, b, c), stepsAlong(points, c, a)) ** 2;
+}
+
+/** Look up a piece by its number. */
+export function take({ points, index }: Pick<Shell, 'points' | 'index'>, piece: number, out: Bit): Bit {
+  const t = Math.floor(piece / MOST) * 3, a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
+  const ab = stepsAlong(points, a, b), bc = stepsAlong(points, b, c), ca = stepsAlong(points, c, a), n = Math.max(ab, bc, ca), list = PIECES[Math.log2(n)]!, first = (piece % MOST) * 6;
+  out.t = t;
+  for (let k = 0; k < 3; k++) {
+    const i = list[first + k * 2]!, j = list[first + k * 2 + 1]!;
+    let wb = j / n, wc = i / n;
+    // As in build(): both sides of an edge cut it at the same places
+    if (i === 0) wb = Math.round(wb * ab) / ab;
+    else if (j === 0) wc = Math.round(wc * ca) / ca;
+    else if (i + j === n) {
+      wc = Math.round(wc * bc) / bc;
+      wb = 1 - wc;
+    }
+    const wa = 1 - wb - wc;
+    out.share[k * 3] = wa; out.share[k * 3 + 1] = wb; out.share[k * 3 + 2] = wc;
+    for (let m = 0; m < 3; m++) out.at[k * 3 + m] = points[a * 3 + m]! * wa + points[b * 3 + m]! * wb + points[c * 3 + m]! * wc;
+  }
+  return out;
+}
+
 /** Add the way that a triangle of the finished surface looks to what its corners know of it, by its size. */
 function lean(out: Float32Array, a: number, b: number, c: number): void {
   const at = (i: number, into: THREE.Vector3) => {
@@ -92,6 +157,7 @@ export class CloseRock extends THREE.Group {
   private readonly shown = new Set<Cell>();
   private readonly at = new THREE.Vector3(Infinity, 0, 0);
   private busy = true;
+  private job: { cell: Cell; level: number; work: ReturnType<CloseRock['build']> } | undefined;
   /** The part of its usual triangles that it was last built for. */
   private share = 1;
   private readonly gaze = new Gaze();
@@ -137,7 +203,7 @@ export class CloseRock extends THREE.Group {
     this.settled = true;
     for (const cell of this.shown) {
       // Blocks stand out of the coarse face at all angles, so it must be turned well away before none of them can be seen
-      const seen = this.gaze.sees(cell.centre, cell.radius + 1.6) && !turnedAway(cell.facing, cell.centre, cell.radius + 1.6, this.gaze.eye, 0.35);
+      const seen = this.gaze.sees(cell.centre, cell.radius + 1.6) && !turnedAway(cell.facing!, cell.centre, cell.radius + 1.6, this.gaze.eye, 0.35);
       if (seen === cell.seen) continue;
       cell.seen = seen;
       cell.rock.formation.changed = true;
@@ -146,28 +212,38 @@ export class CloseRock extends THREE.Group {
 
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
-    if (moved < 1.5 && !this.busy && Math.abs(THRIFT.share - this.share) < 0.12) return;
-    this.share = THRIFT.share;
+    const share = THRIFT.share * CLOSE.share;
+    if (moved < 1.5 && !this.busy && Math.abs(share - this.share) < 0.12) return;
+    this.share = share;
     // After a cut to another place everything is built at once
     const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
     this.at.copy(eye);
     this.busy = false;
+    if (this.job && this.goOn(until) === 'later') return;
 
     const near: { cell: Cell; far: number }[] = [];
     const hollow = hollowRound(eye, this.rocks.map((r) => r.instance));
     for (const rock of this.rocks) {
       if (hollow && rock.instance !== hollow) continue;
-      if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE_REACH) continue;
+      if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE.reach.value) continue;
       if (!rock.cells) {
         if (performance.now() > until) {
           this.busy = true;
           continue;
         }
-        cut(rock);
+        // Spread over as many frames as it takes. Until then the coarse rock is all there is
+        rock.work ??= cut(rock);
+        let done = false;
+        while (!done && performance.now() < until) done = !!rock.work.next().done;
+        if (!done) {
+          this.busy = true;
+          continue;
+        }
+        delete rock.work;
       }
       for (const cell of rock.cells!) {
         const far = cell.centre.distanceTo(eye) - cell.radius;
-        if (far < CLOSE_REACH) near.push({ cell, far });
+        if (far < CLOSE.reach.value) near.push({ cell, far });
       }
     }
     near.sort((a, b) => a.far - b.far);
@@ -175,27 +251,49 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) if (!wanted.has(cell)) this.drop(cell);
     for (const { cell, far } of near) {
       // A little give, so that hovering at the border does not rebuild it over and over
-      const inside = (k: 0 | 1) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? 5 : 0);
-      const level = inside(0) ? 0 : inside(1) ? 1 : 2;
+      const inside = (k: 0 | 1 | 2) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? (k ? 5 : 1.5) : 0);
+      const level = inside(0) ? 0 : inside(1) ? 1 : inside(2) ? 2 : 3;
       if (cell.level === level) continue;
       if (performance.now() > until) {
         this.busy = true;
         break;
       }
-      if (cell.level >= 0) this.drop(cell);
+      this.job = { cell, level, work: this.build(cell, level) };
+      let built = this.goOn(until);
       // When it is full the furthest go without
-      let built = this.build(cell, level);
-      while (!built && near.at(-1)!.cell !== cell) {
+      while (built === 'full' && near.at(-1)!.cell !== cell) {
         const last = near.pop()!.cell;
         if (last.level < 0) continue;
         this.drop(last);
-        built = this.build(cell, level);
+        this.job = { cell, level, work: this.build(cell, level) };
+        built = this.goOn(until);
       }
-      if (!built) break;
-      this.shown.add(cell);
-      cell.rock.formation.cells.add(cell);
-      cell.rock.formation.changed = true;
-      this.settled = false;
+      if (built === 'full') break;
+      if (built === 'later') return;
+    }
+  }
+
+  /** Work on the cell that is being built until it is done or the time is up. */
+  private goOn(until: number): 'done' | 'full' | 'later' {
+    const { cell, work } = this.job!;
+    for (;;) {
+      const { done, value } = work.next();
+      if (done) {
+        this.job = undefined;
+        if (!value) return 'full';
+        // Only now does the old one go, so that there is never a hole
+        if (cell.level >= 0) this.drop(cell);
+        Object.assign(cell, value);
+        this.shown.add(cell);
+        cell.rock.formation.cells.add(cell);
+        cell.rock.formation.changed = true;
+        this.settled = false;
+        return 'done';
+      }
+      if (performance.now() > until) {
+        this.busy = true;
+        return 'later';
+      }
     }
   }
 
@@ -207,32 +305,60 @@ export class CloseRock extends THREE.Group {
     cell.rock.formation.changed = true;
   }
 
-  /** Cut each triangle of a cell into smaller ones, and work out how far every corner stands out. False when there is no room left. */
-  private build(cell: Cell, level: number): boolean {
+  /** Cut each triangle of a cell into smaller ones, and work out how far every corner stands out. Pauses often. Gives nothing when there is no room left. */
+  private *build(cell: Cell, level: number): Generator<undefined, Pick<Cell, 'level' | 'start' | 'vertices' | 'faces'> | undefined> {
     const { points, normals, uv, colour, index } = cell.rock.shell!, { turn } = cell.rock.instance;
-    const out = this.buffer.array as Float32Array, faces: number[] = [];
+    const out = this.buffer.array as Float32Array;
     cell.prints ??= this.prints.filter((p) => p.centre.distanceTo(cell.centre) < p.radius + cell.radius + 3);
     const prints = cell.prints.map((p) => p.print);
-    let used = 0, corners = 0;
-    const span = (i: number, j: number) => Math.hypot(points[i * 3]! - points[j * 3]!, points[i * 3 + 1]! - points[j * 3 + 1]!, points[i * 3 + 2]! - points[j * 3 + 2]!);
+    let used = 0, corners = 0, triangles = 0, filled = 0;
+    // The lengths of each piece's edges, for a plan that may take several tries, and the ways that they look
+    const { pieces } = cell, sides = new Float32Array(pieces.length * 3), ways = new Float32Array(cell.facing ? 0 : pieces.length * 3), axis = new THREE.Vector3();
+    for (let i = 0; i < pieces.length; i++) {
+      if (i % 150 === 149) yield;
+      const { at } = take(cell.rock.shell!, pieces[i]!, bit);
+      for (let k = 0; k < 3; k++) {
+        const o = k * 3, q = ((k + 1) % 3) * 3;
+        sides[i * 3 + k] = Math.hypot(at[o]! - at[q]!, at[o + 1]! - at[q + 1]!, at[o + 2]! - at[q + 2]!);
+      }
+      if (cell.facing) continue;
+      v.fromArray(at);
+      flat.fromArray(at, 3).sub(v).cross(side.fromArray(at, 6).sub(v)).normalize().toArray(ways, i * 3);
+      axis.add(flat);
+    }
+    if (!cell.facing) {
+      let least = axis.lengthSq() < 1e-6 ? 0 : 1;
+      axis.normalize();
+      for (let i = 0; i < ways.length; i += 3) if (ways[i] || ways[i + 1] || ways[i + 2]) least = Math.min(least, ways[i]! * axis.x + ways[i + 1]! * axis.y + ways[i + 2]! * axis.z);
+      cell.facing = { axis, stray: least <= 0 ? 1 : Math.sqrt(1 - least * least) };
+    }
     // Edges are cut into halves, quarters and so on by their length alone, so neighbours always agree along the one they share
     let edge: number = EDGES[level]!;
     const steps = (length: number) => 2 ** Math.min(Math.max(Math.ceil(Math.log2(length / edge)), 0), 5);
     const plan = () => {
-      corners = 0;
-      for (const t of cell.triangles) {
-        const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!], n = Math.max(steps(span(a, b)), steps(span(b, c)), steps(span(c, a)));
+      corners = triangles = 0;
+      for (let i = 0; i < sides.length; i += 3) {
+        const n = steps(Math.max(sides[i]!, sides[i + 1]!, sides[i + 2]!));
         corners += ((n + 1) * (n + 2)) / 2;
+        triangles += n * n;
       }
-      return corners <= CELL_ROOM;
+      return corners <= CELL_ROOM[level]!;
     };
     while (!plan() && edge < 40) edge *= 1.4;
     const first = this.space.take(corners);
-    if (first < 0) return false;
+    if (first < 0) return undefined;
+    yield;
+    const faces = new Uint32Array(triangles * 3);
+    let since = 0;
 
-    for (const t of cell.triangles) {
-      const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!];
-      const [ab, bc, ca] = [steps(span(a, b)), steps(span(b, c)), steps(span(c, a))], n = Math.max(ab, bc, ca);
+    for (let piece = 0; piece < cell.pieces.length; piece++) {
+      if (used - since > 250) {
+        since = used;
+        yield;
+      }
+      take(cell.rock.shell!, cell.pieces[piece]!, bit);
+      const { t, share: own } = bit, a = index[t]!, b = index[t + 1]!, c = index[t + 2]!;
+      const ab = steps(sides[piece * 3]!), bc = steps(sides[piece * 3 + 1]!), ca = steps(sides[piece * 3 + 2]!), n = Math.max(ab, bc, ca);
       const row = (i: number) => used + i * (n + 1) - (i * (i - 1)) / 2;
       const start = first;
       for (let i = 0; i <= n; i++) {
@@ -242,7 +368,10 @@ export class CloseRock extends THREE.Group {
           if (i === 0) wb = Math.round(wb * ab) / ab;
           else if (j === 0) wc = Math.round(wc * ca) / ca;
           else if (i + j === n) [wb, wc] = [1 - Math.round(wc * bc) / bc, Math.round(wc * bc) / bc];
-          const wa = 1 - wb - wc, k = (start + row(i) + j) * STRIDE;
+          const pa = 1 - wb - wc, k = (start + row(i) + j) * STRIDE;
+          // From shares of the piece to shares of the whole triangle
+          const wa = pa * own[0]! + wb * own[3]! + wc * own[6]!;
+          [wb, wc] = [pa * own[1]! + wb * own[4]! + wc * own[7]!, pa * own[2]! + wb * own[5]! + wc * own[8]!];
           const mix = (from: Float32Array, size: number, m: number) => from[a * size + m]! * wa + from[b * size + m]! * wb + from[c * size + m]! * wc;
           const x = mix(points, 3, 0), y = mix(points, 3, 1), z = mix(points, 3, 2);
           let nx = mix(normals, 3, 0), ny = mix(normals, 3, 1), nz = mix(normals, 3, 2);
@@ -256,11 +385,7 @@ export class CloseRock extends THREE.Group {
           // Level ground belongs to the grass, and nothing may grow through a floor or a wall
           // The coarse rock is made of flat faces up to ten metres wide. Round them the way the normals at their corners say, but only outwards:
           // the coarse rock is still there underneath, and hollow edges make good cracks
-          let bulge = 0;
-          for (let corner = 0; corner < 3; corner++) {
-            const o = [a, b, c][corner]! * 3, share = [wa, wb, wc][corner]!, [mx, my, mz] = [normals[o]!, normals[o + 1]!, normals[o + 2]!];
-            bulge += share * ((points[o]! - x) * mx + (points[o + 1]! - y) * my + (points[o + 2]! - z) * mz) * (mx * nx + my * ny + mz * nz);
-          }
+          const bulge = bulging(points, normals, a, b, c, wa, wb, wc, x, y, z, nx, ny, nz);
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
           out[k + 15] = out[k + 16] = out[k + 17] = 0;
@@ -269,10 +394,10 @@ export class CloseRock extends THREE.Group {
       for (let i = 0; i < n; i++) {
         for (let j = 0; j < n - i; j++) {
           const p = start + row(i) + j, up = start + row(i + 1) + j;
-          faces.push(p, p + 1, up);
+          faces[filled++] = p; faces[filled++] = p + 1; faces[filled++] = up;
           lean(out, p, p + 1, up);
           if (j < n - i - 1) {
-            faces.push(p + 1, up + 1, up);
+            faces[filled++] = p + 1; faces[filled++] = up + 1; faces[filled++] = up;
             lean(out, p + 1, up + 1, up);
           }
         }
@@ -285,13 +410,9 @@ export class CloseRock extends THREE.Group {
       }
       used += ((n + 1) * (n + 2)) / 2;
     }
-    cell.level = level;
-    cell.start = first;
-    cell.vertices = used;
-    cell.faces = Uint32Array.from(faces);
     this.buffer.addUpdateRange(first * STRIDE, used * STRIDE);
     this.buffer.needsUpdate = true;
-    return true;
+    return { level, start: first, vertices: used, faces };
   }
 }
 
@@ -331,36 +452,44 @@ export class Space {
   }
 }
 
-/** Bring one copy of a rock into the world, and file its steep triangles under the cells they lie in. */
-function cut(rock: Rock): void {
+/** Bring one copy of a rock into the world, and file the pieces of its steep triangles under the cells they lie in. Pauses often, so that it can be spread over many frames. */
+function* cut(rock: Rock): Generator<undefined, void> {
   const { source } = rock.formation, { matrix } = rock.instance;
   const position = source.getAttribute('position'), normal = source.getAttribute('normal'), map = source.getAttribute('uv'), tint = source.getAttribute('color'), index = source.getIndex()!;
   rock.relief = reliefOf(matrix);
-  const count = position.count, turned = new THREE.Matrix3().getNormalMatrix(matrix);
+  const count = position.count, turned = new THREE.Matrix3().getNormalMatrix(matrix), p = new THREE.Vector3();
   const shell: Shell = { points: new Float32Array(count * 3), normals: new Float32Array(count * 3), uv: new Float32Array(count * 2), colour: new Float32Array(count * 3), index: Uint32Array.from(index.array) };
   for (let i = 0; i < count; i++) {
-    v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(shell.points, i * 3);
-    v.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray(shell.normals, i * 3);
+    p.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(shell.points, i * 3);
+    p.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray(shell.normals, i * 3);
     shell.uv[i * 2] = map.getX(i); shell.uv[i * 2 + 1] = map.getY(i);
     shell.colour[i * 3] = tint.getX(i); shell.colour[i * 3 + 1] = tint.getY(i); shell.colour[i * 3 + 2] = tint.getZ(i);
+    if (i % 250 === 249) yield;
   }
-  const bins = new Map<string, number[]>();
+  const bins = new Map<number, { pieces: number[]; box: THREE.Box3 }>(), part = newBit();
+  let since = 0;
   for (let t = 0; t < shell.index.length; t += 3) {
     const [a, b, c] = [shell.index[t]!, shell.index[t + 1]!, shell.index[t + 2]!];
     if (Math.min(shell.normals[a * 3 + 1]!, shell.normals[b * 3 + 1]!, shell.normals[c * 3 + 1]!) > CLOSE_ROCK_BELOW) continue;
-    const middle = (k: number) => Math.floor((shell.points[a * 3 + k]! + shell.points[b * 3 + k]! + shell.points[c * 3 + k]!) / 3 / CELL);
-    if (middle(1) < -1) continue; // under the sea
-    const key = `${middle(0)},${middle(1)},${middle(2)}`, bin = bins.get(key);
-    if (bin) bin.push(t);
-    else bins.set(key, [t]);
+    for (let k = 0, n = piecesOf(shell, t); k < n; k++) {
+      const piece = (t / 3) * MOST + k, { at } = take(shell, piece, part);
+      if (++since % 100 === 0) yield;
+      const middle = (m: number) => Math.floor((at[m]! + at[m + 3]! + at[m + 6]!) / 3 / CELL);
+      if (middle(1) < -1) continue; // under the sea
+      const key = ((middle(0) + 4096) * 8192 + middle(1) + 4096) * 8192 + middle(2) + 4096;
+      let bin = bins.get(key);
+      if (!bin) bins.set(key, bin = { pieces: [], box: new THREE.Box3() });
+      bin.pieces.push(piece);
+      for (let m = 0; m < 9; m += 3) bin.box.expandByPoint(p.fromArray(at, m));
+    }
+  }
+  const cells: Cell[] = [];
+  for (const { pieces, box } of bins.values()) {
+    cells.push({ rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(p).length() / 2, pieces: Uint32Array.from(pieces), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true, facing: undefined });
+    if (cells.length % 100 === 0) yield;
   }
   rock.shell = shell;
-  const box = new THREE.Box3();
-  rock.cells = [...bins.values()].map((triangles) => {
-    box.makeEmpty();
-    for (const t of triangles) for (let k = 0; k < 3; k++) box.expandByPoint(v.fromArray(shell.points, shell.index[t + k]! * 3));
-    return { rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(v).length() / 2, triangles: Uint32Array.from(triangles), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true, facing: facingOf(triangles, (i, out) => out.fromArray(shell.points, shell.index[i]! * 3)) };
-  });
+  rock.cells = cells;
 }
 
 /** One list of triangles for all the cells of a formation that are in use. */

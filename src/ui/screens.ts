@@ -71,7 +71,7 @@ export function openSettings(root: HTMLElement, settings: Settings, onChange: (s
   openPanel(root, 'settings', 'ui.title_screen.cta_settings', ({ dialog, body }) => {
     const fill = () => {
       const calm = settings.calm ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const quality = choices('quality', 'ui.settings.quality_label', QUALITIES, settings.quality, (tier) => (written(QUALITY_KEYS[tier]) ? el('span', '', QUALITY_KEYS[tier]) : Object.assign(el('span'), { textContent: `${t(QUALITY_KEYS.cinematic)} +` })), (tier) => change({ quality: tier }));
+      const quality = choices('quality', 'ui.settings.quality_label', QUALITIES, settings.quality, (tier) => (written(QUALITY_KEYS[tier]) ? el('span', '', QUALITY_KEYS[tier]) : Object.assign(el('span'), { textContent: `${t(QUALITY_KEYS.cinematic)}\u00a0+` })), (tier) => change({ quality: tier }));
       const group = (heading: CopyKey, ...rows: HTMLElement[]) => el('section', '', undefined, el('h3', '', heading), el('div', '', undefined, ...rows));
       body.replaceChildren(
         group('ui.settings.heading_graphics', quality),

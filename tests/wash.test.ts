@@ -5,7 +5,7 @@ import { EFFECTS } from '../src/effects';
 import { Pool } from '../src/effects/pool';
 import { WingWash } from '../src/effects/wash';
 import type { FlightState, Vec3 } from '../src/physics/flightModel';
-import { CloudField, MAELSTROM } from '../src/rendering/clouds';
+import { CloudField, MAELSTROM, soften } from '../src/rendering/clouds';
 
 const PACE = 40;
 const state = (over: Partial<FlightState>) => ({ air: { x: 0, y: 0, z: PACE }, wind: { x: 0, y: 0, z: 0 }, load: 1, beat: 0, effort: 0, ...over }) as FlightState;
@@ -97,4 +97,15 @@ describe('clouds, for the parts of the game that do not run on the graphics chip
     field.update();
     expect(Math.max(...ring(1500, 2100))).toBe(0);
   });
+});
+
+it('softens the wisps without changing how much there is of them', () => {
+  const noise = new Uint8Array(readFileSync('assets/processed/cloud_noise.bin')), soft = soften(noise), mean = (a: Uint8Array, step: number, from: number) => {
+    let sum = 0;
+    for (let i = from; i < a.length; i += step) sum += a[i]!;
+    return sum / (a.length / step) / 255;
+  };
+  expect(soft.length).toBe(32 ** 3);
+  expect(mean(soft, 1, 0)).toBeCloseTo(mean(noise, 2, 1), 2);
+  expect(mean(soft, 1, 0)).toBeCloseTo(0.6, 2);
 });

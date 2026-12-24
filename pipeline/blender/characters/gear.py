@@ -1,6 +1,7 @@
-"""Vael's saddle, tail fin and winch with lantern, cut to fit Vael's body, and the saddle again for Cinder-Blood.
+"""Vael's saddle, tail fin and winch with lantern, cut to fit Vael's body, the saddle again for Cinder-Blood,
+and what Kael rides on before there is a saddle: a folded blanket, two old straps and some rope.
 
-    .venv/bin/python pipeline/blender/characters/gear.py [saddle fin winch cinder]
+    .venv/bin/python pipeline/blender/characters/gear.py [saddle fin winch cinder harness]
 
 Each model is made where it sits on the dragon at rest, measured from the socket it hangs on, so the game only has to attach it.
 """
@@ -19,7 +20,7 @@ import build_dragon as build
 import common
 import sculpt
 from creatures import build as rigging
-from creatures.paint import Canvas, Noise, save, smooth, to_srgb
+from creatures.paint import Canvas, Noise, save, smooth, streaks, to_srgb
 
 SEAT_Y = -0.36          # just ahead of the wing roots: further forward the neck rises, further back the wings beat
 SCALE = 0.85            # saddle sculpt to metres
@@ -182,7 +183,162 @@ def winch():
          at["socket_winch"], {"lantern_light": np.array([0.375, 0, -0.02]) * scale + place})
 
 
+def harness(name="gear_harness"):
+    """Laid over Vael's measured back: the blanket folded to a pad where Kael sits, a girth behind the forelegs, a strap round the chest,
+    a loop of rope for the hands and one for each foot. The seat is where the saddle has it, so the ride clips fit both."""
+    from props import swept
+    skin_v, skin_f, at = dragon()
+    angles, lengths = np.linspace(-np.pi, np.pi, 73), np.linspace(-1.0, 0.2, 31)
+    grid = body_radius(skin_v, skin_f, angles, lengths, AXIS[0])
+
+    def skin(y, a):
+        y, a = np.broadcast_arrays(np.asarray(y, float), np.asarray(a, float))
+        return look_up(grid, lengths, angles, y.ravel(), (a.ravel() + np.pi) % (2 * np.pi) - np.pi).reshape(y.shape)
+
+    place = lambda y, a, r: np.stack([np.sin(a) * r, y, AXIS[0] + np.cos(a) * r], -1)
+    noise = Noise(21)
+    WOOL, LEATHER, ROPE, WOOD, IRON = "#797167", "#4d2f20", "#6e6557", "#5d3d26", "#6b6660"
+    kinds, parts = [WOOL, LEATHER, ROPE, WOOD, IRON], []
+    inside = lambda x, low, high, soft: np.clip(np.minimum(x - low, high - x) / soft, 0, 1)
+    round_ = lambda x: np.sqrt(np.clip(1 - (1 - x) ** 2, 0, 1))
+    pad = SEAT[2] - 0.012 - AXIS[0] - skin(SEAT_Y, 0.0)  # how thick the folded blanket must be under Kael
+
+    def spread_out(y, a):
+        """How high the blanket lies above the skin: one layer all over, and the folded part on top."""
+        y, a = np.broadcast_arrays(np.asarray(y, float), np.asarray(a, float))
+        crease = 0.006 * noise(np.stack([y * 0.6, a * 0.35, 0 * y], -1).reshape(-1, 3), 0.045, 2).reshape(np.shape(y))
+        one = 0.015 + crease * smooth(0.25, 0.8, abs(a))
+        fold = round_(inside(y, -0.555, -0.125, 0.05)) * round_(inside(a, -0.62, 0.62, 0.10))
+        dip = 1 - 0.16 * np.exp(-((a / 0.22) ** 2 + ((y - SEAT_Y) / 0.13) ** 2)) + 0.05 * np.sin(9 * y + 2)
+        return one, fold * (pad / 0.84 - 0.015) * dip * smooth(0.75, 0.15, abs(a)) ** 0.5
+
+    def add(kind, v, f):
+        v = np.asarray(v, float)
+        # The blanket looks away from the body, everything else away from its own middle line
+        a, b, c = v[f].transpose(1, 0, 2)
+        n, middle = np.cross(b - a, c - a), (a + b + c) / 3
+        flip = (n * (middle - (np.array([0, SEAT_Y, AXIS[0]]) if len(f) > 3000 else v.mean(0)))).sum() < 0
+        parts.append((kinds.index(kind), v, f[:, ::-1] if flip else f))
+
+    def sheet(rows, columns):
+        g = np.arange(rows * columns).reshape(rows, columns)
+        return np.concatenate([np.stack([g[:-1, :-1], g[1:, 1:], g[1:, :-1]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[:-1, 1:], g[1:, 1:]], -1).reshape(-1, 3)])
+
+    # The blanket hangs unevenly, and its edges are thick
+    t, u = np.meshgrid(np.linspace(-1, 1, 61), np.linspace(0, 1, 35), indexing="ij")
+    reach = 1.22 + 0.06 * np.sin(5 * u + 1) + 0.05 * u * np.sign(t)
+    y, a = -0.60 + 0.66 * u + 0.012 * np.sin(6 * t), t * reach
+    one, fold = spread_out(y, a)
+    rim = round_(inside(u, 0, 1, 0.045)) * round_(inside(t, -1, 1, 0.03))
+    over = lambda y, a: sum(spread_out(y, a)) * (abs(a) < 1.2) * (np.asarray(y) > -0.60) * (np.asarray(y) < 0.06)
+    add(WOOL, place(y, a, skin(y, a) + (one + 0.012) * rim - 0.008 + fold).reshape(-1, 3), sheet(*y.shape))
+    # Its fringe, where the weaver cut the warp
+    rng = np.random.default_rng(3)
+    for side, edge in ((-1, 0), (1, 60)):
+        for k in np.linspace(0.02, 0.98, 46):
+            y0 = np.interp(k, u[edge], y[edge]) + rng.normal(0, 0.002)
+            a0 = np.interp(k, u[edge], a[edge])
+            drop = side * np.linspace(0, 0.13 + rng.uniform(-0.03, 0.03), 4)
+            add(WOOL, *swept(place(y0 + np.linspace(0, rng.normal(0, 0.008), 4), a0 + drop, skin(np.full(4, y0), a0 + drop) + 0.009), [0.003, 0.0035, 0.003, 0.0015], 3, closed=False))
+
+    def strap(along, wide, lift, thick=0.005):
+        """A leather strap all round, with a buckle on the left."""
+        turn = np.linspace(-np.pi, np.pi, 97)[:-1]
+        y = along(abs(turn))
+        r = ndimage.gaussian_filter1d(skin(y, turn) + over(y, turn), 1.0, mode="wrap") + lift
+        line, out = place(y, turn, r), np.stack([np.sin(turn), 0 * turn, np.cos(turn)], 1)
+        way = np.roll(line, -1, 0) - np.roll(line, 1, 0)
+        across = np.cross(way, out)
+        across /= np.linalg.norm(across, axis=1, keepdims=True)
+        out = np.cross(across, way)
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        shape = np.array([(-0.012, -1), (0.7 * thick, -1.02), (thick, -0.9), (thick, 0.9), (0.7 * thick, 1.02), (-0.012, 1)])
+        v = (line[:, None] + shape[None, :, :1] * out[:, None] + shape[None, :, 1:] * wide / 2 * across[:, None]).reshape(-1, 3)
+        g = np.arange(96 * 6).reshape(96, 6)
+        h = np.roll(g, -1, 0)
+        f = np.concatenate([np.stack([g[:, :-1], h[:, 1:], h[:, :-1]], -1).reshape(-1, 3), np.stack([g[:, :-1], g[:, 1:], h[:, 1:]], -1).reshape(-1, 3)])
+        add(LEATHER, v, f)
+        k = int(np.argmin(abs(turn - 1.42)))
+        c, along_, off = line[k] + out[k] * (thick + 0.004), way[k] / np.linalg.norm(way[k]), across[k]
+        square = np.array([c + along_ * i + off * j for i, j in ((-0.026, -0.62 * wide), (0.026, -0.62 * wide), (0.026, 0.62 * wide), (-0.026, 0.62 * wide), (-0.026, -0.62 * wide))])
+        for p, q in zip(square, square[1:]):
+            add(IRON, *swept(np.linspace(p, q, 3), 0.0045, 7))
+        add(IRON, *swept(np.linspace(c - along_ * 0.026 + out[k] * 0.003, c + along_ * 0.026 + out[k] * 0.003, 3), 0.003, 6))
+        return line
+
+    def rope(points, thick=0.011):
+        """Three strands laid round each other, along a smooth line through points."""
+        points = np.asarray(points, float)
+        far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+        n = max(int(far[-1] / 0.021), 6)
+        line = np.stack([ndimage.gaussian_filter1d(np.interp(np.linspace(0, far[-1], n), far, points[:, k]), 1.5, mode="nearest") for k in range(3)], 1)
+        way = np.gradient(line, axis=0)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        side = np.cross(way, [0.02, 1.0, 0.01])
+        side /= np.linalg.norm(side, axis=1, keepdims=True)
+        up = np.cross(side, way)
+        for k in range(3):
+            turn = np.linspace(0, far[-1] / 0.075 * 2 * np.pi, n)[:, None] + k * 2 * np.pi / 3
+            add(ROPE, *swept(line + thick * 0.52 * (np.cos(turn) * side + np.sin(turn) * up), thick * 0.58, 4))
+
+    strap(lambda a: np.interp(a, [0, 0.7, 1.6, 2.4, np.pi], [-0.165, -0.165, -0.19, -0.26, -0.30]), 0.055, 0.010)
+    strap(lambda a: np.interp(a, [0, 0.5, 1.1, 1.7, np.pi], [-0.50, -0.52, -0.66, -0.75, -0.74]), 0.048, 0.010)
+    on = lambda y, a, up=0.012: place(np.float64(y), np.float64(a), skin(y, a) + over(y, a) + up)
+    # For the hands: a loop tied to the strap in front, pulled up tight
+    rope([on(-0.51, -0.42), on(-0.53, -0.30, 0.02), (-0.075, -0.575, 1.865), (0, -0.59, 1.885), (0.075, -0.575, 1.865), on(-0.53, 0.30, 0.02), on(-0.51, 0.42)], 0.012)
+    # Lashing that keeps the fold together
+    for y0 in (-0.235, -0.455):
+        turn = np.linspace(-0.95, 0.95, 40)
+        rope(place(np.full(40, y0) + 0.01 * np.sin(4 * turn), turn, skin(np.full(40, y0), turn) + over(np.full(40, y0), turn) + 0.003), 0.007)
+    # For the feet: rope over the front of the pad, down to a piece of wood
+    for s in (1, -1):
+        tread = np.array(STIRRUP) * [s, 1, 1]
+        top = on(-0.47, 0.80 * s, 0.01)
+        for shift in (-0.062, 0.062):
+            low = tread + [0, shift, 0.0]
+            rope([on(-0.42, 0.50 * s, 0.006), top, (top * 0.45 + low * 0.55) + [0.012 * s, 0, 0.0], low + [0, 0, 0.015], low - [0, 0, 0.02]], 0.0085)
+        add(WOOD, *swept(np.stack([np.full(6, tread[0]), tread[1] + np.linspace(-0.082, 0.082, 6), np.full(6, tread[2] - 0.012)], 1), [0.013, 0.015, 0.016, 0.0155, 0.015, 0.012], 9))
+
+    start = np.cumsum([0, *(len(v) for _, v, _ in parts)])
+    v, f = np.concatenate([p[1] for p in parts]), np.concatenate([p[2] + k for p, k in zip(parts, start)])
+    what = np.concatenate([np.full(len(p[2]), p[0]) for p in parts])
+    print(f"{name}: {len(f)} triangles, the pad is {pad * 100:.0f} cm thick")
+    dense = rigging.make_mesh("dense", v, f, np.zeros((len(f), 3, 2)), sculpt.normals(v, f), materials=[bpy.data.materials.new("plain")])
+    size = 1024
+    uv, n, baked = sculpt.surface(name, dense, v, f, lambda c: np.ones(len(c)), size, 0.004)
+    canvas = Canvas(size, v, n, f, uv)
+    p, what = canvas.p, what[canvas.t]
+    shade = np.clip(baked["AO"][canvas.mask][:, 0] * 1.15, 0, 1)
+    a = np.arctan2(p[:, 0], p[:, 2] - AXIS[0])
+    arc = a * 0.46
+    grain, patch = noise(p, 0.004, 3), noise(p, 0.06, 3)
+    colour = np.array([[int(t[j:j + 2], 16) / 255 for j in (1, 3, 5)] for t in kinds])[what]
+    # Woven stripes across the blanket near both ends and one down the middle of each side
+    wool = what == 0
+    stripe = lambda c, w: smooth(w / 2 + 0.003, w / 2 - 0.003, abs(abs(arc) - c + 0.002 * noise(p, 0.02, 2)))
+    for c, w, dye in ((0.505, 0.040, "#5f3228"), (0.455, 0.012, "#34404c"), (0.415, 0.026, "#5f3228"), (0.370, 0.008, "#34404c"), (0.10, 0.030, "#34404c"), (0.06, 0.010, "#5f3228")):
+        on_ = (stripe(c, w) * wool)[:, None] * 0.85
+        colour = colour * (1 - on_) + np.array([int(dye[j:j + 2], 16) / 255 for j in (1, 3, 5)]) * on_
+    thread = 0.5 + 0.25 * (np.sin(arc * 2 * np.pi / 0.0055) + np.sin(p[:, 1] * 2 * np.pi / 0.0055))
+    felt = streaks(noise, p, np.tile([0.0, 1.0, 0.0], (len(p), 1)), 0.0016, 0.012)
+    light = np.choose(what, [1 + 0.16 * (thread - 0.5) + 0.12 * felt + 0.16 * patch, 1 + 0.10 * grain + 0.10 * patch, 1 + 0.25 * grain, 1 + 0.2 * grain, 1 + 0.2 * patch])
+    worn = smooth(0.0, 0.7, patch + 0.5 * grain)
+    colour = colour * light[:, None] * np.where(what == 1, 0.92 + 0.22 * worn, 1)[:, None]
+    soiled = wool * smooth(-0.2, 0.9, noise(p, 0.11, 4) + 0.9 * smooth(0.30, 0.55, abs(arc)))  # rain, moss and a dragon's back
+    colour = colour * (1 - 0.42 * soiled[:, None] * [0.92, 0.96, 1.0])
+    colour = np.clip(colour * (0.70 + 0.30 * shade)[:, None], 0, 1)
+    rough = np.choose(what, [0.96, 0.62, 0.95, 0.75, 0.55]) + 0.07 * grain
+    height = np.choose(what, [0.0006 * thread + 0.0004 * felt, 0.0004 * grain, 0.0003 * grain, 0.0004 * grain, 0.0002 * grain])
+    orm = np.c_[shade, np.clip(rough, 0.3, 1), 0.8 * (what == 4)]
+    folder = rigging.WORK
+    maps = {"colour": save(folder / f"{name}_colour.png", canvas.spread(colour)), "normal": save(folder / f"{name}_normal.png", canvas.normal_map(canvas.n - canvas.slope(height))),
+            "orm": save(folder / f"{name}_orm.png", canvas.spread(orm))}
+    levels = [rigging.make_mesh(f"{name}_LOD0", v, f, uv, n, materials=[rigging.material(name, maps, double=True)])]
+    levels.append(sculpt.coarser(levels[0], 3000, f"{name}_LOD1", 0.0004))
+    ship(name, levels, at["socket_saddle"])
+
+
 if __name__ == "__main__":
-    for name in [n for n in ("saddle", "fin", "winch", "cinder") if n in sys.argv] or ("saddle", "fin", "winch", "cinder"):
+    for name in [n for n in ("saddle", "fin", "winch", "cinder", "harness") if n in sys.argv] or ("saddle", "fin", "winch", "cinder", "harness"):
         common.fresh()
-        {"saddle": saddle, "fin": fin, "winch": winch, "cinder": lambda: saddle("gear_saddle_cinder", "cinder_blood", HIGHER, (0.95, 0.62, 0.55))}[name]()
+        {"saddle": saddle, "fin": fin, "winch": winch, "cinder": lambda: saddle("gear_saddle_cinder", "cinder_blood", HIGHER, (0.95, 0.62, 0.55)), "harness": harness}[name]()

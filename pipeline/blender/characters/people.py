@@ -21,7 +21,7 @@ import kael
 import people_clips
 import sculpt
 from creatures import build as rigging
-from creatures.paint import Canvas, Noise, save, smooth, to_linear, to_srgb
+from creatures.paint import Canvas, Noise, save, smooth, streaks, to_linear, to_srgb
 from motion import STAND, Person
 from photo import Camera, Projection, canvas_blur, matched
 from weights import Volume
@@ -42,7 +42,7 @@ PEOPLE = {
                    bust=dict(scale=0.493103, pitch=-0.120193, at=(0, 0.004871, 1.492119), budget=24000, camera=Camera(17.3537, 0.9753, -0.7249, 1.8685, 1.7298, 0.0096, 0.0494),
                              leave=(0, 341, 150, 660))),
     "soren": dict(height=1.82, budget=32000, lods=(10000, 1190), clips=people_clips.RIDER, wide=0.0, crotch=(0.73, 0.81), shift={},
-                  body=Camera(19.495, 2.9882, 0.0116, 2.5755, 2.2651, 0.0012, 0.0138), chin=1.47, look=hair.SOREN,
+                  body=Camera(19.495, 2.9882, 0.0116, 2.5755, 2.2651, 0.0012, 0.0138), chin=1.47, look=hair.SOREN, extra=dict(comb=True),
                   portrait=Camera(18.8321, 8.7412, 0.1509, 0.534, 1.6854, 0.0028, 0.3792)),
     "halvard": dict(height=1.85, budget=34000, lods=(11000, 1190), clips=people_clips.ELDER, wide=0.045, crotch=(0.60, 0.68), skirt=(0.675, 0.93), pouch=0.80, beard=(1.27, 1.47),
                     shift={"knee": (0.012, -0.02, 0), "ankle": (0.014, -0.01, 0), "ball": (0.03, 0, 0), "toe_end": (0.035, 0, 0), "shoulder": (0.008, -0.012, 0)},
@@ -96,6 +96,51 @@ def head_zone(p, chin):
 
 def hand_zone(p):
     return smooth(0.475, 0.50, abs(p[:, 0])) * (p[:, 2] < 1.02)
+
+
+def back_of_head(p):
+    """1 on the hair behind the ears of a head that wears nothing."""
+    return smooth(0.040, 0.062, p[:, 1]) * smooth(1.492, 1.510, p[:, 2]) * (abs(p[:, 0]) < 0.11)
+
+
+def flattened(obj, centre=(0, 0.03, 1.60), near=0.12, deep=0.012):
+    """Lay the flakes that the generator left on the back of a head down on the outline they stand on."""
+    from scipy.spatial import cKDTree
+    v, f = build.arrays(obj)
+    out = v - centre
+    r = np.linalg.norm(out, axis=1)
+    way = out / r[:, None]
+    some = np.flatnonzero((v[:, 1] > 0.02) & (v[:, 2] > 1.475) & (abs(v[:, 0]) < 0.11) & (r < 0.14))
+    tree = cKDTree(way[some])
+    beside = tree.query_ball_point(way[some], near)
+    outline = np.array([np.percentile(r[some][k], 70) for k in beside])
+    for _ in range(2):
+        outline = np.array([outline[k].mean() for k in beside])
+    under = outline - r[some]
+    calm = outline - np.sign(under) * np.maximum(abs(under) - deep, 0)
+    share = back_of_head(v[some])
+    r2 = r.copy()
+    r2[some] = r[some] * (1 - share) + calm * share
+    v2 = way * r2[:, None] + centre
+    sculpt.move(obj, v2)
+    a, b, c = v2[f].transpose(1, 0, 2)
+    away = (np.cross(b - a, c - a) * way[f].mean(1)).sum(1)
+    turned = (back_of_head(v[f].mean(1)) > 0.5) & (away < 0)
+    print(f"{obj.name}: {turned.sum()} triangles of folds left out at the back of the head")
+    sculpt.delete_faces(obj, turned)
+
+
+def combed(p, n, noise, crown=(0.0, 0.045, 1.70)):
+    """Strands from the crown down over the back of a head: -1..1, and how light each lock is."""
+    down = p - crown
+    flow = down - (down * n).sum(1, keepdims=True) * n
+    flow /= np.maximum(np.linalg.norm(flow, axis=1, keepdims=True), 1e-6)
+    bend = 0.35 * noise(p, 0.03, 2)[:, None] * np.cross(n, flow)
+    flow = (flow + bend) / np.linalg.norm(flow + bend, axis=1, keepdims=True)
+    fine = streaks(noise, p, flow, 0.0011, 0.022)
+    lock = streaks(noise, p, flow, 0.0055, 0.045, offset=31.0)
+    even = lambda x: np.clip(x / max(2 * x.std(), 1e-6), -1, 1)
+    return even(fine), even(lock)
 
 
 def textured(name, sculpted, v, f, share, sights, skin_zone, double=False, look=None, **extra):
@@ -154,6 +199,16 @@ def textured(name, sculpted, v, f, share, sights, skin_zone, double=False, look=
     cool = np.stack([colour[:, 0], np.maximum(colour[:, 1], 0.64 * colour[:, 0]), np.maximum(colour[:, 2], 0.52 * colour[:, 0])], 1)
     lit = (face * smooth(1.52, 1.54, p[:, 2]) * smooth(0.62, 0.45, colour[:, 0]))[:, None]
     colour = colour * (1 - lit) + cool * lit
+    comb = strand = np.zeros(len(p))
+    if "comb" in extra:  # the pictures show the front of the hair only
+        above_ear = smooth(-0.045, -0.015, p[:, 1]) * smooth(1.585, 1.605, p[:, 2])
+        comb = np.maximum(back_of_head(p), above_ear) * (1 - np.clip(2 * pale(colour), 0, 1)) * (1 - smooth(0.3, 0.7, trust))
+        fine, lock = combed(p, canvas.n, noise)
+        strand = 0.6 * fine + 0.4 * lock
+        blend = lambda x, wide: np.stack([canvas_blur(canvas, x[:, k], wide) for k in range(3)], 1)
+        pictured = (trust > 0.7) & (p[:, 2] > 1.61) & (pale(colour) < 0.2)
+        hue = np.median(colour[pictured], 0) * 0.65 + blend(colour, 40) * 0.35
+        colour = colour * (1 - comb[:, None]) + hue * (1 + 0.30 * fine + 0.18 * lock)[:, None] * comb[:, None]
     wet = gloss = bulge = brow = np.zeros(len(p))
     if look:
         on_face = face > 0.5
@@ -176,10 +231,14 @@ def textured(name, sculpted, v, f, share, sights, skin_zone, double=False, look=
     lips = smooth(0.045, 0.085, (r - g) - canvas_blur(canvas, r - g, 40)) * face * (p[:, 2] < 1.53) * (abs(p[:, 0]) < 0.035)
     rough = rough * (1 - skin) + (0.61 - 0.09 * middle - 0.15 * lips + 0.06 * noise(p, 0.0012, 2) + 0.05 * noise(p, 0.012, 2)) * skin
     rough = rough * (1 - wet) + (0.38 - 0.32 * gloss) * wet
-    depth = 0.0012 * np.clip(fine, -0.12, 0.12) * trust * (1 - 0.6 * skin)
-    bumps = sculpt.relief(rows(baked["NORMAL"]), canvas.normal_map(canvas.n - canvas.slope(depth) * (1 - wet)[:, None] - canvas.slope(bulge) * wet[:, None])[canvas.mask])
+    depth = 0.0012 * np.clip(fine, -0.12, 0.12) * trust * (1 - 0.6 * skin) + 0.00022 * strand * comb
+    flat = rows(baked["NORMAL"])
+    flat = flat + (np.array([0.5, 0.5, 1.0]) - flat) * 0.85 * comb[:, None]
+    bumps = sculpt.relief(flat, canvas.normal_map(canvas.n - canvas.slope(depth) * (1 - wet)[:, None] - canvas.slope(bulge) * wet[:, None])[canvas.mask])
     bumps = bumps + (np.array([0.5, 0.5, 1.0]) - bumps) * (0.75 * brow)[:, None]  # sculpted brows are raised slabs
     hollow = np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1)
+    hollow = hollow + (0.85 + 0.15 * strand - hollow) * 0.8 * comb
+    rough = rough * (1 - comb) + (0.66 - 0.08 * strand) * comb
     hollow = hollow + (1 - hollow) * 0.6 * np.maximum(skin, face)  # the picture already holds the shade of eye sockets and nostrils
     orm = np.c_[hollow, np.clip(rough, 0.05, 1), np.zeros(len(p))]
     folder = rigging.WORK
@@ -300,6 +359,8 @@ def model(name):
     who, k = PEOPLE[name], PEOPLE[name]["height"] / kael.HEIGHT
     common.fresh()
     body, chin = sculpt.load(f"{name}_base", kael.HEIGHT), who["chin"]
+    if "comb" in who.get("extra", {}):
+        flattened(body)
     if "skirt" in who:
         one_layer(body, who["skirt"][0] + 0.012, who["skirt"][1])
     face = lambda v: smooth(0.02, -0.03, v[:, 1]) * smooth(chin - 0.05, chin, v[:, 2])
