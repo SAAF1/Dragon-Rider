@@ -169,7 +169,7 @@ export class Develop {
       const here = uv();
       // A lens spreads a little of all light, far and wide, and takes it from where it was. Round the very brightest spots film itself glows red
       const spilt = glare.rgb.div(3).toVar();
-      const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.075)).toVar();
+      const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.028)).toVar();
       seen.addAssign(max(spilt.sub(seen), 0).mul(vec3(0.05, 0.016, 0.004)));
       const exposure = this.stops().toVar();
       const neutral = mix(vec3(1), light.tone, 0.62).toVar();
@@ -195,8 +195,8 @@ export class Develop {
 
       // Wide areas come closer together in brightness, and what is finer than they are is kept. Nothing is sharpened: that is the light's work
       const from = wide.add(exposure).sub(MIDDLE).toVar();
-      const to = from.lessThan(0).select(from.mul(0.9), from.mul(0.92));
-      const print = to.add(MIDDLE).add(level.sub(wide).mul(1.04));
+      const to = from.lessThan(0).select(from.mul(0.97), from.mul(0.9));
+      const print = to.add(MIDDLE).add(level.sub(wide).mul(1.1));
       const shown = seen.mul(exp2(print.sub(level))).toVar();
 
       const colour = this.film(shown).toVar();

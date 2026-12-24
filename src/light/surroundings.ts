@@ -330,8 +330,8 @@ export class Surroundings {
       const from = normalize(n.add(lean.mul(open.oneMinus()).mul(1.3))).toVar();
       const deck = this.cloudBelow(place).toVar();
       const free = sumGlow(from, (i) => v3(this.above.c[i]!.add(mix(this.sea.c[i]!, this.deck.c[i]!, deck))));
-      // Half of what comes from sky and sea has been through haze and cloud on its way and lost some of its blue
-      const paler = mix(v3(vec3(dot(free, vec3(0.2126, 0.7152, 0.0722)))), free, 0.62);
+      // What comes in low has been through haze and cloud on its way and lost some of its blue. From overhead it has not
+      const paler = mix(v3(vec3(dot(free, vec3(0.2126, 0.7152, 0.0722)))), free, smoothstep(-0.1, 0.8, n.y).mul(0.34).add(0.58));
       return paler.mul(open).add(this.stone(place, n, map.a).mul(open.oneMinus()));
     })() as unknown as Vec3;
   }

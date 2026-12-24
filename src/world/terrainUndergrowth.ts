@@ -118,7 +118,7 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   const light = varying(nature.y);
   const petal = varying(step(HEAD - 0.5, nature.z));
   // The scans are of glossy southern leaves. These stand in salt wind.
-  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, crown ? 0.7 : 0.85).mul(crown ? vec3(0.94, 0.95, 0.8) : vec3(1.12, 1.04, 0.86));
+  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, crown ? 0.52 : 0.68).mul(crown ? vec3(0.94, 0.9, 0.74) : vec3(1.08, 1, 0.84));
   const colour = mix(dull, image.rgb, petal).mul(mix(mix(varied, vec3(1), petal.mul(0.85)), vec3(0.62, 0.6, 0.6), wood)).mul(light).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.78);
@@ -126,7 +126,7 @@ function leafMaterial(sheet: THREE.Texture, grain: Grain, sway: number, crown: b
   // A leaf lets about as much light through as it throws back, most of it straight on
   const through = max(dot(normal, SUN.direction).negate(), 0).mul(0.16).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.2)).add(0.015).mul(float(1).sub(wood));
   const glow = varying(look.w);
-  material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(LIGHT.sunShare(positionWorld)).mul(through)
+  material.emissiveNode = colour.mul(vec3(0.95, 0.82, 0.34)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(LIGHT.sunShare(positionWorld)).mul(through)
     .add(LIGHT.fill(positionWorld, normal.negate() as THREE.Node<'vec3'>).mul(float(1).sub(wood)).mul(0.13))).mul(light)
     .add(vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.6))).mul(glow).mul(light.mul(light)));
   return material;

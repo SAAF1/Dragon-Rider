@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, clamp, cos, cross, dot, float, Fn, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, Loop, max, min, mix, normalize, outputStruct,
+  abs, acos, clamp, cos, cross, dot, float, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, Loop, max, min, mix, normalize, outputStruct,
   screenCoordinate, sin, smoothstep, struct, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
@@ -117,8 +117,8 @@ export class NearLight {
         n.assign(dot(n, p).greaterThan(0).select(n.negate(), n));
         p.addAssign(n.mul(far.mul(0.0006)));
         const eye = p.div(far).negate().toVar();
-        const noise = interleavedGradientNoise(screenCoordinate.xy.add(u.frame.mul(5.588238))).toVar();
-        const other = interleavedGradientNoise(screenCoordinate.yx.add(u.frame.mul(3.7193)).add(31)).toVar();
+        const noise = fract(interleavedGradientNoise(screenCoordinate.xy).add(u.frame.mul(0.6180339))).toVar();
+        const other = fract(interleavedGradientNoise(screenCoordinate.yx.add(31)).add(u.frame.mul(0.7548777))).toVar();
 
         const reach = far.mul(REACH).toVar();
         const wide = u.lens.mul(REACH * 0.5).mul(far).div(p.z.negate()).toVar(); // the same reach on the screen
@@ -154,7 +154,7 @@ export class NearLight {
             seen.addAssign(size.mul(0.25).mul(cos(tilt).add(h.mul(2).mul(sin(tilt))).sub(cos(h.mul(2).sub(tilt)))));
           }
         });
-        open.assign(clamp(seen.div(float(u.slices)), 0, 1).mul(0.75).add(0.25));
+        open.assign(clamp(seen.div(float(u.slices)), 0, 1).mul(0.87).add(0.13));
         light.divAssign(float(u.slices));
 
         // Towards the sun: is something close by in the way?

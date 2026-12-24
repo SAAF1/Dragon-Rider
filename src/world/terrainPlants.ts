@@ -112,7 +112,7 @@ export class PlantCards extends THREE.Group {
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
     // The sheet was drawn too green: real leaves in the mass are olive
-    const drawn = mix(vec3(dot(image.rgb, vec3(0.2126, 0.7152, 0.0722))), image.rgb, 0.76).mul(vec3(1.12, 0.98, 0.86));
+    const drawn = mix(vec3(dot(image.rgb, vec3(0.2126, 0.7152, 0.0722))), image.rgb, 0.58).mul(vec3(1.05, 0.97, 0.84));
     const leaf = drawn.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
     material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
@@ -120,7 +120,7 @@ export class PlantCards extends THREE.Group {
     const through = max(dot(normalWorld, SUN.direction).negate(), 0).mul(0.1).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.15)).mul(LIGHT.sunShare(positionWorld));
     // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
     const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
-    material.emissiveNode = leaf.mul(vec3(0.95, 1.1, 0.5)).mul(SUN.colour).mul(through).add(glow);
+    material.emissiveNode = leaf.mul(vec3(0.74, 0.68, 0.3)).mul(SUN.colour).mul(through).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
     caster.opacityNode = alpha;
