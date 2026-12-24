@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, clamp, cos, cross, dot, float, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, Loop, max, min, mix, normalize, outputStruct,
-  screenCoordinate, sin, smoothstep, struct, texture, uniform, uv, vec2, vec3, vec4,
+  abs, acos, clamp, cos, cross, dot, float, Fn, getScreenPosition, getViewPosition, If, length, Loop, max, min, mix, normalize, outputStruct,
+  sin, smoothstep, struct, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
+import { evenNoise } from './blueNoise';
 import { SUN } from './sun';
 
 type Vec2 = THREE.Node<'vec2'>;
@@ -117,8 +118,8 @@ export class NearLight {
         n.assign(dot(n, p).greaterThan(0).select(n.negate(), n));
         p.addAssign(n.mul(far.mul(0.0006)));
         const eye = p.div(far).negate().toVar();
-        const noise = fract(interleavedGradientNoise(screenCoordinate.xy).add(u.frame.mul(0.6180339))).toVar();
-        const other = fract(interleavedGradientNoise(screenCoordinate.yx.add(31)).add(u.frame.mul(0.7548777))).toVar();
+        const noise = evenNoise(u.frame).toVar();
+        const other = evenNoise(u.frame, 47, 0.7548777).toVar();
 
         const reach = far.mul(REACH).toVar();
         const wide = u.lens.mul(REACH * 0.5).mul(far).div(p.z.negate()).toVar(); // the same reach on the screen
