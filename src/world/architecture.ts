@@ -3,13 +3,12 @@ import {
   attribute, cameraPosition, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalWorldGeometry, normalize,
   positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec3, type vec4,
 } from 'three/tsl';
+import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from './assets';
+import { RockLods } from './terrainRocks';
 
 /** The two building kits. Each is one file with one set of textures, shared by every piece in it. */
 type KitName = 'arch_timber' | 'arch_stone';
-
-/** Shadow casters live on their own layer: the camera draws detailed meshes, the shadow map draws one simple one. */
-const SHADOW_LAYER = 1;
 
 /** Both sheets keep their glowing strip (windows, lanterns, coals) at the very bottom of the picture (texture v). */
 const GLOW_BELOW = 0.984;
@@ -72,11 +71,11 @@ function kitMaterial(name: KitName, source: THREE.MeshStandardMaterial, cloth: b
   const swing = sin(masks.b.mul(61)).mul(name === 'arch_stone' ? 0.075 : 0.06);
   const varied = base.mul(vec3(swing.add(1), swing.mul(0.1).add(1), swing.mul(-1.3).add(1)));
   // Sun and salt bleach what is exposed, in the same downward streaks. AO keeps it out of the corners.
-  const bleached = clamp(rain.mul(3.2).sub(1.15), 0, 1).mul(masks.r).mul(name === 'arch_timber' ? 0.7 : 0.35);
+  const bleached = clamp(rain.mul(3.2).sub(1.15), 0, 1).mul(masks.r).mul(name === 'arch_timber' ? 0.4 : 0.3);
   const aged = mix(varied, vec3(1.36, 1.3, 1.18).mul(luminance(varied)), bleached);
-  // Skarhold faces away from its low sun, so its timber is lifted to stay readable in the shade.
-  const lift = name === 'arch_timber' ? 1.3 : 1.15;
-  const worn = aged.mul(lift).mul(shade).mul(masks.b.mul(1.9).add(0.25)).mul(patch.mul(0.8).add(0.7)).mul(rain.mul(0.64).add(0.78));
+  const lift = name === 'arch_timber' ? 0.68 : 1;
+  const weathered = name === 'arch_timber' ? mix(aged, vec3(luminance(aged)), 0.3) : aged;
+  const worn = weathered.mul(lift).mul(shade).mul(masks.b.mul(1.9).add(0.25)).mul(patch.mul(0.8).add(0.7)).mul(rain.mul(0.64).add(0.78));
   const grow = masks.g.mul(normalWorldGeometry.y.mul(0.45).add(0.55)).add(patch.mul(1.6).sub(0.8));
   const mossy = smoothstep(0.38, 0.72, grow).mul(step(0.02, masks.g)).mul(0.85);
   const moss = color(0x5d6130).mul(luminance(base).mul(4).add(0.35)).mul(masks.r);
@@ -165,18 +164,15 @@ export function mergePieces(kit: Kit, items: Placed[], lod: number, origin: THRE
   return out;
 }
 
+/** The camera draws detailed meshes, the shadow map draws one simple one. */
 function shadowOnly<T extends THREE.Object3D>(object: T): T {
-  object.layers.set(SHADOW_LAYER);
+  object.layers.set(SHADOW_ONLY_LAYER);
   object.castShadow = true;
   return object;
 }
 
-/** Let the sun's shadow map see the simplified casters. */
-export function showShadowCasters(root: THREE.Object3D): void {
-  root.traverse((node) => {
-    if (node instanceof THREE.DirectionalLight) node.shadow.camera.layers.enable(SHADOW_LAYER);
-  });
-}
+/** Pieces thinner than a pixel of the landscape's shadow map, which is about a metre. */
+const SLIGHT = new Set(['rail', 'lantern', 'bridge', 'rack', 'props', 'flagpole']);
 
 /**
  * All the buildings of a zone in one batch: a single draw call, in which each piece is culled and picks its level of
@@ -187,7 +183,7 @@ export class Buildings extends THREE.Group {
   private readonly pieces: { id: number; centre: THREE.Vector3; radius: number; levels: number[]; level: number }[] = [];
 
   /** switchAt: metres at which the next level starts. Pieces under a few pixels at hideAt times their size are skipped. */
-  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], private readonly hideAt = 700) {
+  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], private readonly hideAt = 260) {
     super();
     const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
     const models = new Map<string, THREE.BufferGeometry[]>();
@@ -216,7 +212,7 @@ export class Buildings extends THREE.Group {
     }
     this.batch.computeBoundingSphere();
     const middle = this.batch.boundingSphere!.center;
-    const caster = shadowOnly(new THREE.Mesh(mergePieces(kit, items, switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
+    const caster = shadowOnly(new THREE.Mesh(mergePieces(kit, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
     this.add(this.batch, caster);
     all.forEach((g) => g.dispose());
@@ -243,28 +239,23 @@ export function flags(kit: Kit, items: Placed[], lod = 1): THREE.Mesh {
   return mesh;
 }
 
-/** Solid terrain only: no buildings, water, mist or sprites. */
-function isGround(node: THREE.Object3D): boolean {
-  if (!(node instanceof THREE.Mesh) || node instanceof THREE.BatchedMesh || node.layers.mask === 1 << SHADOW_LAYER) return false;
-  return ![node.material].flat().some((m: THREE.Material) => m.transparent);
-}
-
 /**
  * Finds rock surfaces in the finished scene, so that buildings fit whatever terrain is there. Falls back to a given
  * distance where a ray finds nothing sensible.
  */
 export class Surveyor {
   private readonly ray = new THREE.Raycaster();
-  private readonly rocks: THREE.Object3D[];
+  private readonly rocks: THREE.InstancedMesh[] = [];
 
-  /** world is the group that holds every world part; own is the part that is asking. */
-  constructor(world: THREE.Object3D | null, own: THREE.Object3D) {
-    this.rocks = [];
-    world?.updateMatrixWorld(true);
-    for (const part of world?.children ?? []) {
-      if (part !== own) part.traverse((node) => isGround(node) && this.rocks.push(node));
-    }
-    this.ray.layers.enableAll();
+  /** world is the group that holds every world part. */
+  constructor(world: THREE.Object3D | null) {
+    world?.traverse((o) => {
+      if (!(o instanceof RockLods)) return;
+      const rock = o.solid();
+      // The box that came with the file is in packed units. Rays are tested against it first, so all would miss.
+      rock.geometry.computeBoundingBox();
+      this.rocks.push(rock);
+    });
   }
 
   private hit(from: THREE.Vector3, direction: THREE.Vector3, reach: number): THREE.Vector3 | undefined {
@@ -279,6 +270,33 @@ export class Surveyor {
     const from = new THREE.Vector3(axis[0], y, axis[1]).addScaledVector(out, expected * 1.6);
     const found = this.hit(from, out.clone().negate(), expected * 1.2);
     return found ? Math.hypot(found.x - axis[0], found.z - axis[1]) : expected;
+  }
+
+  /**
+   * The best place near a point for something of the given radius: solid under its whole footprint, as level as
+   * possible, and clear of what stands there already. Undefined where there is no such place.
+   */
+  site(x: number, z: number, radius: number, taken: { at: THREE.Vector3; radius: number }[], reach = 200): THREE.Vector3 | undefined {
+    let best: { at: THREE.Vector3; cost: number } | undefined;
+    for (let i = 0; i < 70; i++) {
+      // A sunflower spiral covers the disc evenly, nearest places first.
+      const away = reach * Math.sqrt(i / 70), a = i * 2.39996;
+      if (best && away * 0.12 > best.cost) break;
+      const cx = x + Math.cos(a) * away, cz = z + Math.sin(a) * away;
+      if (taken.some((t) => Math.hypot(t.at.x - cx, t.at.z - cz) < t.radius + radius)) continue;
+      const heights: number[] = [];
+      for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const hit = this.hit(new THREE.Vector3(cx + ox * radius, 2600, cz + oz * radius), new THREE.Vector3(0, -1, 0), 1400);
+        if (!hit) break;
+        heights.push(hit.y);
+      }
+      if (heights.length < 5) continue;
+      const low = Math.min(...heights), cost = (Math.max(...heights) - low) + away * 0.12;
+      // Stand a little above the lowest corner: every piece has footings that run down into the rock.
+      if (!best || cost < best.cost) best = { at: new THREE.Vector3(cx, low + (heights[0]! - low) * 0.5, cz), cost };
+    }
+    if (best) taken.push({ at: best.at, radius });
+    return best?.at;
   }
 
   /** Height of the ground at a point, looking down from above. */

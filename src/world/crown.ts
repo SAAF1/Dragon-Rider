@@ -2,9 +2,8 @@ import * as THREE from 'three/webgpu';
 import {
   cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3,
 } from 'three/tsl';
-import { beaconFire, Buildings, fireMaterial, loadKit, mergePieces, placed, showShadowCasters, Surveyor, windTime } from './architecture';
+import { beaconFire, Buildings, fireMaterial, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
-import { rootOf } from './skarhold';
 import { ZONES } from './zones';
 
 const [ex, ez] = ZONES.crown.centre;
@@ -99,7 +98,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
   const fire = new THREE.Group();
 
   function raise(): Buildings {
-    const base = new Surveyor(object.parent, object).ground(ex, ez, 2155, 80, 80);
+    const base = new Surveyor(object.parent).ground(ex, ez, 2155, 80, 80);
     const at = new THREE.Vector3(ex, base, ez);
     const built = new Buildings(kit, [placed('beacon', at)], [260, 1100]);
     const frost = new THREE.Mesh(mergePieces(kit, [placed('beacon_ice', new THREE.Vector3())], 1, new THREE.Vector3()), iceMaterial());
@@ -121,7 +120,6 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     fire.add(sheath, ropes, glow);
     beaconFire.at.value.copy(mouth).setY(mouth.y + 12);
     object.add(built, ice, fire);
-    showShadowCasters(rootOf(object));
     return built;
   }
 

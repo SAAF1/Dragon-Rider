@@ -12,6 +12,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
   'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder,
 });
 const doc = await io.read(input);
+// Wing skin keeps its thickness in the metalness channel, which only the game's own shader reads.
+for (const m of doc.getRoot().listMaterials()) if (m.getName().endsWith('_membrane')) m.setMetallicFactor(0);
 await doc.transform(
   dedup(),
   // Keep empties (gear sockets) and attributes that game shaders read but glTF materials do not use.

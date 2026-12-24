@@ -35,10 +35,19 @@ All 13 plates below define the **canonical photorealistic live-action VFX target
 | `17_kael_tpose.jpg` | **Kael Canonical Rider Turnaround** | **CANONICAL** front, side, and back rigging pose (A-pose, open hands, weathered leather aviator jacket, harness, boots, cap + goggles) + detached hooded wool cloak + shoulder-height scale comparison beside Tier 1 Vael (~1.7 m Kael vs. ~2.1 m Vael shoulder, ~7 m Vael body length). Supersedes outfit variations in `02` and `03`. |
 | `18_crag_lynx_ortho.jpg` | **Crag-Lynx Stalker Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Act I cliff predator (mottled moss-grey lynx fur + armored basalt osteoderm ridge plates, yellow eyes, climbing claws). Side (`860×471`), front (`311×470`), and top-down (`860×354`) at identical shared scale. |
 | `19_glimmer_ray_ortho.jpg` | **Glimmer-Ray Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Act II glowing sky-prey from The Lumen Arches (pearlescent teal-slate dorsal skin with turquoise bioluminescent circuit markings, cream underside with gills, two trailing ribbon filaments). Top (`759×740`), underside (`760×741`), and side (`741×111`) at identical shared scale. |
+| `20_silverfin_ortho.jpg` | **Silverfin Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Act II leaping Cloudsea fish prey (metallic chrome-silver body, slate-blue dorsal back, iridescent ice-blue lateral line, forked tail). Side, front, and top-down at identical shared scale. |
+| `21_crag_ram_ortho.jpg` | **Basalt Crag-Ram Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Nordic cliffside mountain ram (shaggy charcoal-heather wool, weathered ridged spiral horns, cloven basalt hooves). Side, front, and top-down at identical shared scale. |
+
+### Shared-Scale Single-View Turnarounds & 3D Factory Inputs (`/art_bible/turnarounds/`)
+* `vael_{front,side,top,underside}.jpg` & `crimson_drake_{front,side,top,underside}.jpg` — 1280×1280 pixel-locked single views.
+* `vael_head_{front,side,top}.jpg` — 1024×1024 macro head & upper-neck orthographic close-ups at shared scale (`REQ-007`).
+* `vael_legs_sheet.jpg` — Front & hind leg anatomical close-up sheet (side & front views at shared scale, muscle flow & overlapping scale ridges clearly lit — answers `[MSG-010]`).
+* `vael_three_quarter.jpg`, `crimson_drake_three_quarter.jpg`, `hatchling_three_quarter.jpg` — Full-body 3/4 studio shots on neutral grey (all 4 feet, spread wings, open tail fin unobstructed) prepped for `TRELLIS.2` (`pipeline/colab/asset_queue.json`).
+* `gear_saddle.jpg`, `gear_tail_fin.jpg`, `gear_winch_lantern.jpg` — 836×836 clean isolated crops from Plate `07_modular_gear.jpg` prepped for `TRELLIS.2` (`pipeline/colab/asset_queue.json`).
 
 ## Canonical Consistency Authority (Precedence Rules)
-Whenever an earlier atmospheric look-dev plate (`01`–`13`) differs slightly from a technical production sheet (`14`–`19`) or the Bible:
-1. **Dragon Anatomy**: `14_vael_ortho_turnaround.jpg` & `16_crimson_drake_ortho.jpg` win (**4 legs + 2 wings**, **thumb claw + 5 long wing fingers** per wing, `~1.8×` wingspan-to-body ratio, Tier 1 Vael ~7 m long / ~2.1 m shoulder height).
+Whenever an earlier atmospheric look-dev plate (`01`–`13`) differs slightly from a technical production sheet (`14`–`21`) or the Bible:
+1. **Dragon Anatomy**: `14_vael_ortho_turnaround.jpg`, `16_crimson_drake_ortho.jpg`, and `turnarounds/vael_head_*.jpg` win (**4 legs + 2 wings**, **thumb claw + 5 long wing fingers** per wing, `~1.8×` wingspan-to-body ratio, Tier 1 Vael ~7 m long / ~2.1 m shoulder height).
 2. **Level Wingbeat Cycle**: `15_wingbeat_side_cycle.jpg` wins for stroke timing; `08_flight_motion_study.jpg` remains reference for dives & banking.
 3. **Rider Outfit & Scale**: `17_kael_tpose.jpg` wins (aviator leather + goggles + separate simulated wool cloak, Kael ~1.7 m tall).
 4. **Aether Ring Count**: `docs/WORLD_AND_STORY_BIBLE.md` wins (**three interlocking stone rings**); `12_dragon_academy.jpg` sets stonework, amphitheater, brazier, and lighting mood.
@@ -47,4 +56,4 @@ Whenever an earlier atmospheric look-dev plate (`01`–`13`) differs slightly fr
 ---
 
 ## Machine-Readable Spec Target
-`/art_bible/art_bible_spec.json` is extracted from these 19 plates covering exact color palettes (Lumen Arches emerald/turquoise bioluminescence, Nordic wet basalt/timber, golden sunlit clouds, amber wing SSS, crimson drake wings, electric-blue storm-vein emissive), sun elevation angles, fog densities, and scale roughness ranges.
+`/art_bible/art_bible_spec.json` is extracted from these 21 plates covering exact color palettes (Lumen Arches emerald/turquoise bioluminescence, Nordic wet basalt/timber, golden sunlit clouds, amber wing SSS, crimson drake wings, electric-blue storm-vein emissive), sun elevation angles, fog densities, and scale roughness ranges.

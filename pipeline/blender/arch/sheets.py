@@ -54,7 +54,10 @@ class Sheet:
         paths = {}
         for kind in ("colour", "normal", "orm"):
             paths[kind] = OUT / f"{self.name}_{kind}.png"
-            Image.fromarray((np.clip(getattr(self, kind), 0, 1) * 255 + 0.5).astype(np.uint8)).save(paths[kind])
+            image = Image.fromarray((np.clip(getattr(self, kind), 0, 1) * 255 + 0.5).astype(np.uint8))
+            if kind == "orm":  # Half size: roughness and AO need less detail than colour, and it saves 16 MB of memory.
+                image = image.resize((SIZE // 2, SIZE // 2), Image.BOX)
+            image.save(paths[kind])
         return paths
 
 

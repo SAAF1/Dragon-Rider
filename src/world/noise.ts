@@ -1,4 +1,4 @@
-/** Small seeded random and value-noise helpers, so the greybox is identical on every load. */
+/** Small seeded random and value-noise helpers, so the world is identical on every load. */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

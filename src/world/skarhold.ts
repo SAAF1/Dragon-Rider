@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Buildings, flags, loadKit, placed, showShadowCasters, smoke, Surveyor, windTime, type Placed } from './architecture';
+import { Buildings, flags, loadKit, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
 import type { WorldPart } from './index';
 import { rng } from './noise';
 import { ZONES } from './zones';
@@ -38,16 +38,16 @@ interface Spire {
   lifts: number[];
 }
 const SPIRES: Record<string, Spire> = {
-  great: { axis: [bx - 180, bz - 40], radius: 240, turn: 2, base: 282, flights: 5, decks: ['fishers', 'homes', 'hall', 'yard', 'homes', 'dock', 'yard', 'cots', 'homes', 'watch'], lifts: [0, 1, 4, 6] },
-  east: { axis: [bx + 190, bz - 330], radius: 167, turn: 8, base: 327, flights: 5, decks: ['yard', 'homes', 'watch', 'yard', 'cots', 'watch'], lifts: [0, 3] },
+  great: { axis: [bx - 180, bz - 40], radius: 240, turn: 11, base: 282, flights: 5, decks: ['fishers', 'homes', 'hall', 'yard', 'homes', 'dock', 'yard', 'cots', 'homes', 'watch'], lifts: [0, 3, 6] },
+  east: { axis: [bx + 190, bz - 330], radius: 167, turn: 8, base: 327, flights: 5, decks: ['yard', 'homes', 'watch', 'yard', 'cots', 'watch'], lifts: [3] },
   outer: { axis: [bx + 420, bz + 60], radius: 92, turn: 0, base: 262, flights: 4, decks: ['cots', 'dock', 'yard', 'watch'], lifts: [1] },
-  south: { axis: [bx - 330, bz + 430], radius: 185, turn: 22, base: 290, flights: 5, decks: ['fishers', 'yard', 'homes', 'cots', 'watch'], lifts: [1, 2] },
+  south: { axis: [bx - 330, bz + 430], radius: 185, turn: 22, base: 290, flights: 5, decks: ['fishers', 'yard', 'homes', 'cots', 'watch'], lifts: [2] },
 };
 
 /** Rope bridges between decks: [spire, deck number] at each end. */
 const BRIDGES: { from: [string, number]; to: [string, number]; sag: number }[] = [
-  { from: ['great', 2], to: ['east', 1], sag: 9 }, { from: ['great', 6], to: ['east', 5], sag: 9 }, { from: ['outer', 3], to: ['east', 1], sag: 16 },
-  { from: ['south', 1], to: ['great', 1], sag: 9 }, { from: ['south', 4], to: ['great', 5], sag: 9 },
+  { from: ['great', 1], to: ['east', 0], sag: 9 }, { from: ['great', 7], to: ['east', 5], sag: 9 }, { from: ['outer', 3], to: ['east', 1], sag: 16 },
+  { from: ['south', 1], to: ['great', 2], sag: 9 }, { from: ['south', 4], to: ['great', 4], sag: 9 },
 ];
 
 /** Where the smoke leaves each building, from its own origin. */
@@ -156,11 +156,14 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
   for (const decks of spires.values()) {
     for (let i = 0; i + 1 < decks.length; i++) {
       const a = decks[i]!, b = decks[i + 1]!, { flights } = a.spire;
+      // Corners of the stairs, shifting from one deck's wall to the other's, so that the flights always join.
+      const corner = (k: number) => a.point(a.near - a.side * 12 * k, 2.6 + (b.landing - a.landing) * (k / flights), k * 9 + b.level(b.near) * (k / flights));
       for (let k = 0; k < flights; k++) {
-        const x = a.near - a.side * 12 * k, step = (b.landing - a.landing) * (k / flights);
-        // The model climbs clockwise. Mirrored, it climbs the other way.
-        a.put('stair', x, 2.6 + step, 0, k * 9, [-a.side, 1, 1]);
-        if (k) a.put('deck', x, 1.2 + step, 0, k * 9 - 0.05, [0.24, 1, 0.5]);
+        const p = corner(k), run = corner(k + 1).sub(p), length = Math.hypot(run.x, run.z);
+        // The model climbs along +X with the cliff behind it. Mirrored, it climbs the other way.
+        const turn = Math.atan2(-run.z, run.x) + (a.side > 0 ? Math.PI : 0);
+        a.items.push(placed('stair', p, turn, [(-a.side * length) / 12, run.y / 9, 1]));
+        if (k) a.items.push(placed('deck', p.clone().setY(p.y - 0.05), turn, [0.24, 1, 0.5]));
       }
     }
   }
@@ -209,19 +212,12 @@ export async function buildSkarhold(): Promise<WorldPart> {
       windTime.value = time;
       if (!village) {
         // Only now is the terrain in place to be measured.
-        const { items, cloth } = layOut(new Surveyor(object.parent, object));
-        village = new Buildings(kit, items, [70, 330]);
+        const { items, cloth } = layOut(new Surveyor(object.parent));
+        village = new Buildings(kit, items, [34, 150]);
         const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
         object.add(village, flags(kit, cloth), smoke(chimneys));
-        showShadowCasters(rootOf(object));
       }
       village.update(camera);
     },
   };
-}
-
-export function rootOf(object: THREE.Object3D): THREE.Object3D {
-  let root = object;
-  while (root.parent) root = root.parent;
-  return root;
 }
