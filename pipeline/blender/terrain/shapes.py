@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .rock import cave, prism, tube
+from .rock import cave, flat, prism, tube
 
 STACK = (1.24, 1.1, 1.03, 1.0, 0.98, 0.96, 0.92)
 HUNG = (0.22, 0.52, 0.8, 0.96, 1.02, 1.0, 0.95)
@@ -22,6 +22,9 @@ class Shape:
     texture: int = 1024
     step: float = 1.0
     falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
+    size: float = 1.0  # How large it stands in the game. Places for people are sculpted ten times too large, so that cracks and blocks come out small.
+    clear: tuple = ()  # (x, y, radius, metres) where nothing taller may grow.
+    damp: float = 0.0  # 1 in a hollow that never dries: moss and ferns instead of grass.
 
 
 def _cluster(rng, core, count, reach, radius, top, profile, low=-14.0, drop=(0.1, 0.45), squash=1.0, turn=0.0):
@@ -238,6 +241,79 @@ def arch_sea(rng):
     return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3)
 
 
+def glade(rng):
+    """Plate 11: the hollow behind the lowest fall, open to the sky. Ten times its size in the game.
+
+    People come in through a cleft in the far wall (+y), and so does the low sun. Beside it a fall drops into a pool,
+    and two recesses glow with Lumen-Moss.
+    """
+    rows = [prism(rng, (0, 0), (-330, -2), 196, (0.42, 0.66, 0.84, 0.95, 1.0, 1.0, 0.98), rough=0.12, lean=(0, 30), blend=8)]
+    # Round the hollow: degrees, reach, radius, top, and how far the top leans in.
+    walls = ((66, 128, 41, 60, 4), (36, 134, 44, 92, 16), (6, 138, 52, 118, 30), (-28, 138, 52, 142, 34), (-62, 140, 54, 176, 26), (-98, 142, 56, 196, 18),
+             (-134, 140, 54, 160, 22), (-168, 138, 52, 124, 28), (164, 138, 46, 96, 14), (138, 134, 40, 78, 6))
+    for degrees, reach, radius, top, over in walls:
+        a = math.radians(degrees)
+        c, s = math.cos(a), math.sin(a)
+        rows.append(prism(rng, (c * reach, s * reach), (-120, top), radius, (1.12, 1.06, 1.0, 0.98, 1.0, 1.02, 0.94), tilt=(-0.18 * c, -0.18 * s), lean=(-c * over, -s * over), rough=0.2, blend=3.5))
+        # A shoulder or a fallen block at its foot, so that wall and floor never meet in a clean line
+        for _ in range(2):
+            b, r = a + rng.uniform(-0.24, 0.24), reach - radius * rng.uniform(0.72, 1.0)
+            rows.append(prism(rng, (math.cos(b) * r, math.sin(b) * r), (-30, rng.uniform(5, 26)), rng.uniform(9, 19), (1.3, 1.25, 1.2, 1.1, 1.0, 0.9, 0.75), tilt=rng.uniform(-0.3, 0.3, 2), rough=0.3, blend=2.5))
+    # Stones in and round the pool
+    for x, y, r, top in ((-22, 62, 9, 5), (-14, 78, 13, 13), (52, 52, 12, 8), (60, 70, 16, 19), (4, 90, 10, 9), (70, -34, 14, 12), (-66, -20, 13, 11), (-34, -66, 11, 8), (26, -74, 14, 10)):
+        rows.append(prism(rng, (x, y), (-24, top), r, (1.3, 1.25, 1.2, 1.1, 1.0, 0.85, 0.6), tilt=rng.uniform(-0.25, 0.25, 2), rough=0.3, blend=2))
+    rows += [cave((106, -22, 18), (36, 31, 25)), cave((42, 104, 11), (27, 27, 22)), cave((-108, -44, 16), (34, 29, 23))]
+    # A sill that holds the pool in
+    rows.append(prism(rng, (6, 113), (-70, -0.6), 17, (0.7, 0.9, 1.0, 1.0, 1.0, 1.0, 0.95), rough=0.12, blend=4))
+    # More rock outside, so that nothing breaks through
+    for x, y, r, top in ((172, -24, 46, 96), (-170, -58, 44, 88), (58, 156, 40, 48)):
+        rows.append(prism(rng, (x, y), (-150, top), r, (0.6, 0.8, 0.95, 1.0, 1.0, 1.0, 0.94), rough=0.2, blend=4))
+    # The floor, the way out through the cleft, the ledge outside, and the pool
+    rows += [flat((0, -10), 0, (44, 92), 0.10), flat((-34, 84), -1, (13, 30), 0.12), flat((-46, 116), -2, (13, 30), 0.12), flat((-62, 158), -3, (34, 60), 0.16),
+             flat((20, 62), -10, (12, 34), 0.3)]
+    return Shape(np.array(rows), 401, 42000, columnar=0.12, slabs=2.0, texture=2048, size=0.1, damp=1.0, falls=(((36, 112, 62), -100, 17, 58),),
+                 clear=((0, 2, 34, 0), (0, -6, 80, 0.62), (-32, 66, 18, 0.2), (-44, 106, 20, 0.2), (-62, 156, 38, 0.4), (20, 62, 30, 0)))
+
+
+def ledge(rng):
+    """The shelf under the sea arch where the storm egg lies. Four times its size in the game.
+
+    x runs along the cliff, which is a part of the arch behind it (+y). A landing at the left end, a path, a gap of 8 m, and the nest's hollow.
+    """
+    k = 4.0
+    hung = (0.16, 0.36, 0.58, 0.78, 0.94, 1.0, 0.97)
+    rows = []
+
+    def shelf(x, z, radius, deep, tilt=(0, 0), squash=1.0):
+        # Comes out of the cliff further down and swells towards its top
+        back = 7 + z * 0.8
+        rows.append(prism(rng, (x * k, (-z + back) * k), (-deep * k, 0.0), radius * k, hung, tilt=tilt, lean=(0, -back * k), squash=squash, rough=0.16, blend=4))
+
+    for x, z, radius, deep in ((-37, 4.5, 14.5, 30), (-46.5, 1, 9, 22), (-28.5, 8.5, 9, 17), (-39, 13, 8, 13)):
+        shelf(x, z, radius, deep)
+    for x, z, radius, deep in ((-21, 3.4, 7.4, 14), (-14, 3.0, 7.0, 19), (-6.4, 4.4, 5.0, 12)):
+        shelf(x, z, radius, deep)
+    for x, z, radius, deep in ((14, 3, 8.4, 17), (25, 2.5, 13.5, 32), (35, 0.5, 9.5, 22), (22, 10.5, 7.5, 12)):
+        shelf(x, z, radius, deep)
+    # Only one connected piece is kept, so a spine deep in the cliff joins both sides of the gap
+    rows.append(tube((-40 * k, 11 * k, -9 * k), (14 * k, 9 * k, -9 * k), (4 * k, 4 * k), (4 * k, 4 * k), blend=6))
+    rows.append(tube((12 * k, 9 * k, -9 * k), (28 * k, 10 * k, -9 * k), (4 * k, 4 * k), (4 * k, 4 * k), blend=6))
+    # The back wall of the nest's hollow, leaning out over it, and a stone horn for the hook
+    for x, z, radius, top, over in ((11, -10, 7, 15, 3), (19, -16.5, 8, 19, 5), (28.5, -18.5, 8.5, 23, 7), (38, -15.5, 8, 17, 4), (46, -9, 7.5, 11, 3)):
+        rows.append(prism(rng, (x * k, -z * k), (-26 * k, top * k), radius * k, (0.5, 0.75, 0.95, 1.0, 1.0, 1.0, 0.8), tilt=(rng.uniform(-0.15, 0.15), 0.25), lean=(0, -over * k), rough=0.2, blend=3.5))
+    rows.append(prism(rng, (12.4 * k, -11.6 * k), (-7 * k, 6.4 * k), 1.9 * k, (1.7, 1.6, 1.45, 1.2, 1.0, 0.8, 0.5), tilt=(0.3, -0.2), lean=(-1.2 * k, 1.0 * k), rough=0.25, blend=3))
+    # Fallen blocks along the foot of the cliff and at the brink, clear of where people walk and lynxes jump
+    for x, z, radius, top in ((-49, -4, 3, 2.6), (-43, -5, 2.2, 1.5), (-32, -4.4, 2.6, 2.1), (-26, -3.4, 1.7, 1.2), (-18, -3.2, 1.6, 1.4), (-10, -3.0, 1.4, 0.9), (-49, 8, 1.6, 0.8), (-44, 16, 1.4, 0.9),
+                              (-29, 15.4, 1.5, 0.8), (17.5, -6.6, 2.0, 1.9), (31.6, -9.0, 2.2, 1.7), (42.5, -4.0, 2.4, 2.6), (40.5, 4.5, 1.5, 1.0), (32.5, 12.0, 1.4, 0.8), (16.5, 16.2, 1.5, 0.9)):
+        rows.append(prism(rng, (x * k, -z * k), (-2.4 * k, top * k), radius * k, (1.3, 1.25, 1.2, 1.1, 1.0, 0.85, 0.6), tilt=rng.uniform(-0.3, 0.3, 2), rough=0.3, blend=2))
+    rows += [cave((27 * k, 11.5 * k, 2.6 * k), (6.2 * k, 5.2 * k, 3.9 * k)), cave((-37 * k, 8 * k, 1.8 * k), (4 * k, 3.6 * k, 2.6 * k))]
+    for x, z, inner, outer in ((-37, 5, 9, 14), (-28, 5, 4, 7.5), (-21, 3.6, 3.6, 6.4), (-14, 3.4, 3.6, 6.2), (-6.0, 4.6, 4.2, 6.0), (13.5, 3.4, 5, 7.6), (25.5, 2.5, 10, 14), (36, 0.5, 5, 8.5)):
+        rows.append(flat((x * k, -z * k), 0, (inner * k, outer * k), 0.12, deep=2.2 * k))
+    return Shape(np.array(rows), 402, 44000, columnar=0.2, slabs=2.4, texture=2048, size=1 / k, damp=0.55,
+                 clear=((26 * k, -4 * k, 3.4 * k, 0), (26 * k, -3 * k, 11 * k, 0.6), (13 * k, -4 * k, 7 * k, 0.4), (-13 * k, -3.4 * k, 6 * k, 0.4), (-24 * k, -4 * k, 6 * k, 0.4),
+                        (-5 * k, -4 * k, 6 * k, 0.4), (-37 * k, -5 * k, 10 * k, 0.5)))
+
+
 SHAPES = {f.__name__: f for f in (
-    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea,
+    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea, glade, ledge,
 )}

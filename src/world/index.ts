@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { buildAcademy } from './academy';
 import { buildCrown, type CrownPart } from './crown';
 import { buildMeadows } from './meadows';
+import { buildPool } from './pool';
 import { buildTerrain } from './terrain';
 import { buildSkarhold } from './skarhold';
 import { buildWildlife } from './wildlife';
@@ -18,6 +19,7 @@ const PARTS: (() => Promise<WorldPart>)[] = [
   buildSkarhold,
   buildAcademy,
   buildMeadows,
+  buildPool,
   buildWildlife,
 ];
 

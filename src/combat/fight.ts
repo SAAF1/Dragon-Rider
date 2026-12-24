@@ -21,12 +21,12 @@ export interface Fighter {
   reach: number;
   /** Seconds since it was last hurt. */
   unhurt: number;
+  /** Blows hurt it this many times less. */
+  tough?: number;
   /** Rivals only. */
   mind?: Mind;
   /** Times the size of a drake. */
   bulk?: number;
-  /** Hits count for so many times less. */
-  toughness?: number;
   /** Breath of its own kind: how far it reaches, how wide it fans out, and how it hurts. Whoever moves it aims it. */
   plume?: { reach: number; wide: number; hurts: number };
   /** Its vigour does not sink below this for now. */
@@ -287,11 +287,11 @@ export class Fight {
     // Its head follows Vael as far as its neck can turn
     // A jet is there at once, but bolts must be thrown at where Vael will be
     const v = velocity(vael.state), own = velocity(r.state), t = mind.plan === 'breathe' && far > 56 ? far / RULES.bolt.speed : 0.12;
-    const way = unit({ x: to.x + (v.x - own.x) * t, y: to.y + (v.y - own.y) * t, z: to.z + (v.z - own.z) * t }), free = dot(way, ahead) > NECK;
+    const way = mind.prey ? unit(sub(mind.prey, r.mouth)) : unit({ x: to.x + (v.x - own.x) * t, y: to.y + (v.y - own.y) * t, z: to.z + (v.z - own.z) * t }), free = dot(way, ahead) > NECK;
     Object.assign(r.aim, free ? way : ahead);
     if (mind.plan === 'warn' && mind.since === 0) this.news.push({ kind: 'warn', at: { ...r.mouth }, who: r });
     const was = r.blowing;
-    r.blowing = mind.plan === 'breathe' && far < 56;
+    r.blowing = (mind.plan === 'breathe' && far < 56) || mind.scorching;
     if (mind.plan === 'breathe' && !r.blowing && !was) {
       // Too far for an arc: three bolts instead
       const n = Math.floor(mind.since / 0.36), before = Math.floor((mind.since - dt) / 0.36);
@@ -337,7 +337,7 @@ export class Fight {
 
   private hurt(who: Fighter, much: number, push: Vec3, strength: number, kind: 'hit' | 'scorch'): void {
     if (who.vigour <= 0 || (who === this.vael && this.down > 0)) return;
-    who.vigour = Math.max(0, who.vigour - (much * (who.mind?.open ? RULES.open : 1)) / (who.toughness ?? 1));
+    who.vigour = Math.max(0, who.vigour - (much * (who.mind?.open ? RULES.open : 1)) / (who.tough ?? 1));
     if (who.least !== undefined) who.vigour = Math.max(who.vigour, who.least);
     // Whoever leads the player on has not begun to fight yet
     if (who.mind?.plan === 'lead') who.vigour = Math.max(who.vigour, 0.55);
@@ -407,7 +407,7 @@ export class Fight {
         }
         if (near > (who === vael ? 6 : bolt.reach * (who.bulk ?? 1))) continue;
         this.hurt(who, who === vael ? bolt.hurtsVael : bolt.hurts, along({ x: 0, y: 2, z: 0 }, unit(b.going), who === vael ? 12 : 11), who === vael ? 0.6 : 0.55, 'hit');
-        if (who.vigour > 0 && who.mind?.plan === 'warn') who.mind.become('reel'); // a hit in time stops the breath
+        if (who.vigour > 0 && (who.mind?.plan === 'warn' || who.mind?.plan === 'raze')) who.mind.become('reel'); // a hit in time stops the breath
         done = true;
       }
       if (!done && this.ground.open(b.at, next) < 1) done = true;

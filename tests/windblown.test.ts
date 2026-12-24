@@ -1,0 +1,38 @@
+import { Group, Object3D, Sphere, Vector3, type BufferAttribute } from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { HAIR, SCARF, Windblown } from '../src/characters/windblown';
+
+/** Hair or scarf on a head that flies along +z, after a while in the wind. */
+function blown(loose: typeof HAIR, air: Vector3, seconds = 2, moving = 0) {
+  const body = new Group(), head = new Object3D();
+  head.position.set(0, 1.5, 0);
+  body.add(head);
+  body.position.set(4000, 900, -7000);
+  const part = new Windblown(body, head, loose);
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    body.position.z += moving / 60;
+    part.update(1 / 60, air, []);
+  }
+  const at = part.object.geometry.attributes.position as BufferAttribute;
+  return Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i));
+}
+const middle = (points: Vector3[]) => points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
+
+describe('loose hair and scarf', () => {
+  it.each([['hair', HAIR], ['scarf', SCARF]] as const)('%s hangs in still air and streams back in the wind of flight', (_, loose) => {
+    const [still, fast] = [middle(blown(loose, new Vector3())), middle(blown(loose, new Vector3(0, 0, -30), 2, 30))];
+    expect(fast.z).toBeLessThan(still.z - loose.length * 0.1);
+    expect(fast.y).toBeGreaterThan(still.y + loose.length * 0.1);
+  });
+  it('never stretches or flies off, however hard the wind or long the pause', () => {
+    for (const p of blown(HAIR, new Vector3(20, 5, -70), 3, 70)) expect(p.distanceTo(new Vector3(0, 1.51, -0.08))).toBeLessThan(HAIR.length + 0.15);
+  });
+  it('stays out of the body', () => {
+    const body = new Group(), head = new Object3D(), ball = new Sphere(new Vector3(0, 1.3, -0.2), 0.15);
+    body.add(head);
+    const part = new Windblown(body, head, SCARF);
+    for (let i = 0; i < 120; i++) part.update(1 / 60, new Vector3(), [ball]);
+    const at = part.object.geometry.attributes.position as BufferAttribute;
+    for (let i = 0; i < at.count; i++) expect(new Vector3().fromBufferAttribute(at, i).distanceTo(ball.center)).toBeGreaterThan(0.10);
+  });
+});

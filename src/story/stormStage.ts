@@ -3,7 +3,6 @@ import { audio } from '../audio';
 import { Rider } from '../characters/rider';
 import type { Skirmish } from '../combat/skirmish';
 import { Tyrant } from '../combat/tyrant';
-import { Figure } from '../characters/figure';
 import { Dragon } from '../dragon/dragon';
 import { summon } from '../light/fires';
 import type { Mood } from '../light/moods';
@@ -87,11 +86,10 @@ export class StormStage {
   stageWay?: THREE.Vector3;
   tyrant?: Tyrant | undefined;
   private waking?: Promise<Tyrant>;
-  private crowd?: Figure[];
   readonly object = new THREE.Group();
 
   static async load(stage: Stage): Promise<StormStage> {
-    const storm = new StormStage(stage, await stage.parts.pack());
+    const storm = new StormStage(stage, await stage.parts.wild());
     storm.object.add(storm.roads.object, storm.night.object);
     stage.root.add(storm.object);
     return storm;
@@ -126,20 +124,8 @@ export class StormStage {
   /** Halvard and the village at the rail, waving. */
   welcome(on: boolean): void {
     const { stage } = this;
-    if (on && !this.crowd) {
-      this.crowd = [];
-      void Figure.load('halvard').then((halvard) => {
-        if (!halvard) return;
-        this.crowd!.push(halvard);
-        this.object.add(halvard.object);
-        halvard.object.position.copy(stage.ground(new THREE.Vector3(-1600.6, 284, 526)));
-        halvard.object.rotation.y = 0.6;
-        halvard.play('wave');
-      });
-    }
-    this.crowd?.forEach((f) => { f.object.visible = on; });
     const out = new THREE.Vector3(-1500, 284, 700);
-    if (on) stage.gather({ at: new THREE.Vector3(-1603.6, 283.6, 526.5), facing: out, clip: 'cheer' }, { at: new THREE.Vector3(-1597.4, 283.6, 526.2), facing: out, clip: 'wave' });
+    if (on) stage.gather({ who: 'villager_a', at: new THREE.Vector3(-1603.6, 283.6, 526.5), facing: out, clip: 'cheer' }, { who: 'villager_b', at: new THREE.Vector3(-1597.4, 283.6, 526.2), facing: out, clip: 'wave' }, { who: 'halvard', at: new THREE.Vector3(-1600.6, 284, 526), facing: out, clip: 'wave' });
     else stage.gather();
   }
 
@@ -324,7 +310,7 @@ export class StormStage {
     if (stage.ride) {
       if (tyrant && skirmish.fight!.rivals.includes(tyrant.who)) this.duel(tyrant, dt, time);
       skirmish.siphon = this.drinks || (stage.siphon && !this.shot);
-      skirmish.play(stage.spitting && !this.shot, time, dt);
+      skirmish.play(stage.breathing && !this.shot, time, dt);
       if (skirmish.fight!.news.some((n) => n.kind === 'downed')) this.downs++;
       if (tyrant) for (const n of skirmish.fight!.news) if (n.who === tyrant.who && n.push) tyrant.shaken(n.push, n.strength ?? 0);
       this.throwAbout(dt);
@@ -422,7 +408,6 @@ export class StormStage {
     this.night.update(camera.position, time);
     if (this.astrid?.dragon.object.visible) this.astrid.draw(camera, time);
     if (this.tyrant?.dragon.object.visible) this.tyrant.dragon.update(camera, time);
-    this.crowd?.forEach((f) => { if (f.object.visible) f.update(dt, camera); });
   }
 
   /** Where the camera was, before a shot took it: the shot glides away from it and back to it. */
@@ -458,7 +443,6 @@ export class StormStage {
     this.shot = undefined;
     this.astrid?.dragon.hide();
     this.tyrant?.dragon.hide();
-    this.crowd?.forEach((f) => { f.object.visible = false; });
     this.acting = false;
     this.spire?.dispose();
     this.spire = undefined;

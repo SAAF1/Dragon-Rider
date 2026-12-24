@@ -215,7 +215,7 @@ const a4_beacon_1: Scene<Stage> = {
         s.ride(at, h, [], 0.35);
         s.strikes = 1.9;
         const { mouth } = s.beacons[WEST]!;
-        s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { course: CHASE, toughness: 1.25, at: { at: at.clone().add(new THREE.Vector3(Math.sin(h) * 74, 7, Math.cos(h) * 74)), heading: h } });
+        s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { course: CHASE, tough: 1.25, at: { at: at.clone().add(new THREE.Vector3(Math.sin(h) * 74, 7, Math.cos(h) * 74)), heading: h } });
       },
       goal: (w) => w.storm && ORDER(w, WEST),
       hint: (w) => (act(w).skirmish.fight!.storm.here > 0.12 && act(w).skirmish.fight!.storm.charge < 0.9 ? SIPHON : { text: 'tutorial.flap', keys: KEYS.beat }),
@@ -226,7 +226,7 @@ const a4_beacon_1: Scene<Stage> = {
         const s = enterStorm(w, 0), { mouth } = s.beacons[WEST]!;
         const at = mouth.clone().add(new THREE.Vector3(170, 20, 170));
         s.ride(at, heading(at, mouth), [], 0.6);
-        s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { toughness: 1.25 });
+        s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { tough: 1.25 });
       },
       say: ['dialogue.a4_beacon_1.02_kael'],
       hint: (w) => fightHint(w),
@@ -429,7 +429,7 @@ const a4_beacon_3: Scene<Stage> = {
       say: ['dialogue.a4_beacon_3.02_kael'],
       enter(w) {
         const { mouth } = act(w).beacons[SUMMIT]!;
-        act(w).skirmish.raise({ x: mouth.x, y: mouth.y + 35, z: mouth.z }, 2, { bulk: 1.18, toughness: 1.55 });
+        act(w).skirmish.raise({ x: mouth.x, y: mouth.y + 35, z: mouth.z }, 2, { bulk: 1.18, tough: 1.55 });
       },
       update(w, dt) {
         sinking(w);
@@ -598,7 +598,7 @@ const a4_apex: Scene<Stage> = {
         const near = new THREE.Vector3().subVectors(wall, p).normalize();
         if (t > 1.7) tyrant.perform({ at: p.clone().addScaledVector(near, 50).add(new THREE.Vector3(0, 14, 0)), face: heading(tyrant.puppet.at, p), fast: 74, grip: 30 }, w.time, dt);
         if (t > 5.6 && t - dt <= 5.6) { tyrant.dragon.act('roar'); audio.play('ignis_roar', tyrant.puppet.at); }
-        if (t > 5.7 && t < 7.4) s.skirmish.flames.smoulder(tyrant, tyrant.who.mouth, tyrant.who.aim, tyrant.puppet.going, 1, dt, 3);
+        if (t > 5.7 && t < 7.4) s.skirmish.flames.gather(tyrant, tyrant.who.mouth, tyrant.who.aim, tyrant.puppet.going, 1, dt, 3);
       },
       until: (w, t) => t > 8.6 && quiet(w),
     },

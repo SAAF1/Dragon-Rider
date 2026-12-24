@@ -73,7 +73,7 @@ export class Tyrant {
   private constructor(readonly dragon: Dragon) {
     this.puppet = new Puppet(dragon);
     this.state = startFlight({ x: 0, y: 0, z: 0 }, 0, 26);
-    this.who = Object.assign(fighter(this.state, this.mind), { bulk: 2.4, toughness: 21, stout: true, plume: { reach: 92, wide: 0.24, hurts: 0.85 } });
+    this.who = Object.assign(fighter(this.state, this.mind), { bulk: 2.4, tough: 21, stout: true, plume: { reach: 92, wide: 0.24, hurts: 0.85 } });
   }
 
   get spent(): boolean {
@@ -143,7 +143,8 @@ export class Tyrant {
 
   /** In the open: round the player, and at them. */
   private hunt(vael: FlightState, away: number, flames: Flames, time: number, dt: number): void {
-    const { puppet: p, since } = this, { position: q } = vael, speed = Math.max(Math.hypot(vael.air.x, vael.air.z), 14), fx = Math.sin(vael.heading), fz = Math.cos(vael.heading);
+    const { puppet: p, since } = this, { position: q } = vael, speed = Math.max(Math.hypot(vael.air.x, vael.air.z), 14), late = clamp((away - 120) / 100, 0, 1), // left behind: it comes after them with great strokes
+      fx = Math.sin(vael.heading), fz = Math.cos(vael.heading);
     const going = w.set(vael.air.x + vael.wind.x, vael.air.y + vael.wind.y, vael.air.z + vael.wind.z).clone();
     // A place beside and ahead of the player: metres on, and to the left
     const spot = (on: number, left: number, up: number) => new THREE.Vector3(q.x + fx * on + fz * left, q.y + up, q.z + fz * on - fx * left);
@@ -151,7 +152,7 @@ export class Tyrant {
       this.rest -= dt;
       this.turn += dt * 0.55;
       const sway = Math.sin(this.turn);
-      p.update({ at: spot(84 + 12 * Math.cos(this.turn * 1.3), sway * 62, 16 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62, grip: 26 }, time, dt);
+      p.update({ at: spot(84 + 12 * Math.cos(this.turn * 1.3), sway * 62, 16 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62 + 48 * late, grip: 26 + 24 * late }, time, dt);
       this.mind.tell('stalk', dt);
       if (this.rest < 0 && away < 190) {
         const next = (['plume', 'charge', 'gale'] as const).filter((m) => m !== this.before);
@@ -203,7 +204,7 @@ export class Tyrant {
       default:
         // Out of breath: it wallows along ahead with its glowing side turned
         this.mind.tell('cross', dt);
-        p.update({ at: spot(62, this.side * -24 + Math.sin(since * 1.1) * 10, 4 + Math.sin(since * 1.7) * 5), going, fast: Math.max(speed, 40), grip: 16 }, time, dt);
+        p.update({ at: spot(62, this.side * -24 + Math.sin(since * 1.1) * 10, 4 + Math.sin(since * 1.7) * 5), going, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
     }
     if (since < warns + lasts) return;
     this.begin(this.move === 'spent' || this.move === 'reel' ? 'prowl' : 'spent');

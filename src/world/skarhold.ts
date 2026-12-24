@@ -1,5 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { Buildings, flags, loadKit, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
+import { attribute } from 'three/tsl';
+import { Buildings, flags, loadKit, mergePieces, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
+import { composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
+import { Folk, type Post, type Round } from './folk';
+import { Gulls } from './gulls';
+import { LampLight, LAMPS } from './lamps';
 import type { WorldPart } from './index';
 import { rng } from './noise';
 import { ZONES } from './zones';
@@ -9,18 +14,18 @@ const [bx, bz] = ZONES.skarhold.centre;
 const VIEW: [number, number] = [bx + 940, bz + 1120];
 const DECK = 12;
 
-/** [piece, share of the deck's length from the stair end (0) to the far end (1), metres in front of the wall, degrees]. */
+/** [piece or group from dressing.ts, share of the deck's length from the stair end (0) to the far end (1), metres in front of the wall, degrees]. */
 type Spot = [piece: string, share: number, out: number, degrees: number];
 
 /** What a terrace carries. bays counts deck modules of 12 m. */
 const PLANS: Record<string, { bays: number; on: Spot[] }> = {
-  fishers: { bays: 5, on: [['hut', 0.24, 0, 8], ['rack', 0.44, 5.5, 4], ['props', 0.36, 6, 0], ['hut', 0.62, 0, -10], ['crane', 0.86, 3, 0]] },
-  homes: { bays: 6, on: [['longhouse', 0.2, -3, 6], ['props', 0.33, 6, 10], ['longhouse', 0.46, -4, -5], ['shed', 0.66, 1, 0], ['hut', 0.85, 0, -8]] },
-  hall: { bays: 7, on: [['hall', 0.33, -6, 4], ['props', 0.52, 6, 0], ['longhouse', 0.68, -3, -7], ['hut', 0.88, 0, 6]] },
-  yard: { bays: 5, on: [['longhouse', 0.24, -3, 5], ['rack', 0.46, 5.5, 0], ['shed', 0.5, 0, -6], ['longhouse', 0.76, -3, -6]] },
-  watch: { bays: 4, on: [['hut', 0.26, 0, 6], ['props', 0.44, 5, 0], ['watchtower', 0.76, 3, 0]] },
-  dock: { bays: 4, on: [['shed', 0.24, 1, 6], ['props', 0.44, 5.5, 0], ['shed', 0.54, 1, -8], ['crane', 0.82, 3, 0]] },
-  cots: { bays: 4, on: [['hut', 0.22, 0, 9], ['shed', 0.5, 1, 0], ['hut', 0.8, 0, -9]] },
+  fishers: { bays: 5, on: [['hut', 0.24, 0, 8], ['rack', 0.44, 5.5, 4], ['stores', 0.35, 6.6, 0], ['hut', 0.62, 0, -10], ['crane', 0.86, 3, 0]] },
+  homes: { bays: 6, on: [['longhouse', 0.2, -3, 6], ['stores', 0.32, 6.6, 10], ['washday', 0.4, 7, 0], ['longhouse', 0.46, -4, -5], ['hearth', 0.57, 2, 0], ['shed', 0.66, 1, 0], ['mending', 0.75, 5.5, 0], ['hut', 0.85, 0, -8]] },
+  hall: { bays: 7, on: [['hall', 0.33, -6, 4], ['barrels', 0.45, 6, 0], ['stores', 0.52, 6, 0], ['longhouse', 0.68, -3, -7], ['washday', 0.79, 7, 0], ['hut', 0.88, 0, 6]] },
+  yard: { bays: 5, on: [['longhouse', 0.24, -3, 5], ['hearth', 0.37, 3, 0], ['rack', 0.46, 5.5, 0], ['shed', 0.5, 0, -6], ['mending', 0.62, 6, 0], ['longhouse', 0.76, -3, -6], ['barrels', 0.91, 5, 0]] },
+  watch: { bays: 4, on: [['hut', 0.26, 0, 6], ['barrels', 0.41, 3, 0], ['stores', 0.48, 6, 0], ['watchtower', 0.76, 3, 0]] },
+  dock: { bays: 4, on: [['shed', 0.24, 1, 6], ['stores', 0.42, 6.4, 0], ['shed', 0.54, 1, -8], ['landing', 0.62, 6.2, 0], ['crane', 0.82, 3, 0]] },
+  cots: { bays: 4, on: [['hut', 0.22, 0, 9], ['washday', 0.37, 6.8, 0], ['shed', 0.5, 1, 0], ['hearth', 0.64, 1.5, 0], ['hut', 0.8, 0, -9], ['barrels', 0.94, 5, 0]] },
 };
 
 interface Spire {
@@ -54,6 +59,18 @@ const BRIDGES: { from: [string, number]; to: [string, number]; sag: number }[] =
 const CHIMNEYS: Record<string, THREE.Vector3> = {
   hall: new THREE.Vector3(1.84, 15.6, -4.5), longhouse: new THREE.Vector3(1.38, 11.2, -3.4), hut: new THREE.Vector3(1.02, 8.9, -1.7),
 };
+
+/** The deck where the game begins has a plan of its own, in metres from where the player starts: to the left, and out towards the sea, and degrees. */
+const QUAY: readonly (readonly [piece: string, left: number, out: number, degrees: number])[] = [
+  ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 3.7, 3, 15], ['net_frame', -2.6, -1.7, 3], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
+  ['barrels', 12.9, 2.2, -37], ['hearth', 13.2, -2, 103], ['coil', 1.7, 6.8, 43], ['oars', -0.6, -3.1, 0], ['floats', 4.95, 6.35, 1], ['net_heap', -7.6, -0.6, 83], 
+];
+const QUAY_AT = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(17)).setPosition(-1601, 283.4, 518.6);
+const FROM_QUAY = QUAY_AT.clone().invert();
+const QUAY_TURN = THREE.MathUtils.degToRad(17);
+
+/** What comes from the close-up kits and takes no part in the plain one. */
+const DRESSING = new Set(['laundry', 'coil', 'oars', 'floats', 'bench', 'stores', 'barrels', 'landing', 'mending', 'boatyard', 'washday', 'hearth']);
 
 /** A deck once the wall behind it has been found. Distances along it run clockwise from the middle of the stairs. */
 class Ledge {
@@ -122,9 +139,9 @@ class Ledge {
   }
 }
 
-function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
+function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[]; washing: Placed[]; nets: Placed[]; heaps: Placed[]; quay: Placed[]; ledges: Ledge[] } {
   const random = rng(31);
-  const cloth: Placed[] = [];
+  const cloth: Placed[] = [], washing: Placed[] = [], nets: Placed[] = [], heaps: Placed[] = [], quay: Placed[] = [];
   const spires = new Map(Object.entries(SPIRES).map(([name, spire]) => [name, spire.decks.map((_, i) => new Ledge(spire, i, survey))]));
   const ledges = [...spires.values()].flat();
   const gaps = new Map<Ledge, number[]>(ledges.map((l) => [l, []]));
@@ -145,6 +162,7 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
     }
     for (const [piece, share, out, turn] of ledge.on) {
       ledge.put(piece, along(share), out, turn * side);
+      if (piece === 'washday') washing.push(placed('washing', ledge.point(along(share), out, 2.2), ledge.angle(along(share)) + THREE.MathUtils.degToRad(turn * side)));
       if (piece === 'crane') gaps.get(ledge)!.push(along(share));
     }
     for (let share = 0.12; share < 1; share += 22 / (bays * DECK)) ledge.put('lantern', along(share), 8.3);
@@ -198,26 +216,122 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[] } {
     if (!open(ledge.far, 1)) for (const out of [7, 3]) ledge.put('rail', ledge.far - ledge.side * 0.15, out, 90);
     if (!open(ledge.near, 1)) ledge.put('rail', ledge.near + ledge.side * 0.15, 7.2, 90);
   }
-  return { items: ledges.flatMap((l) => l.items), cloth };
+  for (const [piece, left, out, degrees] of QUAY) {
+    const at = (up: number): Placed => placed(piece, new THREE.Vector3(left, up, out).applyMatrix4(QUAY_AT), QUAY_TURN + THREE.MathUtils.degToRad(degrees));
+    if (piece === 'net_frame') {
+      nets.push({ ...at(2.26), piece: 'net_hung' });
+      quay.push({ ...at(0), piece: 'laundry' });
+    } else if (piece === 'floats') quay.push(at(0.98));
+    else if (piece === 'net_heap') heaps.push(at(0.01));
+    else quay.push(at(0));
+    if (piece === 'washday') washing.push({ ...at(2.2), piece: 'washing' });
+  }
+  return { items: ledges.flatMap((l) => l.items), cloth, washing, nets, heaps, quay, ledges };
 }
+
+/** Work that belongs to a group of things: where people stand or sit by it, in its own metres, and what they do. */
+const WORK: Record<string, readonly { x: number; z: number; up?: number; degrees: number; clip: string; holds?: 'mallet' }[]> = {
+  landing: [{ x: -0.35, z: -0.68, degrees: 0, clip: 'gut' }, { x: 0.75, z: -0.72, degrees: -6, clip: 'gut' }],
+  mending: [{ x: -0.4, z: -0.58, degrees: 5, clip: 'mend' }, { x: 0.42, z: -0.58, degrees: -12, clip: 'sit_talk' }],
+  boatyard: [{ x: -0.35, z: 1.1, degrees: 180, clip: 'hammer', holds: 'mallet' }],
+  washday: [{ x: 1.2, z: 1.42, degrees: 180, clip: 'gut' }],
+  hearth: [{ x: 0.9, z: 1.2, degrees: 200, clip: 'talk' }, { x: 0.1, z: 1.5, degrees: 110, clip: 'listen' }],
+  stores: [{ x: 1.0, z: 1.6, degrees: 190, clip: 'idle' }],
+  crane: [{ x: 0.72, z: 0.32, degrees: 180, clip: 'haul' }],
+};
+
+/** Who lives where. Everybody has either a post or a round. */
+function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: Post[]; rounds: Round[]; shelters: THREE.Vector3[] } {
+  const posts: Post[] = [], rounds: Round[] = [], random = rng(5);
+  const [great, south] = ['great', 'south'].map((name) => ledges.filter((l) => l.spire === SPIRES[name]));
+  const lived = [great![0]!, great![1]!, great![2]!, south![0]!, south![1]!];
+  const near = (p: THREE.Vector3) => lived.some((l) => Math.abs(p.y - l.y) < 3 && Math.hypot(p.x - l.point((l.near + l.far) / 2, 4).x, p.z - l.point((l.near + l.far) / 2, 4).z) < 46);
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), begins = new THREE.Vector3().setFromMatrixPosition(QUAY_AT);
+  for (const { piece, matrix } of items) {
+    if (!WORK[piece]) continue;
+    matrix.decompose(at, turn, size);
+    // The crane where the story begins has the story's own people
+    if (!near(at) || (piece === 'crane' && at.distanceTo(begins) < 12)) continue;
+    const heading = new THREE.Euler().setFromQuaternion(turn, 'YXZ').y;
+    for (const { x, z, degrees, clip, holds } of WORK[piece]) posts.push({ at: new THREE.Vector3(x, 0, z).applyMatrix4(matrix), heading: heading + THREE.MathUtils.degToRad(degrees), clip, holds });
+  }
+  const quay = (left: number, out: number) => new THREE.Vector3(left, 0, out).applyMatrix4(QUAY_AT);
+  // On the fishers' deck: one leans on the rail, and one brings crates from the store to the landing table and back
+  posts.push({ at: quay(6.9, 5.22), heading: QUAY_TURN + 0.05, clip: 'lean' });
+  rounds.push({ way: [quay(2.4, -1.1), quay(1.5, 0.9), quay(1.2, 2.7)], holds: 'crate', rest: 5 }, { way: [quay(5.6, 3.9), quay(9.6, 3.6), quay(12.6, 3.4)], holds: 'bucket', rest: 7 });
+  for (const ledge of lived.slice(1)) {
+    const along = (share: number) => ledge.near + (ledge.far - ledge.near) * share, walk = (from: number, to: number) => Array.from({ length: 13 }, (_, i) => ledge.point(along(from + ((to - from) * i) / 12), 7.75));
+    const out = (share: number, d = 0) => ({ at: ledge.point(along(share), 8.72), heading: ledge.angle(along(share)) + d });
+    posts.push({ ...out(0.27 + random() * 0.05), clip: 'lean' }, { ...out(0.72), clip: 'lean' });
+    const pair = ledge.point(along(0.57), 6.6), beside = ledge.point(along(0.57) + 0.95, 6.9), toward = Math.atan2(beside.x - pair.x, beside.z - pair.z);
+    posts.push({ at: pair, heading: toward, clip: 'talk' }, { at: beside, heading: toward + Math.PI, clip: 'listen' });
+    // Up to the step in the deck, on whose small stair nobody carries anything
+    const half = ledge.bays > 4 ? ledge.step / ledge.bays - 0.04 : 0.94;
+    rounds.push({ way: walk(0.05, half), holds: (['bucket', 'crate', 'basket'] as const)[Math.floor(random() * 3)], rest: 4 });
+  }
+  const shelters = items.filter((i) => /^(hut|longhouse|hall|shed)$/.test(i.piece)).map((i) => new THREE.Vector3(1.9, 0, { hut: 5.3, longhouse: 10.4, hall: 13.6, shed: 1 }[i.piece]!).applyMatrix4(i.matrix));
+  return { posts, rounds, shelters };
+}
+
+/** Where a lantern's flame hangs, from the foot of its post. */
+const FLAME = new THREE.Vector3(0, 2.17, 0.75);
+/** Pieces of the plain kit that have a better model for whoever stands next to them. */
+const CLOSE = new Set(['deck', 'rail', 'stair', 'lantern', 'rack']);
+/** Metres up to which those are drawn. The box of a lantern belongs to its close model. */
+const WITHIN = 8;
 
 /** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
 export async function buildSkarhold(): Promise<WorldPart> {
-  const kit = await loadKit('arch_timber');
+  const [kit, near, props, models] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_props'), Folk.models()]);
+  composeGroups(near, props);
+  near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();
-  let village: Buildings | undefined;
+  object.add(new LampLight());
+  let village: Buildings[] = [], cranes: Cranes, folk: Folk | undefined, gulls: Gulls | undefined;
   return {
     object,
     update(camera, time) {
       windTime.value = time;
-      if (!village) {
+      if (!village.length) {
         // Only now is the terrain in place to be measured.
-        const { items, cloth } = layOut(new Surveyor(object.parent));
-        village = new Buildings(kit, items, [34, 150]);
+        const { items, cloth, washing, nets, heaps, quay, ledges } = layOut(new Surveyor(object.parent));
+        LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 6 })));
+        // All that stands on the fishers' deck is drawn as two things, one on either side of the hut
+        const sides = quay.reduce<Placed[][]>((both, i) => (both[new THREE.Vector3().setFromMatrixPosition(i.matrix.clone().premultiply(FROM_QUAY)).x > 9 ? 1 : 0]!.push(i), both), [[], []]);
+        sides.forEach((side, i) => {
+          const middle = new THREE.Vector3(i ? 17 : -2, 0, 0), local = new THREE.Matrix4().makeTranslation(-middle.x, 0, 0).multiply(FROM_QUAY);
+          composeQuay(near, props, `quay_${i}`, side.map(({ piece, matrix }) => ({ piece, matrix: local.clone().multiply(matrix) })));
+          items.push({ piece: `quay_${i}`, matrix: QUAY_AT.clone().multiply(new THREE.Matrix4().makeTranslation(middle)) });
+        });
+        const things = items.filter((i) => DRESSING.has(i.piece) || i.piece.startsWith('quay')), winches = items.filter((i) => i.piece === 'crane');
+        const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
+        const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
+        village = [
+          new Buildings(kit, plain, [34, 150], { close: { kit: near, pieces: CLOSE, within: WITHIN } }),
+          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [6, 30], { hideAt: 90 }),
+          new Buildings(props, things.filter((i) => props.has(i.piece)), [5, 22], { hideAt: 70, slight: true }),
+          new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
+          new Buildings(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
+        ];
+        const middle = new THREE.Vector3().setFromMatrixPosition(nets[0]!.matrix);
+        const hung = new THREE.Mesh(mergePieces(near, nets, 0, middle, 'line'), netMaterial(true));
+        hung.position.copy(middle);
         const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
-        object.add(village, flags(kit, cloth), smoke(chimneys));
+        object.add(...village, cranes = new Cranes(near, props, winches.map((i) => i.matrix)), hung, flags(kit, cloth), flags(near, washing, 0, 'line'), smoke(chimneys), LAMPS.halos());
+        // Rail posts, lantern posts and ridges of the lower village
+        const { posts, rounds, shelters } = peopleOf([...items, ...quay], ledges);
+        const perches = [...ledges[0]!.items, ...ledges[1]!.items, ...ledges[2]!.items].flatMap((i) => {
+          const top = i.piece === 'rail' ? [-2, 1.27, 0] : i.piece === 'lantern' ? [0, 2.96, 0] : i.piece === 'flagpole' ? [0, 9.58, 0] : i.piece === 'crane' ? [0, 9.75, 9.4] : undefined;
+          return top ? [new THREE.Vector3(...(top as [number, number, number])).applyMatrix4(i.matrix)] : [];
+        }).filter((p) => posts.every(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) > 1.6));
+        object.add(gulls = new Gulls(perches, new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT), 22));
+        object.add(folk = new Folk(models, props, posts, rounds, shelters));
       }
-      village.update(camera);
+      folk?.update(time, camera);
+      gulls?.update(time, camera);
+      for (const part of village) part.update(camera);
+      cranes.update(time, camera);
+      LAMPS.update(camera.position, time);
     },
   };
 }

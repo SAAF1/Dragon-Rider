@@ -185,7 +185,9 @@ export class Picture {
       // Light that enters a crease bounces about in it and comes out coloured, so creases are never plain grey
       const open = pow(vec3(bounce.a), mix(vec3(1.35), hue.mul(0.5).add(0.35).oneMinus().mul(1.1).add(1), 0.6)).toVar();
       const relit = own.mul(mix(open, vec3(contact), sunny)).add(bounce.rgb.mul(hue).mul(0.16)).add(min(mist, raw.rgb));
-      const near = solid.select(relit, raw.rgb);
+      // Water and mist in the air leave no depth, but tell their cover (behind.ts). Creases and contact shadows belong to the rock behind them
+      const veiled = clamp(raw.a.negate(), 0, 1).toVar();
+      const near = solid.select(mix(relit, raw.rgb, smoothstep(0, 0.4, veiled)), raw.rgb);
       // How far away what shines there is: some way off, unless the line of sight passes close by a fire or a stroke of lightning
       const shines = float(1500).toVar();
       for (const [fire, room] of [[FIRES.lightning, 90], [FIRES.near, 24]] as const) {
@@ -194,7 +196,12 @@ export class Picture {
       }
       // Fire, sparks and beams leave no depth, so far cloud would cover them. On open sky, what is brighter than the sky is one of those
       const glows = max(raw.rgb.sub(light.smoothSky(way as THREE.Node<'vec3'>, 1)).sub(this.atmosphere.disc(way as THREE.Node<'vec3'>)), 0).mul(smoothstep(0.05, 0.4, raw.a)).mul(solid.select(float(0), float(1))).mul(smoothstep(shines, shines.mul(2.2).add(40), cloud.z)).mul(cloud.w.oneMinus());
-      return vec4(near.mul(cloud.w).add(glows).add(lit).add(streaming).add(halo), 1);
+      // Before open sky they hang in front of the far clouds
+      const behind = light.smoothSky(way as THREE.Node<'vec3'>, 1).add(this.atmosphere.disc(way as THREE.Node<'vec3'>));
+      const before = solid.select(float(0), smoothstep(1500, 5000, cloud.z));
+      const hung = max(raw.rgb.sub(behind.mul(veiled.oneMinus())), 0).mul(cloud.w.oneMinus()).sub(lit.mul(veiled)).mul(before);
+      // `hung` holds whatever glows there as well, so it is counted once
+      return vec4(max(near.mul(cloud.w).add(glows.mul(before.oneMinus())).add(lit).add(hung), 0).add(streaming).add(halo), 1);
     })();
   }
 }

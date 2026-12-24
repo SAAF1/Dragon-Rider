@@ -263,3 +263,18 @@ describe.each(['crimson_drake', 'cinder_blood'])('%s flies with the same code as
     [60_000, 21_000, 5500].forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
   });
 });
+
+describe('the hatchling', () => {
+  it('has the bones and sockets of the grown dragon, eyes that move, and few enough triangles', async () => {
+    await MeshoptDecoder.ready;
+    const read = async (file: string) => (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${file}.glb`)).getRoot();
+    const [young, vael] = [await read('vael_hatchling'), await read('vael')];
+    const names = young.listNodes().map((n) => n.getName().replace('vael_hatchling', 'vael'));
+    expect(vael.listNodes().map((n) => n.getName()).filter((n) => !names.includes(n))).toEqual([]);
+    expect(names).toEqual(expect.arrayContaining(['eye_L', 'eye_R']));
+    expect(young.listMaterials().map((m) => m.getName()).sort()).toEqual(['vael_hatchling_eye', 'vael_hatchling_membrane', 'vael_hatchling_skin']);
+    const count = (level: number) => young.listNodes().find((n) => n.getName() === `vael_hatchling_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0);
+    expect(count(0)).toBeLessThanOrEqual(45_000);
+    expect(count(1)).toBeLessThan(count(0) * 0.4);
+  });
+});

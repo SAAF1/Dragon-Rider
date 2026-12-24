@@ -15,11 +15,10 @@ export interface HudState {
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
   tally?: Tally;
-  flying?: { speed: number; height: number };
-  /** Who is in a fight, and how much each has left, 0..1. */
-  bars?: readonly Bar[];
+  flying?: { speed: number; height: number } | undefined;
+  /** The one great foe: its strength stands across the top, marked where each part of the battle ends. */
+  boss?: { name: CopyKey; left: number } | undefined;
 }
-export interface Bar { name: CopyKey; left: number; foe: boolean; /** The one great foe: its bar stands across the top, marked where each part of the battle ends. */ boss?: boolean }
 
 const NOTICE_FOR = 3.2;
 /** Reading time for a line of speech, in seconds. */
@@ -45,7 +44,7 @@ export class StoryHud {
   private lineLeft = 0;
   private noticeLeft = 0;
   private cardLeft = 0;
-  private readonly bars = el('div', 'bars');
+  private readonly boss = el('div', 'great');
   private hinted = '';
   private tallied = '';
 
@@ -53,7 +52,7 @@ export class StoryHud {
     this.speech.setAttribute('role', 'status');
     this.notice.setAttribute('role', 'status');
     this.gauges.hidden = this.tally.hidden = this.card.hidden = this.key.hidden = this.speech.hidden = true;
-    root.replaceChildren(el('div', 'story', undefined, this.marks, this.goal, this.tally, this.bars, this.notice, el('div', 'low', undefined, this.speech, this.key), this.gauges, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.marks, this.goal, this.tally, this.boss, this.notice, el('div', 'low', undefined, this.speech, this.key), this.gauges, this.curtain, this.card));
   }
 
   scene(place: CopyKey, objective: CopyKey): void {
@@ -112,11 +111,11 @@ export class StoryHud {
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.card.hidden = true;
-    this.goal.classList.toggle('away', state.quiet || !!state.bars?.[0]?.boss);
+    this.goal.classList.toggle('away', state.quiet || !!state.boss);
     this.curtain.style.opacity = state.curtain.toFixed(2);
     this.showHint(state.curtain > 0.5 ? undefined : state.hint);
     this.showTally(state.tally);
-    this.showBars(state.bars);
+    this.showBoss(state.boss);
     this.gauges.hidden = !state.flying;
     if (state.flying) {
       this.speed.set(state.flying.speed);
@@ -156,16 +155,11 @@ export class StoryHud {
     );
   }
 
-  private showBars(bars: readonly Bar[] = []): void {
-    this.bars.hidden = !bars.length;
-    this.bars.classList.toggle('great', !!bars[0]?.boss);
-    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
-    bars.forEach(({ left }, i) => {
-      const row = this.bars.children[i] as HTMLElement;
-      row.classList.toggle('beaten', left <= 0);
-      row.classList.toggle('low', left < 0.35);
-      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
-    });
+  private showBoss(boss: HudState['boss']): void {
+    this.boss.hidden = !boss;
+    if (!boss) return;
+    if (!this.boss.children.length) this.boss.append(el('span', '', boss.name), el('b', '', undefined, el('i')));
+    (this.boss.querySelector('i') as HTMLElement).style.width = `${Math.round(boss.left * 100)}%`;
   }
 
   private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {

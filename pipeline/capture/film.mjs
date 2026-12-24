@@ -63,7 +63,7 @@ await step(1 / fps, 6); // the clouds and shadows settle at the new size
 const count = Math.round(Number(args.seconds) * fps);
 for (let i = 0; i < count; i++) {
   await step(1 / fps);
-  await page.screenshot({ path: join(frames, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
+  await page.screenshot({ path: join(frames, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: 180_000 });
 }
 await browser.close();
 await server.close();
