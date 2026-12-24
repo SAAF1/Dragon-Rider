@@ -53,6 +53,7 @@ const hold = async (from, to) => {
   for (const key of to) if (!from.includes(key)) await page.keyboard.down(key);
 };
 let held = [], state = await step(0.05, 4);
+for (let i = 0; !state && i < 200; i++) { await page.waitForTimeout(500); state = await step(0.05, 1); } // the dragon may still be loading
 for (const [keys, seconds, below] of shot.before) {
   await hold(held, held = keys);
   for (let t = 0; t < seconds && !(below && state.position.y < below); t += 0.2) state = await step(0.05, 4);
