@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MOODS, SOUNDS, TAKES, track } from '../src/audio/bank';
 import { AudioEngine } from '../src/audio/engine';
 import {
-  busGains, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, untilBar, windFor, type Ear, type Motion, type Playing,
+  busGains, canvasFor, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, untilBar, windFor, type Ear, type Motion, type Playing,
 } from '../src/audio/mixer';
 import { findFalls } from '../src/audio/places';
 import { DEFAULTS, parseSettings } from '../src/core/settings';
@@ -170,6 +170,16 @@ describe('flight', () => {
     expect(dive.rushAt).toBeGreaterThan(level.rushAt);
     expect(dive.body).toBeLessThan(level.body);
     expect(windFor(25, 0, 1).gusts).toBeGreaterThan(windFor(25).gusts);
+  });
+
+  it('lets the canvas follow the whole range of a glide', () => {
+    const at = (v: number, load = 1) => canvasFor(v, load);
+    for (let v = 6; v < 44; v += 4) {
+      expect(at(v + 4).level).toBeGreaterThan(at(v).level * 1.04);
+      expect(at(v + 4).rate).toBeGreaterThan(at(v).rate);
+    }
+    expect(at(28, 2).level).toBeGreaterThan(at(28).level * 1.3);
+    expect(windFor(28, 0, 0, 1).rush).toBeGreaterThan(windFor(28).rush * 1.3);
   });
 
   const motion = (m: Partial<Motion>): Motion => ({ position: { x: 0, y: 0, z: 0 }, airspeed: 25, ...m });

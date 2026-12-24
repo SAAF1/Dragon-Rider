@@ -466,6 +466,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 
   if (params.has('probe') || params.has('film')) {
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
+    window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.state), paused: !!game?.pause, notice: { ...flight.notice }, log: { ...flight.log }, clock,

@@ -12,9 +12,10 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { follow } from './pilot.mjs';
 import { missing } from './heard.mjs';
+import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -485,7 +486,7 @@ async function play(leg) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  let looks = 0;
+  let looks = 0, tape;
   /**
    * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
    * steps of 1/20 s at a time, so every run goes the same way however slow the machine is.
@@ -494,6 +495,7 @@ async function play(leg) {
     let s = await read();
     const from = s.clock;
     while (s.clock - from < seconds && !done(s)) {
+      if (args.record) await tape.keepTime(s.clock);
       await steer?.(s);
       const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
@@ -575,9 +577,11 @@ async function play(leg) {
     await pace(0, 1);
     await settle(4);
     await pace(0, 1e9);
+    if (args.record) tape = await record(page, join(ROOT, args.record), leg);
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride'), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
+    await tape?.stop();
     const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));
     check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
