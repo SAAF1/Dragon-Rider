@@ -27,11 +27,11 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
   // Charcoal with a breath of indigo. The crowns are only a little paler: in bare sun anything more turns to silver
-  material.colorNode = mix(vec3(grey).mul(vec3(0.96, 0.99, 1.07)), horn, 0.45).mul(mix(float(0.5), float(1.2), worn)).mul(wet.mul(0.35).oneMinus());
+  material.colorNode = mix(vec3(grey).mul(vec3(0.96, 0.99, 1.07)), horn, 0.45).mul(mix(float(0.66), float(1.22), worn)).mul(wet.mul(0.35).oneMinus());
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
   material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.86), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
   // Little of the sky finds its way down between the scales
-  material.aoNode = mix(float(0.1), float(1), smoothstep(0.15, 0.9, open));
+  material.aoNode = mix(float(0.32), float(1), smoothstep(0.1, 0.75, open));
   // Horn has a smooth face of its own over the grain, and rain lies on it as a film
   material.clearcoatNode = worn.mul(0.22).add(wet.mul(0.5));
   material.clearcoatRoughnessNode = mix(float(0.42), float(0.13), wet);
