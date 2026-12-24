@@ -31,17 +31,18 @@ const page = await browser.newPage({ viewport: SMALL });
 let failed = false;
 page.on('console', (m) => { if (m.text().startsWith('near')) console.log(m.text()); if (m.type() === 'error') { failed = true; console.error(m.text()); } });
 page.on('pageerror', (e) => { failed = true; console.error(String(e)); });
-await page.addInitScript(([quality, scene]) => {
+await page.addInitScript(([quality, scene, webgl]) => {
   const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
   // Wait for the software renderer on every frame
   window.requestAnimationFrame = (call) => later((t) => {
     call(t);
-    const gl = window.__PACE__ && document.querySelector('canvas')?.getContext('webgl2');
+    // Asking a canvas for one kind of context keeps every other kind from it for good
+    const gl = webgl && window.__PACE__ ? document.querySelector('canvas')?.getContext('webgl2') : undefined;
     gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
   });
   localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
   if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene }));
-}, [args.quality, typeof script.from === 'string' ? script.from : '']);
+}, [args.quality, typeof script.from === 'string' ? script.from : '', args.renderer !== 'webgpu']);
 const pace = (steps, turns, look) => page.evaluate((p) => Object.assign(window.__PACE__, p), { steps, turns, look });
 const frames = (n) => page.evaluate(async (count) => { for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame); }, n);
 const read = () => page.evaluate(() => window.__STORY__?.() ?? window.__FLIGHT__?.());
