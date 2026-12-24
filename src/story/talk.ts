@@ -124,19 +124,24 @@ const HABITS: Readonly<Record<Mood, readonly Gesture[]>> = {
   afraid: ['shake_head', 'none', 'hand_to_chest'], angry: ['point', 'shake_head', 'step_in'], grieving: ['lower_head', 'none', 'hand_to_chest'], strained: ['none', 'shake_head', 'none'],
 };
 
+/** Lines in which the face carries the story, at most two in a scene: head and shoulders of whoever speaks, unless a direction says otherwise. */
+export const KEY: Readonly<Record<string, readonly string[]>> = {
+  a1_hatch: ['03_kael', '06_kael'], a2_tithe: ['05_halvard', '10_kael'], a2_horn: ['03_kael', '04_halvard'],
+};
+
 /** Lines with all that is needed to play them. cast is who stands there; without it, whoever speaks does. */
 export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table?: Table, directed = directions as unknown as Directed): Cue[] {
   const all = keys.map((key) => {
     const dot = key.lastIndexOf('.'), scene = key.slice('dialogue.'.length, dot), id = key.slice(dot + 1), at = parseId(id);
     if (!at) throw new Error(`Not the key of a line: ${key}`);
     const raw = (table ?? { ...TALKS, ...Object.fromEntries(Object.entries(BARKS).map(([k, v]) => [`barks.${k}`, v])) })[scene]?.[id] ?? '';
-    return { key, at, text: PLACEHOLDER.test(raw) ? `[${key}]` : raw, how: (directed[scene]?.[id] ?? {}) as Direction };
+    return { key, at, close: KEY[scene]?.includes(id) ?? false, text: PLACEHOLDER.test(raw) ? `[${key}]` : raw, how: (directed[scene]?.[id] ?? {}) as Direction };
   });
   const there = cast ?? new Set(all.map(({ at }) => at.who));
   const cues: Cue[] = [];
   /** How often the present speaker has been in the picture without a break. */
   let run = 0;
-  all.forEach(({ key, at: { who, short }, text, how }, i) => {
+  all.forEach(({ key, at: { who, short }, close, text, how }, i) => {
     const last = cues.at(-1), after = all.slice(i + 1).find((n) => n.at.who !== who)?.at.who;
     const heard = [...cues].reverse().find((c) => c.who !== who && c.text)?.who;
     const named = addressed(text);
@@ -154,11 +159,12 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     // The picture: first where everybody is, then whoever speaks, over the shoulder of whoever listens, and closer the longer it goes on
     const people = there.size > 1, asks = text.endsWith('?');
     const hurts = (mood === 'angry' || mood === 'grieving') && there.has(to) && run > 0 && last?.on === who;
-    let on = how.on ?? (hurts || (run >= 2 && run % 3 === 2 && there.has(to)) ? to : who), shot = how.shot;
+    let on = how.on ?? (close ? who : hurts || (run >= 2 && run % 3 === 2 && there.has(to)) ? to : who), shot = how.shot;
     if (shot === 'vael') on = 'vael';
     if (!shot) {
       if (on === 'vael') shot = 'vael';
       else if (on !== who) shot = 'close';
+      else if (close) shot = 'face';
       else if (!i && people) shot = 'two';
       else if ((voice === 'whisper' || mood === 'afraid' || mood === 'grieving') && last?.shot !== 'face') shot = 'face';
       else if (run === 0 && there.has(to)) shot = 'over_shoulder';
@@ -172,7 +178,7 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const mentioned = named !== 'vael' && who !== 'vael' && to !== 'vael' && there.has('vael') && /\bVael\b|\b[Dd]ragon\b|\b[Bb]east\b/.test(text) && all[i + 1]?.at.who !== 'vael' && !cues.slice(-2).some((c) => c.answer);
     const reply = mentioned ? 'look' as const : asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
     cues.push({
-      key, id: short, who, text, seconds, spoken, to, mood, strength, voice, gesture, shot, opening: !how.shot && !i, on, overlap, look: how.look ?? to,
+      key, id: short, who, text, seconds, spoken, to, mood, strength, voice, gesture, shot, opening: !how.shot && !close && !i, on, overlap, look: how.look ?? to,
       before: how.before ?? pause,
       // Whoever was asked gets the time to answer, even without words
       after: how.after ?? (answer ? ANSWER_FOR[answer] : reply ? ANSWER_FOR[reply] : text ? 0 : 1.2), answer: answer ?? reply,

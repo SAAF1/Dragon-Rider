@@ -177,7 +177,7 @@ const a3_welcome: Scene<Stage> = {
     talk(['dialogue.a3_welcome.02_astrid', 'dialogue.a3_welcome.03_kael', 'dialogue.a3_welcome.04_astrid'], {
       '02': (w) => over(kaelFace(w), w.troupe.astrid, 1, 34),
       '03': (w) => closeUp(kaelFace(w), -0.55),
-      '04': (w) => closeUp(w.troupe.astrid, 0.5),
+      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
     }, {
       from(w) {
         onCourt(w);
@@ -217,7 +217,7 @@ const a3_welcome: Scene<Stage> = {
         w.hero.still = 'idle';
         return closeUp({ get face() { return soren.face; }, heading: 0.18 - Math.PI / 2 }, 0.5, 1.8);
       },
-      '08': (w) => closeUp(kaelFace(w), -0.45, 1.7),
+      '08': (w) => closeUp(kaelFace(w), -0.42, 1.45, { fov: 24, drop: 0.18 }),
       '09': (w) => {
         w.hero.put(SPOT.kael, NORTH);
         w.hero.still = 'idle';

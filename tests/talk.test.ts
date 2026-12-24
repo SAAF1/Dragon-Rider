@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import copy from '../content/copy.json';
 import direction from '../content/direction.json';
 import { SCENES } from '../src/story/session';
-import { addressed, Barker, BARKS, lines, parseId, readAnswer, stage, Talk, timing, type Cue, type Directed } from '../src/story/talk';
+import { addressed, Barker, BARKS, KEY, lines, parseId, readAnswer, stage, Talk, timing, type Cue, type Directed } from '../src/story/talk';
 import { faults } from './talkFaults';
 
 const { barks, ...talks } = copy.dialogue;
@@ -15,6 +15,17 @@ describe('the lines in content/copy.json and content/direction.json', () => {
   it('have good keys, known speakers and lengths, and directions that the engine knows', () => {
     expect(faults(talks, direction as unknown as Directed)).toEqual([]);
     expect(faults(barks, {})).toEqual([]);
+  });
+  it('show the face of whoever speaks where it carries the story, at most twice in a scene', () => {
+    for (const [scene, ids] of Object.entries(KEY)) {
+      expect(ids.length, scene).toBeLessThanOrEqual(2);
+      const played = stage(lines(scene), undefined, talks, {});
+      for (const id of ids) {
+        const cue = played.find((c) => c.key.endsWith(`.${id}`));
+        expect(cue, `${scene}.${id}`).toMatchObject({ shot: 'face', opening: false });
+        expect(cue!.on, `${scene}.${id}`).toBe(cue!.who);
+      }
+    }
   });
   it('are all spoken in Acts I and II, in order', () => {
     // Act III still names its lines one by one, some of them inside the trials

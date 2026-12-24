@@ -428,19 +428,17 @@ export class Performance {
   }
 
   /** Head and shoulders, from the first of several places that has nothing in the way. */
-  private portrait(s: Party, toward: number, angle: number, distance: number, fov: number, low = 0): Shot {
+  private portrait(s: Party, toward: number, angle: number, distance: number, fov: number, low = 0, drop = 0.13): Shot {
     const right = Math.sign(this.flank.x * -Math.cos(toward) + this.flank.z * Math.sin(toward)) || 1, others = this.parties.filter((p) => p !== s);
     const face = s.face;
     let best: Shot | undefined, most = -1;
     for (const [turn, near] of [[angle, 1], [angle * 0.6, 1], [angle * 1.5, 1], [angle, 0.75], [angle * 0.35, 0.85], [-angle * 0.4, 1], [-angle, 1]] as const) {
-      const shot = closeUp({ face, heading: toward }, right * turn, distance * near * s.size, { fov, low });
+      const shot = closeUp({ get face() { return s.face; }, heading: toward }, right * turn, distance * near * s.size, { fov, low, drop });
       const eye = (shot.from as (t: number) => THREE.Vector3)(0), clear = this.free(face, eye, others);
       if (clear > most + 0.02) [best, most] = [shot, clear];
       if (clear >= 0.999) break;
     }
-    // It keeps up with a head that moves, a little late, like a hand that follows
-    const { at } = best!, start = face.clone();
-    return { ...best!, at: () => (at as THREE.Vector3).clone().addScaledVector(s.face.sub(start), 0.85), lag: 5 };
+    return best!;
   }
 
   private shoot(cue: Cue): void {
@@ -498,7 +496,7 @@ export class Performance {
           const shot = over(near, { face, heading: s.heading }, across.dot(this.flank) > 0 ? 1 : -1, THREE.MathUtils.clamp(88 / (face.distanceTo(near.face) + 1.15), 22, 32));
           if (this.free(face, shot.from as THREE.Vector3, this.parties.filter((o) => o !== s && o !== p)) > 0.99) return shot;
         } break;
-        case 'face': return this.portrait(s, toward, 0.42, 1.45, 24);
+        case 'face': return this.portrait(s, toward, 0.42, 1.45, 24, 0, 0.18); // eyes on the upper third
         case 'vael': return this.portrait(s, toward, 0.7, 2, 32, -0.12);
         default:
       }
