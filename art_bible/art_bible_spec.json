@@ -726,6 +726,210 @@
         "p50": 0.541,
         "p95": 0.541
       }
+    },
+    "22_vael_growth_ortho": {
+      "file": "22_vael_growth_ortho.jpg",
+      "palette": [
+        {
+          "hex": "#7a7d82",
+          "share": 0.883
+        },
+        {
+          "hex": "#4b494e",
+          "share": 0.038
+        },
+        {
+          "hex": "#616269",
+          "share": 0.03
+        },
+        {
+          "hex": "#2f2d2e",
+          "share": 0.02
+        },
+        {
+          "hex": "#8d9095",
+          "share": 0.02
+        },
+        {
+          "hex": "#acaeb3",
+          "share": 0.01
+        }
+      ],
+      "luma": {
+        "p05": 0.31,
+        "p50": 0.489,
+        "p95": 0.489
+      }
+    },
+    "23_hud_flight": {
+      "file": "23_hud_flight.jpg",
+      "palette": [
+        {
+          "hex": "#211f1b",
+          "share": 0.231
+        },
+        {
+          "hex": "#3e3730",
+          "share": 0.201
+        },
+        {
+          "hex": "#aba191",
+          "share": 0.156
+        },
+        {
+          "hex": "#645547",
+          "share": 0.145
+        },
+        {
+          "hex": "#ddcaad",
+          "share": 0.14
+        },
+        {
+          "hex": "#83786a",
+          "share": 0.127
+        }
+      ],
+      "luma": {
+        "p05": 0.083,
+        "p50": 0.325,
+        "p95": 0.826
+      }
+    },
+    "24_hud_combat": {
+      "file": "24_hud_combat.jpg",
+      "palette": [
+        {
+          "hex": "#2c2829",
+          "share": 0.258
+        },
+        {
+          "hex": "#707478",
+          "share": 0.239
+        },
+        {
+          "hex": "#4a5055",
+          "share": 0.212
+        },
+        {
+          "hex": "#979a9e",
+          "share": 0.161
+        },
+        {
+          "hex": "#6e453c",
+          "share": 0.086
+        },
+        {
+          "hex": "#ced3cc",
+          "share": 0.045
+        }
+      ],
+      "luma": {
+        "p05": 0.102,
+        "p50": 0.353,
+        "p95": 0.729
+      }
+    },
+    "25_menus": {
+      "file": "25_menus.jpg",
+      "palette": [
+        {
+          "hex": "#2c3132",
+          "share": 0.374
+        },
+        {
+          "hex": "#1e2223",
+          "share": 0.229
+        },
+        {
+          "hex": "#464743",
+          "share": 0.205
+        },
+        {
+          "hex": "#6c6456",
+          "share": 0.1
+        },
+        {
+          "hex": "#a09483",
+          "share": 0.049
+        },
+        {
+          "hex": "#d2c9b9",
+          "share": 0.042
+        }
+      ],
+      "luma": {
+        "p05": 0.099,
+        "p50": 0.186,
+        "p95": 0.703
+      }
+    },
+    "26_first_flight_dusk": {
+      "file": "26_first_flight_dusk.jpg",
+      "palette": [
+        {
+          "hex": "#1c1a18",
+          "share": 0.266
+        },
+        {
+          "hex": "#372f2a",
+          "share": 0.244
+        },
+        {
+          "hex": "#5c4a3f",
+          "share": 0.177
+        },
+        {
+          "hex": "#826a5d",
+          "share": 0.119
+        },
+        {
+          "hex": "#767899",
+          "share": 0.101
+        },
+        {
+          "hex": "#c0a195",
+          "share": 0.093
+        }
+      ],
+      "luma": {
+        "p05": 0.055,
+        "p50": 0.234,
+        "p95": 0.651
+      }
+    },
+    "27_ignis_maw_arena": {
+      "file": "27_ignis_maw_arena.jpg",
+      "palette": [
+        {
+          "hex": "#4f5461",
+          "share": 0.232
+        },
+        {
+          "hex": "#383d4b",
+          "share": 0.22
+        },
+        {
+          "hex": "#636c7b",
+          "share": 0.211
+        },
+        {
+          "hex": "#262730",
+          "share": 0.172
+        },
+        {
+          "hex": "#7e8998",
+          "share": 0.134
+        },
+        {
+          "hex": "#bdb0aa",
+          "share": 0.03
+        }
+      ],
+      "luma": {
+        "p05": 0.126,
+        "p50": 0.322,
+        "p95": 0.599
+      }
     }
   },
   "swatches": {
