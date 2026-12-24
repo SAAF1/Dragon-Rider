@@ -385,7 +385,8 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
-    if (!material.transparent) {
+    // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
+    if (!material.transparent && !material.alphaToCoverage) {
       const { directDiffuse, directSpecular } = context.reflectedLight;
       diffuseColor.a.assign(dot(directDiffuse.add(directSpecular), vec3(0.2126, 0.7152, 0.0722)).mul(surroundings.mistShare(cameraPosition, positionWorld).oneMinus()));
     }

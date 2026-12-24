@@ -131,7 +131,10 @@ export class Develop {
       const seen = vec3(whole.sample(here).rgb.add(glare.rgb)).toVar();
       // Partly by what is seen, and partly by the light that falls on it, so that cloud stays white and basalt black.
       // It does not settle all the way either: dusk stays darker than noon.
-      const eye = mix(this.eyeNow.sample(vec2(0.5)).x, light.meter, 0.5);
+      // Between what is in view and what the light itself is worth, so storms stay dark and noon stays bright. Where everything in view
+      // lies in shade, more than a stop below that, the eye opens up further
+      const apart = this.eyeNow.sample(vec2(0.5)).x.sub(light.meter).toVar();
+      const eye = light.meter.add(apart.mul(0.5)).sub(max(apart.add(1).negate(), 0).mul(0.42));
       const exposure = float(MIDDLE).sub(eye.mul(0.86)).add(this.key).toVar();
       seen.divAssign(mix(vec3(1), light.tone, 0.62));
 
