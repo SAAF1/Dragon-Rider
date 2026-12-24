@@ -22,7 +22,7 @@ interface Ring { strips: number; joints: number; spread: number; perMetre: numbe
 const RINGS: readonly Ring[] = [
   { strips: 7, joints: 1, spread: 0.24, perMetre: 10, near: 4, far: 16, tall: 0.46, wide: 0.17, from: 0, yields: 0.6 },
   { strips: 6, joints: 1, spread: 0.5, perMetre: 2.4, near: 12, far: 55, tall: 0.52, wide: 0.3, from: 0, yields: 1.1 },
-  { strips: 5, joints: 0, spread: 1.0, perMetre: 0.6, near: 40, far: 150, tall: 0.6, wide: 0.6, from: 16, yields: 1.3 },
+  { strips: 5, joints: 0, spread: 1.0, perMetre: 0.75, near: 70, far: 190, tall: 0.62, wide: 0.66, from: 16, yields: 1.3 },
 ];
 const STRIPS = 8;
 /** Triangles of grass in view at most. The rings draw in when there would be more. */

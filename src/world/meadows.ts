@@ -13,7 +13,7 @@ import { sodTextures } from './terrainSod';
 import { RockLods, type RockInstance } from './terrainRocks';
 
 /** Nothing on the ground is drawn beyond this. */
-const REACH = 150;
+const REACH = 190;
 /** The sea breeze that always blows, in metres per second. */
 const BREEZE = new THREE.Vector2(3.1, -1.9);
 

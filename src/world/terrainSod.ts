@@ -32,8 +32,8 @@ async function loadSod(): Promise<Sod> {
 }
 
 /** Colours in linear light, before the textures vary them. */
-const LUSH = vec3(0.098, 0.128, 0.026);
-const DEEP = vec3(0.046, 0.068, 0.016);
+const LUSH = vec3(0.102, 0.116, 0.029);
+const DEEP = vec3(0.05, 0.062, 0.019);
 const STRAW = vec3(0.265, 0.205, 0.082);
 export const MOSS = vec3(0.088, 0.1, 0.02);
 export const SOIL = vec3(0.06, 0.044, 0.03);

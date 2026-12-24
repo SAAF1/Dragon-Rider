@@ -110,10 +110,12 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const mossShare = breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a);
   const soilShare = breaks(smoothstep(0.35, 0.8, hold), soil.a);
   const turfShare = breaks(swardShare(hold), sward.a);
-  const lawn = texture(grain.turf, positionWorld.xz.div(61)).g.mul(4.6).add(0.45);
-  const hue = turfHue(positionWorld, grain, inFragment);
   // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
   const canopy = smoothstep(5, 70, range);
+  // Tussocks and hollows, seen from the air: the same scan, five times as large.
+  const tussock = texture(sod.sward, positionWorld.zx.div(14));
+  const lawn = texture(grain.turf, positionWorld.xz.div(61)).g.mul(4.6).add(0.45).mul(mix(float(1), tussock.a.mul(1.1).add(0.45), canopy.mul(0.8).add(0.2)));
+  const hue = turfHue(positionWorld, grain, inFragment);
   const turf = hue.mul(pow(sward.rgb.mul(2), vec3(1.5))).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
   const cushion = MOSS.mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
   let ground = mix(stone, cushion, mossShare.mul(0.92));
@@ -131,6 +133,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
   const push = broadNormal.push.mul(0.85).add(fine.push.mul(0.5)).mul(mix(float(1), float(0.3), cover))
+    .add(lying(texture(sod.normal, positionWorld.zx.div(14)).yx).mul(vec3(-1, 0, -1)).mul(turfShare).mul(canopy.mul(1.2).add(0.3)))
     .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.7));
   const bumpy = normalize(shape.add(push));
   // The shadow map is coarse and only covers the area round the camera. Where the rock itself faces away from the
