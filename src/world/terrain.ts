@@ -5,6 +5,7 @@ import { loadAsset, type Placement } from './assets';
 import { formationPlacements, type Formation } from './terrainLayout';
 import { RockLods } from './terrainRocks';
 import { grainTextures, rockMaterial } from './terrainMaterials';
+import { sodTextures } from './terrainSod';
 import { PlantCards, type PlantRow } from './terrainPlants';
 import { setShore } from '../rendering/sea';
 import { findShore } from './shore';
@@ -28,8 +29,9 @@ async function loadDressing(name: Formation): Promise<Dressing> {
 export async function buildTerrain(): Promise<WorldPart> {
   const object = new THREE.Group();
   const names = Object.keys(formationPlacements(() => 0, rng(1))) as Formation[];
-  const [grain, plantSheet, ...loaded] = await Promise.all([
+  const [grain, sod, plantSheet, ...loaded] = await Promise.all([
     grainTextures(),
+    sodTextures(),
     loadTexture('terrain_plants'),
     ...names.map(async (name) => {
       const [gltf, baked, dressing] = await Promise.all([loadAsset(name), loadTexture(`terrain_${name}`), loadDressing(name)]);
@@ -56,7 +58,7 @@ export async function buildTerrain(): Promise<WorldPart> {
   const plants = new PlantCards(plantSheet);
   const falls: { fall: Fall; at: Placement }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
-    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain));
+    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod));
     plants.addHosts(dressing.plants, lods.instances);
     for (const at of layout[name]) for (const fall of dressing.falls) falls.push({ fall, at });
     object.add(lods);

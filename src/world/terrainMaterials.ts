@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, clamp, color, dot, float, max, mix, normalWorldGeometry, normalize, positionWorld, pow, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  attribute, cameraPosition, clamp, color, dot, float, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
 import { SUN } from '../rendering/sun';
+import { inFragment, MOSS, SOIL, sodDamp, sodDrift, sodHold, swardShare, turfHue, type Sod } from './terrainSod';
 
 /**
  * Light thrown back by sunlit cloud and sea. The scene's ambient light only varies with height, so without this
@@ -25,7 +26,14 @@ export interface Grain {
   turf: THREE.Texture;
 }
 
-export async function grainTextures(): Promise<Grain> {
+let shared: Promise<Grain> | undefined;
+
+/** The tiling textures of the rock, loaded once for everything that uses them. */
+export function grainTextures(): Promise<Grain> {
+  return shared ??= loadGrain();
+}
+
+async function loadGrain(): Promise<Grain> {
   const [colour, normal, fine, turf] = await Promise.all([
     loadTexture('terrain_rock_colour'), loadTexture('terrain_rock_normal'), loadTexture('terrain_grain'), loadTexture('terrain_turf'),
   ]);
@@ -52,7 +60,7 @@ function triplanar(map: THREE.Texture, metres: number, weight: Vec3) {
  * Basalt with turf on level ground. The bake gives each formation its shape down to about a metre, and tiling
  * scans take over below that, so a 500 m cliff stays sharp up close. baked: RGB normal in model space, A occlusion.
  */
-export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStandardNodeMaterial {
+export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THREE.MeshStandardNodeMaterial {
   const bake = texture(baked, uv());
   const sun = SUN.direction;
   const occlusion = bake.a;
@@ -68,39 +76,58 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStan
   const broadNormal = triplanar(grain.normal, 64, weight);
   const fine = triplanar(grain.fine, 7, weight);
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
-  const drift = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z.mul(0.8)), positionWorld.y.mul(1.4)).div(310)).b;
+  const drift = sodDrift(positionWorld, grain, inFragment);
   const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.z.mul(0.7)), positionWorld.y).div(170)).g;
 
   // Beds differ in tone, and rain draws long stains down the face.
   const along = positionWorld.x.add(positionWorld.z.mul(0.83));
-  const band = texture(grain.fine, vec2(along.div(900), positionWorld.y.div(46).add(drift.mul(0.35)))).b;
-  const stain = texture(grain.fine, vec2(along.div(37), positionWorld.y.div(520))).b;
+  const band = texture(grain.fine, vec2(along.div(900), positionWorld.y.div(46).add(drift.mul(0.35)))).level(float(4.5)).b;
+  const stain = texture(grain.fine, vec2(along.div(37), positionWorld.y.div(520))).level(float(3.5)).b;
   const beds = mix(vec3(0.74, 0.77, 0.82), vec3(1.42, 1.31, 1.16), smoothstep(0.38, 0.62, band));
 
   const speckle = mix(float(0.62), float(1.38), fine.value.b);
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.42), smoothstep(0.52, 0.72, stain).mul(0.75))).mul(1.12);
+  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.42), smoothstep(0.52, 0.72, stain).mul(float(1).sub(weight.y)).mul(0.75))).mul(1.12);
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 
-  const height = positionWorld.y.sub(drift.mul(16)).add(4);
   // Wet at the waterline and wherever a waterfall passes.
   const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
-  const damp = max(float(1).sub(smoothstep(2, 30, height)), sprayed.mul(0.85));
-  const turfFar = texture(grain.turf, positionWorld.xz.div(61)).rgb;
-  const turfNear = texture(grain.turf, positionWorld.zx.div(11)).rgb;
-  const turf = turfFar.mul(mix(vec3(1), turfNear.mul(6), 0.45));
-  const cover = smoothstep(0.42, 0.62, shape.y.add(fine.value.b.sub(0.5).mul(0.35)).add(drift.sub(0.5).mul(0.7)))
-    .mul(float(1).sub(damp));
+  const damp = max(sodDamp(positionWorld, drift), sprayed.mul(0.85));
+
+  // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
+  // higher in its own texture breaks through first, which leaves ragged edges.
+  const range = length(positionWorld.sub(cameraPosition));
+  const hold = sodHold(positionWorld, shape.y as unknown as THREE.Node<'float'>, drift, grain, inFragment).sub(sprayed.mul(2));
+  const mossy = triplanar(sod.moss, 3.1, weight).value;
+  const sward = texture(sod.sward, positionWorld.xz.div(2.7));
+  const soil = texture(sod.soil, positionWorld.zx.div(2.3));
+  const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
+  const mossShare = breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a);
+  const soilShare = breaks(smoothstep(0.35, 0.8, hold), soil.a);
+  const turfShare = breaks(swardShare(hold), sward.a);
+  const lawn = texture(grain.turf, positionWorld.xz.div(61)).g.mul(4.6).add(0.45);
+  const hue = turfHue(positionWorld, grain, inFragment);
+  // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
+  const canopy = smoothstep(5, 70, range);
+  const turf = hue.mul(sward.rgb.mul(2)).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
+  const cushion = MOSS.mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
+  let ground = mix(stone, cushion, mossShare.mul(0.92));
+  ground = mix(ground, SOIL.mul(soil.rgb.mul(2)), soilShare);
+  ground = mix(ground, turf, turfShare);
+  const cover = max(max(mossShare, soilShare), turfShare);
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   // Grottos are dark, with light only from the moss inside.
   const grotto = vertexColor().r;
-  const dry = mix(stone, turf, cover).mul(mix(float(0.55), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
+  const dry = ground.mul(mix(float(0.55), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
   material.colorNode = dry.mul(mix(float(1), float(0.34), damp));
   material.roughnessNode = clamp(mix(broadNormal.value.b.add(0.12), float(0.95), cover).sub(damp.mul(0.5)), 0.28, 1);
   material.aoNode = occlusion;
-  const push = broadNormal.push.mul(0.85).add(fine.push.mul(0.5)).mul(mix(float(1), float(0.3), cover));
+  const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
+  const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
+  const push = broadNormal.push.mul(0.85).add(fine.push.mul(0.5)).mul(mix(float(1), float(0.3), cover))
+    .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.1));
   const bumpy = normalize(shape.add(push));
   // The shadow map is coarse and only covers the area round the camera. Where the rock itself faces away from the
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.
