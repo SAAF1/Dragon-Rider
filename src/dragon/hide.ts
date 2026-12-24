@@ -16,13 +16,15 @@ type Float = THREE.Node<'float'>;
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
 export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
-  const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
+  const data = texture(source.roughnessMap!), horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722)).toVar();
+  // Files whose blue is full have lost red on export. There a point counts as open when it is lighter than the scales round it
+  const round = dot(texture(source.map!).level(float(6)).rgb, vec3(0.2126, 0.7152, 0.0722));
+  const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
-  const horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722));
   // Charcoal: the colours that it seems to have are those of the light
   material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, 0.45).mul(mix(float(0.5), float(1.75), worn)).mul(wet.mul(0.35).oneMinus());
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
@@ -83,7 +85,10 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
-  const storms = vec3(0.13, 0.42, 0.9).mul(smoothstep(0.25, 0.9, vein)).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);
+  // Lightning runs along the veins, out from the shoulder, in pulses that never repeat
+  const charge = uniform(0).onRenderUpdate(() => storm.value), beatOf = uniform(0).onRenderUpdate(() => air.time);
+  const run = mx_noise_float(vec3(positionGeometry.x.abs().mul(0.75).sub(beatOf.mul(3.1)), positionGeometry.z.mul(0.9), beatOf.mul(0.9))).mul(0.5).add(0.5);
+  const storms = mix(vec3(0.05, 0.3, 1), vec3(0.55, 0.85, 1), run.mul(run).mul(charge).clamp(0, 1)).mul(smoothstep(0.25, 0.9, vein)).mul(run.mul(run).mul(2.1).add(0.35)).mul(charge).mul(4).add(vec3(0.02, 0.1, 0.32).mul(thin).mul(max(charge.sub(1), 0)).mul(run.add(0.4)));
   material.emissiveNode = skin.mul(thin).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
 
   // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.

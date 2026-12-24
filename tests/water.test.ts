@@ -4,7 +4,8 @@ import { tornWater, vapour } from '../src/rendering/froth';
 import { Wake } from '../src/rendering/wake';
 import { fallCourse, STEPS } from '../src/world/fallCourse';
 import { findShore } from '../src/world/shore';
-import { buildSurf } from '../src/world/terrainWater';
+import { findFalls } from '../src/audio/places';
+import { buildFalls, buildSurf } from '../src/world/terrainWater';
 
 const path = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector3(x, y, 0));
 
@@ -81,5 +82,20 @@ describe('wake', () => {
     expect(Math.max(...struck.map((p) => p.x))).toBeLessThan(66);
     wake.clear();
     expect(places.every((p) => p.w === 0)).toBe(true);
+  });
+});
+
+describe('small falls', () => {
+  it('are drawn as clear water of their own, only from near by, and can still be heard', () => {
+    const fall = { width: 1.7, path: [[0, 106, 0], [0.3, 105.5, 0], [0.4, 103, 0], [0.5, 99.6, 0]] as [number, number, number][] };
+    const { object, update } = buildFalls([{ fall, at: { position: [0, 0, 0] } }]);
+    const [sheets, loose, brook] = object.children as [THREE.Mesh, THREE.Mesh, THREE.Object3D];
+    expect(sheets.geometry.index!.count).toBe(0);
+    expect((loose.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(0);
+    expect(findFalls(object as never)).toHaveLength(1);
+    update(0, new THREE.Vector3(8, 101, 0));
+    expect(brook.visible).toBe(true);
+    update(0, new THREE.Vector3(900, 101, 0));
+    expect(brook.visible).toBe(false);
   });
 });

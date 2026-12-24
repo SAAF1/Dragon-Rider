@@ -3,7 +3,7 @@
  * 'balanced'. The keys come from the legs of tests/story.play.mjs, so a scene added there is played here too; SHOTS below says when
  * to photograph it and from where. For the eye of an art director: it judges nothing itself.
  *
- *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 2] [--sheets docs/audit]
+ *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--sheets docs/audit]
  *
  * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
  * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
@@ -11,7 +11,7 @@
  * --jobs 0 only lays out the contact sheets again.
  *
  * Names end in "game" for the player's own camera and in "close" for one the tool has put there. Letters a, b, c, d are 0.1 s apart.
- * Each job takes 4 to 5 GB of memory without a GPU: two at a time are safe on a machine with 16 GB.
+ * Without a GPU a scene takes 5 GB of memory, and more while it loads: with 16 GB, use --jobs 1 for long runs.
  * Writes index.json with the game time, step and place of each picture, and one contact sheet per scene.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '2' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
+  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -119,13 +119,13 @@ const prey = (mood) => (s) => s.fight?.pack.some((l) => l.mood === mood);
 const LEANER = [-1592.9, 283.4, 521.6];
 const MOTIONS = {
   nest: [film(1, 0.6, 'run_still', still(3.4, 0.8, 1.6, 0, 0.7, 1.6)), film(2, 0, 'kneel_game')],
-  defend: [film(1, 1.2, 'arrive_game'), film(1, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'flee_game', undefined, 8, prey('flee'))],
-  hatch: [film(2, 1.5, 'tumble_game', undefined, 12), film(3, 3.4, 'sneeze_game'), film(5, 0, 'throw_game'), film(6, 0.2, 'walk_game', undefined, 12)],
-  tithe: [film(0, 3, 'halvard_talks', world([-1601.4, 285, 521.6], [-1600.6, 284.8, 523.5]), 12), film(1, 1, 'folk_far', dolly(LEANER, 8.2, 5.2), 10), film(1, 3, 'folk_near', dolly(LEANER, 3.3, 2.1), 8), film(3, 0.8, 'walk_still', still(3, 0.7, 1, 0, 0.7, 1), 10)],
-  growing: [film(0, 0, 'come_still', still(2.2, 1.1, 0.8, -0.3, 0.4, 3), 10), film(1, 0.25, 'pounce_game', undefined, 10), film(undefined, 0, 'new_body', chick(), 10, (s) => s.grown > 0.27), film(8, 0.1, 'walk_game', undefined, 10), film(8, 2.1, 'grow_game', undefined, 12)],
-  flight: [film(2, 3, 'wingbeat', RIDE.side, 12), film(2, 6, 'chase_game', undefined, 10)],
-  raid: [film(1, 1, 'drakes_game', undefined, 10), film(1, 6, 'fight_game', undefined, 10), film(2, 1, 'rout_game', undefined, 8)],
-  horn: [film(2, 6, 'halvard_talks', world([-1601.6, 285, 520.9], [-1603.2, 284.8, 520]), 12), film(4, 0.1, 'horn_game', undefined, 12), film(4, 2.1, 'roar_game', undefined, 12)],
+  defend: [film(1, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'swing_still', still(2.6, 1.2, 1.4, 0, 0.8, 0.4), 8, (s) => s.fight && s.fight.pack.some((l) => l.mood === 'stagger' || l.mood === 'flee'))],
+  hatch: [film(2, 1.5, 'tumble_game', undefined, 12), film(5, 0, 'throw_game'), film(6, 0.2, 'walk_game')],
+  tithe: [film(0, 3, 'halvard_talks', world([-1601.4, 285, 521.6], [-1600.6, 284.8, 523.5])), film(1, 1, 'folk_near', dolly(LEANER, 8.2, 2.2), 12), film(3, 0.8, 'walk_still', still(3, 0.7, 1, 0, 0.7, 1))],
+  growing: [film(0, 0, 'come_still', still(2.2, 1.1, 0.8, -0.3, 0.4, 3)), film(1, 0.25, 'pounce_game'), film(undefined, 0, 'new_body', chick(), 8, (s) => s.grown > 0.27), film(8, 2.1, 'grow_game', undefined, 12)],
+  flight: [film(2, 3, 'wingbeat', RIDE.side, 12)],
+  raid: [film(1, 6, 'fight_game', undefined, 10)],
+  horn: [film(4, 0.1, 'horn_game', undefined, 8), film(4, 2.1, 'roar_game', undefined, 8)],
 };
 
 /** Legs whose own pictures are kept as well: they catch the middle of a fight, which has no fixed time. */

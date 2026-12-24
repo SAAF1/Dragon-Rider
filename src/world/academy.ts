@@ -3,13 +3,17 @@ import { attribute } from 'three/tsl';
 import { Buildings, fireMaterial, flags, loadKit, placed, Surveyor, windTime, type Placed } from './architecture';
 import { loadAsset } from './assets';
 import { COURT } from './clearings';
+import { buildCourt, COURT as ARENA } from './court';
 import { swaying } from './dressing';
 import { Folk, RIDERS, type Post, type Round } from './folk';
 import type { WorldPart } from './index';
 import { LAMPS } from './lamps';
+import { PlantCards } from './terrainPlants';
 import { ZONES } from './zones';
 
 const [dx, dz] = ZONES.academy.centre;
+/** Middle of the amphitheatre's floor, which looks out at the rings (+z). */
+export const COURT_AT = new THREE.Vector3(1532, 1679.6, -2218.5);
 const MODEL_RADIUS = 330;
 const SEGMENTS = 24;
 
@@ -73,6 +77,12 @@ function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[]; fires: { 
   // The back isle carries the amphitheatre, open towards the view.
   const arena = find(dx, dz - 250, 42);
   if (arena) for (let i = 0; i < 9; i++) items.push(placed('amphitheatre', arena.clone().setY(arena.y + 3), THREE.MathUtils.degToRad((i - 4) * 20)));
+  // Two fires beside the edge where riders land
+  for (const side of [-1, 1]) {
+    const at = COURT_AT.clone().add(v(side * (ARENA.gate / 2 + 2.6), 0, Math.sqrt(ARENA.radius ** 2 - (ARENA.gate / 2 + 2.6) ** 2) - 2.4));
+    fires.push({ at: at.clone().setY(at.y + 5.1 * 0.62), size: 0.62 });
+    items.push(placed('brazier', at, 0, 0.62));
+  }
   for (const side of [-1, 1]) {
     tower(dx + side * 160, dz - 280, 1.6, -side * 0.2);
     // On the rim isles: a great tower by the ring, two lesser ones, steps and braziers along the front.
@@ -106,6 +116,15 @@ function flames(fires: { at: THREE.Vector3; size: number }[]): THREE.InstancedMe
   return mesh;
 }
 
+/** Nothing grows through the court: boxes across it, turned a little further each, that together make a disc. */
+export function courtPrints(): { print: { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3 }; centre: THREE.Vector3; radius: number }[] {
+  const n = 6, half = (Math.PI / n) / 2, long = ARENA.radius * Math.cos(half), wide = ARENA.radius * Math.sin(half);
+  return Array.from({ length: n }, (_, i) => ({
+    print: { inverse: new THREE.Matrix4().makeRotationY((i / n) * Math.PI).setPosition(COURT_AT).invert(), low: v(-long, -ARENA.deep, -wide), high: v(long, 1.5, wide) },
+    centre: COURT_AT, radius: ARENA.radius + ARENA.deep / 2,
+  }));
+}
+
 /** What fills each bay of the row, from the court's left to its right. */
 const BAYS = ['stall', 'stall', 'mess', 'mess', 'forge'] as const;
 const BAY = 7;
@@ -123,11 +142,11 @@ function courtyard() {
   for (let i = 0; i <= BAYS.length; i++) cloth.push(at('pennon', bay(i) - BAY / 2, 0.62, 0, 7.55));
   for (const [x, z] of [[-10.5, 1.6], [-3.5, 1.6], [3.5, 1.6], [10.5, 1.6], [-15, 24], [15, 24], [-5.4, 33.5], [5.4, 33.5]] as const) {
     stone.push(at('standard', x, z));
-    lights.push({ at: spot(x, 2.35, z), strength: 11 });
+    lights.push({ at: spot(x, 2.35, z), strength: 7 });
     fires.push({ at: spot(x, 1.82, z), size: 0.16 });
   }
   for (const i of [2, 3]) lights.push({ at: spot(bay(i), 1.35, -4.1), strength: 3.5 });
-  lights.push({ at: spot(bay(4), 1.35, -7.2), strength: 9 });
+  lights.push({ at: spot(bay(4), 1.35, -7.2), strength: 6 });
   const stands = [at('stand', 13.4, 2.6, 25), at('stand', 17.4, 3.4, -20), at('stand', -13.9, 2.2, 5)];
   const props = [at('barrels', 18.2, 0.4, 0), at('BUCKET', -9.9, -1.4, 0), at('BUCKET', -16.4, 0.9, 40), at('TUB', -6.1, 1.2, 0), at('STOOL', 11.6, -2.6, 0), at('CRATE', 7.6 + 3.1, -5.2, 10), at('CHEST', 16.4, -8.1, 180), at('BASKET', -10.7, -7.7, 30), at('BARREL', 2.6 + 0.4, -7.9, 0), at('BARREL', 3.0, -7.0, 90)];
 
@@ -170,7 +189,8 @@ export async function buildAcademy(): Promise<WorldPart> {
   const object = new THREE.Group();
   const rings = new Buildings(kit, ringSegments(), [170, 620]);
   close.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>, 0.3);
-  object.add(rings, tack);
+  const arena = await buildCourt(COURT_AT);
+  object.add(rings, tack, arena.object);
   LAMPS.add(court.lights);
   let parts: Buildings[] = [], folk: Folk;
   return {
@@ -180,16 +200,18 @@ export async function buildAcademy(): Promise<WorldPart> {
       if (!parts.length) {
         const { items, cloth, fires } = layOut(new Surveyor(object.parent));
         parts = [
-          new Buildings(kit, items, [130, 700]), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
+          new Buildings(kit, items, [130, 700], { hideAt: 90 }), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
           new Buildings(props, court.props.filter((p) => props.has(p.piece)), [5, 22], { hideAt: 70, slight: true }),
         ];
         folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS);
         object.add(...parts, flags(kit, cloth), flags(close, court.cloth, 0, 'line'), flames([...fires, ...court.fires]), folk);
+        object.parent?.traverse((node) => { if (node instanceof PlantCards) node.weed(COURT_AT, ARENA.radius + 15, 30); });
       }
       for (const part of parts) part.update(camera);
       rings.update(camera);
       folk.update(time, camera);
       tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
+      arena.choose(camera);
     },
   };
 }

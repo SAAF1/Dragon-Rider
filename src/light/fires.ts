@@ -64,7 +64,8 @@ export const FIRES = {
   near: new Fire(),
 };
 const ALL = Object.values(FIRES);
-export const fireOn = (p: Vec3, n?: Vec3): Vec3 => sum(ALL, (f) => f.on(p, n));
+/** shade: the shadow that the near one throws here, if known. */
+export const fireOn = (p: Vec3, n?: Vec3, shade?: Float): Vec3 => sum(ALL, (f) => (shade && f === FIRES.near ? f.on(p, n).mul(shade) as Vec3 : f.on(p, n)));
 export const fireHalo = (eye: Vec3, way: Vec3, far: Float): Vec3 => sum(ALL, (f) => f.halo(eye, way, far));
 
 const chance = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };

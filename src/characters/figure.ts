@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { loadAsset, pickLod } from '../world/assets';
+import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { inView, loadAsset, pickLod } from '../world/assets';
 import { fur } from '../world/fur';
 import { COATS } from '../world/wildlife';
 import { personMaterial } from './skin';
@@ -56,6 +56,7 @@ export class Figure {
   private current?: THREE.AnimationAction;
   private name = '';
   private readonly here = new THREE.Vector3();
+  private readonly shade?: THREE.Object3D;
 
   /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
   static async load(name: string): Promise<Figure | undefined> {
@@ -86,15 +87,17 @@ export class Figure {
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     if (stand) this.levels.at(-1)!.parent!.add(stand);
-    // And the middle one casts the sharp shadow, whichever level is drawn: nobody tells it from that of the finest, at a quarter of the cost
-    const cast = (this.levels[1] ?? this.levels[0])?.clone();
-    cast?.traverse((node) => node.layers.set(HERO_LAYER));
-    if (cast) this.levels.at(-1)!.parent!.add(cast);
+    // The middle level casts the sharp shadow: nobody can count buttons in a shadow, and the finest would cost as much again
+    const shade = this.levels[1]?.clone();
+    shade?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
+    if (shade) this.levels[1]!.parent!.add(this.shade = shade);
     const made = new Map<THREE.Material, THREE.Material>();
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
-      node.castShadow = node.receiveShadow = true;
+      node.receiveShadow = true;
+      node.castShadow = !node.layers.isEnabled(0) || !this.shade; // only the stand-ins cast
+      if (node.layers.isEnabled(0) && !this.shade) node.layers.enable(HERO_LAYER);
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.userData.metres === undefined) return; // only people carry it
       if (!made.has(source)) made.set(source, personMaterial(source));
@@ -172,11 +175,12 @@ export class Figure {
 
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
-    this.show(Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)));
+    this.show(inView(camera, this.here, 2.6) ? Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)) : Infinity);
+    if (this.shade) this.shade.visible = castsSharply(this.here, 1.5);
   }
 
   private show(level: number): void {
-    const shown = Math.min(level, this.levels.length - 1);
+    const shown = level === Infinity ? -1 : Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
     this.hair.forEach((node, i) => { node.visible = i === shown; });
   }

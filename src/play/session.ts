@@ -5,8 +5,8 @@ import type { Rider } from '../characters/rider';
 import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
-import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
-import { JETS, stillAir, THERMALS, windAt, type Jet } from '../physics/wind';
+import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
+import { JETS, stillAir, THERMALS, windAt, type Jet, type Thermal } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
@@ -14,6 +14,9 @@ import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
 import type { FlightEffects } from './flightEffects';
 import { Flyer } from './flyer';
+import type { Grapple } from './grapple';
+import type { Leap } from './leap';
+import type { Rail } from './rail';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
 const LONGEST_FRAME = 0.1;
@@ -34,6 +37,9 @@ function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: numb
       for (const { matrix, centre, radius } of node.instances) if (!near || centre.distanceTo(near.at) < radius + near.reach) add(geometry, matrix);
     } else if (!near && node instanceof Buildings) {
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
+    } else if (node instanceof THREE.Mesh && node.userData.solid) {
+      node.updateWorldMatrix(true, false);
+      add(node.geometry, node.matrixWorld);
     }
   });
   return solids;
@@ -84,9 +90,14 @@ export class FlightSession {
   readonly state: FlightState;
   readonly notice: FlightNotice = { stall: false, edge: false, crash: false, thermal: false, jet: false };
   private readonly flyer: Flyer;
-  private readonly chase: ChaseCamera;
+  private chase: ChaseCamera;
+  /** Lets Kael jump off and be caught. Flights without one have no vault. */
+  leap?: Leap | undefined;
+  /** The winch's line. Flights without one cannot throw it. */
+  grapple?: Grapple | undefined;
   private readonly air = stillAir();
   private readonly jets: readonly Jet[];
+  private readonly thermals: readonly Thermal[];
   private readonly wish = idlePilot();
   private gusting = false;
   private sore = 0;
@@ -97,7 +108,7 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[] },
+    private readonly effects: FlightEffects, private readonly calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[]; thermals?: readonly Thermal[]; tuning?: Tuning },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
@@ -105,7 +116,8 @@ export class FlightSession {
     if (from) start.set(from.at.x, from.at.y, from.at.z);
     const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.jets = [...JETS, ...(from?.jets ?? [])];
-    this.flyer = new Flyer(rocks, start, heading, START_SPEED);
+    this.thermals = [...THERMALS, ...(from?.thermals ?? [])];
+    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning);
     this.state = this.flyer.state;
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
@@ -115,11 +127,16 @@ export class FlightSession {
     const { state: s, air, notice, flyer } = this, { bumper, drawn, motion } = flyer;
     const passed = Math.min(dt, LONGEST_FRAME);
     flyer.begin(passed);
-    this.guide(pilot);
+    const { leap } = this, apart = leap?.away ? leap : undefined;
+    this.guide(apart ? apart.alone(s, passed) : pilot);
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
-    while (flyer.step(wish, (at) => windAt(at, air, THERMALS, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+    const line = apart ? undefined : this.grapple;
+    line?.aim(s, flyer.guided === undefined, passed);
+    if (line?.held) wish.roll = THREE.MathUtils.clamp(wish.roll + line.side * 1.2, -1, 1);
+    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => windAt(at, air, this.thermals, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+      line?.pull(s);
       this.impact = Math.max(this.impact, bumper.impact);
       if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
       if (bumper.impact > 3) this.log[bumper.wet ? 'wet' : 'hits']++;
@@ -142,13 +159,48 @@ export class FlightSession {
     const { spin } = flyer;
     this.dragon.fly(drawn, motion, passed, spin);
     this.rider?.fly(drawn, motion, passed, spin);
-    audio.flight(s);
+    audio.flight(apart?.mode === 'glide' ? apart.state : s, apart?.mode === 'glide' ? 'glider' : 'dragon');
+    line?.draw();
     // Each downstroke throws air at whatever lies below
     AIR.beat(drawn, 2 + s.airspeed * 0.12 + 15 * s.effort * Math.max(0, Math.sin(s.beat * Math.PI * 2)));
-    this.chase.update(drawn, s, this.impact, (x, z) => swellHeight(x, z, time), time, passed);
+    const water = (x: number, z: number) => swellHeight(x, z, time);
+    if (apart) this.accompany(apart, pilot, water, time, passed);
+    else this.chase.update(drawn, s, this.impact, water, time, passed);
     this.impact = 0;
     const sea = swellHeight(drawn.x, drawn.z, time);
     this.effects.update(s, this.dragon.wingtips(), drawn.y - sea, sea, this.camera.position, time, passed);
+  }
+
+  private accompany(leap: Leap, pilot: Pilot, water: (x: number, z: number) => number, time: number, passed: number): void {
+    const { state: s, flyer } = this;
+    leap.watch(leap.mode === 'called' ? s.position : undefined);
+    const what = leap.update(pilot, water, flyer.guided, time, passed);
+    if (what === 'help' && leap.whistle()) flyer.follow(leap.rescue(s));
+    if (what !== 'caught') return;
+    // Caught: the weight comes down on Vael, and the view swings in behind them
+    this.chase = new ChaseCamera(this.camera, this.rocks, { ...s.position, heading: s.heading, pitch: s.pitch, bank: s.bank }, this.calm);
+    s.shove.y -= 3;
+    this.impact = 11;
+    this.dragon.act('gust');
+    audio.play('wing_flare', s.position, { gain: 1.4 });
+    audio.vael('joy', s.position);
+  }
+
+  /** Kael jumps off, if this flight allows it. */
+  vault(): boolean {
+    return !!this.leap && this.flyer.guided === undefined && this.leap.jump(this.state);
+  }
+
+  /** Kael whistles, and Vael comes. */
+  whistle(): boolean {
+    if (!this.leap?.whistle()) return false;
+    this.flyer.follow(this.leap.rescue(this.state));
+    return true;
+  }
+
+  /** Where Kael is, on Vael's back or off it. */
+  get kael(): FlightState {
+    return this.leap?.away ? this.leap.state : this.state;
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
@@ -170,6 +222,16 @@ export class FlightSession {
     takeBlow(this.state, x, y, z, strength);
     this.impact = Math.max(this.impact, strength * 20);
     this.shaken(jolt.set(x, y, z), strength);
+  }
+
+  /** Fly along a rail, such as a landing. See Flyer.follow. */
+  follow(way: Rail | undefined): void {
+    this.flyer.follow(way);
+  }
+
+  /** Seconds left on the rail, or undefined when the pilot flies. */
+  get guided(): number | undefined {
+    return this.flyer.guided;
   }
 
   /** Keep something else in view as well. */

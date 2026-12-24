@@ -78,6 +78,9 @@ export interface Tuning {
   trim: number;
   /** 1 for wings that beat, 0 for a frame that can only glide. */
   beats: number;
+  /** How quickly it rolls into a turn, where 1 is a bare dragon, and what share of a blow it shrugs off. */
+  agile?: number;
+  steady?: number;
 }
 export const TUNING: Tuning = {
   /** Lift at full angle of attack is this times airspeed squared, so weight is carried from about 11 m/s. */
@@ -156,7 +159,7 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   s.bankRate += s.twist * taken;
   s.twist *= 1 - taken;
   s.stagger *= 1 - ease(1.9, dt);
-  const hold = 1 - 0.55 * s.stagger;
+  const hold = 1 - 0.55 * s.stagger * (1 - (T.steady ?? 0));
   if (s.spinSide) {
     s.spinShare += dt / ROLL_TIME;
     if (s.spinShare >= 1) s.spinSide = s.spinShare = 0;
@@ -168,7 +171,7 @@ export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: 
   const carry = Math.acos(clamp(G / Math.max(most * 0.92, G), 0, 1));
   const bankGoal = clamp(pilot.roll, -1, 1) * Math.min(T.bank, Math.max(carry, 14 * DEG));
   s.bankAim += (bankGoal - s.bankAim) * ease(10, dt);
-  const spring = 19 * hold * hold;
+  const spring = 19 * hold * hold * (T.agile ?? 1);
   s.bankRate += ((s.bankAim - s.bank) * spring - s.bankRate * 2 * Math.sqrt(spring) * 0.95) * dt;
   s.bank += s.bankRate * dt;
 
