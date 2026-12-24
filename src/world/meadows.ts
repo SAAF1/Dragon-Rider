@@ -92,8 +92,10 @@ export async function buildMeadows(): Promise<WorldPart> {
         }
       }
       seen.sort((a, b) => a.distance - b.distance);
-      grass.update(seen, blocked);
-      undergrowth.update(camera.position, frustum, cards, seen, blocked);
+      const shade = (x: number, y: number, z: number) => cards?.shade(x, y, z) ?? 0;
+      // The undergrowth goes first: it finds the trees, and grass grows thin under those.
+      undergrowth.update(camera.position, frustum, cards, seen, blocked, shade);
+      grass.update(seen, blocked, shade);
     },
   };
 }

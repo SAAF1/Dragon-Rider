@@ -65,10 +65,11 @@ export function gust(p: THREE.Node<'vec3'>, grain: Grain): THREE.Node<'float'> {
 }
 
 /** Long tussocks, short cropped places, and thin or bald spots between them. */
-function sward(x: number, y: number, z: number, luck: number): number {
-  const v = noise3(x / 1.9, y / 1.9, z / 1.9, 61) * 0.55 + noise3(x / 8.5, y / 8.5, z / 8.5, 62) * 0.6;
-  // Thin places have fewer and shorter clumps.
-  return luck > (v + 0.62) * 4 ? 0 : THREE.MathUtils.clamp(v * 0.95 + 0.52, 0.04, 1);
+function sward(x: number, y: number, z: number, luck: number, shade: number): number {
+  const tuft = noise3(x / 0.62, y / 0.62, z / 0.62, 63);
+  const v = noise3(x / 1.9, y / 1.9, z / 1.9, 61) * 0.45 + noise3(x / 8.5, y / 8.5, z / 8.5, 62) * 0.55 + tuft * 0.42 - shade * 0.7;
+  // Thin places have fewer and shorter clumps, and so does the ground under trees.
+  return luck > (v + 0.55) * 3 ? 0 : THREE.MathUtils.clamp(v * 0.95 + 0.52, 0.04, 1);
 }
 
 /** Grass blades round the camera, wherever the ground is drawn as turf. */
@@ -164,23 +165,23 @@ export class Grass extends THREE.Group {
     const dead = smoothstep(0.88, 0.92, tone).add(smoothstep(0.6, 1, image.b).mul(smoothstep(0.35, 0.6, tone)).mul(0.6)).min(1).mul(close.mul(0.6).add(0.4));
     const blade = mix(hue.mul(vary), vec3(0.33, 0.25, 0.11).mul(image.r.mul(0.5).add(0.6)), dead.mul(0.6));
     // Deep in the sward little light gets in.
-    const shade = mix(varying(mix(float(0.3), float(0.8), smoothstep(16, 60, range))), close.mul(0.2).add(1.05), pow(up, 0.8));
-    const colour = blade.mul(shade).toVar();
+    const shade = mix(varying(mix(float(0.17), float(0.75), smoothstep(16, 60, range))), close.mul(0.2).add(1.05), pow(up, 0.8));
+    const colour = mix(vec3(dot(blade, vec3(0.3, 0.6, 0.1))), blade, 0.88).mul(shade).toVar();
     material.colorNode = colour;
     material.roughnessNode = varying(mix(float(0.6), float(0.95), smoothstep(4, 30, range)));
 
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 4).mul(up.mul(0.85).add(0.15)).mul(0.2).add(up.mul(0.035)).mul(close.mul(0.5).add(0.5));
+    const through = pow(max(dot(view, SUN.direction), 0), 4).mul(up.mul(0.85).add(0.15)).mul(0.11).add(up.mul(0.02)).mul(close.mul(0.5).add(0.5));
     // A thin blade also passes on what falls on its far side, from sky, cloud and rock all round
-    const around = varying(LIGHT.fill(foot.add(vec3(0, 0.6, 0)) as THREE.Node<'vec3'>, vec3(0, 1, 0))).mul(up.mul(0.75).add(0.1)).mul(0.17);
-    material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(through).mul(LIGHT.sunShare(positionWorld)).add(around));
+    const around = varying(LIGHT.fill(foot.add(vec3(0, 0.6, 0)) as THREE.Node<'vec3'>, vec3(0, 1, 0))).mul(up.mul(0.75).add(0.1)).mul(0.1);
+    material.emissiveNode = colour.mul(vec3(1.02, 1, 0.5)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(through).mul(LIGHT.sunShare(positionWorld)).add(around));
     return material;
   }
 
   /** Fill the rings from the cells in view, nearest rings first. cells: with the distance from the camera to each. */
-  update(cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[]): void {
+  update(cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[], shade: (x: number, y: number, z: number) => number): void {
     const lots = this.rings.map(({ ring }, kind) => cells.filter(({ cell, distance }) => distance < ring.far && distance + cell.radius * 2 > ring.from)
-      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), sward), distance })));
+      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), (x, y, z, luck) => sward(x, y, z, luck, shade(x, y, z))), distance })));
     const take = (all: Float32Array, distance: number, { near, far, yields }: Ring, scale: number) =>
       Math.ceil((all.length / SPOT) * scale ** yields * THREE.MathUtils.clamp((far - distance / (scale * 0.5 + 0.5)) / (far - near), 0, 1));
     const triangles = (scale: number) => lots.reduce((sum, lot, kind) =>
