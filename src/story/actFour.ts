@@ -338,7 +338,7 @@ const a4_beacon_2: Scene<Stage> = {
         const s = act(w);
         s.ignite(NORTH);
         w.hero.still = 'stagger';
-        s.film({ seconds: 3, fov: 70, pose: (t, eye, at) => hearthSide(w, eye, at, 6 + t, smootherstep(t, 0.05, 1.5)) });
+        s.film({ seconds: 1.7, fov: 70, pose: (t, eye, at) => hearthSide(w, eye, at, 6 + t, 0.5 * smootherstep(t, 0.05, 1.5)) });
       },
       say: ['dialogue.a4_beacon_2.04_astrid'],
       update(w, dt, t) {
@@ -346,8 +346,8 @@ const a4_beacon_2: Scene<Stage> = {
         if (t > 1.2) w.hero.still = 'idle';
         onSpire(w, dt, t < 1.4, 9);
         // Then from far outside: the pillar, the hole that it tears, and the road that leaps from it
-        if (t > 3 && !s.filming && t < 4) s.film({
-          seconds: 7, fov: 58,
+        if (t > 1.7 && !s.filming && t < 3) s.film({
+          seconds: 8.2, fov: 58,
           pose(u, eye, at) {
             const a = heading(mouth, ORDER(w, SUMMIT)) + 2.3 - u * 0.05, r = 300 + u * 16;
             eye.set(mouth.x + Math.sin(a) * r, mouth.y + 22 + u * 5, mouth.z + Math.cos(a) * r);

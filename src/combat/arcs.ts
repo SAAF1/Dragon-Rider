@@ -72,7 +72,7 @@ export class Arcs {
     for (let step = count - 1, stray = long * rough; step > 1; step /= 2, stray *= 0.58) {
       for (let i = step / 2; i < count; i += step) for (let k = 0; k < 3; k++) points[i * 3 + k] = (points[(i - step / 2) * 3 + k]! + points[(i + step / 2) * 3 + k]!) / 2 + off() * stray * 2;
     }
-    for (let i = 0; i < count; i++) weak[i] = light * (sky ? 1 : 1 - 0.55 * (i / (count - 1)));
+    for (let i = 0; i < count; i++) weak[i] = light * (sky ? Math.min(1, (count - 1 - i) / 2) : 1 - 0.55 * (i / (count - 1))); // out of the sky it thins out to nothing, as it has no end that can be seen
     this.arcs.push({ points, light: weak, on, width, heat, born: time, life, sky });
     for (let n = 0; n < forks; n++) {
       const i = 1 + Math.floor(Math.random() * (count - 3)), reach = (0.18 + Math.random() * 0.3) * long * (1 - i / count);
@@ -102,7 +102,9 @@ export class Arcs {
         // One thread and not a row of sticks: both pieces that meet at a corner share its edge
         way.subVectors(joints[Math.min(k + 1, count - 1)]!, joints[Math.max(k - 1, 0)]!);
         eyeWay.subVectors(eye, joints[k]!);
-        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(arc.width, eyeWay.length() * 0.0011) * GLOW);
+        // Never thinner than can be drawn, and never a broad band when it falls close by
+        const away = eyeWay.length();
+        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(Math.min(arc.width, away * 0.009), away * 0.0011) * GLOW);
       }
       for (let k = 0; k < count - 1 && n < PIECES; k++, n++) {
         for (const [c, end, s] of CORNERS) {

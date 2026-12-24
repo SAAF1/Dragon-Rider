@@ -135,7 +135,7 @@ export class Spire {
     if (!done) return void l.mesh.scale.multiplyScalar(0.9);
     // The crown over the hearth gives way piece by piece
     beacon.ice.value = Math.max(0.04, beacon.ice.value - 0.24);
-    stage.sparks.throw(60, v.copy(beacon.mouth), w.set(0, 8, 0), 11, FROST, 1.7, 0.16);
+    stage.sparks.throw(150, v.copy(beacon.mouth), w.set(0, 8, 0), 11, FROST, 1.7, 0.055);
 
   }
 
