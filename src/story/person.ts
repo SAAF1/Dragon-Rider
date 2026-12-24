@@ -86,8 +86,9 @@ export class Person {
         case 'glide': figure.play('glide', { fade: 0.35 }); break;
         case 'hook': figure.play('hook_throw', { fade: 0.08, rate: 2.2 }); break;
         case 'swing': figure.play(swings % 2 ? 'torch_swing_right' : 'torch_swing_left', { fade: 0.06, rate: SWING_RATE }); break;
-        case 'kneel': figure.play('kneel', { fade: 0.3, rate: this.act === 'offer' ? 3 : 1 }); break;
-        case 'offer': figure.play('reach', { fade: 0.35, rate: 0.9 }); break;
+        // The arm goes back the way it came
+        case 'kneel': if (this.act === 'offer') figure.play('kneel_offer', { fade: 0, rate: -1.4 }); else figure.play('kneel', { fade: 0.3 }); break;
+        case 'offer': figure.play('kneel_offer', { fade: 0.15 }); break;
         case 'stagger': figure.play('stagger', { fade: 0.06, rate: 1.4 }); break;
         case 'ride': figure.play('ride', { fade: 0.3 }); break;
       }

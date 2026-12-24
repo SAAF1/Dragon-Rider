@@ -60,6 +60,8 @@ const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
 
+/** Middle of the fish from the middle of the palm, in metres: away from the palm, towards the thumb, towards the fingertips. */
+const FISH_IN_HAND = { x: 0.034, y: 0, z: 0.075 };
 /** Metres that the hook flies from the glider to a fish. */
 const REACH = 17;
 
@@ -197,8 +199,6 @@ export class Stage {
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
     // At home in the glade Kael puts the wings down
-    this.hero.glider.object.visible = outside;
-    this.hero.glider.finest = 0;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
     this.dismount();
@@ -206,6 +206,7 @@ export class Stage {
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
     this.shoal.visible = this.rays.visible = this.gate.visible = false;
     this.watch = undefined;
+    this.embers = [];
     this.director.drop();
     this.gather();
     this.dim = this.caught = 0;
@@ -341,7 +342,7 @@ export class Stage {
   crowded(): void {
     // Half a kilometre away and round the corner
     this.ledge.object.visible = false;
-    this.parts.vael.finest = this.hero.glider.finest = 1;
+    this.parts.vael.finest = 1;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
@@ -388,6 +389,14 @@ export class Stage {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
   }
 
+  /** Lay the fish across Kael's palm, its head past the fingertips. */
+  offerFish(): void {
+    const hand = this.hero.figure.socket('hand_R');
+    hand.getWorldQuaternion(this.fish.quaternion);
+    this.fish.rotateZ(-0.7); // propped up by the thumb, so that its flank shows
+    this.fishAt = hand.localToWorld((this.fishAt ?? new THREE.Vector3()).set(FISH_IN_HAND.x, FISH_IN_HAND.y, FISH_IN_HAND.z));
+  }
+
   /** The egg is an egg no longer. */
   hushEgg(): void {
     this.hum?.stop(0.3);
@@ -404,8 +413,6 @@ export class Stage {
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
-    // Nobody fights with wings on the back: they lie with the pack
-    this.hero.glider.object.visible = false;
     this.hero.armed = !at;
     this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
@@ -505,6 +512,8 @@ export class Stage {
 
   private cuts = 0;
 
+  /** Places that still burn a little. */
+  embers: readonly THREE.Vector3[] = [];
   private filmed = '';
   /** The lamp that lights the face in a film shot. */
   private key?: Glow | undefined;
@@ -524,7 +533,7 @@ export class Stage {
     if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.6));
     camera.shot = { from, at, fov, push, cut: !glide };
     const side = turn + (aside > 0 ? -0.95 : 0.95);
-    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.02 } : undefined;
+    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.17 } : undefined;
     this.snap ||= !glide;
   }
 
@@ -585,6 +594,7 @@ export class Stage {
     this.sparks.update(dt);
     for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
     this.flames.begin(time);
+    for (const place of this.embers) this.flames.torch(place, place, place, 0.12, dt);
     if (this.torch.visible) {
       const tip = this.torch.tip(way);
       this.flames.torch(this.torch, this.lickNew ? tip : this.lickAt, tip, hero.armed ? Math.max(this.flare, hero.swinging < 0.45 ? 0.5 : 0) : 0, dt);
@@ -614,9 +624,17 @@ export class Stage {
     if (!ride || this.raid) return !!this.raid;
     this.crowded();
     skirmish.enter(ride, this.solids);
-    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.2, finest: 1 });
+    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.4, bite: 1.7, finest: 1 });
     this.raid = skirmish;
     return true;
+  }
+
+  /** Dives that the village can stand before it burns down. */
+  static readonly STANDS = 5;
+
+  /** What is left of the village, 1 to 0. */
+  get village(): number {
+    return this.raid ? Math.max(0, 1 - this.raid.razings / Stage.STANDS) : 1;
   }
 
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */
@@ -701,7 +719,7 @@ export class Stage {
     if (torch.visible) {
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
       glow = { at: torch.tip(v).setY(v.y + 0.12), colour: FLAME, strength: 6.5 * flicker + this.flare * 12, size: 0.5 };
-      near.haze.value = 0.045;
+      near.haze.value = 0.38;
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
@@ -712,6 +730,28 @@ export class Stage {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     near.glow.value.copy(lit.colour);
+  }
+
+  /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
+  cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
+    const heads = this.folk.filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const { x, y, z } = this.hero.position;
+    heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
+    if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    camera.updateMatrixWorld();
+    return heads.map(({ who, at }) => {
+      const p = at.clone().project(camera), eye = camera.position;
+      const inside = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      return { who, far: Math.hypot(at.x - x, at.y - y, at.z - z), seen: inside && this.solids.sweep(eye, at, 0.05) * eye.distanceTo(at) > eye.distanceTo(at) - 0.5 };
+    });
+  }
+
+  /** For tests: where the soles of Kael's feet are, to find out whether they slide. */
+  get soles(): number[][] {
+    return ['foot_L', 'foot_R', 'toe_L', 'toe_R'].flatMap((name) => {
+      const bone = this.hero.figure.object.getObjectByName(name);
+      return bone ? [bone.getWorldPosition(new THREE.Vector3()).toArray()] : [];
+    });
   }
 
   /** What the sharp shadows and the eye should stay with. */

@@ -540,7 +540,7 @@ def finish(name, rig, data, mats):
         nodes = mat.node_tree.nodes
         mat.node_tree.links.new(nodes["Principled BSDF"].outputs[0], nodes["Material Output"].inputs[0])
         split = nodes.get("Separate Color")
-        if split and mat.name.endswith("_membrane"):
+        if split and (mat.name.endswith("_membrane") or mat.get("embers")):
             mat.node_tree.links.new(split.outputs[2], nodes["Principled BSDF"].inputs["Metallic"])
     if "--no-export" not in sys.argv:
         common.export([*(o for o, _ in lods), arm, *sockets], name)

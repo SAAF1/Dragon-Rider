@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { tornWater, vapour } from '../src/rendering/froth';
+import { Wake } from '../src/rendering/wake';
 import { fallCourse, STEPS } from '../src/world/fallCourse';
 import { findShore } from '../src/world/shore';
 import { buildSurf } from '../src/world/terrainWater';
@@ -64,5 +65,21 @@ describe('surf', () => {
     const count = (geometry as THREE.InstancedBufferGeometry).instanceCount;
     expect(count).toBeGreaterThan(40);
     expect(count).toBeLessThan(140);
+  });
+});
+
+describe('wake', () => {
+  it('remembers where a low flight went, newest first, and ends where it rose', () => {
+    const wake = new Wake();
+    for (let i = 0; i < 60; i++) wake.stir(i * 1.5, 0, i < 40 ? 0.8 : 0, 10 + i / 30);
+    const { places } = wake;
+    expect(places[0]!.x).toBeCloseTo(88.5);
+    expect(places[0]!.w).toBeLessThan(0.2);
+    for (let i = 1; i < places.length; i++) expect(places[i]!.x).toBeLessThanOrEqual(places[i - 1]!.x);
+    const struck = places.filter((p) => p.w > 0.5);
+    expect(struck.length).toBeGreaterThan(6);
+    expect(Math.max(...struck.map((p) => p.x))).toBeLessThan(66);
+    wake.clear();
+    expect(places.every((p) => p.w === 0)).toBe(true);
   });
 });

@@ -78,8 +78,8 @@ export async function buildTerrain(): Promise<WorldPart> {
       const hollow = hollowRound(camera.position, hollows);
       for (const r of rocks) r.update(camera, hollow);
       plants.update(camera, time);
-      water.update(time);
-      surf.update(time);
+      water.update(time, camera.position);
+      surf.update(time, camera.position);
     },
   };
 }

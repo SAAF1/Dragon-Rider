@@ -11,14 +11,14 @@ const USE: Hint = { text: 'hud.pickup_prompt', keys: FOOT_KEYS.use };
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
 const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS };
 const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare };
-const HOOK: Hint = { text: 'tutorial.grapple', keys: [FOOT_KEYS.tool[0]] };
-const TORCH: Hint = { text: 'tutorial.torch', keys: [FOOT_KEYS.tool[0]] };
+const HOOK: Hint = { text: 'tutorial.grapple', keys: FOOT_KEYS.tool };
+const TORCH: Hint = { text: 'tutorial.torch', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
-const entrance = LEDGE.at(-31, 0, 3.5);
+const entrance = LEDGE.at(-31, 0, 5.2);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
 const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
 const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 18 };
@@ -102,7 +102,6 @@ const a1_nest: Scene<Stage> = {
       say: ['dialogue.a1_nest.02_kael', 'dialogue.a1_nest.03_kael', 'dialogue.a1_nest.04_kael'],
       enter(w) {
         w.hero.still = 'kneel';
-        w.hero.glider.object.visible = false; // off with the wings: this may take a while
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
       },
       update(w, _, t) {
@@ -254,12 +253,12 @@ const a1_hatch: Scene<Stage> = {
     {
       say: ['dialogue.a1_hatch.05_kael'],
       enter(w) {
-        w.fishAt = w.palm();
-        w.fish.rotation.set(0.1, TO_WATER, 0);
+        w.hero.still = 'offer';
+        w.offerFish();
         w.chick.watch = w.fishAt;
       },
       hint: () => FEED,
-      update(w, _, t) { w.fishAt!.copy(w.palm()); w.chick.wants.tilt = Math.sin(t * 1.3) > 0.2 ? -0.7 : 0.2; w.chick.wants.crouch = 0.3; },
+      update(w, _, t) { w.offerFish(); w.chick.wants.tilt = Math.sin(t * 1.3) > 0.2 ? -0.7 : 0.2; w.chick.wants.crouch = 0.3; },
       until: (w, t) => t > 0.8 && w.feet.use,
     },
     {
@@ -268,7 +267,8 @@ const a1_hatch: Scene<Stage> = {
         const k = Math.min(t / 0.65, 1);
         const mouth = w.chick.mouth(new THREE.Vector3());
         w.fishAt = k < 1 ? w.palm().lerp(mouth, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 0.3, 0)) : t < 2.1 ? mouth : undefined;
-        w.fish.rotation.x = k < 1 ? t * 9 : 0.2;
+        w.fish.rotation.set(k < 1 ? t * 9 : 0.2, Math.PI, 0);
+        if (k === 1) w.hero.still = 'kneel';
         w.chick.wants.crouch = w.chick.wants.tilt = 0;
         w.chick.wants.gape = t < 0.68 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
         w.chick.wants.peck = t > 0.45 && t < 0.8 ? 0.7 : 0;
