@@ -13,6 +13,8 @@ export class Fire {
   readonly glow = shared(new THREE.Color(0, 0, 0));
   /** Metres from its middle to its edge. A point gives as much as a line this long. */
   readonly size = shared(10);
+  /** How much the mist round it glows. */
+  readonly haze = shared(1);
 
   set(from: THREE.Vector3, to: THREE.Vector3, size: number): this {
     this.from.value.copy(from);
@@ -47,7 +49,7 @@ export class Fire {
     const long = max(length(this.to.sub(this.from)), this.size);
     const caught = atan(far.sub(along).div(aside)).add(atan(along.div(aside))).div(aside);
     // A torch lights a small ball of mist, a burning ship half the bay
-    const reach = clamp(this.size.div(7), 0.12, 1);
+    const reach = clamp(this.size.div(7), 0.12, 1).mul(this.haze);
     return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside))).mul(reach)) as Vec3;
   }
 }

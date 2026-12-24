@@ -41,7 +41,6 @@ export class StoryHud {
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
   /** Who says the line on screen, by the end of its key: kael. */
-  speaker?: string | undefined;
   private noticeLeft = 0;
   private cardLeft = 0;
   private hinted = '';
@@ -88,7 +87,7 @@ export class StoryHud {
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;
-    this.speaker = undefined;
+    this.speaker = '';
     this.speech.hidden = true;
   }
 
@@ -97,17 +96,26 @@ export class StoryHud {
     return this.lineLeft > 0 || this.queue.length > 0;
   }
 
+  /** Lines still to be heard, with the one being spoken. Shots change with it. */
+  get left(): number {
+    return this.queue.length + (this.lineLeft > 0 ? 1 : 0);
+  }
+
+  /** Who is speaking, as in names.*, or nobody. */
+  speaker = '';
+
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
       this.speech.hidden = !next;
-      this.speaker = next?.slice(next.lastIndexOf('_') + 1);
+      this.speaker = '';
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
         this.speech.replaceChildren(el('b', '', who), el('span', '', next));
         this.lineLeft = lineSeconds(t(next));
+        this.speaker = who.slice(who.indexOf('.') + 1);
       }
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
@@ -117,11 +125,12 @@ export class StoryHud {
     this.showHint(state.curtain > 0.5 ? undefined : state.hint);
     this.showTally(state.tally);
     this.gauges.hidden = !state.flying;
+    this.tally.style.opacity = state.quiet ? '0' : '';
     if (state.flying) {
       this.speed.set(state.flying.speed);
       this.height.set(state.flying.height);
     }
-    this.showMarks(state.curtain > 0.3 ? [] : state.marks, camera);
+    this.showMarks(state.curtain > 0.3 || state.quiet ? [] : state.marks, camera);
   }
 
   private showHint(hint: Hint | undefined): void {
@@ -170,6 +179,8 @@ export class StoryHud {
       // Things out of view sit at the edge, on the side where they are
       const reach = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.8);
       const outside = behind || reach > 1;
+      // Never under the lines in the corner
+      if (x < -0.3 && y > 0.68) y = 0.68;
       if (outside && reach > 0) { x /= reach; y /= reach; }
       node.className = `mark is-${mark.kind}${outside ? ' edge' : ''}`;
       node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;

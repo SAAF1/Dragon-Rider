@@ -102,15 +102,22 @@ const a1_nest: Scene<Stage> = {
       say: ['dialogue.a1_nest.02_kael', 'dialogue.a1_nest.03_kael', 'dialogue.a1_nest.04_kael'],
       enter(w) {
         w.hero.still = 'kneel';
+        w.hero.glider.object.visible = false; // off with the wings: this may take a while
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
-        const { x, z } = w.hero.position;
-        const off = Math.atan2(x - nest.x, z - nest.z);
-        w.hero.camera.shot = { from: new THREE.Vector3(nest.x + Math.sin(off + 0.85) * 3, nest.y + 1.15, nest.z + Math.cos(off + 0.85) * 3), at: new THREE.Vector3(nest.x, nest.y + 0.6, nest.z).lerp(w.hero.middle, 0.3) };
+      },
+      update(w, _, t) {
+        const { x, z } = w.hero.position, back = Math.atan2(x - nest.x, z - nest.z), warm = overNest.clone().setY(nest.y + 0.35);
+        // The last line is about what is behind: the head comes round before the words do
+        w.hero.gaze = w.hud.left < 2 && t > 1 ? LEDGE.at(38, 2, -5) : warm;
+        const face = w.hero.figure.face(new THREE.Vector3());
+        if (w.hud.left > 2 || t < 1) w.film('egg', warm, { turn: back + 1.15, up: 0.45, far: 2.3, fov: 38, push: 0.07, aside: 0.35 });
+        else if (w.hud.left > 1) w.film('face', face, { turn: back + Math.PI + 0.55, up: -0.16, far: 1.35, fov: 28, aside: 0.1 });
+        else w.film('behind', face, { turn: back + Math.PI - 0.5, up: 0.02, far: 1.5, fov: 32, aside: -0.3 });
       },
       until: (w, t) => t > 2 && !w.hud.speaking,
     },
   ],
-  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+  end: (w) => { w.hero.still = w.hero.camera.shot = w.hero.gaze = undefined; },
 };
 
 const beside = LEDGE.at(NEST_AT.x + 1, 0, NEST_AT.z + 2.6);
