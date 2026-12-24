@@ -110,6 +110,15 @@ export class Hero {
     this.camera.wary = false;
   }
 
+  /** Begin in the air, under open wings. */
+  launch(at: THREE.Vector3, heading: number, time: number): void {
+    this.put(at, heading);
+    this.mayGlide = true;
+    this.walker.velocity.x = Math.sin(heading) * 14;
+    this.walker.velocity.z = Math.cos(heading) * 14;
+    this.open(time);
+  }
+
   knock(from: { x: number; z: number }): void {
     const { x, z } = this.position;
     const away = Math.hypot(x - from.x, z - from.z) || 1;

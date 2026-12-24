@@ -53,6 +53,8 @@ export const STORY_MOODS = {
   village_evening: { height: -5, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1 },
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
   after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
+  /** Blue hour with mist on the water: dark enough for lantern beams, light enough to see the rock that hides one. */
+  night_hunt: { height: 2, haze: 1.5, cover: 0.5, low: 0.45, veil: 0.7, storm: 0.15, mist: 0.0006, swell: 0.5, key: -1 },
   /** Smoke and fire over the village in the last light. */
   raid: { height: 2, haze: 5, cover: 0.72, low: 0.72, veil: 0.3, storm: 0.3, mist: 0.0004, swell: 0.9, key: -0.25 },
   /** Plate 26: copper light from the very edge of the world. */

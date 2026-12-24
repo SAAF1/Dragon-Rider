@@ -20,6 +20,8 @@ export interface HudState {
   flying?: { speed: number; height: number } | false | undefined;
   /** Who is in a fight, and how much each has left, 0..1. */
   bars?: readonly Bar[];
+  /** On the sly: whether light is about, and how sure the watch is, 0..1. */
+  watch?: { near: boolean; seen: number };
 }
 export interface Bar { name: CopyKey; left: number; foe: boolean }
 
@@ -93,6 +95,8 @@ export class StoryHud {
   /** The line that is being spoken. Its end says by whom. */
   line?: CopyKey | undefined;
   private readonly bars = el('div', 'bout');
+  private readonly wary = el('i');
+  private readonly eye = el('div', 'eye', undefined, el('span', 'calm', 'hud.hidden'), el('span', 'alert', 'hud.stealth_alert'), el('b', '', undefined, this.wary));
 
   private cardLeft = 0;
   private tallied = '';
@@ -104,7 +108,8 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.bars, this.notices.node, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bars, this.notices.node, low, side, this.curtain, this.card));
+    this.eye.hidden = true;
     this.missionFade = new Fade(this.mission);
     this.speechFade = new Fade(this.speech);
     this.tallyFade = new Fade(this.tally);
@@ -210,6 +215,11 @@ export class StoryHud {
     this.prompt.tick(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.showBars(quiet ? undefined : state.bars);
+    this.eye.hidden = quiet || !state.watch;
+    if (state.watch) {
+      this.eye.classList.toggle('near', state.watch.near || state.watch.seen > 0);
+      this.wary.style.width = `${Math.round(state.watch.seen * 100)}%`;
+    }
     this.instruments.show(quiet || covered ? undefined : state.flying || undefined, dt);
     this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
   }
