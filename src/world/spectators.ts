@@ -64,7 +64,7 @@ export function figure(): THREE.BufferGeometry {
 /** Where people sit, in metres from the middle of the arena: in small groups with gaps between them. */
 export function seats(): { at: THREE.Vector3; heading: number }[] {
   const random = rng(812), out: { at: THREE.Vector3; heading: number }[] = [], deep = (BENCH.to - BENCH.from) / BENCH.rows;
-  for (const side of [-1, 1]) for (let row = 1; row < 10; row++) {
+  for (const side of [-1, 1]) for (let row = 3; row < 12; row++) {
     const far = BENCH.from + deep * row - BENCH.lip + 0.2, y = BENCH.foot + (BENCH.climb * (row + 1)) / BENCH.rows;
     let along = SIDES[0] + random() * 14;
     while (along < SIDES[1]) {
