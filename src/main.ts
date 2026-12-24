@@ -45,7 +45,7 @@ import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import type { CrownPart } from './world/crown';
 import { HEED } from './world/folk';
-import { CLOSE, CLOSE_REACH } from './world/closeRock';
+import { CLOSE, setCloseRock } from './world/closeRock';
 import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -112,6 +112,7 @@ async function main(): Promise<void> {
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
     setGrass(s.quality);
+    setCloseRock(s.quality);
     EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
   };
   const resize = () => {
@@ -576,8 +577,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     HEED.raid = !!story && !!stage!.raid;
     HEED.talk = story ? stage!.performance.heard : undefined;
     FILM.talk = !!HEED.talk;
-    CLOSE.share = HEED.talk ? 0.35 : 1;
-    CLOSE.reach.value = HEED.talk ? 55 : CLOSE_REACH;
+    CLOSE.attend(FILM.talk);
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9 * vael.bulk, height: 0 };

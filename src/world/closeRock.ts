@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
+import { ROCK, type Quality, type RockDetail } from '../core/settings';
 import { THRIFT } from './thrift';
 import { Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
@@ -15,18 +16,24 @@ const CHIP_DEPTH = 0.34;
 export const HEIGHTS = 512;
 /** Rock is cut into cells this wide. The ones within REACH of the camera are rebuilt from finer triangles. */
 const CELL = 12;
-export const CLOSE_REACH = 125;
-/** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
-const EDGES = [0.2, 0.45, 1, 1.9] as const, HAND_OVER = [3.5, 22, 52] as const;
+/** How finely all this is done, by the player's setting. */
+let detail: RockDetail = ROCK.balanced;
+export function setCloseRock(quality: Quality): void {
+  detail = ROCK[quality];
+}
 /** share: less than 1 lets coarser rock take over sooner, while people fill the picture. reach: metres to which rock is rebuilt at all. */
-export const CLOSE = { share: 1, reach: uniform(CLOSE_REACH) };
-/** Room for this many corners in all, and at most this many in one cell. An arm's length from a wall, stones of half a metre are flat faces that fill the
- * picture, so the cells right beside the camera get more. */
-const ROOM = 108_000, CELL_ROOM = [7000, 2600, 2600, 2600] as const;
+export const CLOSE = {
+  share: 1, reach: uniform(ROCK.balanced.reach),
+  /** Set once per picture. talk: people fill the picture. */
+  attend(talk: boolean): void {
+    this.share = talk ? 0.35 : 1;
+    this.reach.value = talk ? 55 : detail.reach;
+  },
+};
+/** Milliseconds that a picture may take after a cut, when nobody sees that it stalls. */
+const CUT = 450;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
-/** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
-const PATIENCE = 2;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
 /** Coarse triangles with longer edges than this are cut into pieces, which are sorted into cells one by one: a cliff has triangles of thirty metres, and
@@ -152,8 +159,10 @@ function lean(out: Float32Array, a: number, b: number, c: number): void {
 export class CloseRock extends THREE.Group {
   private readonly rocks: Rock[] = [];
   private readonly formations: Formation[] = [];
-  private readonly buffer = new THREE.InterleavedBuffer(new Float32Array(ROOM * STRIDE), STRIDE).setUsage(THREE.DynamicDrawUsage);
-  private readonly space = new Space(ROOM);
+  private buffer!: THREE.InterleavedBuffer;
+  private space!: Space;
+  /** The setting that there is room for now. */
+  private made?: RockDetail;
   private readonly shown = new Set<Cell>();
   private readonly at = new THREE.Vector3(Infinity, 0, 0);
   private busy = true;
@@ -168,11 +177,6 @@ export class CloseRock extends THREE.Group {
     super();
     for (const rock of lods) {
       const source = (rock.children[0] as THREE.InstancedMesh).geometry, geometry = new THREE.BufferGeometry();
-      let offset = 0;
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1], ['lay', 3]] as const) {
-        geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, size, offset));
-        offset += size;
-      }
       const index = new THREE.BufferAttribute(new Uint32Array(3), 1);
       geometry.setIndex(index);
       geometry.setDrawRange(0, 0);
@@ -184,9 +188,32 @@ export class CloseRock extends THREE.Group {
       this.formations.push(formation);
       for (const instance of rock.instances) this.rocks.push({ formation, instance, relief: 1 });
     }
+    this.makeRoom();
+  }
+
+  /** Begin with an empty buffer, as large as the setting wants it. */
+  private makeRoom(): void {
+    this.made = detail;
+    this.job = undefined;
+    for (const cell of this.shown) cell.start = cell.level = -1;
+    this.shown.clear();
+    this.space = new Space(detail.room);
+    this.buffer = new THREE.InterleavedBuffer(new Float32Array(detail.room * STRIDE), STRIDE).setUsage(THREE.DynamicDrawUsage);
+    for (const formation of this.formations) {
+      formation.cells.clear();
+      formation.changed = true;
+      formation.geometry.dispose();
+      let offset = 0;
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1], ['lay', 3]] as const) {
+        formation.geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, size, offset));
+        offset += size;
+      }
+    }
+    this.at.set(Infinity, 0, 0);
   }
 
   update(camera: THREE.Camera): void {
+    if (this.made !== detail) this.makeRoom();
     this.gather(camera.position);
     this.look(camera);
     for (const formation of this.formations) {
@@ -215,8 +242,8 @@ export class CloseRock extends THREE.Group {
     const share = THRIFT.share * CLOSE.share;
     if (moved < 1.5 && !this.busy && Math.abs(share - this.share) < 0.12) return;
     this.share = share;
-    // After a cut to another place everything is built at once
-    const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
+    // After a cut to another place as much as possible is built at once, the nearest first. The rest follows as usual
+    const until = performance.now() + (moved > 40 ? CUT : detail.patience);
     this.at.copy(eye);
     this.busy = false;
     if (this.job && this.goOn(until) === 'later') return;
@@ -251,7 +278,7 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) if (!wanted.has(cell)) this.drop(cell);
     for (const { cell, far } of near) {
       // A little give, so that hovering at the border does not rebuild it over and over
-      const inside = (k: 0 | 1 | 2) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? (k ? 5 : 1.5) : 0);
+      const inside = (k: 0 | 1 | 2) => far < detail.handOver[k] * this.share + (cell.level >= 0 && cell.level <= k ? (k ? 5 : 1.5) : 0);
       const level = inside(0) ? 0 : inside(1) ? 1 : inside(2) ? 2 : 3;
       if (cell.level === level) continue;
       if (performance.now() > until) {
@@ -333,7 +360,7 @@ export class CloseRock extends THREE.Group {
       cell.facing = { axis, stray: least <= 0 ? 1 : Math.sqrt(1 - least * least) };
     }
     // Edges are cut into halves, quarters and so on by their length alone, so neighbours always agree along the one they share
-    let edge: number = EDGES[level]!;
+    let edge: number = detail.edges[level]!;
     const steps = (length: number) => 2 ** Math.min(Math.max(Math.ceil(Math.log2(length / edge)), 0), 5);
     const plan = () => {
       corners = triangles = 0;
@@ -342,7 +369,7 @@ export class CloseRock extends THREE.Group {
         corners += ((n + 1) * (n + 2)) / 2;
         triangles += n * n;
       }
-      return corners <= CELL_ROOM[level]!;
+      return corners <= detail.cell[level]!;
     };
     while (!plan() && edge < 40) edge *= 1.4;
     const first = this.space.take(corners);
