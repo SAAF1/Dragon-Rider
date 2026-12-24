@@ -103,6 +103,35 @@ def drop_crumbs(obj, share=0.002):
         log(f"left out {len(np.unique(bit[crumb]))} loose bits, {crumb.sum()} triangles")
 
 
+def drop_lining(obj):
+    """TRELLIS.2 makes hollow models with an inner wall. Remove what no light can reach from outside."""
+    scene, mesh = bpy.context.scene, obj.data
+    scene.render.engine, scene.cycles.device, scene.cycles.samples = "CYCLES", "CPU", 64
+    scene.world = scene.world or bpy.data.worlds.new("world")
+    scene.world.light_settings.distance = 1000
+    light = mesh.color_attributes.new("light", "FLOAT_COLOR", "CORNER")
+    mesh.color_attributes.active_color = light
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    scene.render.bake.target, scene.render.bake.use_selected_to_active = "VERTEX_COLORS", False
+    bpy.ops.object.bake(type="AO")
+    scene.render.bake.target = "IMAGE_TEXTURES"
+    lit = np.empty(len(mesh.loops) * 4, np.float32)
+    light.data.foreach_get("color", lit)
+    mesh.color_attributes.remove(light)
+    _, f = build.arrays(obj)
+    first, index = welded(*build.arrays(obj))
+    inside = tidy(lit.reshape(-1, 3, 4)[..., 0].mean(1) < 0.012, index[f])
+    work = bmesh.new()
+    work.from_mesh(mesh)
+    work.faces.ensure_lookup_table()
+    bmesh.ops.delete(work, geom=[work.faces[i] for i in np.flatnonzero(inside)], context="FACES")
+    work.to_mesh(mesh)
+    work.free()
+    log(f"removed the inner wall, {inside.mean():.0%} of the triangles")
+
+
 def scatter(v, f, count, seed=0):
     """Random points spread evenly over a surface: triangle, corner shares, position and facing."""
     a, b, c = v[f].transpose(1, 0, 2)
@@ -285,15 +314,55 @@ def bake(sculpt, low, size, folder, name):
     out = {}
     for kind, samples, extra in (("DIFFUSE", 2, {"pass_filter": {"COLOR"}}), ("ROUGHNESS", 2, {}), ("NORMAL", 4, {}), ("AO", 24, {})):
         scene.cycles.samples = samples
-        image = bpy.data.images.new(kind, size, size, float_buffer=False)
+        image = bpy.data.images.new(kind, size, size, alpha=True, float_buffer=False)
+        image.generated_color = (0, 0, 0, 0)
         image.colorspace_settings.name = "sRGB" if kind == "DIFFUSE" else "Non-Color"
         node.image = image
         bpy.ops.object.bake(type=kind, **extra)
         pixels = np.empty(size * size * 4, np.float32)
         image.pixels.foreach_get(pixels)
         out[kind] = pixels.reshape(size, size, 4)[..., :3]
+        out["seen"] = pixels.reshape(size, size, 4)[..., 3] > 0.5
         log(f"baked {kind.lower()}")
     return out
+
+
+def vertex_colours(obj):
+    """The sculpt's own colour at each vertex, in the texture's sRGB values."""
+    mesh = obj.data
+    uv = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers.active.data.foreach_get("uv", uv)
+    at = np.empty(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", at)
+    node = next(n for n in mesh.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and n.image.colorspace_settings.name == "sRGB")
+    wide, high = node.image.size
+    pixels = np.empty(wide * high * 4, np.float32)
+    node.image.pixels.foreach_get(pixels)
+    x, y = (np.clip((uv.reshape(-1, 2) % 1 * [wide, high]).astype(int), 0, [wide - 1, high - 1])).T
+    out = np.zeros((len(mesh.vertices), 3), np.float32)
+    out[at] = pixels.reshape(high, wide, 4)[y, x, :3]
+    return out
+
+
+def patch(baked, uv, f, v, points, colours):
+    """Where the two surfaces are too far apart for the bake, take the colour of the nearest bit of sculpt and leave the surface smooth."""
+    covering, corner = skin.rasterise(uv, len(baked["seen"]))
+    lost = (covering >= 0) & ~baked["seen"]
+    log(f"{lost.sum() / (covering >= 0).sum():.1%} of the skin was missed by the bake")
+    if lost.any():
+        known = (covering >= 0) & baked["seen"]
+        share = np.c_[1 - corner[lost].sum(1), corner[lost]]
+        where = (v[f[covering[lost]]] * share[..., None]).sum(1)
+        far, near = cKDTree(points).query(where, k=6)
+        weight = 1 / (far + 1e-3)
+        fill = (colours[near] * weight[..., None]).sum(1) / weight.sum(1, keepdims=True)
+        for kind in ("ROUGHNESS", "AO"):
+            baked[kind], = skin.fill_gaps([baked[kind]], known)
+        baked["DIFFUSE"][lost] = fill
+        baked["NORMAL"][lost] = 0.5, 0.5, 1
+    for kind in ("DIFFUSE", "NORMAL", "ROUGHNESS", "AO"):
+        baked[kind], = skin.fill_gaps([baked[kind]], covering >= 0)
+    return baked
 
 
 def thickness(v, f, points, normals):
@@ -348,6 +417,7 @@ def main(name, path):
 
     # Find the skeleton
     sculpt = load(path)
+    drop_lining(sculpt)
     drop_crumbs(sculpt)
     v, f = build.arrays(sculpt)
     log(f"sculpt has {len(f)} triangles")
@@ -358,6 +428,7 @@ def main(name, path):
     wv, wf = v[first], index[f]
     fit, extra = fitted(rig, data, wv, wf, marks)
     wn = build.vertex_normals(wv, wf)
+    colours = vertex_colours(sculpt)[first]
     col = rig.column
     w = fit.carry(wv, wn, wf, fit.w)
     for lid in ("eyelid_L", "eyelid_R"):  # sculpted lids are part of the head
@@ -413,7 +484,7 @@ def main(name, path):
         low.data.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.ravel())
         low.data.polygons.foreach_set("use_smooth", np.ones(len(pf), bool))
         low.data.normals_split_custom_set_from_vertices(hn[used].tolist())
-        baked = bake(sculpt, low, size if slot == 0 else 2048, folder, name)
+        baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours)
         bpy.data.objects.remove(low)
         maps.append(paint(baked, uv, pf, deep[used], slot, folder))
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
