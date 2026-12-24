@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import { written, type CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { ANOTHER_TRY, ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
 import { chain, curve } from '../play/rail';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
@@ -57,7 +57,7 @@ const a2_first_catch: Scene<Stage> = {
     w.clear('world');
     w.egg.visible = false;
     w.timber = true;
-    w.blowUp(WAY_HOME);
+    w.blowUp(ANOTHER_TRY);
     w.shoal.begin(FISHING);
     w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
@@ -83,7 +83,8 @@ const a2_first_catch: Scene<Stage> = {
     },
     {
       say: ['dialogue.a2_first_catch.04_kael'],
-      enter: () => audio.stage = 'hatchling',
+      // The wind comes up from under the cliff as soon as there is something to carry
+      enter(w) { audio.stage = 'hatchling'; w.blowUp(WAY_HOME); },
       goal: () => door,
       hint: (w) => (w.near(door, 60) ? { text: 'hud.land_prompt', keys: KEYS.flare } : undefined),
       until: (w) => w.near(door, w.hero.mode === 'walk' ? 14 : 7),
