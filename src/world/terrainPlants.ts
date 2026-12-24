@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
   texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
@@ -117,7 +117,7 @@ export class PlantCards extends THREE.Group {
     material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 5).mul(0.045).mul(LIGHT.sunShare(positionWorld));
+    const through = max(dot(normalWorld, SUN.direction).negate(), 0).mul(0.1).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.15)).mul(LIGHT.sunShare(positionWorld));
     // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
     const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
     material.emissiveNode = leaf.mul(vec3(0.95, 1.1, 0.5)).mul(SUN.colour).mul(through).add(glow);

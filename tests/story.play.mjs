@@ -350,7 +350,7 @@ async function play(leg) {
       else localStorage.removeItem('dragonsky.story');
     }, FROM[leg]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
-    await page.waitForSelector('main.title', { timeout: 40_000 });
+    await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];

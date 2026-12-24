@@ -101,7 +101,7 @@ export class CloudField {
     let bulge = puff.mul(0.55).add(wisp.mul(0.45)).toVar() as unknown as Float;
     if (away) {
       const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(67, 58, 67)), int(0)).g;
-      bulge = bulge.add(curl.sub(0.6).mul(smoothstep(3600, 250, away)).mul(0.5)) as Float;
+      bulge = bulge.add(curl.sub(0.6).mul(smoothstep(3600, 250, away)).mul(0.38)) as Float;
     }
     // Neither floor nor top is level: they hang and heap by as much as the billows do
     const level = height.add(bulge.sub(0.6).mul(150)).div(tall);
@@ -115,12 +115,12 @@ export class CloudField {
   distant(p: Vec3): Float {
     const drift = p.add(this.wind);
     const broad = this.sample(vec3(drift.x.div(21000), 0.13, drift.z.div(21000)) as Vec3).r;
-    const head = this.sample(vec3(drift.x.div(6200), p.y.div(5200), drift.z.div(6200)) as Vec3).r, knob = this.sample(drift.div(vec3(2100, 1500, 2100)) as Vec3).g;
-    const tall = smoothstep(0.35, 0.9, broad).mul(1150).add(170);
+    const head = this.sample(vec3(drift.x.div(3300), p.y.div(2600), drift.z.div(3300)) as Vec3).r, knob = this.sample(drift.div(vec3(1500, 1100, 1500)) as Vec3).g;
+    const tall = smoothstep(0.35, 0.9, broad).mul(900).add(150);
     const level = p.y.sub(480).div(tall);
     const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.35, level));
-    const cover = clamp(this.cover.mul(0.5).add(broad.mul(0.5)).add(0.12), 0, 0.9);
-    return clamp(head.mul(0.68).add(knob.mul(0.32)).mul(profile).sub(cover.oneMinus()).mul(4.5), 0, 1) as Float;
+    const cover = clamp(this.cover.mul(0.5).add(broad.mul(0.42)).add(0.05), 0, 0.82);
+    return clamp(head.mul(0.68).add(knob.mul(0.32)).mul(profile).sub(cover.oneMinus()).mul(5.5), 0, 1) as Float;
   }
 
   /** The same for the high deck, which has no holes for anyone to fly through. In a storm it winds itself round the crown. fine: with its small billows. */

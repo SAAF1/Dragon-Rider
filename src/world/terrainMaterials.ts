@@ -115,8 +115,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
   // Moss sits on every little shelf that rain reaches, far more of it on some faces than on others
   const shelf = shape.y.mul(0.95).add(massif.push.y.mul(0.55)).add(broadNormal.push.y.mul(0.55)).add(chunks.push.y.mul(beside).mul(0.6));
-  const shelfMoss = smoothstep(0.3, 0.62, shelf.add(drift.sub(0.52).mul(1.1)).add(fine.value.b.sub(0.5).mul(0.3))).mul(0.82);
-  stone = mix(stone, color(0x4f5a22).mul(speckle.mul(0.8).add(0.3)), shelfMoss);
+  const shelfMoss = smoothstep(0.3, 0.62, shelf.add(drift.sub(0.52).mul(1.1)).add(fine.value.b.sub(0.5).mul(0.3)));
 
   // Wet at the waterline and wherever a waterfall passes.
   const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
@@ -133,7 +132,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
-  const mossShare = breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a);
+  const mossShare = max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9));
   const soilShare = breaks(smoothstep(0.35, 0.8, hold), soil.a);
   const turfShare = breaks(swardShare(hold), sward.a);
   // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
@@ -176,7 +175,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
   // The moss that glows sits deep in the cracks of the grottos. The stone round it only catches some of its light
-  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(pow(grotto, 1.5)).mul(2.6);
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(ground.mul(pow(grotto, 2)).mul(2.2).add(lodes));
+  const deep = smoothstep(0.85, 0.35, bake.a).mul(pow(grotto, 1.5)).toVar();
+  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.5), float(2.4), afar));
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(1.3).add(lodes));
   return material;
 }
