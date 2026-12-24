@@ -30,7 +30,7 @@ export const HAIR: Loose = {
 };
 export const SCARF: Loose = {
   roots: [{ at: [-0.030, 1.452, -0.108], way: [-0.1, -0.35, -0.9] }, { at: [0.034, 1.458, -0.108], way: [0.1, -0.3, -0.9] }],
-  length: 0.46, ribbons: 1, width: [1, 1], drag: 6, flutter: 0.75, colour: 0x3a1d16,
+  length: 0.46, ribbons: 1, width: [1, 1], drag: 6, flutter: 0.75, colour: 0x6b3529,
 };
 
 const [flow, push, along, side, tip, home, other] = Array.from({ length: 7 }, () => new THREE.Vector3());

@@ -53,6 +53,8 @@ const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
 
+/** Middle of the fish from the middle of the palm, in metres: away from the palm, towards the thumb, towards the fingertips. */
+const FISH_IN_HAND = { x: 0.034, y: 0, z: 0.075 };
 /** Metres that the hook flies from the glider to a fish. */
 const REACH = 17;
 
@@ -345,6 +347,14 @@ export class Stage {
   /** Kael's open hand. */
   palm(): THREE.Vector3 {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
+  }
+
+  /** Lay the fish across Kael's palm, its head past the fingertips. */
+  offerFish(): void {
+    const hand = this.hero.figure.socket('hand_R');
+    hand.getWorldQuaternion(this.fish.quaternion);
+    this.fish.rotateZ(-0.7); // propped up by the thumb, so that its flank shows
+    this.fishAt = hand.localToWorld((this.fishAt ?? new THREE.Vector3()).set(FISH_IN_HAND.x, FISH_IN_HAND.y, FISH_IN_HAND.z));
   }
 
   /** The egg is an egg no longer. */
