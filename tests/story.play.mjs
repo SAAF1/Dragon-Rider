@@ -526,12 +526,16 @@ async function play(leg) {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     }
   }, n);
+  /** Show or hide the interface. */
+  const seen = (on) => page.evaluate((hide) => document.body.classList.toggle('unseen', hide), !on);
   const picture = async (name) => {
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);
     await pace(0, 1e9);
+    await seen(true);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
+    await seen(false);
     await page.setViewportSize(SMALL);
     await pace(0, 1e9);
   };
@@ -551,11 +555,15 @@ async function play(leg) {
       else localStorage.removeItem('dragonsky.story');
     }, [FROM[leg], HAS[leg] ?? {}]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+    // While a picture takes seconds to draw in software, Chrome piles up a frame for every change of the interface, until all memory is
+    // full. So it stays hidden but for the pictures, and nothing in it moves by itself
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important } .unseen #ui { display: none !important }' });
     await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];
     await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), start);
+    await seen(false);
     await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
     // The software renderer builds every shader on the first few frames
     await pace(0, 1);
