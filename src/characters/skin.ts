@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
-  BRDF_Lambert, diffuseColor, frontFacing, mix, normalMap, normalView, normalViewGeometry, saturate, select, smoothstep, texture, uv, vec2, vec3,
+  BRDF_Lambert, diffuseColor, frontFacing, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, saturate, select, smoothstep, texture, uv, vec2, vec3,
 } from 'three/tsl';
+import { AIR } from '../light/worldField';
 
 /**
  * The look of people: skin that light sinks into, and leather with a grain finer than the baked textures can hold.
@@ -111,8 +112,13 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
   const cloth = skin.oneMinus().mul(smoothstep(0.2, 0.38, smoothness)); // no grain on glass and eyes
   const bent = relief.xy.add(pebbles.xy.mul(2).sub(1).mul(cloth).mul(0.55)).add(pores.xy.mul(2).sub(1).mul(skin).mul(0.42));
   material.normalNode = normalMap(vec3(bent, relief.z).normalize().mul(0.5).add(0.5), vec2(1, 1));
-  material.colorNode = texture(source.map!).rgb.mul(select(frontFacing, 1, 0.22)).mul(mix(1, pores.b.mul(0.16).add(0.86), skin));
+  // Rain darkens leather as it soaks in, and leaves a film on both that shines
+  const open = texture(source.aoMap ?? source.roughnessMap!).r as unknown as THREE.Node<'float'>;
+  const wet = AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open);
+  const inside = select(frontFacing, 1, 0.22);
+  material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus());
   // Creases between the pebbles hold dirt and do not shine
-  material.roughnessNode = select(frontFacing, saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)).add(pores.b.oneMinus().mul(0.3).mul(skin))), 1);
+  const dry = saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)).add(pores.b.oneMinus().mul(0.3).mul(skin)));
+  material.roughnessNode = select(frontFacing, dry.mul(wet.mul(mix(0.5, 0.38, skin)).oneMinus()), 1);
   return material;
 }

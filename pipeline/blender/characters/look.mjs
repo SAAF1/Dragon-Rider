@@ -2,6 +2,7 @@
  * Pictures of a character in the game's own renderer, to judge its look and every clip.
  *
  *   node pipeline/blender/characters/look.mjs kael face            close-ups
+ *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,8 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2);
+const gpu = process.argv.includes('--webgpu');
+const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
 const file = readFileSync(`${ROOT}assets/processed/${name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
 const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${name}_rig`).extras.clips);
@@ -36,12 +38,17 @@ if (kind === 'clips') {
     ? [[1.4, 0.95, 2.3], [2.6, 1.0, 1.4], [0, 1.0, 2.6]].map((from) => ({ from, at: [0, 0.95, 0.45], lens: 24 }))
     : [[0.72, 1.58, 1.6], [0, 1.57, 1.75], [-1.35, 1.57, 1.0]].map((from) => ({ from, at: eye, lens: 14 }));
   views.push(...(animal
-    ? [{ from: [3.8, 1.3, 1.2], at: [0, 0.6, 0], lens: 30 }, { from: [-2.4, 1.5, -3], at: [0, 0.6, 0], lens: 30 }, { from: [2.6, 1.0, 1.8], at: [0, 0.8, 0.3], lens: 28, light: 'dusk' }]
-    : [{ from: [1.5, 1.35, 3.5], at: [0, 0.86, 0], lens: 28 }, { from: [-1.6, 1.4, -3.4], at: [0, 0.86, 0], lens: 28 }, { from: [0.72, 1.58, 1.6], at: eye, lens: 16, light: 'dusk' }]));
+    ? [{ from: [3.8, 1.3, 1.2], at: [0, 0.6, 0], lens: 30 }, { from: [-2.4, 1.5, -3], at: [0, 0.6, 0], lens: 30 }, { from: [2.6, 1.0, 1.8], at: [0, 0.8, 0.3], lens: 28, light: 'behind' }]
+    : [{ from: [1.5, 1.35, 3.5], at: [0, 0.86, 0], lens: 28 }, { from: [-1.6, 1.4, -3.4], at: [0, 0.86, 0], lens: 28 }, { from: [0.72, 1.58, 1.6], at: eye, lens: 16, light: 'behind' }]));
 } else if (kind === 'portrait') { // from where the reference picture was taken, to lay beside it, and closer
   columns = 2;
   [width, height] = [1000, 1000];
   views = [{ from: [0.3424, 1.5382, 0.821], at: [-0.0425, 1.4976, -0.1011], lens: 32.3 }, { from: [0.32, 1.565, 0.72], at: [0.0, 1.53, 0.07], lens: 14.5 }];
+} else if (kind === 'light') { // the same view in every light of the game
+  columns = 3;
+  [width, height] = [640, 640];
+  const near = animal ? [[2.2, 1.1, 2.6], [0, 0.95, 0.35], 26] : [[0.62, 1.6, 1.5], [0, 1.53, 0.03], 17], whole = animal ? [[3.8, 1.3, 2.2], [0, 0.6, 0], 30] : [[1.5, 1.35, 3.5], [0, 0.86, 0], 28];
+  views = [near, whole].flatMap(([from, at, lens]) => ['noon', 'gold', 'storm'].map((light) => ({ from, at, lens, light })));
 } else if (kind === 'levels') {
   columns = 3;
   [width, height] = [500, 640];
@@ -49,15 +56,15 @@ if (kind === 'clips') {
 }
 const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'] : [])] });
 const page = await browser.newPage({ viewport: { width: width * columns, height: height * Math.ceil(views.length / columns) } });
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
-await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html`);
+await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
 await page.waitForFunction(() => window.drawViews, null, { timeout: 60_000 });
 await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
-const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}.jpg`;
+const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;
 writeFileSync(out, await page.screenshot({ type: 'jpeg', quality: 90 }));
 console.log(out);
 await browser.close();
