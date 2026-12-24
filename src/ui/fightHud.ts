@@ -18,9 +18,9 @@ const point = new THREE.Vector3();
 class RivalMark {
   readonly node: HTMLElement;
   private readonly fade: Fade;
-  private readonly dot = new Fade(svg('-10 -10 20 20', 'dot', { d: 'M0 -7L7 0L0 7L-7 0Z' }), true);
+  private readonly dot = new Fade(svg('-10 -10 20 20', 'dot', { d: 'M-8 -6H8L0 8Z' }), true);
   private readonly arrow = new Fade(svg('-10 -10 20 20', 'pointer', { d: 'M0 -8L6 5L0 2L-6 5Z' }));
-  private readonly angry = new Fade(svg('-20 -20 40 40', 'angry', { d: 'M0 -13L13 0L0 13L-13 0Z' }));
+  private readonly angry = new Fade(svg('-20 -20 40 40', 'angry', { d: 'M-15 -11H15L0 15Z' }));
   private readonly aim: Fade;
   private readonly lock = new Fade(svg('-50 -50 100 100', 'lock', { d: 'M-34 -20V-34H-20M20 -34H34V-20M34 20V34H20M-20 34H-34V20' }));
   private readonly strength = new Meter('foe', 'combat.enemy_crimson_drake');
@@ -28,7 +28,7 @@ class RivalMark {
   readonly seen: Seen = nowhere();
 
   constructor() {
-    this.aim = new Fade(el('div', 'aim', undefined, svg('-50 -50 100 100', 'reticle', { d: 'M0 -17L17 0L0 17L-17 0ZM-3 0H3M0 -3V3' }) as Element as HTMLElement, this.strength.node));
+    this.aim = new Fade(el('div', 'aim', undefined, svg('-50 -50 100 100', 'reticle', { d: 'M0 -16A16 16 0 1 1 0 16A16 16 0 1 1 0 -16ZM-4 0H4M0 -4V4' }) as Element as HTMLElement, this.strength.node));
     this.node = el('div', 'rival', undefined, ...[this.dot, this.arrow, this.angry, this.lock, this.aim].map(({ node }) => node as HTMLElement));
     this.fade = new Fade(this.node);
   }

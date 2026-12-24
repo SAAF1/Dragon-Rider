@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { Contest } from './clash';
 import { audio } from '../audio';
+import { Actor } from '../characters/actor';
+import { Figure } from '../characters/figure';
 import { Rider } from '../characters/rider';
 import type { Skirmish } from '../combat/skirmish';
 import { Tyrant } from '../combat/tyrant';
@@ -11,6 +13,7 @@ import { idlePilot, wrap, type Pilot, type Vec3 } from '../physics/flightModel';
 import type { Air, Jet } from '../physics/wind';
 import { MAELSTROM } from '../rendering/clouds';
 import type { Beacon } from '../world/crown';
+import { LAMPS } from '../world/lamps';
 import { Puppet } from '../dragon/puppet';
 import type { Spire } from './spire';
 import type { Stage } from './stage';
@@ -54,6 +57,8 @@ export class StormStage {
   lit = 0;
   /** 0..1: how hard the gale throws a dragon about. */
   gale = 1;
+  /** The storm lets nobody sink out of it. Only for scenes that stay up at the crown: anywhere else this air would blow Vael up into the sky. */
+  carries = true;
   /** Slows down everything but the player's own clock. */
   pace = 1;
   /** Seconds between strokes of lightning, on average. 0 for none. */
@@ -112,6 +117,44 @@ export class StormStage {
     this.rents = [{ at: MAELSTROM, goal: 0, wide: EYE_WIDE, pace: 0.16 }, ...this.beacons.map((b) => ({ at: [b.mouth.x, b.mouth.z] as const, goal: 0, wide: RENT, pace: 0.2 }))];
   }
 
+  /** Soren on the court of the Ring, who watches from afar and speaks. light: what he sees shines back from his face. */
+  soren?: Actor | undefined;
+  private master?: Promise<Actor | undefined>;
+  private readonly shine = { at: new THREE.Vector3(), colour: GOLDEN, strength: 0 };
+
+  callSoren(): Promise<Actor | undefined> {
+    return this.master ??= (async () => {
+      const figure = await Figure.load('soren'), { stage } = this;
+      if (!figure) return undefined;
+      const soren = new Actor(figure, (p) => stage.ground(p).y);
+      this.object.add(figure.object);
+      return this.soren = soren;
+    })();
+  }
+
+  /** Let Soren stand at a place and look at something far away. */
+  post(at: THREE.Vector3, sees: THREE.Vector3, colour = GOLDEN, strength = 1.5): Actor | undefined {
+    const { soren } = this, heading = Math.atan2(sees.x - at.x, sees.z - at.z);
+    if (!soren) return undefined;
+    soren.put(at, heading, 'idle');
+    soren.gaze.at = sees;
+    this.shine.at.set(at.x + Math.sin(heading + 0.7) * 1.9, at.y + 2.1, at.z + Math.cos(heading + 0.7) * 1.9);
+    this.shine.colour = colour;
+    this.shine.strength = strength;
+    return soren;
+  }
+
+  private speaks(dt: number, time: number): void {
+    const { soren, stage } = this, { talk } = stage.hud;
+    if (!soren?.figure.object.visible) return;
+    const { cue, line } = talk, own = cue?.who === 'soren';
+    soren.speaking = own && !!line && line.voice !== 'whisper';
+    soren.acting.speaking = own ? talk.loud : 0;
+    soren.acting.line = own && line ? { text: line.text, seconds: line.spoken, at: talk.t } : undefined;
+    if (own) { soren.acting.mood = cue.mood; soren.acting.strength = cue.strength; }
+    soren.update(dt, time);
+  }
+
   /** Astrid on her bronze Cinder-Blood. Fetched when a scene first asks for her. */
   callAstrid(): Promise<Puppet> {
     return this.friend ??= (async () => {
@@ -163,6 +206,7 @@ export class StormStage {
     this.night.open.value = lit >= 3 ? 1 : 0;
     this.roads.show(this.jets);
     this.gale = 1;
+    this.carries = true;
     this.pace = 1;
     this.strikes = 3.2;
     this.breeze = undefined;
@@ -175,6 +219,7 @@ export class StormStage {
     this.rents[0]!.wide = EYE_WIDE;
     this.tyrant?.dragon.hide();
     this.welcome(false);
+    this.soren?.hide();
     this.skirmish.bench();
     this.marks.length = 0;
   }
@@ -225,6 +270,11 @@ export class StormStage {
     this.filmed = 0;
   }
 
+  /** Back to the player's own view at once. */
+  cut(): void {
+    this.shot = undefined;
+  }
+
   get filming(): boolean {
     return !!this.shot;
   }
@@ -236,7 +286,7 @@ export class StormStage {
     wind.x += (5 + 8 * n(0.7, 1)) * a + this.shear.x;
     wind.y += 7 * n(0.9, 4) * a + this.shear.y;
     wind.z += (2 + 8 * n(0.8, 8)) * a + this.shear.z;
-    if (p.y < LOWEST) wind.y += Math.min((LOWEST - p.y) / 9, 26);
+    if (this.carries && p.y < LOWEST) wind.y += Math.min((LOWEST - p.y) / 9, 26);
     this.breeze?.(p, air);
   }
 
@@ -333,6 +383,7 @@ export class StormStage {
       this.throwAbout(dt);
     }
     this.fall(dt, time);
+    this.speaks(dt, time);
     if (this.heart && (this.pulse -= dt) < 0) {
       // A tree of light in the middle of the eye
       this.pulse = chance(0.05, 0.16);
@@ -396,12 +447,24 @@ export class StormStage {
     audio.play('wing_flare', stage.hero.position, { speed: 0.6, gain: 1.1 });
   }
 
+  /** On up (1) or down (-1) from a place until there is cloud, or as far as a height. */
+  private toCloud(at: THREE.Vector3, way: 1 | -1, last: number): void {
+    const { clouds } = this.stage.parts;
+    for (let k = 0; k < 16 && (last - at.y) * way > 0 && clouds.thicknessAt(at) < 0.25; k++) at.y += way * Math.min(120, Math.abs(last - at.y));
+  }
+
   /** A stroke somewhere in the cloud wall round the player: some only light the cloud from inside, others are seen. at: strike a certain place instead. */
   thunder(at?: THREE.Vector3): void {
     const { stage, skirmish } = this, p = stage.parts.camera.position, ahead = stage.facing + chance(-1.25, 1.25), far = chance(420, 1300);
     if (at) v.copy(at);
     else v.set(p.x + Math.sin(ahead) * far, p.y + chance(-320, -60), p.z + Math.cos(ahead) * far);
+    // One in three goes to a dark tower, if one stands before the player
+    const tower = at || Math.random() > 0.33 ? undefined : this.beacons.find((b) => !b.lit && Math.abs(wrap(Math.atan2(b.mouth.x - p.x, b.mouth.z - p.z) - this.stage.facing)) < 0.9 && b.mouth.distanceTo(p) < 1900 && b.mouth.distanceTo(p) > 260);
+    if (tower) v.copy(tower.mouth);
     w.set(v.x + chance(-190, 190), v.y + chance(330, 560), v.z + chance(-190, 190));
+    // It leaves a cloud, and ends in a cloud, on a tower or on the sea: never in empty air
+    this.toCloud(w, 1, 2900);
+    if (!tower && !at) this.toCloud(v, -1, 4);
     const away = v.distanceTo(p);
     // The eye is used to the dark: a little light is much
     summon(w, v, stage.time, clamp(away / 110, 1, 9) * 0.28, clamp(away * 0.24, 40, 190));
@@ -416,7 +479,7 @@ export class StormStage {
   /** The picture's part: film shots go over whatever camera the game has set. */
   draw(camera: THREE.PerspectiveCamera, time: number, dt: number): void {
     // Nobody waves when nobody sees it: their shadows would be drawn all the same
-    if (this.welcomes) this.stage.crowdSeen(camera, 150);
+    if (this.welcomes) this.stage.crowdSeen(camera, 260);
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i]!;
       if ((b.in -= dt) > 0) continue;
@@ -427,6 +490,10 @@ export class StormStage {
     if (!this.stage.ride && this.lone.dragon.object.visible) this.lone.draw(camera, time);
     this.night.update(camera.position, time);
     if (this.astrid?.dragon.object.visible) this.astrid.draw(camera, time);
+    if (this.soren?.figure.object.visible) {
+      this.soren.figure.choose(camera);
+      LAMPS.shine(this.shine.at, this.shine.colour, this.shine.strength);
+    }
     if (this.tyrant?.dragon.object.visible) this.tyrant.dragon.update(camera, time);
   }
 
@@ -463,6 +530,7 @@ export class StormStage {
     this.night.open.value = 0;
     this.shot = undefined;
     this.astrid?.dragon.hide();
+    this.soren?.hide();
     this.tyrant?.dragon.hide();
     this.acting = false;
     this.spire?.dispose();
