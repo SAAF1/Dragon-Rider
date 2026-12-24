@@ -372,3 +372,4 @@ Until these are written, the game leaves the words out (the sliders have icons, 
 | `ui.credits.fonts` | Credits heading over the typefaces | 24 | `OPEN` |
 | `ui.credits.tools` | Credits heading over the software that the game is built with | 24 | `OPEN` |
 | `hud.village_lost` | Shown for three seconds in `a2_raid` when the drakes have set the decks on fire five times and the fight starts again. Same voice as `hud.spotted` | 40 | `OPEN` |
+| `hud.hurry` | Shown once, when a player has watched a scene for four seconds without being able to do anything: holding the use key (E) makes it run by faster | 40 | `OPEN` |

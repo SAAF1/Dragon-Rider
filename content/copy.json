@@ -181,6 +181,7 @@
     "catch_success": "PREY CAUGHT!",
     "hidden": "HIDDEN",
     "spotted": "SPOTTED BY WATCHTOWER",
+    "hurry": "[GEMINI_COPY: hold the use key to let a scene run by faster, may hold {key}; max 40 chars]",
     "village_lost": "[GEMINI_COPY: the raid is lost because the drakes burnt the village decks; max 40 chars]",
     "objective_new": "NEW OBJECTIVE",
     "checkpoint": "CHECKPOINT SAVED"

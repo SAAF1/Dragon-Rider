@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Footprint } from './terrainMeadow';
 import { THRIFT } from './thrift';
+import { facingOf, Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
@@ -24,7 +25,7 @@ const STRIDE = 15;
 const PATIENCE = 2.5;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
-interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean }
+interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing }
 interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; /** How far blocks may stand out: little on small rocks. */ relief: number }
 interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeometry; index: THREE.BufferAttribute; mesh: THREE.Mesh; cells: Set<Cell>; changed: boolean }
 export interface Near { print: Footprint; centre: THREE.Vector3; radius: number }
@@ -66,7 +67,6 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 const v = new THREE.Vector3(), q = new THREE.Vector3();
-const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), ball = new THREE.Sphere();
 
 /** Real relief for whatever rock is near the camera. Seen from afar the formations are coarse; close by, this grows blocks, ledges and cracks out of them. */
 export class CloseRock extends THREE.Group {
@@ -79,9 +79,7 @@ export class CloseRock extends THREE.Group {
   private busy = true;
   /** The part of its usual triangles that it was last built for. */
   private share = 1;
-  /** Where the camera stood and looked when what it sees was last worked out. */
-  private readonly from = new THREE.Vector3();
-  private readonly way = new THREE.Quaternion();
+  private readonly gaze = new Gaze();
   private settled = false;
   private frames = 0;
 
@@ -120,13 +118,11 @@ export class CloseRock extends THREE.Group {
 
   /** Leave out what lies outside the picture. Looks again once the camera has turned or moved a little, and leaves a margin for that. */
   private look(camera: THREE.Camera): void {
-    if (this.settled && camera.quaternion.angleTo(this.way) < 0.06 && camera.position.distanceTo(this.from) < 3) return;
+    if (!this.gaze.moved(camera) && this.settled) return;
     this.settled = true;
-    this.way.copy(camera.quaternion);
-    this.from.copy(camera.position);
-    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const cell of this.shown) {
-      const seen = frustum.intersectsSphere(ball.set(cell.centre, cell.radius + 11));
+      // Blocks stand out of the coarse face at all angles, so it must be turned well away before none of them can be seen
+      const seen = this.gaze.sees(cell.centre, cell.radius + 1.6) && !turnedAway(cell.facing, cell.centre, cell.radius + 1.6, this.gaze.eye, 0.35);
       if (seen === cell.seen) continue;
       cell.seen = seen;
       cell.rock.formation.changed = true;
@@ -337,7 +333,7 @@ function cut(rock: Rock): void {
   rock.cells = [...bins.values()].map((triangles) => {
     box.makeEmpty();
     for (const t of triangles) for (let k = 0; k < 3; k++) box.expandByPoint(v.fromArray(shell.points, shell.index[t + k]! * 3));
-    return { rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(v).length() / 2, triangles: Uint32Array.from(triangles), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true };
+    return { rock, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(v).length() / 2, triangles: Uint32Array.from(triangles), start: -1, level: -1, vertices: 0, faces: undefined, prints: undefined, seen: true, facing: facingOf(triangles, (i, out) => out.fromArray(shell.points, shell.index[i]! * 3)) };
   });
 }
 

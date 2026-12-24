@@ -29,8 +29,8 @@ export const CLEFT = GLADE.turn + Math.PI + 0.38;
 
 /** Two warm columns on the way from the deck to the ledge. Either one makes up for a clumsy start. */
 export const UPDRAFTS: readonly Thermal[] = [
-  { x: -1432, z: 560, radius: 42, low: 60, high: 420, lift: 8 },
-  { x: -1232, z: 556, radius: 40, low: 60, high: 400, lift: 6.5 },
+  { x: -1432, z: 560, radius: 42, low: 60, high: 420, lift: 12.8 },
+  { x: -1232, z: 556, radius: 40, low: 60, high: 400, lift: 10.4 },
 ];
 /** Air pushed up along the cliff below the landing, gone at its height. Not drawn: it only saves those who arrive a little low. */
 const eave = LEDGE.at(-37, 0, 27);
@@ -43,8 +43,8 @@ export const PORCH = new Site(GROTTO.at(-6.2, 0, -14.6), GLADE.turn - Math.PI);
 /** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
 export const FISHING = new THREE.Vector3(-1490, 0, 690);
 /** Away from the shoal, for whoever has come down too low and must climb for another try. */
-export const ANOTHER_TRY: readonly Thermal[] = [{ x: -1415, z: 592, radius: 42, low: -40, high: 230, lift: 10 }];
-export const WAY_HOME: readonly Thermal[] = [{ x: -1527, z: 642, radius: 66, low: -40, high: 205, lift: 15 }];
+export const ANOTHER_TRY: readonly Thermal[] = [{ x: -1415, z: 592, radius: 42, low: -40, high: 230, lift: 17 }];
+export const WAY_HOME: readonly Thermal[] = [{ x: -1527, z: 642, radius: 66, low: -40, high: 205, lift: 26 }];
 /** Three arches for the first flight, each with the heading that leads through it. */
 export const ARCHES = [
   { at: new THREE.Vector3(-1153, 150, 621), heading: 0.5 + Math.PI, radius: 44 },
@@ -52,7 +52,7 @@ export const ARCHES = [
   { at: new THREE.Vector3(670, 1165, -900), heading: -0.35 + Math.PI, radius: 48 },
 ] as const;
 /** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
-export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 34 };
+export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 95 };
 /** Over the water in front of the fishers' deck, where the raid is fought, and the two decks that the drakes dive on. */
 export const RAID_MIDDLE = new THREE.Vector3(-1400, 340, 850);
 export const RAID_DECKS = [new THREE.Vector3(-1596.5, 283.4, 524.5), new THREE.Vector3(-1610, 283.4, 517)];
@@ -62,8 +62,9 @@ export const CHASM: Jet = { from: [-1560, 95, 575], to: [-1500, 330, 720], radiu
 export const RAY_WATERS = new THREE.Vector3(-1385, 172, 760);
 const spot = (x: number, y: number, z: number) => ({ x, y, z });
 export const LAMPS: readonly Lamp[] = [
-  { at: spot(-1600.5, 286.8, 531.5), from: spot(-1545, 110, 735), to: spot(-1420, 140, 620), round: 15, phase: 0 },
-  { at: spot(-1583, 286.8, 520), from: spot(-1590, 98, 640), to: spot(-1490, 110, 560), round: 12, phase: 0.35 },
-  { at: spot(-1592, 286.8, 526), from: spot(-1400, 150, 680), to: spot(-1500, 130, 790), round: 18, phase: 0.6 },
+  // Straight home, without a look at the light, ends in it more often than not
+  { at: spot(-1600.5, 286.8, 531.5), from: spot(-1530, 125, 720), to: spot(-1450, 135, 650), round: 9, phase: 0 },
+  { at: spot(-1583, 286.8, 520), from: spot(-1590, 110, 650), to: spot(-1510, 120, 590), round: 8, phase: 0.35 },
+  { at: spot(-1592, 286.8, 526), from: spot(-1420, 150, 700), to: spot(-1470, 145, 790), round: 11, phase: 0.6 },
 ];
 export const SKIM = new THREE.Vector3(150, 12, 420);

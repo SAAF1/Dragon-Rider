@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import './ui/style.css';
 import { audio } from './audio';
 import { findFalls, VILLAGE } from './audio/places';
+import { Pace } from './core/pace';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
@@ -46,11 +47,14 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
 const ui = document.getElementById('ui')!;
+/** Pixels per point of the screen that the player's choice allows, and what the computer can keep up with. */
+let finest = 1;
+const speed = new Pace();
 
 async function main(): Promise<void> {
   const settings = loadSettings();
@@ -83,7 +87,9 @@ async function main(): Promise<void> {
 
   const applySettings = (s: Settings) => {
     document.documentElement.style.setProperty('--text', String(s.textSize));
-    renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
+    speed.reset();
+    finest = Math.min(devicePixelRatio, DPR_CAP[s.quality]);
+    renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
   };
@@ -415,7 +421,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       step: (dt) => {
         const passed = Math.min(dt, 0.1);
         clock += passed;
-        session.update(controls, settings.invertPitch, clock, passed);
+        clock += session.update(controls, settings.invertPitch, clock, passed);
       },
       end: () => session.dispose(),
     };
@@ -463,8 +469,8 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     }
   };
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
-  if (params.has('probe')) window.__ADVANCE__ = (steps) => {
-    for (let i = 0; i < steps; i++) advance(1 / 20);
+  if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
+    for (let i = 0; i < steps; i++) advance(dt);
     return window.__STORY__?.();
   };
   if (params.has('probe')) window.__JUMP__ = (step) => story?.jump(step);
@@ -506,8 +512,18 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let step: { dt: number; done: () => void } | undefined;
   const filming = params.has('film');
   if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
+  // The key left of 1 shows pictures per second and pixels per point of the screen
+  const meter = document.createElement('output');
+  meter.className = 'pace';
+  meter.hidden = true;
+  ui.after(meter);
+  addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) meter.hidden = !meter.hidden; });
   renderer.setAnimationLoop((ms: number) => {
     const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
+    if (!filming && stepsPerPicture <= 0 && !document.hidden && !loading) {
+      if (speed.note(ms - last * 1000, ms, finest)) renderer.setPixelRatio(speed.ratio(finest));
+      if (!meter.hidden && speed.typical) meter.value = `${Math.round(1000 / speed.typical)} \u00b7 ${renderer.getPixelRatio().toFixed(2)}`;
+    }
     last = ms / 1000;
     if (filming) {
       if (!step) return;

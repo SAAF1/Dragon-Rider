@@ -144,7 +144,7 @@ function fromHand(before: readonly CopyKey[]): Step<Stage>[] {
         if (t > 3.35 && !eaten) { eaten = true; audio.vael('chirp', chick.at); }
         w.fishAt = eaten ? (t < 4.9 ? chick.mouth(new THREE.Vector3()) : undefined) : palm;
         chick.wants.flutter = t > 4.9 && t < 6 ? 0.8 : 0;
-        if (t > 6 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
+        if (t > 5.2 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
       },
       until: (w) => w.dim >= 1,
     },
@@ -227,9 +227,9 @@ const side = hero.heading + 2.2, far = 1.7 + chick.size * 5, eye = chick.at.clon
         }
         if (n === 3 && t > 2.6 && t < 5 && !chick.walking) chick.goal = g(Math.sin(t * 2.4) * 2.6, 0.03, Math.cos(t * 2.4) * 2.6 + 0.5);
         // Days pass, except before the last and greatest change, which Kael sees
-        if (n < 4 && t > 4 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
+        if (n < 4 && t > 3 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
       },
-      until: (w, t) => (n < 4 ? w.dim >= 1 : t > 4 && !w.hud.speaking),
+      until: (w, t) => (n < 4 ? w.dim >= 1 : t > 3 && !w.hud.speaking),
     },
   ];
 }
@@ -275,9 +275,9 @@ const a2_growing: Scene<Stage> = {
           w.hud.tell('ui.roost.grown_title');
         }
       },
-      until: (_, t) => t > 7.4,
+      until: (_, t) => t > 6.2,
     },
-    { enter: (w) => { w.director.release(1.4); w.chick.watch = w.hero.middle.clone(); }, say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
+    { enter: (w) => { w.hero.still = undefined; w.director.release(1.4); w.chick.watch = w.hero.middle.clone(); }, say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
   ],
   end: (w) => { w.hero.still = w.hero.camera.shot = undefined; w.director.drop(); },
 };
@@ -489,7 +489,7 @@ const a2_raid: Scene<Stage> = {
     {
       say: ['dialogue.a2_raid.07_kael'],
       enter(w) { audio.vael('joy', w.hero.position); },
-      until: (w, t) => t > 5 && !w.hud.speaking,
+      until: (w, t) => t > 3 && !w.hud.speaking,
     },
   ],
 };
