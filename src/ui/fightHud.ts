@@ -54,7 +54,7 @@ export class FightHud {
       node.hidden = !r;
       if (!r) continue;
       const { x: px, y: py, z: pz } = r.state.position;
-      point.set(px, py + 4.5, pz).applyMatrix4(camera.matrixWorldInverse);
+      point.set(px, py + 7.5 * (r.bulk ?? 1), pz).applyMatrix4(camera.matrixWorldInverse);
       const behind = point.z > -0.1;
       point.applyMatrix4(camera.projectionMatrix);
       let { x, y } = point;

@@ -22,7 +22,7 @@ import { Mind, WILD } from './mind';
 export const DRAKE = 1.55;
 /** Beyond this nobody can make out a dragon. */
 const SEEN = 1600;
-const push = new THREE.Vector3(), facing = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3(), spot = new THREE.Vector3(), cloud = new THREE.Vector3();
+const push = new THREE.Vector3(), facing = new THREE.Quaternion(), turned = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3(), spot = new THREE.Vector3(), cloud = new THREE.Vector3();
 const FAIR: StormSky = { cloud: 0, fierce: 0 };
 const FINGERS = ['_L', '_R'].flatMap((side) => [1, 2, 3, 4, 5].map((i) => `wing_finger_${i}${side}`));
 
@@ -184,6 +184,10 @@ export class Skirmish implements WorldPart {
       if (mind.plan === 'warn' && r.aim !== 'warn') dragon.act('roar');
       if (mind.plan === 'breathe') dragon.act('blow');
       r.aim = mind.plan;
+      // Whoever is about to breathe turns its head to Vael, however its body flies
+      const glares = mind.plan === 'warn' || mind.plan === 'breathe';
+      if (glares) mouth.copy(who.aim as THREE.Vector3).applyQuaternion(turned.copy(dragon.object.quaternion).invert());
+      flyer.motion.gaze = glares ? { side: Math.atan2(-mouth.x, mouth.z) * THREE.MathUtils.RAD2DEG, up: Math.asin(THREE.MathUtils.clamp(mouth.y, -1, 1)) * THREE.MathUtils.RAD2DEG } : undefined;
       dragon.fly(flyer.drawn, flyer.motion, passed, flyer.spin);
       dragon.object.visible = Math.hypot(flyer.drawn.x - s.position.x, flyer.drawn.y - s.position.y, flyer.drawn.z - s.position.z) < SEEN;
       dragon.object.updateMatrixWorld(true);
@@ -201,7 +205,9 @@ export class Skirmish implements WorldPart {
     const fierce = [me, ...fight.rivals].find((f) => f.blowing && !f.tempest);
     this.sing('fire', !!fierce, 'fire_breath', fierce?.mouth ?? me.mouth);
     this.charge(passed);
-    session.watch(fight.locked && fight.target ? fight.target.state.position : undefined);
+    // The eye goes to the chosen target, or else to whoever is about to breathe
+    const threat = fight.rivals.find((r) => r.mind!.plan === 'warn' || r.mind!.plan === 'breathe');
+    session.watch((fight.locked && fight.target ? fight.target : threat)?.state.position);
     flames.end(passed);
   }
 
@@ -308,11 +314,11 @@ export class Skirmish implements WorldPart {
         session!.act('blow');
         continue;
       }
-      flames.jet(f, f.mouth, f.aim, carried(f), dt, f.plume ? 2.1 : 1);
+      flames.jet(f, f.mouth, f.aim, carried(f), dt, f.plume ? 2.1 : 1, f === me ? 40 : Math.hypot(f.mouth.x - me.mouth.x, f.mouth.y - me.mouth.y, f.mouth.z - me.mouth.z) - 16);
       if (f === me) session!.act('blow');
     }
     // Fire gathers in the throat of whoever is about to breathe
-    for (const f of fight.rivals) if (f.mind?.plan === 'warn') flames.smoulder(f, f.mouth, f.aim, carried(f), Math.min(1, f.mind.since), dt, f.plume ? 2.6 : 1);
+    for (const f of fight.rivals) if (f.mind?.plan === 'warn') flames.smoulder(f, f.mouth, f.aim, carried(f), Math.min(1, f.mind.since), dt, f.plume ? 2.9 : 1.7);
     for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt);
     shown.cleared -= dt; shown.staggered -= dt; shown.primed -= dt;
     for (const n of fight.news) {

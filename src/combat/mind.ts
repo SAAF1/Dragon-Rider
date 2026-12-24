@@ -27,9 +27,9 @@ export const WARNING = 1.05, BREATH = 1.3;
 export const SPENT = 3.2;
 const LASTS: Partial<Record<Plan, [seconds: number, next: Plan]>> = { warn: [WARNING, 'breathe'], breathe: [BREATH, 'cross'], cross: [SPENT, 'peel'], peel: [2, 'stalk'], evade: [4.6, 'peel'], reel: [1.5, 'evade'] };
 /** It breathes from within this distance. */
-const FIRE_AT = 105;
+const FIRE_AT = 90;
 /** Where a drake of the pack flies along: metres ahead of the player, and to the side. */
-const AHEAD = 54, ASIDE = 32;
+const AHEAD = 54, ASIDE = 30;
 const FLOOR = 24;
 
 type Jink = 'break' | 'dive' | 'climb' | 'gate';
@@ -42,8 +42,8 @@ export const WILD: Tuning = { ...TUNING, thrust: 22, thrustEnds: 82, cruise: 25,
 /** How much of that bank they use in ordinary flight. */
 const EASY = 0.76;
 
-/** Ask for a flight along way at about pace m/s. hard: 1 throws it into the turn with all it has. */
-export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot, hard = EASY): void {
+/** Ask for a flight along way at about pace m/s. hard: 1 throws it into the turn with all it has. brake: slow down for a tighter turn. */
+export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot, hard = EASY, brake = hard === 1): void {
   const off = wrap(Math.atan2(way.x, way.z) - s.heading), climb = Math.atan2(way.y, Math.hypot(way.x, way.z));
   pilot.roll = clamp(-off * 2.4, -hard, hard);
   // First turn, then climb: a dragon that looks straight up while it banks hard only stalls
@@ -53,7 +53,7 @@ export function steer(s: FlightState, way: Vec3, pace: number, pilot: Pilot, har
   pilot.tuck = climb < -0.5 && s.airspeed < pace ? 0.8 : 0;
   pilot.flare = s.airspeed > pace + 10 && climb > -0.3 ? 0.6 : 0;
   // Brake into a sharp turn: slower is tighter
-  if (hard === 1 && Math.abs(off) > 0.6 && s.airspeed > 27) Object.assign(pilot, { flare: 0.75, beat: 0 });
+  if (brake && Math.abs(off) > 0.6 && s.airspeed > 27) Object.assign(pilot, { flare: 0.75, beat: 0 });
   pilot.gust = 0;
 }
 
@@ -117,7 +117,7 @@ export class Mind {
     const to = quarry ? { x: quarry.position.x - p.x, y: quarry.position.y - p.y, z: quarry.position.z - p.z } : { x: 0, y: 0, z: 0 };
     const far = quarry ? size(to) : Infinity, lasts = LASTS[this.plan];
     // It holds its breath until it is close enough to burn
-    if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 60 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
+    if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 54 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
     if (this.plan === 'roam' && far < SIGHT) this.become('stalk');
     if (far > LOST && this.plan !== 'flee' && this.plan !== 'lead') this.become('roam');
 
@@ -144,7 +144,11 @@ export class Mind {
       // Keep a place that moves along with the player: fly as the player does, and a little towards it
       const join = (gap: number, haste: number) => {
         const k = Math.min(haste, 34 / Math.max(gap, 1)), speed = Math.max(flat, 23);
-        way.x = front.x * speed + way.x * k; way.y = v.y * 0.5 + way.y * k; way.z = front.z * speed + way.z * k;
+        let on = way.x * front.x + way.z * front.z, left = way.x * leftX + way.z * leftZ;
+        // Too far ahead it slows down and waits. It never turns round for that, or it would be lost behind the player
+        on = Math.max(speed + on * k, 17);
+        left = clamp(left * k, -on * 1.1, on * 1.1);
+        way.x = front.x * on + leftX * left; way.y = v.y * 0.5 + way.y * k; way.z = front.z * on + leftZ * left;
         return clamp(size(way), 21, 66);
       };
       const before = -(to.x * front.x + to.z * front.z); // metres that it is ahead of the player
@@ -176,25 +180,28 @@ export class Mind {
         pace = this.dodge(s, senses, far, dt);
       } else if (this.plan === 'cross') {
         // On ahead with little weaves, neither fast nor sharp
-        const gap = spot(58, side * (22 + 9 * Math.sin(this.since * 1.7)), 6 + 9 * Math.sin(this.since * 1.25 + 1));
-        pace = join(gap, 0.16);
+        const gap = spot(50, side * (8 + 9 * Math.sin(this.since * 1.7)), 6 + 9 * Math.sin(this.since * 1.25 + 1));
+        pace = join(gap, this.since < 1.2 ? 1.1 : 0.4);
       } else if (this.plan === 'warn' || this.plan === 'breathe') {
-        // It wheels in with a roar and cuts across the player's bow, throat first
-        const soon = clamp(far / 80, 0, 1.1);
-        way.x = to.x + v.x * soon * 0.85 + front.x * 9;
-        way.y = to.y + v.y * soon * 0.85 + 6;
-        way.z = to.z + v.z * soon * 0.85 + front.z * 9;
-        pace = clamp(20 + far * 0.35, 30, 52);
-        if (this.plan === 'breathe' && far < 19) this.become('cross');
+        // It roars, brakes and slides across the player's bow with its flank to them and its neck bent round. So it is never lost
+        // behind them, and all it has to do afterwards is to turn away
+        // Towards the end of its breath it leans away already and gathers speed, looking back over its shoulder
+        const away = this.plan === 'breathe' ? clamp((this.since - 0.35) / 0.6, 0, 1) : 0, close = this.plan === 'breathe' ? 44 : 52;
+        const on = clamp(flat + (close - before) * 1.2, 12, 56) * (1 - away) + (flat + 16) * away, across = clamp((-side * 9 + to.x * leftX + to.z * leftZ) * 1.3, -26, 26) * (1 - 0.35 * away);
+        way.x = front.x * on + leftX * across; way.y = v.y + (to.y + 5) * 0.8; way.z = front.z * on + leftZ * across;
+        pace = clamp(size(way), 26, 58);
+        if (this.plan === 'breathe' && before < 30) this.become('cross');
       } else {
         this.swap -= dt;
         const weave = Math.sin(this.since * 0.9 + this.tier);
         this.trying = senses.turn ? this.trying + (far < 200 ? dt : 0) : 0;
         if (senses.turn) {
           // Into place for a pass: ahead and to the side, where the player sees it coming
-          const gap = spot(66, side * 46, 13);
+          const gap = spot(clamp(40 + flat, 64, 84), side * 34, 9);
           pace = join(gap, 0.55);
-          if (far < FIRE_AT && ((gap < 34 && before > 20) || (this.trying > 6 && before > 0) || this.trying > 9)) this.become('warn');
+          // Only from where the player can see it coming: well in front, and not far above or below
+          const seen = before > 0.42 * far && Math.abs(to.y) < 0.4 * far;
+          if (far < FIRE_AT && ((gap < 34 && seen) || (this.trying > 5 && seen) || this.trying > 12)) this.become('warn');
         } else {
           if (this.swap < 0) {
             // Over to the other side, right across the player's view
@@ -215,7 +222,8 @@ export class Mind {
     way.x /= long; way.y /= long; way.z /= long;
     if (p.y < FLOOR + 18) way.y = Math.max(way.y, (FLOOR + 18 - p.y) / 40);
     this.avoid(s, senses, dt);
-    steer(s, this.dodging > 0 ? this.around : way, pace, pilot, this.plan === 'warn' || this.plan === 'breathe' || this.jinked > 0 && this.plan === 'evade' && this.jink === 'break' ? 1 : EASY);
+    const leaves = (this.plan === 'cross' && this.since < 1.2) || (this.plan === 'breathe' && this.since > 0.5), attacks = this.plan === 'warn' || this.plan === 'breathe';
+    steer(s, this.dodging > 0 ? this.around : way, pace, pilot, attacks || leaves || (this.jinked > 0 && this.plan === 'evade' && this.jink === 'break') ? 1 : EASY, !leaves && (attacks || this.plan === 'evade'));
     if (this.plan === 'reel') {
       // Knocked out of the air for a moment, wings anywhere. Then they snap open and catch it
       if (this.since < 0.6) Object.assign(pilot, { beat: 0, flare: 0, tuck: 0.75, pitch: -0.55, roll: side });

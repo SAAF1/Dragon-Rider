@@ -55,6 +55,22 @@ describe('a fight in the air', () => {
     expect(first).toBeGreaterThan(p.seen.findIndex((n) => n.kind === 'warn'));
   });
 
+  it('happens in front of the player: the roar, the breath and the open back after it', () => {
+    const all = { warn: 0, breathe: 0, cross: 0 }, ahead = { warn: 0, breathe: 0, cross: 0 };
+    for (const seed of [1, 2, 3, 4]) play(60, 2, (f, t, wish) => {
+      wish.beat = 0.4; wish.roll = Math.sin(t * 0.2) * 0.2;
+      const { position: p, heading } = f.vael.state;
+      for (const { mind, state } of f.rivals) {
+        const { plan } = mind!, x = state.position.x - p.x, z = state.position.z - p.z;
+        if (plan !== 'warn' && plan !== 'breathe' && plan !== 'cross') continue;
+        all[plan]++;
+        if (x * Math.sin(heading) + z * Math.cos(heading) > 0.7 * Math.hypot(x, z)) ahead[plan]++;
+      }
+      return false;
+    }, seed);
+    for (const [plan, share] of [['warn', 0.75], ['breathe', 0.75], ['cross', 0.5]] as const) expect(ahead[plan] / all[plan], plan).toBeGreaterThan(share);
+  });
+
   it('can be won by flying after them and shooting, against one and against three', () => {
     for (const [rivals, seconds] of [[1, 80], [3, 170]] as const) {
       const p = play(seconds, rivals, chase, 3);

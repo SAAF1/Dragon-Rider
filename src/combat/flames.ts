@@ -113,8 +113,9 @@ export class Flames {
     return whole;
   }
 
-  /** A stream of flame for one frame, from a mouth that moves with `carried`. */
-  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1): void {
+  /** A stream of flame for one frame, from a mouth that moves with `carried`. lit: metres of it that give light, so that it never shines from inside whoever it hits. */
+  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1, lit = 40): void {
+    const reach = Math.min(Math.max(lit, 6), 40);
     const n = this.due(who, 190 * Math.sqrt(big), dt);
     for (let k = 0; k < n; k++) {
       const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = (spark ? 95 : 118 * (0.8 + Math.random() * 0.4)) * Math.sqrt(big), spread = (spark ? 14 : 6.5) * big;
@@ -122,7 +123,7 @@ export class Flames {
       v.set(mouth.x - carried.x * before, mouth.y - carried.y * before, mouth.z - carried.z * before);
       this.puff(v, w, spark ? SPARK : JET, before, big);
     }
-    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * 40, mouth.y + aim.y * 40, mouth.z + aim.z * 40), Math.sqrt(big), 4 * big, AMBER, 1 / Math.sqrt(big));
+    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * reach, mouth.y + aim.y * reach, mouth.z + aim.z * reach), Math.sqrt(big), 4 * big, AMBER, 1 / Math.sqrt(big));
   }
 
   /** Fire welling up in a throat before it is let go. share: how far it has come. */

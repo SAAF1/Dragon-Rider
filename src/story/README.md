@@ -36,7 +36,7 @@ Put the file in `assets/processed/`; nothing else has to change.
 | File | Needs |
 |---|---|
 | `kael_glider.glb` | origin at the harness, nose towards +z, about 6 m across |
-| `ignis_maw.glb` | the drakes' skeleton and stages. Fire under the skin and torn wings are added in `src/dragon/hide.ts`; until it is there a crimson drake at 3.4 times its size stands in |
+| `ignis_maw.glb` | the drakes' skeleton and stages. Fire under the skin and torn wings are added in `src/dragon/hide.ts`; until it is there a crimson drake at 4 times its size stands in |
 | `storm_egg.glb` | standing on the origin, about 0.9 m tall. An emissive map for the veins, which then pulse |
 
 Only nodes ending in `_LOD0`, or without a level, are drawn.

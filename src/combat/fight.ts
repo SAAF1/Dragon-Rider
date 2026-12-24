@@ -45,7 +45,7 @@ export interface Ground { open(from: Vec3, to: Vec3): number; sea(x: number, z: 
 
 export const RULES = {
   bolt: { speed: 92, life: 1.9, costs: 0.13, waits: 0.24, hurts: 0.2, hurtsVael: 0.21, reach: 8, turns: 2.1 },
-  arc: { after: 0.3, reach: 54, wide: 0.17, costs: 0.4, hurts: 0.62, hurtsVael: 1.05 },
+  arc: { after: 0.3, reach: 54, wide: 0.17, costs: 0.4, hurts: 0.62, hurtsVael: 1.3 },
   /** The beam goes through everyone in its way. It strikes at once and then again and again. turns: radians per second that it swings round. */
   tempest: { after: 0.16, reach: 175, wide: 5, hurts: 0.55, strikes: 0.16, every: 0.34, push: 15, turns: 1.9 },
   /** How far off the nose breath can be thrown, in radians, and how far away it is still aimed for the player. */
@@ -70,6 +70,8 @@ const size = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
 const along = (a: Vec3, d: Vec3, k: number): Vec3 => ({ x: a.x + d.x * k, y: a.y + d.y * k, z: a.z + d.z * k });
 const unit = (v: Vec3): Vec3 => { const l = Math.max(size(v), 1e-4); return { x: v.x / l, y: v.y / l, z: v.z / l }; };
 const velocity = (s: FlightState): Vec3 => ({ x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z });
+/** Cosine of how far a dragon can turn its head from the way it flies. */
+const NECK = -0.62;
 /** Which way a dragon's nose points. */
 export const nose = (s: FlightState): Vec3 => ({ x: Math.sin(s.heading) * Math.cos(s.pitch), y: Math.sin(s.pitch), z: Math.cos(s.heading) * Math.cos(s.pitch) });
 
@@ -284,12 +286,12 @@ export class Fight {
     const to = sub(vael.state.position, r.mouth), far = size(to), ahead = nose(r.state);
     // Its head follows Vael as far as its neck can turn
     // A jet is there at once, but bolts must be thrown at where Vael will be
-    const v = velocity(vael.state), own = velocity(r.state), t = mind.plan === 'breathe' && far > 62 ? far / RULES.bolt.speed : 0.12;
-    const way = unit({ x: to.x + (v.x - own.x) * t, y: to.y + (v.y - own.y) * t, z: to.z + (v.z - own.z) * t }), free = dot(way, ahead) > 0.62;
+    const v = velocity(vael.state), own = velocity(r.state), t = mind.plan === 'breathe' && far > 56 ? far / RULES.bolt.speed : 0.12;
+    const way = unit({ x: to.x + (v.x - own.x) * t, y: to.y + (v.y - own.y) * t, z: to.z + (v.z - own.z) * t }), free = dot(way, ahead) > NECK;
     Object.assign(r.aim, free ? way : ahead);
     if (mind.plan === 'warn' && mind.since === 0) this.news.push({ kind: 'warn', at: { ...r.mouth }, who: r });
     const was = r.blowing;
-    r.blowing = mind.plan === 'breathe' && far < 62;
+    r.blowing = mind.plan === 'breathe' && far < 56;
     if (mind.plan === 'breathe' && !r.blowing && !was) {
       // Too far for an arc: three bolts instead
       const n = Math.floor(mind.since / 0.36), before = Math.floor((mind.since - dt) / 0.36);

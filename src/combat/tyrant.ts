@@ -11,7 +11,7 @@ import { Mind, type Plan } from './mind';
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
 const v = new THREE.Vector3(), w = new THREE.Vector3(), aim = new THREE.Vector3(), to = new THREE.Vector3();
 /** Times the size of Vael as a scout. */
-export const GIANT = 3.4;
+export const GIANT = 4;
 
 /** What Ignis-Maw does, and for how long. It never does two of the same after each other. */
 type Move = 'prowl' | 'plume' | 'charge' | 'gale' | 'spent' | 'reel' | 'run' | 'lash' | 'act';
@@ -151,7 +151,7 @@ export class Tyrant {
       this.rest -= dt;
       this.turn += dt * 0.55;
       const sway = Math.sin(this.turn);
-      p.update({ at: spot(98 + 14 * Math.cos(this.turn * 1.3), sway * 62, 16 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62, grip: 26 }, time, dt);
+      p.update({ at: spot(84 + 12 * Math.cos(this.turn * 1.3), sway * 62, 16 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62, grip: 26 }, time, dt);
       this.mind.tell('stalk', dt);
       if (this.rest < 0 && away < 190) {
         const next = (['plume', 'charge', 'gale'] as const).filter((m) => m !== this.before);
@@ -167,7 +167,7 @@ export class Tyrant {
       case 'plume':
         // It rears up in the player's way, turns its throat on them and sweeps a fan of fire from one side to the other
         this.mind.tell(acts ? 'breathe' : 'warn', dt);
-        p.update({ at: spot(74 - 20 * share, this.side * lerp(30, -22, share), 13), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), fast: 60, grip: 34 }, time, dt);
+        p.update({ at: spot(66 - 16 * share, this.side * lerp(30, -22, share), 13), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), fast: 60, grip: 34 }, time, dt);
         this.face(q, dt);
         this.point(vael, this.side * lerp(0.62, -0.62, smoothstep(share, 0, 1)));
         if (acts) this.dragon.act('blow'); else if (since - dt <= 0) this.dragon.act('roar');
