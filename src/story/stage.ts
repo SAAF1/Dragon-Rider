@@ -521,6 +521,9 @@ export class Stage {
     this.beam.place(free ?? on);
   }
 
+  /** Somebody else is speaking. */
+  private heard = false;
+
   /** Kael's open hand. */
   palm(): THREE.Vector3 {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
@@ -785,7 +788,12 @@ export class Stage {
     this.ray.visible = !!this.fishAt && this.rays.visible;
     this.ray.rotation.set(0.15, hero.heading, 0.1 * Math.sin(time * 2));
     const { camera, picture } = this.parts;
-    this.troupe?.update(dt, time, this.hud?.line);
+    const line = this.hud?.line;
+    hero.talking = !!line?.endsWith('_kael');
+    // A nod to what somebody else has said, unless the answer comes at once
+    if (this.heard && !line) hero.nods++;
+    this.heard = !!line && !hero.talking;
+    this.troupe?.update(dt, time, line);
     if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
     if (this.director.update(camera, dt, this.calm)) picture.restart();
   }

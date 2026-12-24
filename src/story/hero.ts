@@ -52,6 +52,11 @@ export class Hero {
   /** What Kael looks at. Without it the eyes wander. */
   gaze?: THREE.Vector3 | undefined;
   armed = false;
+  /** Kael has a line, and how often they have nodded to one of somebody else's. */
+  talking = false;
+  nods = 0;
+  /** Where the right hand goes, in the world. */
+  reach?: THREE.Vector3 | undefined;
   /** Seconds that a knock still lasts. */
   stunned = 0;
   /** Runs while a torch swing does. */
@@ -65,7 +70,6 @@ export class Hero {
   private readonly ropeFrom = new THREE.Vector3();
   private readonly air = stillAir();
   private readonly line: THREE.Mesh;
-  private spread = 0.5;
   private strode = 0;
   private stepped = 0;
   private swings = 0;
@@ -101,7 +105,7 @@ export class Hero {
     this.mode = 'walk';
     if (this.flight) this.glider.play('folded', { fade: 0 });
     this.flight = undefined;
-    this.hold = this.still = this.perch = this.gaze = undefined;
+    this.hold = this.still = this.perch = this.gaze = this.reach = undefined;
     this.armed = this.mayGlide = false;
     this.stunned = 0;
     this.lift = 0;
@@ -286,14 +290,10 @@ export class Hero {
     const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
       : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
         : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
-    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze }, dt);
+    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze, talking: this.talking, nods: this.nods, reach: this.reach }, dt);
 
     const { object: body } = figure;
-    // Folded it lies low on the back, and only when Kael means to fly. It grows to its size as it snaps open
-    const spread = this.flight ? 1 : 0.5;
-    this.spread += (spread - this.spread) * (1 - Math.exp(-(this.flight ? 9 : 14) * dt));
-    glider.object.scale.setScalar(this.spread);
-    glider.object.position.y = (this.spread - 1) * 0.62;
+    // It is on the back only when Kael means to fly
     glider.object.visible = this.mayGlide || !!this.flight;
     if (glider.finished && glider.playing === 'open') glider.play(this.flight ? 'soar' : 'folded', { fade: this.flight ? 0.3 : 0 });
     glider.update(dt, this.view);
