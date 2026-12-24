@@ -16,7 +16,7 @@ const NOTICES: [keyof FlightNotice, CopyKey][] = [
 
 const CONTROLS: [keyof typeof KEYS, CopyKey][] = [
   ['up', 'ui.controls.pitch_up'], ['down', 'ui.controls.pitch_down'], ['left', 'ui.controls.roll_left'], ['right', 'ui.controls.roll_right'],
-  ['beat', 'ui.controls.flap'], ['tuck', 'ui.controls.tuck'], ['flare', 'ui.controls.brake'], ['gust', 'ui.controls.gust'], ['pause', 'ui.controls.pause'],
+  ['beat', 'ui.controls.flap'], ['tuck', 'ui.controls.tuck'], ['flare', 'ui.controls.brake'], ['gust', 'ui.controls.gust'], ['breath', 'ui.controls.breath'], ['lock', 'ui.controls.lock_on'], ['pause', 'ui.controls.pause'],
 ];
 
 /** Every action with its keys. With pitch inverted, the two pitch keys change places. */

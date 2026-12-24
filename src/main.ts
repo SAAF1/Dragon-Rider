@@ -5,6 +5,7 @@ import { findFalls, VILLAGE } from './audio/places';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
+import { hunt, Skirmish } from './combat/skirmish';
 import { Dragon } from './dragon/dragon';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -12,6 +13,7 @@ import { Atmosphere } from './rendering/atmosphere';
 import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
+import { idlePilot } from './physics/flightModel';
 import { Controls } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
@@ -20,6 +22,7 @@ import type { Collider } from './physics/collider';
 import { FIRST_SCENE, SCENES, StorySession } from './story/session';
 import { loadProgress } from './story/save';
 import { Stage } from './story/stage';
+import { FightHud } from './ui/fightHud';
 import { controlList, flightHud, footControlList, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
@@ -115,6 +118,39 @@ async function main(): Promise<void> {
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
+    // ?duel=vael,2: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
+    const [whose, times = 1, side = 1] = params.get('duel')?.split(',') ?? [];
+    if (whose) {
+      const rocks = gatherSolids(world.object), effects = new FlightEffects();
+      const session = new FlightSession(camera, vael, rider, rocks, effects, true), skirmish = await Skirmish.load(vael, 3), wishes = idlePilot();
+      scene.add(effects.object, skirmish.object);
+      parts.push(skirmish);
+      skirmish.enter(session, rocks);
+      const { x, y, z } = session.state.position, { heading } = session.state;
+      skirmish.raise({ x: x + Math.sin(heading) * 260, y: y + 20, z: z + Math.cos(heading) * 260 }, 3);
+      let clock = shot.time, blown = 0, seen = 0;
+      const { fight } = skirmish;
+      const blowing = () => (whose === 'vael' ? fight!.vael.blowing : fight!.rivals.some((f) => f.blowing));
+      for (let t = 0; t < 120 && seen < Number(times); t += 1 / 30, clock += 1 / 30) {
+        const was = blown;
+        blown = blowing() ? blown + 1 / 30 : 0;
+        if (was < 0.6 && blown >= 0.6) seen++;
+        Object.assign(wishes, idlePilot());
+        const close = hunt(skirmish.fight!, t, wishes), fire = whose === 'vael' && close;
+        skirmish.guide(wishes, 1 / 30);
+        session.update(wishes, clock, 1 / 30);
+        skirmish.play(fire, clock, 1 / 30);
+      }
+      const p = vael.object.position, rival = (whose === 'vael' ? fight!.target : fight!.rivals.find((f) => f.blowing))?.state.position ?? p;
+      const [dx, dz] = [rival.x - p.x, rival.z - p.z], far = Math.max(Math.hypot(dx, dz), 1), back = (0.62 * far + 11) * Number(side);
+      camera.position.set((p.x + rival.x) / 2 - (dz / far) * back, (p.y + rival.y) / 2 + 3, (p.z + rival.z) / 2 + (dx / far) * back);
+      camera.lookAt(target.set((p.x + rival.x) / 2, (p.y + rival.y) / 2 + 1.5, (p.z + rival.z) / 2));
+      camera.fov = 58;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      picture.restart();
+      shot = { ...shot, time: clock - 1 / 30 };
+    }
     await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position, Number(params.get('settle') ?? 10));
     return;
   }
@@ -163,6 +199,16 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const effects = new FlightEffects();
   scene.add(effects.object);
   let weather: Weather | undefined;
+  /** Wild dragons for free flight. They are fetched while the first flight has already begun. */
+  let skirmish: Skirmish | undefined;
+  const wild = async (): Promise<Skirmish> => {
+    if (skirmish) return skirmish;
+    const made = await Skirmish.load(vael, 3);
+    await renderer.compileAsync(made.object, camera, scene);
+    scene.add(made.object);
+    parts.push(made);
+    return skirmish = made;
+  };
 
   const look = (id: ZoneId) => {
     zone = id;
@@ -173,6 +219,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     game?.controls.dispose();
     game?.end?.();
     game = flight = story = weather = undefined;
+    skirmish?.leave();
     effects.clear();
     audio.pause(false);
     audio.flight(null);
@@ -212,7 +259,9 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
     const session = flight = new FlightSession(camera, vael, rider, rocks, effects, still.matches);
     const controls = listen(() => controlList(settings.invertPitch));
-    const hud = flightHud(ui, settings.invertPitch);
+    const hud = flightHud(ui, settings.invertPitch), fightHud = new FightHud(ui);
+    let quiet = 0, music = 'calm_flight';
+    void wild().then((s) => { if (flight === session) s.enter(session, rocks!); }, console.error);
     game = {
       controls,
       step: (dt) => {
@@ -220,7 +269,26 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
         // Reading the gamepad can pause or leave the flight
         if (!game || game.pause) return;
         clock += Math.min(dt, 0.1);
+        if (skirmish?.fight) {
+          // The crown belongs to wild dragons. Some time after they have been driven off, others come
+          quiet -= dt;
+          if (!skirmish.left && quiet <= 0) {
+            const [x, z] = ZONES.crown.centre, { position: p } = session.state;
+            if (Math.hypot(p.x - x, p.z - z) > 700) {
+              skirmish.raise({ x, y: 2150, z }, 3);
+              quiet = 150;
+            }
+          }
+          skirmish.guide(wishes, dt);
+        }
         session.update(wishes, clock, dt);
+        if (skirmish?.fight) {
+          if (controls.aimed) skirmish.fight.lock();
+          skirmish.play(controls.fire, clock, dt);
+          const next = skirmish.hunted ? 'fight' : 'calm_flight';
+          if (next !== music) audio.mood(music = next);
+          fightHud.show(skirmish, camera);
+        }
         hud.show(session.state, session.notice);
       },
     };
