@@ -65,6 +65,11 @@ export class Person {
     for (const [bone, part] of [[neck, 0.4], [head, 0.6]] as const) bone.quaternion.premultiply(turn.setFromEuler(angles.set(this.nod * part, this.yaw * part, 0, 'YXZ')));
   }
 
+  /** The finest level of detail to draw. */
+  set finest(level: number) {
+    this.figure.finest = level;
+  }
+
   get expression(): Expression {
     return this.figure.expression;
   }

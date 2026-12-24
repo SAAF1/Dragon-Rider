@@ -49,6 +49,8 @@ export class Acting {
   toward?: THREE.Vector3 | undefined;
   /** A hand that a scene leads by itself. Gestures leave it alone. */
   lead?: THREE.Vector3 | undefined;
+  /** Degrees of leaning over to somebody small. */
+  lean = 0;
   /** The palm of the leading hand faces up. */
   open = false;
   gesture: Gesture = 'none';
@@ -56,6 +58,7 @@ export class Acting {
   private t = 0;
   private readonly now: Bearing = { ...BEARINGS.calm };
   private readonly palm = new Spring(6);
+  private readonly leaning = new Spring(3.2);
   private readonly shoulders = new Spring(9);
   private readonly holding = { right: false, left: false };
   private beat = 0;
@@ -84,6 +87,7 @@ export class Acting {
     this.speaking = 0;
     this.line = this.eyes = this.lead = this.toward = this.right.to = this.left.to = undefined;
     this.open = false;
+    this.lean = 0;
     this.gesture = 'none';
     if (this.gaze) this.gaze.at = undefined;
     Object.assign(this.face, { mood: 'calm', strength: 0, speaking: 0, line: undefined, look: undefined });
@@ -119,7 +123,7 @@ export class Acting {
     // Words move the head a little: down on what is stressed, and never twice the same
     this.beat += ((this.speaking > 0.5 ? 1 : 0) - this.beat) * (1 - Math.exp(-9 * dt));
     const words = this.beat * (Math.sin(time * 4.7) * 1.5 + Math.sin(time * 2.9 + 1) * 1.4), breath = Math.sin(time * now.breath * Math.PI * 2);
-    let nod = now.nod + words + breath * 0.4, turn = Math.sin(time * 0.61) * now.sway * 1.4 + this.beat * Math.sin(time * 1.9) * 2, tilt = now.tilt + Math.sin(time * 0.43 + 2) * now.sway * 1.1, lift = now.lift * 7, bow = now.bow;
+    let nod = now.nod + words + breath * 0.4, turn = Math.sin(time * 0.61) * now.sway * 1.4 + this.beat * Math.sin(time * 1.9) * 2, tilt = now.tilt + Math.sin(time * 0.43 + 2) * now.sway * 1.1, lift = now.lift * 7, bow = now.bow + this.leaning.toward(this.lean, dt);
     if (gesture === 'nod') nod += live * 9 * Math.sin(Math.min(t / long, 1) * Math.PI * 4) ** 2;
     if (gesture === 'shake_head') turn += live * 13 * Math.sin((t / long) * Math.PI * 5);
     if (gesture === 'lower_head') { nod += live * 19; bow += live * 8; }

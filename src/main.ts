@@ -27,6 +27,7 @@ import { controlList, flightHud, footControlList, pauseDialog } from './ui/fligh
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
+import { CLOSE } from './world/closeRock';
 import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -420,6 +421,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
     HEED.raid = !!story && !!stage!.raid;
     HEED.talk = story ? stage!.performance.heard : undefined;
+    CLOSE.share = HEED.talk ? 0.28 : 1;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9, height: 0 };

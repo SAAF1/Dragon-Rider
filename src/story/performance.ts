@@ -23,6 +23,8 @@ export interface Party extends Face {
 export interface Filming {
   /** The place where everybody can be seen: for the first picture and for `wide`. */
   wide?: Shot;
+  /** The picture that this part of the talk opens with, if nobody directed one. */
+  opening?: ShotName;
   /** Which side of those who talk the camera keeps to: a place on that side. */
   from?: THREE.Vector3;
   /** Pictures of its own, by the id of the line, such as 03a. */
@@ -37,6 +39,8 @@ export interface Filming {
   hold?: boolean;
 }
 
+/** Vael's hide swallows light. */
+const DARK = 2;
 const UP = new THREE.Vector3(0, 1, 0);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
 const { smoothstep } = THREE.MathUtils;
@@ -89,6 +93,7 @@ export class Performance {
   private acted = 0;
   /** The talk has not shown a picture yet. */
   private first = true;
+  private last?: ShotName;
   private cutIn = Infinity;
   private quiet = 0;
   /** When each of the others turns to whoever speaks, and what they do meanwhile. */
@@ -129,9 +134,9 @@ export class Performance {
 
   /** Film the talk that begins now. */
   film(filming: Filming = {}): void {
+    // A film that goes on keeps its side of the people, and has shown them already
+    if (!this.filming) { this.flanked = false; this.first = true; }
     this.filming = filming;
-    this.flanked = false;
-    this.first = true;
     this.quiet = 0;
     this.kael.hero.still ??= 'idle';
   }
@@ -140,6 +145,7 @@ export class Performance {
   release(seconds = 0.9): void {
     if (!this.filming) return;
     this.filming = this.key = undefined;
+    this.sharpen();
     this.director.release(seconds);
     if (this.kael.hero.still === 'idle') this.kael.hero.still = undefined;
   }
@@ -161,6 +167,7 @@ export class Performance {
   /** Forget everything, when the stage is cleared. */
   stop(): void {
     this.filming = this.answer = this.key = this.floor = undefined;
+    this.sharpen();
     this.turns = [];
     this.seen = this.acted = 0;
     this.eyes.clear();
@@ -170,8 +177,9 @@ export class Performance {
     for (const { acting } of this.people) acting.rest();
   }
 
-  /** Kael's own hand, led by a scene: where to, and whether something lies on it. */
-  hand(to: THREE.Vector3 | undefined, open = false): void {
+  /** Kael's own hand, led by a scene: where to, whether something lies on it, and how many degrees Kael leans over to get there. */
+  hand(to: THREE.Vector3 | undefined, open = false, lean = 0): void {
+    this.kael.acting.lean = lean;
     this.kael.acting.lead = to;
     this.kael.acting.open = open;
   }
@@ -401,7 +409,9 @@ export class Performance {
       if (clear > most + 0.02) [best, most] = [shot, clear];
       if (clear >= 0.999) break;
     }
-    return best!;
+    // It keeps up with a head that moves, a little late, like a hand that follows
+    const { at } = best!, start = face.clone();
+    return { ...best!, at: () => (at as THREE.Vector3).clone().addScaledVector(s.face.sub(start), 0.85), lag: 5 };
   }
 
   private shoot(cue: Cue): void {
@@ -411,9 +421,18 @@ export class Performance {
     const s = this.who(cue.on, cue.on === cue.who ? this.count(cue) : undefined) ?? this.who(cue.who);
     // The one across from whoever is in the picture
     const p = cue.on === cue.who ? this.who(cue.to) : this.who(cue.who, this.count(cue));
+    if (own && s) this.sharpen(s);
     if (own) this.director.show(s ? this.light(own, s, this.facing(s, p)) : own);
-    else if (s) this.compose(s, p, cue.shot === 'two' && this.first && filming.wide ? 'wide' : cue.shot);
+    else if (s) this.compose(s, p, !cue.opening ? cue.shot : filming.opening ?? (!this.first ? this.last === 'face' ? 'close' : 'face' : filming.wide ? 'wide' : cue.shot));
     this.first = false;
+  }
+
+  /** Only whoever the picture is about is drawn at their finest: nobody counts the buttons on the others. */
+  private sharpen(s?: Party): void {
+    this.kael.hero.figure.finest = s && s !== this.kael ? 1 : 0;
+    for (const party of this.people) party.actor.figure.finest = s && s !== party ? 1 : 0;
+    const { chick } = this.vael;
+    if (chick.shown) chick.detail(!s ? 1 : s === this.vael ? (this.people.length ? 1 : 0) : chick.size > 0.5 ? 2 : 1);
   }
 
   /** Film somebody without a word being said. to: whom they have in front of them. */
@@ -430,13 +449,15 @@ export class Performance {
   /** The lamp stands on the side to which the face looks, so that it models the face instead of flattening it. */
   private light(shot: Shot, s: Party, toward: number): Shot {
     const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, { face } = s, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -0.8 : 0.8), far = 1.9 * Math.max(s.size, 0.6);
-    this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (this.filming?.lamp ?? 1.5) * Math.max(s.size, 0.5) ** 2 };
+    this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (this.filming?.lamp ?? 1.5) * Math.max(s.size, 0.7) ** 2 * (s === this.vael ? DARK : 1) };
     return shot;
   }
 
   private compose(s: Party, other: Party | undefined, name: ShotName): void {
     const p = other === s ? undefined : other, { face } = s, toward = this.facing(s, p), sight = (eye: THREE.Vector3, at: THREE.Vector3) => this.solids.sweep(at, eye, 0.3);
     this.takeSide(s, p);
+    this.last = name;
+    this.sharpen(s);
     const show = (): Shot => {
       switch (name) {
         case 'wide': return this.filming?.wide ?? two(this.parties, this.flank, 44, 0.7, sight);

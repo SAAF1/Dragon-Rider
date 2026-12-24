@@ -98,12 +98,17 @@ export class Hatchling {
   face(out: THREE.Vector3): THREE.Vector3 {
     const head = this.dragon.object.getObjectByName('head')!, { size, isYoung } = this;
     head.getWorldPosition(out);
-    return this.mouth(ahead).sub(out).multiplyScalar(isYoung ? 0.35 : 0.3).add(out).setY(out.y + (isYoung ? 0.45 : 0.12) * size);
+    return this.mouth(ahead).sub(out).multiplyScalar(isYoung ? 0.35 : 0.3).add(out).setY(out.y + (isYoung ? 0.62 : 0.12) * size);
+  }
+
+  /** 0 is the finest model. */
+  detail(level: number): void {
+    this.dragon.detail(level);
   }
 
   /** How big the head is beside a person's. */
   get headSize(): number {
-    return this.isYoung ? 0.6 : 2.6 * this.size;
+    return this.isYoung ? 0.74 : 2.6 * this.size;
   }
 
   update(dt: number, time: number): void {

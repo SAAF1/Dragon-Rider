@@ -370,7 +370,7 @@ const onDeck = (w: Stage) => {
   w.hero.still = 'idle';
   w.hero.glider.object.visible = false;
   w.chick.put(VAEL_LANDS, facing(VAEL_LANDS, ELDER), 1);
-  w.gather({ who: 'halvard', at: ELDER, facing: HERO_STANDS, clip: 'talk' }, { who: 'villager_b', at: new THREE.Vector3(-1596.4, 283.4, 520.3), facing: HERO_STANDS, clip: 'listen' });
+  w.gather({ who: 'halvard', at: ELDER, facing: HERO_STANDS, clip: 'talk' }, { who: 'villager_b', at: new THREE.Vector3(-1598.7, 283.4, 519), facing: HERO_STANDS, clip: 'listen' });
   w.set(STORY_MOODS.after_raid, DECK.heading + 1.9, 'village_night');
   // A torch on the hall's wall, behind whoever looks
   w.glow = { at: new THREE.Vector3(-1608, 287, 513), colour: FLAME, strength: 20, size: 3 };
@@ -393,11 +393,13 @@ const a2_horn: Scene<Stage> = {
       until: (w) => w.near(DECK.rail, w.flying!.flare > 0.4 ? 42 : 20),
     },
     { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); }, until: (w) => w.dim >= 1 },
-    converse(lines('a2_horn', 1), () => ({
+    converse(lines('a2_horn', 1), (w) => ({
       from: new THREE.Vector3(-1603.3, 285, 516.2), hold: true,
+      // Low and wary, until the old man says what the two of them are
+      acts: { '04': () => { w.chick.wants.crouch = 0; } },
     }), {
       from: () => undefined,
-      enter(w) { onDeck(w); w.dim = 1; },
+      enter(w) { onDeck(w); w.dim = 1; w.chick.wants.crouch = 0.45; },
       update(w, dt) { w.dim = Math.max(0, w.dim - dt / 0.7); },
     }),
     {
@@ -413,14 +415,18 @@ const a2_horn: Scene<Stage> = {
       update(w, dt, t) {
         const once = (at: number) => t >= at && t - dt < at, elder = w.people.get('halvard')!;
         w.horn.object.visible = t > 0.5 && t < 4.5;
-        if (once(0.6)) w.director.show({ from: elder.face.add(new THREE.Vector3(0.9, -0.55, 1.5)), at: () => elder.face.add(new THREE.Vector3(0, 0.12, 0)), fov: 34, hand: 0.7 });
+        if (once(0.6)) w.director.show({ from: elder.face.add(new THREE.Vector3(1.1, -0.6, 1.8)), at: () => elder.face.add(new THREE.Vector3(0.1, 0.2, 0)), fov: 36, hand: 0.7 });
         if (once(1.55)) audio.play('horn', ELDER);
-        if (once(3.1)) w.performance.look('kael', new THREE.Vector3(-1560, 340, 600));
+        // Those who hear it: Kael looks up, and Vael bows to it before answering
+        if (once(3)) w.performance.picture('kael', 'halvard', 'close');
+        if (t > 1.8 && t < 4.2) w.chick.wants.crouch = 0.5;
+        if (once(4.3)) w.performance.picture('vael', 'kael', 'vael');
+        if (once(6)) w.director.show({ from: (s) => new THREE.Vector3(-1603.4, 285.2 + s * 0.1, 516.1), at: new THREE.Vector3(-1599.2, 285.9, 521.4), fov: 52, hand: 0.4 });
         if (once(4.4)) audio.vael('roar', w.chick.at);
         if (t < 4.2) return;
         Object.assign(w.chick.wants, { crouch: 0, flutter: 1, gape: t < 6.4 ? 1 : 0 });
       },
-      until: (_, t) => t > 7.5,
+      until: (_, t) => t > 9,
     },
   ],
   end: (w) => { w.performance.release(0); w.hero.still = undefined; w.horn.object.visible = false; },

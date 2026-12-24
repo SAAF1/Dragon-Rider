@@ -17,6 +17,20 @@ In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight 
 `w.set(mood, sun, tune)` cuts to a light and a tune behind the curtain; `w.shift(mood, seconds)` melts into another. Moods are `STORY_MOODS` in
 `src/light/moods.ts`. `w.glow` is the one light near the player: it drives `FIRES.near`, and a burning torch takes it over.
 
+## Talks
+
+Nobody lists lines in code. `lines('a2_horn', 1, 4)` is every line that `content/copy.json` has for the moments 1 to 4, in order, with the silent beats of `content/direction.json`.
+
+* `talk.ts`: joins the two files, fills in what nobody directed (`stage`), and keeps the time (`Talk`). No game in it, so `tests/talk.test.ts` covers it.
+* `converse.ts`: a step in which people talk and are filmed: `converse(lines('a2_horn', 1), (w) => ({ from, lamp, shots, acts }), { enter, update })`.
+* `performance.ts` (`w.performance`): everybody on stage while lines are spoken. Who looks where and when, reactions, Vael's answers, and the camera: always on one side of the people, with nothing in the way. For moments without words: `film()`, `picture(on, to, shot)`, `look(name, at)`, `mood(name, mood)`, `hand(to, open)`, `reply(answer)`.
+* `src/characters/acting.ts`: what a body adds to its clip: mood, breath, gestures, hands. `expression.ts` is what a face should show, for models that can.
+* `w.bark('kael_hit')`: a call from `dialogue.barks`, never the same twice running and never over somebody else.
+
+A line that is spoken outside `converse` leaves the camera to the player, but people still turn and gesture.
+
+`npx vite build && npm run -s talk -- --scene a2_horn` plays a talk and lays out `renders/talk/a2_horn.jpg`: one picture per line, with its timing.
+
 ## Adding a scene
 
 Write a `Scene` (see `runner.ts`) and add it to `SCENES` in `session.ts` under its name from `docs/STORY_SCRIPT.md`. The scene before it

@@ -60,6 +60,7 @@ export class Figure {
   private name = '';
   private readonly here = new THREE.Vector3();
   private readonly shade?: THREE.Object3D;
+  private readonly dim?: THREE.Object3D;
 
   /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
   static async load(name: string): Promise<Figure | undefined> {
@@ -94,6 +95,10 @@ export class Figure {
     const shade = this.levels[1]?.clone();
     shade?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
     if (shade) this.levels[1]!.parent!.add(this.shade = shade);
+    // Whoever nobody looks at makes do with the simplest one
+    const simple = this.levels[2]?.clone();
+    simple?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
+    if (simple) this.levels[2]!.parent!.add(this.dim = simple);
     const made = new Map<THREE.Material, THREE.Material>();
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -184,6 +189,7 @@ export class Figure {
   private show(level: number): void {
     const shown = level === Infinity ? -1 : Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
+    if (this.shade && this.dim) this.shade.visible = !(this.dim.visible = this.finest > 0);
     this.hair.forEach((node, i) => { node.visible = i === shown; });
   }
 }

@@ -272,6 +272,9 @@ export class Herd extends THREE.Group {
     return out;
   }
 
+  /** More than 1 brings simpler models closer. */
+  spare = 1;
+
   update(dt: number, camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { switchAt = [2.6, 6.5, 24], until = 320 } = this.options, count = [0, 0, 0, 0, 0];
@@ -283,7 +286,7 @@ export class Herd extends THREE.Group {
       // Just behind the camera they may still throw a shadow into the picture
       if (far > 14 && !frustum.intersectsSphere(ball.set(here.copy(one.position).setY(one.position.y + 0.9), 1.3))) continue;
       one.rows(rows);
-      for (const level of far < 13 ? [pickLod(far, switchAt), 4] : [pickLod(far, switchAt)]) {
+      for (const level of far < 13 ? [pickLod(far * this.spare, switchAt), 4] : [pickLod(far * this.spare, switchAt)]) {
         const k = count[level]!++;
         this.place[level]!.setXYZW(k, one.position.x, one.position.y, one.position.z, one.heading);
         this.pose[level]!.setXYZW(k, rows.x, rows.y, rows.z, rows.w);

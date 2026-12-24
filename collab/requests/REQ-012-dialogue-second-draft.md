@@ -54,6 +54,13 @@ You direct, the engine plays it. Every field may be left out.
 | `overlap` | `true` when it cuts into the line before |
 | `does` | plain words, for anything the list lacks |
 
+**How the engine reads it** (in the game since `claude/dialogue`; `src/story/talk.ts`)
+- What nobody directs is worked out: whom a line is for, from the names in it and from who spoke before; its length on screen, from its letters and its voice; a picture for every line. So write directions only where you want something.
+- One more field: `on`, a speaker. It shows that face during the line instead of the speaker's, for a line that hurts.
+- A key that is only in `direction.json`, such as `03a_vael`, is a beat without words. Vael's `does` is searched for one of these: looks, chirps, huffs, turns away, lowers the head, tilts the head, nuzzles, shakes, steps closer, rises, roars. The talk waits until Vael is done.
+- A question to Vael gets an answer by itself, and so does a line that speaks *about* Vael: one look at them.
+- `npm test` says in words what is wrong with a key, a speaker, a length or a direction.
+
 ### C. Order
 1. `a1_hatch`, `a2_tithe`, `a2_horn` first: they are playable today and need it most.
 2. The rest of Acts I and II, then `a3_welcome` and `a3_awakening`.

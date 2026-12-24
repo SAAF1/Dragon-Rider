@@ -6,7 +6,7 @@
  * The defaults are for a quick look: without a GPU a large picture takes most of a minute. --workers 2 shares the work between two browsers of 5 to 7 GB each.
  * Writes renders/talk/<scene>.jpg, <scene>.json with the timing, and the single pictures.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -24,6 +24,7 @@ const { values: args } = parseArgs({ options: {
 const BEGINS = { a2_horn: 2 };
 const { scene } = args, step = Number(args.step ?? BEGINS[scene] ?? 0), every = Number(args.every), only = args.only?.split(',');
 const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Number), copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
+rmSync(join(out, scene), { recursive: true, force: true });
 mkdirSync(join(out, scene), { recursive: true });
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const workers = Number(args.workers), shots = [];
@@ -85,7 +86,7 @@ await page.setViewportSize({ width, height });
 console.log(`begins after ${Math.round(performance.now() / 1000)} s`);
 const began = s.clock, held = new Set();
 /** Moments so far. Each worker takes every so manyth. */
-let count = 0;
+let count = 0, still = 0;
 /** The last picture: which cue, and when. */
 let taken = -1, last = -9;
 const picture = async (label, facts) => {
@@ -114,12 +115,14 @@ while (s && s.scene === scene && s.phase !== 'over' && s.clock - began < Number(
         const { id, who, to, on, shot, mood, voice, gesture, before, seconds, after, answer, overlap } = cue;
         if (!only || only.includes(id)) await picture(id, { at, step: s.step, who, to, on, shot, mood, voice, gesture, before: +before.toFixed(2), seconds: +seconds.toFixed(2), after: +after.toFixed(2), ...(answer && { answer }), ...(overlap && { overlap }) });
       }
-    } else if (s.filmed && s.clock - last > every && (!cue || cue.part !== 'line')) {
+    } else if (s.filmed && s.clock - last > every && (!cue || (cue.part === 'after' && cue.t > 0.5))) {
       last = s.clock;
       if (!only || only.includes('beat')) await picture('beat', { at, step: s.step });
     }
   }
-  const keys = follow(s);
+  // Where the film waits for a key, the player takes a moment to look first
+  still = s.filmed && s.hint && !s.speaking ? still + 1 : 0;
+  const keys = still > 50 && still % 8 < 4 ? [s.hint[0]] : follow(s);
   for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
   for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   s = await advance();

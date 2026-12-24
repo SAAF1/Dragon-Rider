@@ -1,7 +1,7 @@
 import copy from '../../content/copy.json';
 import directions from '../../content/direction.json';
 import { PLACEHOLDER, type CopyKey } from '../core/copy';
-import { MOODS, type Mood } from '../characters/expression';
+import type { Mood } from '../characters/expression';
 
 /**
  * Talks as data. content/copy.json says what is spoken and content/direction.json how; this file joins the two, fills in whatever
@@ -49,6 +49,8 @@ export interface Cue {
   voice: Voice;
   gesture: Gesture;
   shot: ShotName;
+  /** The picture is the one that every talk opens with, because nobody asked for another. */
+  opening: boolean;
   /** Whom the picture is about. */
   on: string;
   overlap: boolean;
@@ -167,7 +169,7 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const mentioned = named !== 'vael' && who !== 'vael' && to !== 'vael' && there.has('vael') && /\bVael\b|\b[Dd]ragon\b|\b[Bb]east\b/.test(text) && all[i + 1]?.at.who !== 'vael' && !cues.slice(-2).some((c) => c.answer);
     const reply = mentioned ? 'look' as const : asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
     cues.push({
-      key, id: short, who, text, seconds, spoken, to, mood, voice, gesture, shot, on, overlap, look: how.look ?? to,
+      key, id: short, who, text, seconds, spoken, to, mood, voice, gesture, shot, opening: !how.shot && !i, on, overlap, look: how.look ?? to,
       before: how.before ?? pause,
       // Whoever was asked gets the time to answer, even without words
       after: how.after ?? (answer ? ANSWER_FOR[answer] : reply ? ANSWER_FOR[reply] : text ? 0 : 1.2), answer: answer ?? reply,

@@ -15,7 +15,7 @@ const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS };
 const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare };
 const HOOK: Hint = { text: 'tutorial.grapple', keys: [FOOT_KEYS.tool[0]] };
 const TORCH: Hint = { text: 'tutorial.torch', keys: [FOOT_KEYS.tool[0]] };
-const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
+const FEED: Hint = { text: 'hud.feed_prompt', keys: FOOT_KEYS.use };
 
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
@@ -177,11 +177,11 @@ const hatched = g(0, 0.03, 1.42);
 /** The camera's side of the two, all the way through. */
 const ASIDE = g(4, 1, 1.6);
 /** Kael's hand: held out at first, and then lower and closer, for somebody who has to dare. */
-const OFFERED = g(0.16, 0.66, 2.22), LOWERED = g(0.1, 0.4, 2.06);
+const OFFERED = g(0.16, 0.56, 2.06), LOWERED = g(0.1, 0.36, 1.98);
 const STATIC = new THREE.Color(0.16, 0.5, 1);
 /** True in the one step that passes a moment. */
 const passes = (moment: number, t: number, dt: number) => t >= moment && t - dt < moment;
-const film = () => ({ from: ASIDE, lamp: 0.8, hold: true });
+const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -284,7 +284,7 @@ const a1_hatch: Scene<Stage> = {
       },
       until: (_, t) => t > 3.9,
     },
-    converse(lines('a1_hatch', 3, 3), film),
+    converse(lines('a1_hatch', 3, 3), () => ({ ...film(), opening: 'two' })),
     {
       // Breathes in, and out it comes
       enter: (w) => w.performance.picture('vael', 'kael', 'face'),
@@ -308,8 +308,8 @@ const a1_hatch: Scene<Stage> = {
       say: lines('a1_hatch', 5, 5),
       enter(w) {
         offering = false;
-        w.performance.film(film());
-        w.performance.hand(OFFERED, true);
+        w.performance.film({ ...film(), opening: 'two' });
+        w.performance.hand(OFFERED, true, 30);
         w.performance.mood('kael', 'warm');
         w.chick.wants.shake = w.chick.wants.gape = w.chick.wants.peck = 0;
       },
@@ -317,7 +317,7 @@ const a1_hatch: Scene<Stage> = {
       update(w, _, t) {
         if (t > 0.3) lay(w);
         w.performance.look('vael', w.fishAt?.clone() ?? OFFERED);
-        if (!w.hud.speaking && !offering) { offering = true; w.director.show({ from: (s) => g(1.08 - s * 0.01, 0.62, 2.0), at: g(0.03, 0.44, 1.93), fov: 36, hand: 0.6 }); }
+        if (!w.hud.speaking && !offering) { offering = true; w.director.show({ from: (s) => g(1.3 - s * 0.01, 0.66, 1.86), at: g(0.05, 0.47, 1.86), fov: 38, hand: 0.6 }); }
         // Leans in, thinks better of it, leans in again
         w.chick.wants.tilt = Math.sin(t * 1.3) > 0.2 ? -0.7 : 0.2;
         w.chick.wants.crouch = 0.2 + 0.25 * Math.max(0, Math.sin(t * 0.9));
@@ -329,8 +329,8 @@ const a1_hatch: Scene<Stage> = {
       // Kael lowers the hand and keeps it still. Vael comes and takes the fish out of it
       enter(w) {
         w.hud.hush();
-        w.performance.hand(LOWERED, true);
-        w.director.show({ from: (s) => g(1.0 - s * 0.02, 0.5, 1.95), at: g(0.03, 0.36, 1.86), fov: 34, hand: 0.6 });
+        w.performance.hand(LOWERED, true, 44);
+        w.director.show({ from: (s) => g(1.15 - s * 0.02, 0.5, 1.84), at: g(0.05, 0.36, 1.82), fov: 36, hand: 0.6 });
         w.chick.wants.crouch = w.chick.wants.tilt = w.chick.wants.peck = 0;
         w.chick.goal = g(0.05, 0.03, 1.6);
       },
@@ -364,7 +364,11 @@ const a1_hatch: Scene<Stage> = {
       },
       until: (w, t) => t > 3.4 && !w.chick.walking,
     },
-    converse(lines('a1_hatch', 6), film),
+    converse(lines('a1_hatch', 6), () => ({
+      ...film(), lamp: 0.7,
+      // Kael looks down at who lies there, and gives them a name
+      shots: { '06': () => ({ from: (s) => g(0.95 - s * 0.02, 0.62, 0.75), at: g(0.32, 0.72, 2.6), fov: 36, hand: 0.6 }) },
+    })),
     {
       // One last look at the two of them
       enter: (w) => w.director.show({ from: (s) => g(3.1 + s * 0.1, 1.15 + s * 0.06, 0.2 - s * 0.05), at: g(0.3, 0.6, 2.4), fov: 42, hand: 0.4 }),

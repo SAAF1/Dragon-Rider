@@ -12,6 +12,8 @@ const CELL = 12;
 export const CLOSE_REACH = 125;
 /** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
 const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
+/** Less than 1 lets coarser rock take over sooner, while people fill the picture. */
+export const CLOSE = { share: 1 };
 /** Room for this many corners in all, and at most this many in one cell. */
 const ROOM = 108_000, CELL_ROOM = 2600;
 /** x y z, normal, uv, colour, turn, rise. */
@@ -56,6 +58,7 @@ export class CloseRock extends THREE.Group {
   private readonly shown = new Set<Cell>();
   private readonly at = new THREE.Vector3(Infinity, 0, 0);
   private busy = true;
+  private share = 1;
   /** Where the camera stood and looked when what it sees was last worked out. */
   private readonly from = new THREE.Vector3();
   private readonly way = new THREE.Quaternion();
@@ -112,7 +115,8 @@ export class CloseRock extends THREE.Group {
 
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
-    if (moved < 1.5 && !this.busy) return;
+    if (moved < 1.5 && !this.busy && this.share === CLOSE.share) return;
+    this.share = CLOSE.share;
     // After a cut to another place everything is built at once
     const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
     this.at.copy(eye);
@@ -140,7 +144,7 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) if (!wanted.has(cell)) this.drop(cell);
     for (const { cell, far } of near) {
       // A little give, so that hovering at the border does not rebuild it over and over
-      const inside = (k: 0 | 1) => far < HAND_OVER[k] + (cell.level >= 0 && cell.level <= k ? 5 : 0);
+      const inside = (k: 0 | 1) => far < HAND_OVER[k] * CLOSE.share + (cell.level >= 0 && cell.level <= k ? 5 : 0);
       const level = inside(0) ? 0 : inside(1) ? 1 : 2;
       if (cell.level === level) continue;
       if (performance.now() > until) {
