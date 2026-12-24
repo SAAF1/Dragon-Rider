@@ -3,7 +3,8 @@ import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
+import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { chain, curve } from '../play/rail';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -166,7 +167,7 @@ function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly Copy
 }
 
 const a2_growing: Scene<Stage> = {
-  place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a2_growing', next: 'a2_first_flight',
+  place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a2_growing', next: 'a2_lanterns',
   begin(w) {
     w.clear('grotto');
     w.egg.visible = false;
@@ -211,6 +212,64 @@ const a2_growing: Scene<Stage> = {
     { say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
   ],
   end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+};
+
+const a2_lanterns: Scene<Stage> = {
+  place: 'hud.altitude_cloudsea', objective: 'story.objectives.a2_lanterns', next: 'a2_first_flight',
+  begin(w) {
+    w.clear('world');
+    w.egg.visible = false;
+    w.timber = true;
+    w.blowUp(WAY_HOME, false);
+    w.rays.begin(RAY_WATERS);
+    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.mayGlide = true;
+    w.hero.perch = PORCH.at(0, 1, 2);
+    w.glow = undefined;
+    w.set(STORY_MOODS.night_hunt, 2.2, 'calm_flight');
+    audio.prepare('hook_throw', 'hook_catch', 'grotto');
+  },
+  failed(w) {
+    if (w.watch?.caught) w.hud.tell('hud.spotted');
+    return !!w.watch?.caught || w.soaked > 1 || (w.hero.mode === 'walk' && w.height < 1.1);
+  },
+  steps: [
+    {
+      say: ['dialogue.a2_lanterns.01_kael', 'dialogue.a2_lanterns.02_villager'],
+      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : RAY_WATERS),
+      hint: () => LAUNCH,
+      until: (w) => w.hero.mode === 'glide',
+    },
+    {
+      goal: (w) => w.prey ?? RAY_WATERS,
+      hint: (w) => (w.hero.mode === 'walk' ? LAUNCH : w.prey ? THROW : undefined),
+      until: (w) => w.caught > 0,
+    },
+    {
+      // Home, past the lanterns. Whoever is caught begins again out here, with the ray
+      from(w) {
+        w.clear('world');
+        w.egg.visible = false;
+        w.blowUp(WAY_HOME, false);
+        w.rays.begin(RAY_WATERS);
+        w.rays.take(0);
+        w.caught = 1;
+        w.hero.launch(RAY_WATERS.clone().add(new THREE.Vector3(10, 20, 10)), Math.atan2(PORCH.origin.x - RAY_WATERS.x, PORCH.origin.z - RAY_WATERS.z), w.time);
+        w.hero.perch = PORCH.at(0, 1, 2);
+        w.set(STORY_MOODS.night_hunt, 2.2, 'calm_flight');
+      },
+      say: ['dialogue.a2_lanterns.03_kael'],
+      enter: (w) => w.keepWatch(LAMPS),
+      goal: () => door,
+      hint: (w) => (w.near(door, 60) ? { text: 'hud.land_prompt', keys: KEYS.flare } : undefined),
+      until: (w) => w.near(door, w.hero.mode === 'walk' ? 14 : 7),
+    },
+    {
+      say: ['dialogue.a2_lanterns.04_kael'],
+      enter(w) { w.watch = undefined; w.glow = undefined; },
+      until: (w, t) => t > 2 && !w.hud.speaking,
+    },
+  ],
 };
 
 /** Through an arch: close to its middle, from whichever side. */
@@ -259,18 +318,31 @@ const a2_first_flight: Scene<Stage> = {
       until: (w, t) => t > 1 && w.near(w.chick.at, 3.8) && w.feet.use,
     },
     {
-      update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); w.hero.still = 'idle'; },
+      // A blink while Kael climbs up, and off they go: a crouch, a leap over the pool, and out through the cleft
+      update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.22); w.hero.still = 'idle'; },
       until: (w) => w.dim >= 1,
     },
     {
       from: () => undefined,
       say: ['dialogue.a2_first_flight.02_kael'],
       enter(w) {
-        aloft(w, PORCH.at(0, 6, 12), 1.2);
+        const from = g(-0.6, 1.5, -0.6), gap = g(-4.9, 3.6, -12), out = PORCH.at(3, 7, 24), way = gap.clone().sub(from).normalize(), sea = out.clone().sub(gap).normalize();
+        aloft(w, from, facing(from, gap));
         w.dim = 1;
-        w.showGate(ARCHES[0]);
+        const through = way.clone().lerp(sea, 0.5).normalize().multiplyScalar(13);
+        w.ride!.follow(chain(
+          curve(from, new THREE.Vector3(), from.clone().add(new THREE.Vector3(0, -0.35, 0)), new THREE.Vector3(), 1.1, { effort: () => 0.05 }),
+          curve(from.clone().add(new THREE.Vector3(0, -0.35, 0)), way.clone().multiplyScalar(2).setY(6), gap, through, 2.1, { effort: () => 1 }),
+          curve(gap, through, out, sea.clone().multiplyScalar(24), 2.4, { effort: (t) => (t < 1.4 ? 1 : 0.4) }),
+        ));
+        w.director.show({ from: g(3.4, 0.8, 1.8), at: () => w.parts.vael.object.position.clone().add(new THREE.Vector3(0, 1.2, 0)), fov: 46, hand: 1, lag: 7 });
       },
-      update: (w, dt) => { w.dim = Math.max(0, w.dim - dt / 0.7); },
+      update(w, dt, t) {
+        w.dim = Math.max(0, w.dim - dt / 0.3);
+        // Outside, they burst out of the rock towards us
+        if (t >= 2.6 && t - dt < 2.6) w.director.show({ from: PORCH.at(9, 3.4, 21), at: () => w.hero.position.clone(), fov: 42, hand: 1.6, lag: 6 });
+        if (t >= 5.2 && t - dt < 5.2) { w.director.release(1.3); w.showGate(ARCHES[0]); audio.vael('joy', w.hero.position); }
+      },
       goal: () => ARCHES[0].at,
       hint: (_) => ({ text: 'tutorial.flap', keys: KEYS.beat }),
       until: through(0),
@@ -378,7 +450,7 @@ const a2_horn: Scene<Stage> = {
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(new THREE.Vector3(-1470, 330, 770), DECK.heading + Math.PI);
-    w.set(STORY_MOODS.village_evening, 1.1, 'calm_flight');
+    w.set(STORY_MOODS.after_raid, DECK.heading + 1.9, 'calm_flight');
     audio.stage = 'scout';
   },
   steps: [
@@ -387,11 +459,20 @@ const a2_horn: Scene<Stage> = {
       hint: (w) => (w.near(DECK.rail, 130) ? { text: 'tutorial.land', keys: KEYS.flare } : undefined),
       until: (w) => w.near(DECK.rail, w.flying!.flare > 0.4 ? 42 : 20),
     },
-    { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); }, until: (w) => w.dim >= 1 },
+    {
+      // Vael brings them in: over the rail, wings against the air, and down on the boards
+      enter(w) {
+        const s = w.flying!, end = VAEL_LANDS.clone().add(new THREE.Vector3(0, 1.45, 0)), going = { x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z };
+        const far = Math.hypot(end.x - s.position.x, end.y - s.position.y, end.z - s.position.z), seconds = THREE.MathUtils.clamp(far / 9, 3, 5.5);
+        w.ride!.follow(curve(s.position, going, end, { x: 0, y: -1.3, z: 0 }, seconds, { facing: facing(VAEL_LANDS, ELDER), flare: (t) => (t > seconds * 0.5 ? 1 : 0), effort: (t) => (t > seconds * 0.55 ? 0.95 : 0.15) }));
+        w.director.show({ from: new THREE.Vector3(-1602.9, 285, 519.4), at: () => w.hero.position.clone(), fov: (t) => 50 - 10 * THREE.MathUtils.smoothstep(t, 0, seconds), hand: 1, lag: 9 });
+      },
+      until: (w) => w.ride?.guided === undefined,
+    },
     {
       from: () => undefined,
       say: ['dialogue.a2_horn.01_villager', 'dialogue.a2_horn.02_halvard', 'dialogue.a2_horn.03_kael', 'dialogue.a2_horn.04_halvard'],
-      enter(w) { onDeck(w); w.dim = 1; },
+      enter: (w) => onDeck(w),
       update(w, dt, t) {
         w.dim = Math.max(0, w.dim - dt / 0.7);
         w.chick.watch = ELDER.clone().setY(ELDER.y + 1.6);
@@ -421,5 +502,5 @@ const a2_horn: Scene<Stage> = {
   end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
 };
 
-/** Act II but for the night hunt past the watchtowers. */
-export const ACT_TWO: Readonly<Record<string, Scene<Stage>>> = { a2_tithe, a2_first_catch, a2_growing, a2_first_flight, a2_raid, a2_horn };
+/** All of Act II. */
+export const ACT_TWO: Readonly<Record<string, Scene<Stage>>> = { a2_tithe, a2_first_catch, a2_growing, a2_lanterns, a2_first_flight, a2_raid, a2_horn };

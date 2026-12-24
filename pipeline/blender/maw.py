@@ -20,6 +20,8 @@ from types import SimpleNamespace
 import bmesh
 import numpy as np
 from mathutils import Vector
+from PIL import Image
+from scipy import ndimage
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components, maximum_flow
 from scipy.spatial import cKDTree
@@ -304,3 +306,24 @@ def eye_parts(dragon, middle, gaze, ball):
         edge = np.repeat(np.exp(-((a - angles[0 if name == "lid_upper" else 1]) / 0.16) ** 2), 14)  # a thick, rounded rim
         v = was + (v - was) * (1.045 + 0.05 * edge)[:, None]
         yield name, place(v), f, way @ axes.T @ turned, (v - was) @ axes.T[:, 1:] / r
+
+
+def dress_lids(out, picture, grain):
+    """Let the lids wear the most ordinary bit of skin near the eye, not a pale spike or a dark fold. out: what import_sculpt.main() hands to
+    build.finish(), where the lids come last, after the eyes. picture: the colours of the hide."""
+    eyes = np.flatnonzero(out["slot"] == 2)
+    lids, hide = np.arange(eyes[-1] + 1, len(out["slot"])), np.arange(eyes[0])
+    hide = hide[out["slot"][hide] == 0]
+    ball = out["v"][np.unique(out["f"][eyes])]
+    ball = ball[ball[:, 0] > 0]
+    middle, r = ball.mean(0), np.ptp(ball[:, 2]) / 2
+    far = np.linalg.norm(out["v"][out["f"][hide]].mean(1) - middle, axis=1)
+    near = hide[(far > 1.3 * r) & (far < 4 * r)]
+    grey = np.asarray(Image.open(picture).convert("L"), np.float32)[::-1] / 255  # rows run upwards, as UVs do
+    size, wide = len(grey), max(2, round(grain * len(grey)))
+    even = ndimage.uniform_filter(grey, 2 * wide + 1)
+    rough = np.sqrt(np.maximum(ndimage.uniform_filter(grey ** 2, 2 * wide + 1) - even ** 2, 0))
+    spot = out["uv"][near].mean(1)
+    x, y = np.clip((spot * size).astype(int), 0, size - 1).T
+    best = (np.abs(even[y, x] - np.median(even[y, x])) + 0.7 * rough[y, x]).argmin()
+    out["uv"][lids] += spot[best] - out["uv"][lids].reshape(-1, 2).mean(0)

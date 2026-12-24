@@ -11,6 +11,7 @@ import { gust } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { lee, scatter, SPOT, type Cell, type Footprint, type Lift } from './terrainMeadow';
 import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, SLUNG, stature, treeKind } from './terrainPlants';
+import { THRIFT } from './thrift';
 import { MOSS, type Sod } from './terrainSod';
 import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, relicShape, rootShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind, vineShape } from './terrainSprigs';
 
@@ -232,7 +233,7 @@ export class Undergrowth extends THREE.Group {
       near.push({ distance, put: () => {
         if (kind === 'tree') {
           const [full, simple] = this.trees[treeKind(card, seed)], bent = bentAt(seed);
-          if (distance > TREE_DETAIL || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
+          if (distance > TREE_DETAIL * THRIFT.share || !full!.add(x, y, z, size, bent, seed, bright, glow)) simple!.add(x, y, z, size, bent, seed, bright, glow);
         } else if (kind === 'vine') this.vines.add(x, y + tall - size, z, size, turn, seed, bright, glow);
         else if (kind === 'bush') this.shrubs[card % 2]!.add(x, y, z, size * 0.62, turn, seed, bright, glow);
         // The cards are drawn far too big, to be seen from the air. Up close these are plants a person can wade through.
@@ -240,8 +241,9 @@ export class Undergrowth extends THREE.Group {
       } });
     });
 
-    WILD.forEach(({ stand, perMetre, damp, reach, sink, where }, i) => {
-      const kind = 8 + i, target = this.low[stand];
+    const thrift = 0.3 + 0.7 * THRIFT.share;
+    WILD.forEach(({ stand, perMetre, damp, reach: most, sink, where }, i) => {
+      const reach = most * thrift, kind = 8 + i, target = this.low[stand];
       for (const { cell, distance } of cells) {
         if (distance > reach) break;
         const plants = cell.scattered[kind] ??= grow(cell, scatter(cell, kind, perMetre * (1 + (damp - 1) * cell.damp), blocked(cell), undefined, lift), where, sink, stand);

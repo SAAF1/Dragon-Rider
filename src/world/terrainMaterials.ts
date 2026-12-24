@@ -11,6 +11,7 @@ import { SUN } from '../rendering/sun';
 import { SWELL, washOver } from '../rendering/surge';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
+import { besidePool } from './pool';
 import { inFragment, MOSS, SOIL, sodDamp, sodDrift, sodHold, swardShare, turfHue, type Sod } from './terrainSod';
 
 export interface Grain {
@@ -132,7 +133,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const seeping = smoothstep(0.56, 0.76, stain).mul(float(1).sub(weight.y)).mul(0.34);
   // Waves climb it, white at first, and run back in threads
   const wave = washOver(positionWorld as Vec3, normalWorldGeometry as unknown as Vec3, grain.fine);
-  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(washed(SWELL, drift), wave.wet)), max(sprayed.mul(1.15), max(seeping, hollow.mul(smoothstep(0.38, 0.62, stain)).mul(0.62))));
+  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(max(washed(SWELL, drift), wave.wet), besidePool(positionWorld as Vec3))), max(sprayed.mul(1.15), max(seeping, hollow.mul(smoothstep(0.38, 0.62, stain)).mul(0.62))));
 
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
@@ -188,9 +189,13 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the cracks of the grottos. The stone round it only catches some of its light
+  // The moss that glows sits deep in the hollows. It grows in clumps, thickest in cracks and on small shelves, and only the tips of its
+  // cushions burn. The stone round it just catches some of its light
   const deep = smoothstep(0.85, 0.35, bake.a).mul(pow(grotto, 1.5)).toVar();
-  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.5), float(2.4), afar));
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(0.8).add(lodes.mul(0.5)));
+  const clumps = texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(9)).level(float(2)).b;
+  const grows = smoothstep(0.42, 0.78, clumps.add(shelf.mul(0.2)).add(stands.oneMinus().mul(0.3)).add(chips ? chips.value.a.oneMinus().mul(0.18) : float(0.1)).sub(0.12)).toVar();
+  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.12);
+  const lodes = smoothstep(0.42, 0.08, mix(broadNormal.value.a, stands, beside)).mul(smoothstep(0.35, 0.7, fine.value.b)).mul(deep).mul(mix(float(0.3), float(2.4), afar));
+  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(stone.mul(deep).mul(grows.mul(0.7).add(0.22)).add(grows.mul(tips).mul(deep).mul(0.42)).add(lodes.mul(0.4)));
   return material;
 }

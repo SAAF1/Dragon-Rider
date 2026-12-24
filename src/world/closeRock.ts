@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Footprint } from './terrainMeadow';
+import { THRIFT } from './thrift';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
@@ -76,6 +77,8 @@ export class CloseRock extends THREE.Group {
   private readonly shown = new Set<Cell>();
   private readonly at = new THREE.Vector3(Infinity, 0, 0);
   private busy = true;
+  /** The part of its usual triangles that it was last built for. */
+  private share = 1;
   /** Where the camera stood and looked when what it sees was last worked out. */
   private readonly from = new THREE.Vector3();
   private readonly way = new THREE.Quaternion();
@@ -132,7 +135,8 @@ export class CloseRock extends THREE.Group {
 
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
-    if (moved < 1.5 && !this.busy) return;
+    if (moved < 1.5 && !this.busy && Math.abs(THRIFT.share - this.share) < 0.12) return;
+    this.share = THRIFT.share;
     // After a cut to another place everything is built at once
     const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
     this.at.copy(eye);
@@ -160,7 +164,7 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) if (!wanted.has(cell)) this.drop(cell);
     for (const { cell, far } of near) {
       // A little give, so that hovering at the border does not rebuild it over and over
-      const inside = (k: 0 | 1) => far < HAND_OVER[k] + (cell.level >= 0 && cell.level <= k ? 5 : 0);
+      const inside = (k: 0 | 1) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? 5 : 0);
       const level = inside(0) ? 0 : inside(1) ? 1 : 2;
       if (cell.level === level) continue;
       if (performance.now() > until) {

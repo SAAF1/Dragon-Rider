@@ -1,5 +1,5 @@
 import type { FlightState, Vec3 } from '../physics/flightModel';
-import type { Mind } from './mind';
+import type { Brain } from './mind';
 
 /** Fire that has left a mouth and flies on. */
 export interface Bolt { at: Vec3; going: Vec3; by: Fighter; age: number }
@@ -17,12 +17,14 @@ export interface Fighter {
   blowing: boolean;
   /** Seconds since it was last hurt. */
   unhurt: number;
+  /** Times it was touched in a friendly bout. */
+  touched?: number;
   /** Blows hurt it this many times less. */
   tough?: number;
   /** Rivals only. */
-  mind?: Mind;
+  mind?: Brain;
 }
-export const fighter = (state: FlightState, mind?: Mind): Fighter => ({
+export const fighter = (state: FlightState, mind?: Brain): Fighter => ({
   state, mouth: { ...state.position }, aim: { x: 0, y: 0, z: 1 }, vigour: 1, breath: 1, blowing: false, unhurt: 99, ...(mind && { mind }),
 });
 
@@ -76,6 +78,11 @@ export class Fight {
   private pause = 1.5;
   private attacker?: Fighter | undefined;
   private fought = false;
+
+  /** A bout between friends: hits are counted, and nobody is worn down. */
+  friendly = false;
+  /** Fire that Vael threw back. */
+  parries = 0;
 
   constructor(readonly vael: Fighter, private readonly ground: Ground) {}
 
@@ -196,7 +203,7 @@ export class Fight {
     Object.assign(r.aim, free ? way : ahead);
     if (mind.plan === 'warn' && mind.since === 0) this.news.push({ kind: 'warn', at: { ...r.mouth }, who: r });
     const was = r.blowing;
-    r.blowing = (mind.plan === 'breathe' && far < 70) || mind.scorching;
+    r.blowing = (mind.plan === 'breathe' && far < 70) || !!mind.scorching;
     if (mind.plan === 'breathe' && !r.blowing && !was) {
       // Too far for an arc: three bolts instead
       const n = Math.floor(mind.since / 0.36), before = Math.floor((mind.since - dt) / 0.36);
@@ -221,11 +228,20 @@ export class Fight {
     from.mind?.become('reel');
     from.blowing = false;
     this.hurt(from, 0.18, along({ x: 0, y: 4, z: 0 }, unit(sub(from.state.position, this.vael.state.position)), RULES.parry.push), 0.7, 'hit');
+    this.parries++;
     this.news.push({ kind: 'parry', at: { ...this.vael.state.position }, who: this.vael });
   }
 
   private hurt(who: Fighter, much: number, push: Vec3, strength: number, kind: 'hit' | 'scorch'): void {
     if (who.vigour <= 0 || (who === this.vael && this.down > 0)) return;
+    if (this.friendly) {
+      // One touch at a time, however long the flame licks
+      if (who.unhurt < 2.2) return;
+      who.unhurt = 0;
+      who.touched = (who.touched ?? 0) + 1;
+      this.news.push({ kind: 'hit', at: { ...who.state.position }, who, push, strength: Math.max(strength, 0.35) });
+      return;
+    }
     who.vigour = Math.max(0, who.vigour - much / (who.tough ?? 1));
     who.unhurt = 0;
     this.news.push({ kind, at: { ...who.state.position }, who, push, strength });
@@ -283,6 +299,7 @@ export class Fight {
           b.by = vael;
           b.age = 0;
           Object.assign(b.going, along({ x: 0, y: 0, z: 0 }, unit(sub(by.state.position, b.at)), bolt.speed * 1.3));
+          this.parries++;
           this.news.push({ kind: 'parry', at: { ...b.at }, who: vael });
           Object.assign(next, b.at);
           break;

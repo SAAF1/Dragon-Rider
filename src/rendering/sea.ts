@@ -118,7 +118,7 @@ export function setMirror(quality: Quality): void {
 }
 
 /** What the water mirrors of the solid things on the screen. Alpha: how surely it was found. Below zero: the ray left the screen before it met anything. */
-const solidMirror = Fn(([from, way]: [Vec3, Vec3]) => {
+export const solidMirror = Fn(([from, way]: [Vec3, Vec3]) => {
   const found = vec4(0, 0, 0, -1).toVar(), last = float(0).toVar(), t = flicker().mul(1.1).add(1.2).toVar();
   const start = cameraViewMatrix.mul(vec4(from, 1)).xyz.toVar(), along = cameraViewMatrix.mul(vec4(way, 0)).xyz.toVar();
   const at = (far: Float) => start.add(along.mul(far)) as Vec3;

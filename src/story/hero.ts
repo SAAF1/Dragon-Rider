@@ -110,6 +110,15 @@ export class Hero {
     this.camera.wary = false;
   }
 
+  /** Begin in the air, under open wings. */
+  launch(at: THREE.Vector3, heading: number, time: number): void {
+    this.put(at, heading);
+    this.mayGlide = true;
+    this.walker.velocity.x = Math.sin(heading) * 14;
+    this.walker.velocity.z = Math.cos(heading) * 14;
+    this.open(time);
+  }
+
   knock(from: { x: number; z: number }): void {
     const { x, z } = this.position;
     const away = Math.hypot(x - from.x, z - from.z) || 1;
@@ -272,7 +281,7 @@ export class Hero {
     const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
       : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
         : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
-    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze }, dt, this.view);
+    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze }, dt);
 
     const { object: body } = figure;
     if (glider.finished && glider.playing === 'open') glider.play(this.flight ? 'soar' : 'folded', { fade: this.flight ? 0.3 : 0 });
