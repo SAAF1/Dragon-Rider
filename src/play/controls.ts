@@ -14,6 +14,10 @@ export const KEYS = {
 type Action = keyof typeof KEYS;
 const ACTIONS = new Map<string, Action>(Object.entries(KEYS).flatMap(([action, codes]) => codes.map((code) => [code, action as Action] as const)));
 
+const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192' };
+/** What is printed on a key, from its code: KeyW is W, ShiftLeft is Shift. */
+export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
+
 /** Standard gamepad layout. */
 const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], pause: 9 } as const;
 const DEAD = 0.14;

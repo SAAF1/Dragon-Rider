@@ -28,5 +28,12 @@ dialog label { display: flex; gap: .6rem; align-items: center; padding: .3rem 0;
 .notice .warn { background: #7a2318d9; }
 .hint { animation: hint 9s forwards; }
 @keyframes hint { 0%, 8% { opacity: 0; } 14%, 88% { opacity: 1; } 100% { opacity: 0; } }
-.controls { margin: 0 0 1rem; padding: 0; list-style: none; color: var(--dim); }
-.controls li { padding: .15rem 0; }
+.controls { display: grid; gap: .3rem 1.2rem; margin: 0 0 1rem; padding: 0; list-style: none; text-align: left; }
+.controls li { display: flex; gap: .7rem; align-items: center; }
+.controls .keys { display: flex; gap: .25rem; min-width: 5.2rem; }
+kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px solid var(--edge); border-radius: 3px; background: #14181c80; }
+.hint { margin-top: auto; padding: .9rem 1.2rem .1rem; background: #14181c80; border-radius: 4px; }
+.hint .controls { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); width: min(64rem, 85vw); }
+.gauges { display: flex; gap: 2.5rem; margin-top: 1rem; }
+.gauges span { margin-right: .6rem; font-size: .8rem; letter-spacing: .1em; color: var(--dim); }
+.gauges strong { display: inline-block; min-width: 3ch; font-weight: 400; font-size: 1.3rem; font-variant-numeric: tabular-nums; text-align: left; }

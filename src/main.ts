@@ -130,7 +130,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
       controls.setActive(false);
-      flight.pause = pauseDialog(ui, {
+      flight.pause = pauseDialog(ui, settings.invertPitch, {
         resume: () => {
           flight!.pause = undefined;
           controls.setActive(true);
@@ -138,7 +138,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
         title,
       });
     });
-    flight = { session, controls, hud: flightHud(ui) };
+    flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
     controls.setActive(true);
   };
 
@@ -168,7 +168,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
       if (flight && !flight.pause) {
         clock += Math.min(dt, 0.1);
         flight.session.update(wishes, clock, dt);
-        flight.hud.show(flight.session.notice);
+        flight.hud.show(flight.session.state, flight.session.notice);
       }
     } else {
       if (!still.matches) clock += dt;

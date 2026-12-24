@@ -136,7 +136,7 @@ async function fly(leg) {
     return s;
   };
   const picture = async (name) => {
-    await page.setViewportSize({ width: 960, height: 540 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.waitForTimeout(700);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
     await page.setViewportSize(SMALL);
@@ -148,10 +148,16 @@ async function fly(leg) {
     await page.waitForSelector('main.title', { timeout: 120_000 });
     await press(copy.hud[ZONE[leg]]);
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
+    // The controls hint fades by the real clock, which runs far ahead of the game here
+    const hint = await page.addStyleTag({ content: '.hint { animation: none; }' });
     await press(copy.ui.title_screen.cta_free_flight);
     await page.waitForFunction(() => window.__FLIGHT__?.(), null, { timeout: 60_000 });
     const start = await watch(1);
     check(start.airspeed > 15, `takes off: ${say(start)}`);
+    if (leg === 'sea') {
+      await picture('start');
+      await hint.evaluate((node) => node.remove());
+    }
     await LEGS[leg]({ page, start, hold, watch, read, check, picture, press });
     check(worst.body > 0, `dragon stays out of rock (closest ${worst.body.toFixed(2)} m from its middle)`);
     check(worst.camera > 1.5 && worst.sea > 1.5, `camera stays out of rock (closest ${worst.camera.toFixed(2)} m) and sea (${worst.sea.toFixed(2)} m)`);

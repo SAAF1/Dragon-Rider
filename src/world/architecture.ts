@@ -226,6 +226,11 @@ export class Buildings extends THREE.Group {
     return this.pieces.map(({ model, matrix }) => ({ geometry: model.at(-1)!.geometry, matrix }));
   }
 
+  /** The ball round every piece, for whoever needs to keep clear of them. */
+  bounds(): { centre: THREE.Vector3; radius: number }[] {
+    return this.pieces.map(({ centre, radius }) => ({ centre, radius }));
+  }
+
   update(camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;

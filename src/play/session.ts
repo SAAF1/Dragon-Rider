@@ -46,12 +46,15 @@ function openHeading(rocks: Collider, from: Vec3, wished: number): number {
   return best;
 }
 
-export interface FlightNotice { stall: boolean; thermal: boolean; jet: boolean }
+export interface FlightNotice { stall: boolean; edge: boolean; crash: boolean; thermal: boolean; jet: boolean }
+/** A knock into rock this hard, in m/s, counts as a crash, and is mentioned for this many seconds. */
+const CRASH = 10;
+const CRASH_SHOWN = 4;
 
 /** One flight, from the title screen until the player leaves it. */
 export class FlightSession {
   readonly state: FlightState;
-  readonly notice: FlightNotice = { stall: false, thermal: false, jet: false };
+  readonly notice: FlightNotice = { stall: false, edge: false, crash: false, thermal: false, jet: false };
   private readonly bumper: Bumper;
   private readonly chase: ChaseCamera;
   private readonly air = stillAir();
@@ -62,6 +65,7 @@ export class FlightSession {
   private readonly motion: FlightMotion = { beat: 0, effort: 1, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
   private left = 0;
   private flown = 0;
+  private crashed = -Infinity;
   private impact = 0;
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
   readonly log = { hits: 0, wet: 0 };
@@ -93,10 +97,12 @@ export class FlightSession {
       stepFlight(s, this.wish, air.wind, s.position.y - water);
       this.bumper.resolve(s, water);
       this.impact = Math.max(this.impact, this.bumper.impact);
+      if (this.bumper.impact > CRASH && !this.bumper.wet) this.crashed = this.flown;
       if (this.bumper.impact > 3) this.log[this.bumper.wet ? 'wet' : 'hits']++;
     }
     // Braking on purpose is no reason to warn
     notice.stall = pilot.flare < 0.5 && s.stall > (notice.stall ? 0.08 : 0.25);
+    notice.crash = this.flown - this.crashed < CRASH_SHOWN;
     notice.thermal = air.thermal > (notice.thermal ? 0.25 : 0.4);
     notice.jet = air.jet > (notice.jet ? 0.3 : 0.5);
 
@@ -131,6 +137,7 @@ export class FlightSession {
     if (this.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);
+    this.notice.edge = away > EDGE;
     if (away < EDGE) return;
     const off = wrap(Math.atan2(-x, -z) - s.heading);
     const pull = Math.min((away - EDGE) / 250, 1) * Math.min(Math.abs(off) / 0.6, 1);
