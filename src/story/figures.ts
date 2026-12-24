@@ -3,7 +3,7 @@ import { Figure } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, mx_noise_float, positionLocal, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
-import { hasAsset, loadAsset } from '../world/assets';
+import { loadAsset } from '../world/assets';
 
 /** Close things need the sharp shadow map as well. */
 function heroShadows(object: THREE.Object3D): void {
@@ -13,18 +13,6 @@ function heroShadows(object: THREE.Object3D): void {
     node.frustumCulled = false;
     node.layers.enable(HERO_LAYER);
   });
-}
-
-/** assets/processed/<name>.glb if it exists, at its finest level only. */
-async function finished(name: string): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[] } | undefined> {
-  if (!hasAsset(name)) return undefined;
-  const { scene, animations } = await loadAsset(name);
-  // The camera is seldom close enough for the finest level, and the shadows never are
-  const lod = new THREE.LOD(), levels = [0, 1, 2].map((i) => scene.getObjectByName(`${name}_LOD${i}`)).filter((node) => node !== undefined);
-  levels.forEach((node, i) => lod.addLevel(node, [0, 4.5, 25][i]));
-  scene.add(lod);
-  heroShadows(scene);
-  return { object: scene, clips: animations };
 }
 
 function paint(shape: THREE.BufferGeometry, colour: number): THREE.BufferGeometry {

@@ -52,6 +52,8 @@ async function main(): Promise<void> {
   let shot = shotId ? viewById(shotId) : undefined;
   const stray = params.get('stray');
   // ?eye=x,y,z,x,y,z looks from one place at another. ?vael=ahead,right,up,heading,pitch,bank,beat puts the dragon there
+  // ?dragon=ignis_maw puts another dragon in Vael's place, to look at it in the real world
+  const stand = params.get('dragon') ?? 'vael';
   const eye = params.get('eye')?.split(',').map(Number);
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
@@ -64,7 +66,7 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load('vael').then(async (dragon) => [dragon, await Rider.load(dragon)] as const), CloudField.load()]);
+  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
@@ -114,7 +116,7 @@ async function main(): Promise<void> {
       camera: { position: [eye[0]!, eye[1]!, eye[2]!], target: [eye[3]!, eye[4]!, eye[5]!], fov: 60 },
     };
   }
-  picture.hero = { object: vael.object, reach: 9, height: 0 };
+  picture.hero = { object: vael.object, reach: 9 * vael.bulk, height: 0 };
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
@@ -417,7 +419,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     HEED.raid = !!story && !!stage!.raid;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
-    picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9, height: 0 };
+    picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9 * vael.bulk, height: 0 };
     picture.render(scene, camera, clock - drawn);
     Object.assign(counted, { triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls });
     drawn = clock;
