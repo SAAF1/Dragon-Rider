@@ -8,9 +8,12 @@ import { solidAway, solidLight } from './behind';
 import { vapour } from './froth';
 import { rippleTexture, SLOPE_RANGE } from './ripples';
 import { flicker } from './steady';
+import { heave, phaseOf, surge, SWELL, swellHeight, SWELLS, WIND } from './surge';
 import { SHORE_REACH, type Shore } from '../world/shore';
 import { SUN } from './sun';
 import type { Surroundings } from '../light/surroundings';
+
+export { SWELL, swellHeight };
 
 type Scalar = ReturnType<typeof uniform<'float', number>>;
 type Vec2 = THREE.Node<'vec2'>;
@@ -25,33 +28,11 @@ export interface SeaSky {
   time: Scalar;
 }
 
-const WIND = Math.atan2(AIR.wind.value.y, AIR.wind.value.x);
-/**
- * Swells big enough to be real geometry: length and height in metres, and how far each runs off the wind, in radians. The longest two are close in length
- * and heading, so they add up for a few waves and cancel for the next few: that is what makes the sea come in groups.
- */
-const SWELLS = [
-  { length: 211, height: 0.77, off: -0.14 },
-  { length: 163, height: 0.61, off: 0.13 },
-  { length: 109, height: 0.46, off: -0.36 },
-  { length: 79, height: 0.38, off: 0.31 },
-  { length: 53, height: 0.27, off: -0.64 },
-  { length: 37, height: 0.2, off: 0.52 },
-  { length: 26, height: 0.14, off: -0.2 },
-  { length: 18.3, height: 0.095, off: 0.88 },
-  { length: 12.4, height: 0.065, off: -0.55 },
-].map((w) => {
-  const k = (2 * Math.PI) / w.length;
-  return { ...w, k, speed: Math.sqrt(9.81 * k), x: Math.cos(WIND + w.off), z: Math.sin(WIND + w.off) };
-});
 /** How far crests lean over their fronts. 1 would fold them. */
 const SHARPNESS = 0.8;
 
 /** Colours are three numbers in the shader, but the types keep them apart. */
 const rgb = (c: unknown) => c as Vec3;
-
-/** How rough the sea is, from 0 to 1. Atmosphere sets it for each look. */
-export const SWELL = uniform(1);
 
 const SHORE_SIZE = 1024;
 /** Metres to the nearest rock, how tall it stands, how hard falling water beats on the sea, and how much foam the wind has carried here from the rocks. */
@@ -61,11 +42,6 @@ shoreMap.minFilter = shoreMap.magFilter = THREE.LinearFilter;
 shoreMap.needsUpdate = true;
 /** Corner and span of the map in the world. */
 const shoreArea = uniform(new THREE.Vector3(0, 0, 1));
-
-/** Height of the swell in metres at a place and time, for things that float or leap. Ignores the small ripples. */
-export function swellHeight(x: number, z: number, seconds: number): number {
-  return SWELL.value * SWELLS.reduce((sum, w) => sum + w.height * Math.cos(w.k * (w.x * x + w.z * z) - w.speed * seconds), 0);
-}
 
 /** Tell the sea where the rocks are, and where waterfalls come down on it. */
 export function setShore(shore: Shore, falls: readonly { x: number; z: number; reach: number }[] = []): void {
@@ -167,13 +143,23 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Swells. Each one fades out where the rings get too wide to carry it; from there on it only bends the light.
   const rest = positionLocal.xz.add(at);
   const away = length(vec3(positionLocal.x, cameraPosition.y, positionLocal.z));
-  const phase = (w: (typeof SWELLS)[number], p: Vec2) => p.x.mul(w.x * w.k).add(p.y.mul(w.z * w.k)).sub(time.mul(w.speed));
+  const phase = phaseOf;
   let moved: Vec3 = vec3(rest.x.sub(at.x), 0, rest.y.sub(at.y));
   for (const w of SWELLS) {
     const size = SWELL.mul(float(1).sub(smoothstep(w.length * 1.3, w.length * 2.8, away))).mul(w.height);
     const lean = sin(phase(w, rest)).mul(size).mul(-SHARPNESS);
     moved = moved.add(vec3(lean.mul(w.x), cos(phase(w, rest)).mul(size), lean.mul(w.z)));
   }
+
+  /** The nearest rock, from the map. */
+  const shore = (q: Vec2) => texture(shoreMap, q.sub(shoreArea.xy).div(shoreArea.z)).level(float(0));
+  /** What the last crest does to the rocks nearby. */
+  const strike = (q: Vec2) => {
+    const step = shoreArea.z.div(SHORE_SIZE).mul(2), here = shore(q).x, lean = vec2(shore(q.add(vec2(step, 0)) as Vec2).x.sub(here), shore(q.add(vec2(0, step)) as Vec2).x.sub(here));
+    return { toRock: here, ...surge(q, lean.div(max(length(lean), 0.01)) as Vec2) };
+  };
+  const pressed = strike(rest as Vec2);
+  moved = moved.add(vec3(0, heave(pressed.toRock as Float, pressed.since, pressed.force).mul(smoothstep(260, 120, away)), 0));
 
   const p = varying(rest);
   const toEye = cameraPosition.sub(positionWorld);
@@ -231,7 +217,6 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const [wide, middle, fine] = parts;
 
   // Rocks, falls, and the foam that drifts away from both
-  const shore = (q: Vec2) => texture(shoreMap, q.sub(shoreArea.xy).div(shoreArea.z)).level(float(0));
   const near = shore(p).toVar(), toRock = near.x, pool = near.z.mul(patchy(p, 9, 0.2, 0.05).r.mul(0.9).add(0.5)).toVar(), trailing = near.w;
 
   const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar() as Vec3;
@@ -265,21 +250,26 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Fresnel, averaged over the unseen waves in the pixel
   const fresnel = pow(float(1).sub(facing), exp(rough.mul(-2.69)).mul(5)).div(pow(rough, 1.5).mul(22.7).add(1)).mul(0.98).add(0.02).toVar();
 
+  // Surf: every crest that strikes the rock leaves a white apron, which spreads, tears into lace and fades until the next one comes
+  const { since, force } = strike(p as Vec2), ragged = patchy(p, 15, 0.05, 0.004).r.mul(2).sub(1).toVar();
+  const spread = exp(since.div(-2.8)).oneMinus();
+  const apron = force.mul(spread.mul(25).add(9)).add(2).mul(ragged.mul(0.75).add(1)).toVar();
+  const surf = pow(clamp(float(1).sub(toRock.sub(1).div(apron)), 0, 1), 0.8).mul(exp(since.div(-7.5)).mul(force.mul(0.7).add(0.65)).add(0.24)).toVar();
   // What lies under the water, bent by the waves, and lost in the green the deeper it lies
   const tilt = transformNormalToView(vec3(slope.x.negate(), 0, slope.y.negate())).xy.mul(vec2(1, -1)).mul(float(1.4).div(distance.add(6)));
   const own = positionView.z.negate(), bent = screenUV.add(tilt.clamp(-0.05, 0.05)).toVar() as unknown as Vec2;
   const place = solidAway(bent).greaterThan(own).select(bent, screenUV) as Vec2;
   const sunk = max(solidAway(place).div(own).sub(1), 0).mul(distance).toVar();
-  const passes = exp(vec3(0.34, 0.085, 0.1).mul(sunk.add(sunk.mul(view.y))).negate()).mul(pool.mul(0.9).oneMinus().max(0)).toVar();
+  const passes = exp(vec3(0.34, 0.085, 0.1).mul(sunk.add(sunk.mul(view.y))).negate()).mul(max(pool, surf).mul(0.95).oneMinus().max(0)).toVar();
   const under = solidLight(place).mul(passes).mul(0.92);
 
   // Water: dark from above, and green where light comes through the thin top of a wave
   const height = lift.mul(SWELL).add(wide.fold.mul(1.6)).add(middle.fold.mul(0.5)).toVar();
   const crest = smoothstep(0.5, 2.9, height.add(wide.fold.mul(1.2)).add(middle.fold.mul(1.5))).toVar();
   // Blue where it is deep, greener towards the rocks, milky where surf has beaten air into it
-  const shelf = exp(toRock.mul(-0.011)).toVar(), milk = clamp(exp(toRock.mul(-0.05)).mul(SWELL).mul(0.4).add(pool.mul(0.8)).add(trailing.mul(0.12)), 0, 0.9);
-  const deep = mix(mix(vec3(0.004, 0.024, 0.038), vec3(0.006, 0.034, 0.037), region.mul(0.5).add(0.5)), vec3(0.01, 0.052, 0.047), shelf);
-  const body = mix(mix(deep, vec3(0.05, 0.16, 0.15), milk), vec3(0.014, 0.12, 0.105), crest.mul(smoothstep(0.75, 0.15, view.y)).mul(nearby).mul(0.75));
+  const shelf = exp(toRock.mul(-0.011)).toVar(), milk = clamp(exp(toRock.mul(-0.05)).mul(SWELL).mul(0.3).add(surf.mul(0.12)).add(pool.mul(0.8)).add(trailing.mul(0.12)), 0, 0.9);
+  const deep = mix(mix(vec3(0.004, 0.024, 0.038), vec3(0.006, 0.034, 0.037), region.mul(0.5).add(0.5)), vec3(0.011, 0.043, 0.041), shelf);
+  const body = mix(mix(deep, vec3(0.045, 0.105, 0.1), milk), vec3(0.016, 0.086, 0.079), crest.mul(smoothstep(0.75, 0.15, view.y)).mul(nearby).mul(0.75));
   const towards = max(dot(normalize(view.negate().xz.add(1e-5)), normalize(SUN.direction.xz)), 0);
   const glow = rgb(SUN.colour).mul(light.sunShare(positionWorld)).mul(vec3(0.003, 0.026, 0.02)).mul(crest).mul(pow(towards, 3)).mul(smoothstep(0.6, 0.1, view.y)).mul(nearby.mul(0.85).add(0.15));
 
@@ -300,14 +290,9 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const torn = patchy(p, 48, 0.9, 0.0015).r.toVar(), fields = smoothstep(0.42, 0.75, patchy(p, 420, 0.43).r).toVar();
   const streaks = smoothstep(0.42, 0.8, patchy(drawn.mul(vec2(0.07, 1)) as Vec2, 9, 0.21).r).mul(smoothstep(0.25, 0.75, torn)).mul(fields.mul(0.38).add(0.12).add(smoothstep(0.8, 1.5, gust).mul(0.4))).mul(SWELL.mul(0.8).add(0.1)).toVar();
   const drifting = pow(trailing, 0.8).mul(smoothstep(0.32, 0.72, torn.mul(0.6).add(patchy(drawn.mul(vec2(0.16, 1)) as Vec2, 23, 0.66).r.mul(0.5)))).mul(SWELL.mul(0.6).add(0.35));
-  // Surf that swells and drains against the rocks
-  const ragged = patchy(p, 15, 0.05, 0.004).r.mul(2).sub(1).toVar();
-  const breath = sin(toRock.mul(0.24).add(time.mul(0.85)).add(ragged.mul(5))).mul(0.5).add(0.5);
-  const reach = ragged.mul(12).add(17).add(breath.mul(8)).mul(SWELL.mul(0.6).add(0.4));
-  const surf = pow(clamp(float(1).sub(toRock.sub(2).div(reach)), 0, 1), 1.3).mul(mix(float(1.2), breath.mul(0.45).add(0.6), smoothstep(3, 12, toRock)));
-  const fresh = clamp(max(max(cap, surf.mul(1.1)), pool.mul(1.5)).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
+  const fresh = clamp(max(max(cap, surf.mul(1.15)), pool.mul(1.5)).add(smoothstep(3, 15, wake).mul(0.6)), 0, 1.25).toVar();
   const old = clamp(max(max(shed, streaks.mul(0.72)), drifting.mul(0.68)).add(fresh.mul(0.3)), 0, 0.95).toVar();
-  const showing = (amount: Float, web: Float) => smoothstep(float(1.02).sub(amount), float(1.5).sub(amount), web).mul(smoothstep(0.03, 0.2, amount));
+  const showing = (amount: Float, web: Float) => smoothstep(float(0.98).sub(amount), float(1.72).sub(amount), web).mul(smoothstep(0.03, 0.2, amount));
   // Far off the net is finer than a pixel, and only its share of white is left
   const blurred = smoothstep(0.7, 4.5, grain).toVar();
   // Up close it is made of bubbles, thick here and nearly gone there

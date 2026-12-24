@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { tornWater, vapour } from '../src/rendering/froth';
 import { fallCourse, STEPS } from '../src/world/fallCourse';
+import { findShore } from '../src/world/shore';
+import { buildSurf } from '../src/world/terrainWater';
 
 const path = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector3(x, y, 0));
 
@@ -51,5 +53,16 @@ describe('torn water', () => {
     }
     expect(across).toBeLessThan(inside * 2.5 + n);
     expect(down).toBeLessThan(inside * 2.5 + n);
+  });
+});
+
+describe('surf', () => {
+  it('breaks all along the waterline of a rock', () => {
+    const rock = new THREE.InstancedMesh(new THREE.CylinderGeometry(60, 60, 200, 64, 4), new THREE.MeshBasicMaterial(), 1);
+    rock.setMatrixAt(0, new THREE.Matrix4().makeTranslation(300, 0, -100));
+    const { geometry } = buildSurf(findShore([rock], 256)).object as THREE.Mesh;
+    const count = (geometry as THREE.InstancedBufferGeometry).instanceCount;
+    expect(count).toBeGreaterThan(40);
+    expect(count).toBeLessThan(140);
   });
 });

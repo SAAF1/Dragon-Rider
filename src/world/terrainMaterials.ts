@@ -8,7 +8,7 @@ import { CLOSE_REACH, CLOSE_TILE } from './closeRock';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
 import { SUN } from '../rendering/sun';
-import { SWELL } from '../rendering/sea';
+import { SWELL, washOver } from '../rendering/surge';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
 import { inFragment, MOSS, SOIL, sodDamp, sodDrift, sodHold, swardShare, turfHue, type Sod } from './terrainSod';
@@ -121,7 +121,9 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
   // Rain still runs down some of the dark stains
   const seeping = smoothstep(0.56, 0.76, stain).mul(float(1).sub(weight.y)).mul(0.34);
-  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), washed(SWELL, drift)), max(sprayed.mul(1.15), seeping));
+  // Waves climb it, white at first, and run back in threads
+  const wave = washOver(positionWorld as Vec3, normalWorldGeometry as unknown as Vec3, grain.fine);
+  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(washed(SWELL, drift), wave.wet)), max(sprayed.mul(1.15), seeping));
 
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
@@ -169,6 +171,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   pour(material, wetted({
     colour: dry, rough, normal: bumpy, smooth: normalize(shape.add(broadNormal.push.mul(0.7)).add(fine.push.mul(0.2))), porous: mix(float(1), float(0.45), cover),
   }, wet.mul(mix(float(1), float(0.55), cover)) as THREE.Node<'float'>), { sun, facing: facing as THREE.Node<'float'> });
+  material.colorNode = mix(material.colorNode as unknown as Vec3, vec3(0.72, 0.78, 0.77).mul(wave.web.mul(0.75).add(0.42)), wave.white);
+  material.roughnessNode = mix(material.roughnessNode as unknown as THREE.Node<'float'>, float(0.85), wave.white);
   if (close) {
     // It grows out of the coarse rock as the camera comes near, and lies just under its skin before that
     const grown = smoothstep(CLOSE_REACH, CLOSE_REACH * 0.62, length(positionLocal.sub(cameraPosition)));
