@@ -67,6 +67,9 @@ export function soften(noise: Uint8Array): Uint8Array {
 
 interface Bank { floor: Float; tall: Float; cover: Float }
 
+/** Billows of 70 m against those of 26 m that grow on them. The smaller, the flatter: with equal shares a cloud falls apart into a thousand equal dots. */
+const PUFF = 0.8;
+
 /** Where the clouds are. Shared by the clouds themselves and the shadows they throw. */
 export class CloudField {
   /** How full the high deck is, and the banks below. */
@@ -196,10 +199,10 @@ export class CloudField {
     // Billows grow on billows
     const puff = this.wisps(drift.add(this.wind.mul(0.3)).div(vec3(560, 480, 560)) as Vec3, 560, away);
     const wisp = this.wisps(drift.add(this.wind.mul(0.6)).div(210) as Vec3, 210, away);
-    let bulge = puff.mul(0.55).add(wisp.mul(0.45)).toVar() as unknown as Float;
+    let bulge = puff.mul(PUFF).add(wisp.mul(1 - PUFF)).toVar() as unknown as Float;
     if (away && curls) {
       const curl = this.wisps(drift.add(this.wind.mul(1.1)).div(vec3(67, 58, 67)) as Vec3, 67, away);
-      bulge = bulge.add(curl.sub(0.6).mul(smoothstep(3600, 250, away)).mul(0.38)) as Float;
+      bulge = bulge.add(curl.sub(0.6).mul(smoothstep(3000, 200, away)).mul(0.2)) as Float;
     }
     // Neither floor nor top is level: they hang and heap by as much as the billows do
     const level = height.add(bulge.sub(0.6).mul(150)).div(tall);
@@ -244,7 +247,7 @@ export class CloudField {
       tall = blend(tall, ANVIL - floor, step(tower, 0, 0.12));
     }
     const drift = (k: number, sx: number, sy: number, channel: 0 | 1) => this.read((x + wx * k) / sx, y / sy, (z + wz * k) / sx, channel);
-    const billow = drift(1, 980, 760, 0), bulge = drift(1.3, 560, 480, 1) * 0.55 + drift(1.6, 210, 210, 1) * 0.45;
+    const billow = drift(1, 980, 760, 0), bulge = drift(1.3, 560, 480, 1) * PUFF + drift(1.6, 210, 210, 1) * (1 - PUFF);
     const level = (y - floor + (bulge - 0.6) * 150) / tall, up = keep(level * 3, 0, 1);
     const base = (billow * step(level, 0, 0.26) * (1 - step(level, 0.3, 1)) - (1 - cover)) / Math.max(cover, 0.05);
     const worn = blend(bulge, (1 - bulge) * 1.35, up), torn = blend(0.66, 0.4, step(cover, 0.82, 0.96));
@@ -422,13 +425,14 @@ export class Clouds {
         If(t.greaterThan(end).or(clear.lessThan(0.015)), () => { Break(); });
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).mul(u.short).toVar();
-        // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
+        // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line. What is close by keeps some
+        // cloud before it, or a wing would cut a clear hole into the white
         const place = this.field.heaped(p);
         const bank = { floor: place.floor.toVar(), tall: place.tall.toVar(), cover: place.cover.toVar() } as unknown as Bank;
         // Inside a thunderhead the nearest cloud is a thin veil, or there would be nothing to see but grey: its billows show some way off
         const veil = mix(float(1), smoothstep(-60, 420, t).pow(1.6), this.field.tempest.mul(smoothstep(1500, 2000, p.y)));
         const field = this.field.field(p, true, t, bank).toVar();
-        const thick = clamp(field, 0, 1).mul(smoothstep(0, 90, stop.sub(t))).mul(veil).toVar();
+        const thick = clamp(field, 0, 1).mul(smoothstep(0, min(stop.mul(0.7), 90), stop.sub(t))).mul(veil).toVar();
         If(thick.greaterThan(0.004), () => {
           // The nearest billows shade each other, so they are read in full; further off the outline is enough
           const near = this.field.thickness(p.add(SUN.direction.mul(9)) as Vec3, true, t, bank).toVar();

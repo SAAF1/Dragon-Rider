@@ -37,9 +37,14 @@ export class SaddleFaces {
  * horns where the wings beat hard. side: 1 looks from its right. at: where the dragon is drawn. The camera goes along with that, or it would tremble from this near.
  */
 export function inSaddle(at: () => THREE.Vector3, heading: () => number, face: () => THREE.Vector3, side: 1 | -1, fov: number, ahead = 1.25, up = 0.16, aside = 2.5): Shot {
-  const seat = face().sub(at());
+  // Where the face is above the dragon. A dragon that has only now been put somewhere else has not brought its rider along yet
+  let seat = new THREE.Vector3(), found = false;
+  const seated = () => {
+    if (!found) { seat = face().sub(at()); found = seat.length() < 6; }
+    return at().clone().add(seat);
+  };
   return {
-    from: (t) => beside(at().clone().add(seat), heading(), side * (aside - t * 0.03), up, ahead),
+    from: (t) => beside(seated(), heading(), side * (aside - t * 0.03), up, ahead),
     at: () => beside(face(), heading(), 0, -0.12, 0.12), fov,
   };
 }

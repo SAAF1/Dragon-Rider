@@ -21,6 +21,8 @@ export class TempestBeam {
   private readonly tail = uniform(0);
   private readonly place = new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   private readonly look: THREE.BufferAttribute;
+  /** How many times as thick as in a fight. */
+  wide = 1;
   private long = 0;
   private threads = 0;
   private readonly end = new THREE.Vector3();
@@ -84,7 +86,7 @@ export class TempestBeam {
       const share = (i / STEPS) ** 1.7;
       at.copy(from).addScaledVector(way, share * this.long);
       side.crossVectors(way, eyeWay.subVectors(eye, at));
-      const wide = NARROW + (WIDE - NARROW) * Math.min(1, share * this.long / 55) ** 0.75;
+      const wide = this.wide * (NARROW + (WIDE - NARROW) * Math.min(1, share * this.long / 55) ** 0.75);
       side.normalize().multiplyScalar(wide);
       this.place.setXYZ(i * 2, at.x - side.x, at.y - side.y, at.z - side.z);
       this.place.setXYZ(i * 2 + 1, at.x + side.x, at.y + side.y, at.z + side.z);

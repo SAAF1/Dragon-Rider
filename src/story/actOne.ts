@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { CLEFT, DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
 import { audio } from '../audio';
+import { wrap } from '../physics/flightModel';
 import { STORY_MOODS } from '../light/moods';
 import { converse } from './converse';
 import { lines } from './talk';
@@ -181,8 +182,9 @@ const STATIC = new THREE.Color(0.16, 0.5, 1);
 /** True in the one step that passes a moment. */
 const passes = (moment: number, t: number, dt: number) => t >= moment && t - dt < moment;
 const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
-/** What is left of the day, on the two of them. */
-const GLOW = () => ({ at: g(1.5, 1.5, 1.1), strength: 2.6 });
+/** What the shaft of sun on the nest throws at whoever is near it: gold, and from the side, so that a hand, a fish and a small back stand out from the dark. */
+const GOLD = new THREE.Color(1, 0.7, 0.36);
+const GLOW = () => ({ at: g(-1.9, 2.5, 0.1), colour: GOLD, strength: 11, size: 0.8 });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -309,7 +311,7 @@ const a1_hatch: Scene<Stage> = {
       say: lines('a1_hatch', 5, 5),
       enter(w) {
         offering = false;
-        w.performance.film({ ...film(), opening: 'two' });
+        w.performance.film({ ...film(), opening: 'two', light: GLOW });
         w.performance.hand(OFFERED, true, 30);
         w.performance.mood('kael', 'warm');
         w.chick.wants.shake = w.chick.wants.gape = w.chick.wants.peck = 0;
@@ -359,7 +361,10 @@ const a1_hatch: Scene<Stage> = {
         w.chick.goal = g(0.72, 0.03, 2.15);
         w.director.show({ from: (s) => g(2.0 - s * 0.04, 0.85, 0.95), at: g(0.4, 0.5, 2.5), fov: 40, hand: 0.6 });
       },
-      update(w) {
+      update(w, dt) {
+        // Kael turns after it, knees and all: a neck alone does not reach so far
+        const { x, z } = w.hero.position, off = wrap(Math.atan2(w.chick.at.x - x, w.chick.at.z - z) - w.hero.heading);
+        if (Math.abs(off) > 0.45) w.hero.face(w.hero.heading + off, 1 - Math.exp(-0.9 * dt));
         if (w.chick.walking) return;
         w.chick.wants.curl = 1;
         w.purrs(true);

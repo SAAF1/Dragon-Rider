@@ -7,7 +7,7 @@ import { WorldField } from '../src/light/worldField';
 import { fallCourse, STEPS } from '../src/world/fallCourse';
 import { findShore } from '../src/world/shore';
 import { findFalls } from '../src/audio/places';
-import { buildFalls, buildSurf, underFall } from '../src/world/terrainWater';
+import { buildFalls, buildSurf, Handover, underFall } from '../src/world/terrainWater';
 
 const path = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector3(x, y, 0));
 
@@ -111,6 +111,32 @@ describe('wake', () => {
     expect(Math.max(...struck.map((p) => p.x))).toBeLessThan(66);
     wake.clear();
     expect(places.every((p) => p.w === 0)).toBe(true);
+  });
+});
+
+describe('the foot of a great fall', () => {
+  const at = (x: number) => fallCourse([new THREE.Vector3(x, 200, -20), new THREE.Vector3(x, 200, -1), new THREE.Vector3(x, 199, 0), new THREE.Vector3(x, 100, 1), new THREE.Vector3(x, 0, 2)], 12);
+  const taken = (h: Handover) => Object.fromEntries(h.rows.value.toArray().map((row, i) => [row, h.shares.value.getComponent(i)]).filter(([, share]) => share! > 0));
+
+  it('is left to the spray near the eye, but only for as many falls as that covers', () => {
+    const h = new Handover([at(0), at(60), at(120), at(2000)]);
+    h.update(0, new THREE.Vector3(0, 20, 60));
+    expect(taken(h)).toEqual({ 0: 1, 1: 1 });
+    h.update(0, new THREE.Vector3(0, 20, 600));
+    expect(taken(h)).toEqual({});
+  });
+
+  it('changes hands little by little in flight', () => {
+    const h = new Handover([at(0)]);
+    let before = 0, most = 0;
+    for (let i = 0; i <= 200; i++) {
+      h.update(i / 20, new THREE.Vector3(0, 20, 260 - i * 1.2));
+      const now = taken(h)[0] ?? 0;
+      most = Math.max(most, Math.abs(now - before));
+      before = now;
+    }
+    expect(before).toBe(1);
+    expect(most).toBeLessThan(0.03);
   });
 });
 

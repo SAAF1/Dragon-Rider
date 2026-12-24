@@ -118,7 +118,7 @@ export class StorySession {
 
   private step(controls: Controls, invertPitch: boolean, time: number, dt: number): void {
     const { stage, runner, hud } = this;
-    const flying = !!stage.flying;
+    const flying = !!stage.flying || !!(stage.stormy && stage.storm?.contest && !stage.storm.contest.won);
     const pilot = flying ? controls.read(dt, invertPitch) : undefined;
     // Behind the curtain nothing moves
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
