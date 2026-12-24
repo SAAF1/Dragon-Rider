@@ -15,6 +15,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `sculpt.py` | Removes hidden inner walls, reduces, unwraps, bakes, makes levels of detail |
 | `photo.py` | Finds where the reference picture was taken from and lays its detail on the model |
 | `weights.py` | Skin weights measured through the inside of the body |
+| `cadets.py` | `cadet_a`, `cadet_b`: two academy riders for the background, made of Soren's and Astrid's coats dyed blue and Kael's helmet with the goggles pulled down. 10,000 / 4,200 / 1,150 triangles, one draw each, no moving face. Needs the cached models of all three; run it after they change |
 | `hair.py` | Brows, lashes and stray hairs as strands, and irises, for Kael and Astrid; moist eyes for Soren and Halvard |
 | `faces.py`, `marks.py` | Cuts eyes and mouth open in a finished model, puts eyeballs, teeth and tongue in, and makes jaw, eye bones and 30 shapes. `marks.py` holds where the features of each head are, and draws the views that they are read from |
 | `face.mjs` | Sheets of a face in the game's light: `node .../face.mjs kael moods`, `speech`, `eyes`, `light`, or `shapes smile_L+cheek_L,jaw:9` |
