@@ -96,6 +96,23 @@ describe('walker', () => {
     expect(w.position.y).toBeCloseTo(0, 1);
     expect(Math.hypot(w.position.x, w.position.z)).toBeLessThan(0.02);
   });
+  it('does not tremble, on level ground or on rough, at any number of pictures a second', () => {
+    // Bumpy ground, like the floor of the grotto
+    const n = 24, position: number[] = [], index: number[] = [];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) position.push(i - n / 2, 0.22 * Math.sin(i * 1.7 + j * 0.6) + 0.15 * Math.cos(j * 2.3 - i), j - n / 2);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j; index.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); }
+    const rough = new Collider([{ position, index, matrix: IDENTITY }]);
+    for (const solids of [world, rough]) for (const rate of [30, 60, 90, 120, 144, 240]) for (let spot = 0; spot < 6; spot++) {
+      const w = new Walker(solids);
+      w.put({ x: spot * 0.77 - 2, y: 0.5, z: spot * 0.41 + 0.3 });
+      go(w, 0.5, wish(0, 0), 1 / rate);
+      const y = w.position.y;
+      let most = 0;
+      for (let i = 0; i < rate; i++) { w.update(wish(0, 0), 1 / rate); most = Math.max(most, Math.abs(w.position.y - y)); }
+      expect(most, `at ${rate} pictures a second, spot ${spot}`).toBeLessThan(1e-4);
+      expect(w.grounded).toBe(true);
+    }
+  });
   it('walks and runs at the right pace', () => {
     const slow = walker(), fast = walker();
     go(slow, 1.5, wish(0, -1, { run: false }));
@@ -150,17 +167,18 @@ describe('glider', () => {
     for (let t = 0; t < seconds; t += STEP) stepFlight(s, { ...idlePilot(), pitch }, { x: 0, y: lift, z: 0 }, 900, GLIDER);
     return s;
   };
-  it('sinks gently with hands off, about 8 m forwards for each metre down', () => {
+  it('sinks gently with hands off, about 10 m forwards for each metre down, and is quick', () => {
     const s = glide(40, 0);
     expect(s.position.z / (1000 - s.position.y)).toBeGreaterThan(6);
-    expect(s.position.z / (1000 - s.position.y)).toBeLessThan(11);
-    expect(s.airspeed).toBeGreaterThan(11);
-    expect(s.airspeed).toBeLessThan(19);
+    expect(s.position.z / (1000 - s.position.y)).toBeLessThan(12);
+    expect(s.airspeed).toBeGreaterThan(24);
+    expect(s.airspeed).toBeLessThan(31);
+    expect(glide(2.5, 0).airspeed).toBeGreaterThan(22);
   });
   it('gathers speed again by itself after a slow turn', () => {
     const s = startFlight({ x: 0, y: 1000, z: 0 }, 0, 9);
     for (let t = 0; t < 14; t += STEP) stepFlight(s, { ...idlePilot(), roll: t < 4 ? 1 : 0 }, { x: 0, y: 0, z: 0 }, 900, GLIDER);
-    expect(s.airspeed).toBeGreaterThan(12.5);
+    expect(s.airspeed).toBeGreaterThan(22);
   });
   it('cannot climb by itself, however hard the pilot pulls', () => {
     expect(glide(30, 1).position.y).toBeLessThan(985);

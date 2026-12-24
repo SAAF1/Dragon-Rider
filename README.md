@@ -25,10 +25,12 @@ npm install
 ```
 
 ```bash
-npm run dev
+npm run play
 ```
 
-Then open the address it prints. **Status: Milestone 1.** You can look around a rough blockout of the five zones and change the graphics settings. There is no dragon, flight or story yet.
+The game opens in the browser by itself (Chrome is best). Keep the terminal window open while you play. Later, `git pull` and `npm run play` get you the newest version.
+
+**What is there**: free flight over the whole archipelago with wild drakes to fight, and the story from the first glide to the end of Act III. **What is not**: Act IV. The speed on a real Mac has not been measured yet; if it stutters, choose *Performance* in the graphics settings.
 
 ---
 

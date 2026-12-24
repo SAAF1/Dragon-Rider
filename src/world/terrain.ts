@@ -3,7 +3,7 @@ import { loadTexture } from '../rendering/ktx2';
 import { rng } from './noise';
 import { loadAsset, type Placement } from './assets';
 import { formationPlacements, type Formation } from './terrainLayout';
-import { hollowRound, RockLods } from './terrainRocks';
+import { hollowRound, RockLods, RockShadows } from './terrainRocks';
 import { grainTextures, rockMaterial } from './terrainMaterials';
 import { sodTextures } from './terrainSod';
 import { PlantCards, type PlantRow } from './terrainPlants';
@@ -71,12 +71,15 @@ export async function buildTerrain(): Promise<WorldPart> {
   setShore(shore, water.feet);
   object.add(plants, water.object, surf.object);
 
+  const shadows = new RockShadows(rocks);
+  object.add(shadows);
   const hollows = rocks.flatMap((r) => r.instances);
   return {
     object,
     update(camera, time) {
       const hollow = hollowRound(camera.position, hollows);
       for (const r of rocks) r.update(camera, hollow);
+      shadows.update();
       plants.update(camera, time);
       water.update(time, camera.position);
       surf.update(time, camera.position);
