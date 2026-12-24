@@ -12,12 +12,18 @@ import { evenNoise } from './blueNoise';
 import { SUN } from './sun';
 
 const NOISE_SIZE = 128;
+/** The middle of the maelstrom, between the three beacons. */
+export const MAELSTROM = [-980, -2670] as const;
 /** Clouds are drawn as far as this many metres away. */
 const REACH = 11000;
 /** Beyond that, simpler clouds stand one behind the other as far as the horizon. */
 const HORIZON = 75000;
 /** No cloud reaches below or above these heights. */
 const LOWEST = 440, HIGHEST = 1900;
+/** Thunderheads round the Storm Crown stand from the wall of cloud up to here. */
+const ANVIL = 2980;
+/** Metres across one cell of the pattern that says where thunderheads stand and where lanes of open air run between them. */
+const CELLS = 3100;
 /** The high deck, far above everything: height of its underside, and how tall it stands. */
 const DECK = 3000, DECK_TALL = 1150;
 /** How many steps each ray may take, and how many times fewer pixels than the screen has the clouds get along each side. */
@@ -46,9 +52,22 @@ export class CloudField {
   readonly cover = shared(0.5);
   readonly low = shared(0.5);
   readonly storm = shared(0);
+  /** How far thunderheads have risen round the crown: 0 none, 1 the full maelstrom. */
+  readonly tempest = shared(0);
+  /** Rents in the maelstrom: x, z, radius in metres, and 0..1 how far each has opened. The first belongs to the storm's eye, the others to the beacons. */
+  readonly tears = Array.from({ length: 4 }, () => shared(new THREE.Vector4(0, 0, 1, 0)));
+  /** No cloud but the high deck stands above this. */
+  readonly top = shared(HIGHEST);
   private readonly wind = shared(new THREE.Vector3());
 
-  constructor(private readonly noise: THREE.Data3DTexture) {}
+  constructor(private readonly noise: THREE.Data3DTexture) {
+    this.clearEye();
+  }
+
+  /** As plate 27 has it: a ring of thunderheads, and open air within. Scenes tear it open piece by piece instead. */
+  clearEye(): void {
+    this.tears.forEach(({ value }, i) => value.set(MAELSTROM[0], MAELSTROM[1], 1500, i ? 0 : 1));
+  }
 
   static async load(): Promise<CloudField> {
     return new CloudField(await loadNoise());
@@ -61,6 +80,60 @@ export class CloudField {
 
   update(): void {
     this.wind.value.set(AIR.aloft.value.x, 0, AIR.aloft.value.y);
+    this.top.value = this.tempest.value > 0.004 ? ANVIL : HIGHEST;
+  }
+
+  /** 1 where a rent has cleared the storm away, 0 outside all of them. */
+  private torn(at: THREE.Node<'vec2'>, ragged: Float): Float {
+    return this.tears.map((t) => smoothstep(t.z, t.z.mul(0.72), length(at.sub(t.xy)).add(ragged)).mul(t.w) as unknown as Float).reduce((a, b) => max(a, b) as unknown as Float);
+  }
+
+  /** The bank at a point with the maelstrom's thunderheads on it. Only clouds that are looked at need this: they stand far above everything that they would shade. */
+  heaped(p: Vec3): Bank {
+    const at = p.xz as THREE.Node<'vec2'>, { floor, tall, cover } = this.bank(at);
+    const high = tall.toVar(), full = cover.toVar();
+    If(this.tempest.greaterThan(0.004), () => {
+      const cells = this.sample(vec3(at.x.add(this.wind.x).div(CELLS), 0.19, at.y.add(this.wind.z).div(CELLS)) as Vec3).toVar();
+      const knobs = this.sample(p.add(this.wind).div(vec3(1500, 1250, 1500)) as Vec3).g;
+      const off = length(at.sub(vec2(...MAELSTROM))), open = this.torn(at, cells.g.sub(0.5).mul(420) as Float).toVar();
+      // Their sides bulge, and at the top they spread into an anvil
+      const lean = knobs.sub(0.5).mul(0.24).add(smoothstep(2350, ANVIL, p.y).mul(0.07)).add(smoothstep(1300, 2100, off).mul(0.12));
+      const tower = smoothstep(0.44, 0.52, cells.r.add(lean)).mul(smoothstep(2300, 1650, off)).mul(this.tempest).mul(open.oneMinus()).toVar();
+      const above = smoothstep(-120, 160, p.y.sub(floor.add(tall)));
+      full.assign(mix(cover.mul(open.mul(0.5).oneMinus()), mix(float(0.3), float(0.94), tower), above.mul(smoothstep(0, 0.2, this.tempest))));
+      high.assign(mix(high, float(ANVIL).sub(floor), smoothstep(0, 0.12, tower)));
+    });
+    return { floor, tall: high as unknown as Float, cover: full as unknown as Float };
+  }
+
+  /** The same thickness for the parts of the game that do not run on the graphics chip: the outline only. Keep in step with heaped() and thickness(). */
+  thicknessAt(x: number, y: number, z: number): number {
+    const { x: wx, z: wz } = this.wind.value, { smoothstep: smooth, lerp, clamp: hold } = THREE.MathUtils;
+    const cover0 = this.low.value, storm = this.tempest.value, [cx, cz] = ZONES.crown.centre;
+    const crown = 1 - smooth(Math.hypot(x - cx, z - cz), 1300, 2300);
+    const wide = this.read((x + wx) / 6800, 0.37, (z + wz) / 6800, 0);
+    let floor = lerp(470, 1330, crown), tall = lerp(wide * 520 + 130, wide * 240 + 420, crown), cover = hold(cover0 * 0.62 + (wide - 0.5) * 0.75 + crown * 0.56, 0, 0.96);
+    if (storm > 0.004) {
+      const cell = this.read((x + wx) / CELLS, 0.19, (z + wz) / CELLS, 0), ragged = (this.read((x + wx) / CELLS, 0.19, (z + wz) / CELLS, 1) - 0.5) * 420;
+      const off = Math.hypot(x - MAELSTROM[0], z - MAELSTROM[1]);
+      let open = 0;
+      for (const { value: t } of this.tears) open = Math.max(open, (1 - smooth(Math.hypot(x - t.x, z - t.y) + ragged, t.z * 0.72, t.z)) * t.w);
+      const lean = (this.read((x + wx) / 1500, y / 1250, (z + wz) / 1500, 1) - 0.5) * 0.24 + smooth(y, 2350, ANVIL) * 0.07 + smooth(off, 1300, 2100) * 0.12;
+      const tower = smooth(cell + lean, 0.44, 0.52) * (1 - smooth(off, 1650, 2300)) * storm * (1 - open);
+      cover = lerp(cover * (1 - open * 0.5), lerp(0.3, 0.94, tower), smooth(y - floor - tall, -120, 160) * smooth(storm, 0, 0.2));
+      tall = lerp(tall, ANVIL - floor, smooth(tower, 0, 0.12));
+    }
+    const level = (y - floor) / tall, billow = this.read((x + wx) / 980, y / 760, (z + wz) / 980, 0);
+    return hold(((billow * smooth(level, 0, 0.26) * (1 - smooth(level, 0.3, 1)) - (1 - cover)) / Math.max(cover, 0.05)) * 1.6, 0, 1);
+  }
+
+  /** One of the noise's two channels, 0..1, at a place where 1 is the size of the whole pattern. */
+  private read(u: number, v: number, w: number, channel: 0 | 1): number {
+    const data = this.noise.image.data as Uint8Array, n = NOISE_SIZE, part = (t: number) => (t - Math.floor(t)) * n - 0.5;
+    const [p, q, r] = [part(u), part(v), part(w)], [i, j, k] = [Math.floor(p), Math.floor(q), Math.floor(r)], [a, b, c] = [p - i, q - j, r - k];
+    const at = (x: number, y: number, z: number) => data[((((z + n) % n) * n + ((y + n) % n)) * n + ((x + n) % n)) * 2 + channel]!;
+    const row = (y: number, z: number) => at(i, y, z) * (1 - a) + at(i + 1, y, z) * a;
+    return ((row(j, k) * (1 - b) + row(j + 1, k) * b) * (1 - c) + (row(j, k + 1) * (1 - b) + row(j + 1, k + 1) * b) * c) / 255;
   }
 
   /** The bank of cloud over or under a place: height of its floor, how tall it stands, and how much of the sky it fills. */
@@ -149,7 +222,8 @@ export class CloudField {
     // Flat below, heaped above
     const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.25, level));
     const edge = float(0.72).sub(this.cover.mul(0.42));
-    const eye = mix(float(1), smoothstep(110, 520, far), fierce);
+    // Where a beacon has torn the storm open, the sky shows through the deck as well
+    const eye = mix(float(1), smoothstep(110, 520, far), fierce).mul(this.torn(p.xz as THREE.Node<'vec2'>, broad.sub(0.5).mul(500) as Float).oneMinus());
     return clamp(form.mul(profile.mul(0.45).add(0.55)).sub(edge).mul(4.2), 0, 1).mul(profile).mul(eye) as Float;
   }
 
@@ -270,7 +344,7 @@ export class Clouds {
       const way = normalize(u.toWorld.mul(vec4(getViewPosition(uv(), float(0.5), u.unproject), 0)).xyz).toVar();
       const stop = this.ends.sample(uv()).r.toVar(), limit = min(stop, REACH);
       const climb = mix(float(1e-4), way.y, abs(way.y).greaterThan(1e-4).select(1, 0));
-      const a = float(LOWEST).sub(u.eye.y).div(climb), b = float(HIGHEST).sub(u.eye.y).div(climb);
+      const a = float(LOWEST).sub(u.eye.y).div(climb), b = float(this.field.top).sub(u.eye.y).div(climb);
       const start = max(min(a, b), 0).toVar(), end = min(max(a, b), limit).toVar();
 
       const patch = float(1).toVar(), patchAt = float(-1e5).toVar();
@@ -288,9 +362,11 @@ export class Clouds {
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).toVar(), long = short.mul(4.5);
         // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
-        const place = this.field.bank(p.xz as THREE.Node<'vec2'>);
+        const place = this.field.heaped(p);
         const bank = { floor: place.floor.toVar(), tall: place.tall.toVar(), cover: place.cover.toVar() } as unknown as Bank;
-        const thick = this.field.thickness(p, true, t, bank).mul(smoothstep(0, 90, stop.sub(t))).toVar();
+        // Inside a thunderhead the nearest cloud is a thin veil, or there would be nothing to see but grey: its billows show some way off
+        const veil = mix(float(1), smoothstep(-60, 420, t).pow(1.6), this.field.tempest.mul(smoothstep(1500, 2000, p.y)));
+        const thick = this.field.thickness(p, true, t, bank).mul(smoothstep(0, 90, stop.sub(t))).mul(veil).toVar();
         If(thick.greaterThan(0.004), () => {
           If(empty.greaterThan(4), () => {
             t.subAssign(long.mul(0.8)); // walked into it in one long stride: go back and enter slowly
@@ -311,7 +387,8 @@ export class Clouds {
             const stopped = clear.mul(exp(thick.mul(-DENSITY).mul(short)).oneMinus()).toVar();
             // The high clouds' shadows are wide, so one look every few hundred metres will do
             If(t.sub(patchAt).greaterThan(260), () => {
-              patch.assign(this.field.patches(p as Vec3));
+              // Among thunderheads the light has been thrown about too often to fall in patches
+              patch.assign(mix(this.field.patches(p as Vec3), float(0.4), this.field.tempest.mul(0.85)));
               patchAt.assign(t);
             });
             sunlit.addAssign(stopped.mul(arrives).mul(powder).mul(patch));

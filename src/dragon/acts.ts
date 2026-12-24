@@ -5,7 +5,7 @@ import { Spring } from './spring';
  * where parts of the body want to be. Springs carry the body from one to the next, so a move can start, be cut short
  * by a hit or run into another at any time, and the body always goes on from wherever it is and however fast it moves.
  */
-export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar' | 'bellow' | 'sweep_left' | 'sweep_right' | 'slam';
+export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar' | 'drink' | 'gather' | 'bellow' | 'sweep_left' | 'sweep_right' | 'slam';
 
 /** Every part that a move can use. 0 is the normal flight pose. */
 export interface Limbs {
@@ -51,6 +51,10 @@ export const ACTS: Record<Act, Moment[]> = {
   ],
   // As long as flame pours out: begin it anew in every frame
   blow: [{ lasts: 0.2, to: { coil: -0.75, jaw: 1, raise: -0.1 } }],
+  // Wings thrown wide open to the storm and the head up. Begun anew for as long as Vael drinks
+  drink: [{ lasts: 0.3, to: { coil: 0.7, jaw: 0.45, reach: -0.35, raise: 0.42, tip: 7 } }],
+  // The moment before Tempest-Fire: everything draws together
+  gather: [{ lasts: 0.2, to: { coil: 1.1, jaw: 0.25, raise: 0.5, reach: -0.3 } }],
   // The warning before a breath: the head drawn back, the throat open
   roar: [
     { lasts: 0.55, to: { coil: 1, jaw: 0.9, reach: 0.3, raise: 0.5, tip: 10 } },

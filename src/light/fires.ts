@@ -39,6 +39,14 @@ export class Fire {
     return vec3(this.glow as unknown as Vec3).mul(strength.mul(long)).mul(facing) as Vec3;
   }
 
+  /** Where a line of sight passes it closest: how far along the line, and how far beside the fire. */
+  passes(eye: Vec3, way: Vec3): { along: Float; aside: Float } {
+    let at = max(dot(this.nearest(eye).sub(eye), way), 0) as Float;
+    for (let i = 0; i < 3; i++) at = max(dot(this.nearest(eye.add(way.mul(at)) as Vec3).sub(eye), way), 0) as Float;
+    const p = eye.add(way.mul(at)).toVar() as unknown as Vec3;
+    return { along: at, aside: length(this.nearest(p).sub(p)) as Float };
+  }
+
   /** Light that thin mist between the eye and a point catches from it: the glow round a fire. */
   halo(eye: Vec3, way: Vec3, far: Float): Vec3 {
     // Where the line of sight passes nearest: twice from one line to the other is close enough
@@ -76,8 +84,24 @@ const VIOLET = new THREE.Color(0.5, 0.42, 1);
 /** Brightness of a stroke, seconds after it falls: a flash, a weaker second one, and an afterglow. Never faster than two in a second. */
 export const flash = (since: number): number => since < 0 ? 0 : Math.min(since / 0.03, 1) * Math.exp(-since * 9) + (since > 0.34 ? 0.55 * Math.min((since - 0.34) / 0.04, 1) * Math.exp(-(since - 0.34) * 5) : 0);
 
+/** A stroke that something in the game has called down. It takes the place of the storm's own for a moment. */
+const called = { at: -1e3, from: new THREE.Vector3(), to: new THREE.Vector3(), power: 1, size: 40 };
+export function summon(from: THREE.Vector3, to: THREE.Vector3, clock: number, power = 1, size = 40): void {
+  called.at = clock;
+  called.size = size;
+  called.from.copy(from);
+  called.to.copy(to);
+  called.power = power;
+}
+
 /** Lightning inside the clouds round the eye, as often as the storm is strong. calm: a slow swell of light in place of flashes. */
 export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: boolean): void {
+  if (clock - called.at < 0.9 && clock >= called.at) {
+    const age = clock - called.at;
+    FIRES.lightning.set(called.from, called.to, called.size).glow.value.copy(VIOLET).multiplyScalar((calm ? Math.exp(-(((age - 0.4) / 0.25) ** 2)) * 0.25 : flash(age)) * 1.5 * called.power);
+    placed = -1;
+    return;
+  }
   const { lightning } = FIRES, turn = Math.floor(clock / TURN), falls = chance(turn) < (storm - 0.45) * 1.7;
   const since = clock - turn * TURN - chance(turn + 0.3) * (TURN - 2);
   const bright = !falls ? 0 : calm ? Math.exp(-(((since - 1) / 0.6) ** 2)) * 0.25 : flash(since);

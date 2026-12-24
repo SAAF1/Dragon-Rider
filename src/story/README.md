@@ -1,16 +1,23 @@
 # The story (`/src/story/`)
 
 * `runner.ts`: plays scenes. Knows nothing about the game, so it is unit tested with a toy world.
-* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II is complete but for the night hunt past the watchtowers (`a2_lanterns`).
+* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II is complete but for the night hunt past the watchtowers (`a2_lanterns`). Act III is being built.
 * `places.ts`: coordinates. `sets.ts`: the nest ledge, the Under-Fall Grotto and its porch, updrafts, arches of light, sparks.
 * `stage.ts`: everything a scene can use (`w` in the scenes): Kael, the egg, the torch, young Vael, the shoal, light, sound.
 * `hero.ts`: Kael walking, gliding and on the hook. `person.ts`: which clip shows what Kael does. `hatchling.ts`: Vael on the ground, from hatchling to scout.
 * `lynxFight.ts`: rules of the lynx fight. `lynxPack.ts`: draws it. `shoal.ts`: leaping fish.
 * The raid is flown with `src/combat`: drakes that wait for their turn dive on the village (`prey` in `Skirmish.raise`).
+* `actFour.ts`: the storm, from the Ring to the open sky. Its scenes ask `w.storm` (`stormStage.ts`) for the wild drakes, the three beacons, the roads of
+  light between them, lightning, the gale, Astrid, Ignis-Maw, and a camera that films (`film({ seconds, pose, fly })`). `stand(lit)` sets the whole storm up as it is with so many beacons lit,
+  so every checkpoint begins with it. `spire.ts` is Kael on the lantern floor, `stormSky.ts` the roads, the stars and the northern lights.
+  Ignis-Maw loads `ignis_maw.glb` when it is there; until then a crimson drake at 4 times its size stands in.
 * `figures.ts`: egg, glider and torch.
 * `session.ts`: joins runner, stage, controls and screen. `save.ts`: progress in `localStorage`.
 
 In the air, `w.takeWing()` hands over to `src/play/session.ts`, the same flight as in free flight, with Kael in the saddle (`src/characters/rider.ts`).
+
+Act IV fights by `src/combat`, the same rules as free flight: `fight.ts` (who hurts whom), `mind.ts` (what a drake does next), `storm.ts` (the charge), `tyrant.ts` (Ignis-Maw), and
+`skirmish.ts`, which draws and plays it all. The cast is fetched when the act begins, in its scenes' first step, `FETCH`, while the curtain is down.
 
 ## Light and sound
 

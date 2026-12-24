@@ -2,7 +2,7 @@
 Makes every sound file of the game from public domain (CC0) recordings.
 
     python3 -m venv .venv && .venv/bin/pip install numpy scipy
-    .venv/bin/python pipeline/audio/build_audio.py [music] [sounds] [name-prefix ...]
+    .venv/bin/python pipeline/audio/build_audio.py [music] [sounds] [name-prefix ... | act-four]
 
 Downloads go to .cache/audio/ and are only ever decoded by ffmpeg. Each source page is read again on every fresh
 download, and the build stops if the page no longer says CC0. Writes assets/raw/music and assets/raw/sounds, each with
@@ -416,7 +416,39 @@ def effects() -> dict:
         out[f'step_wood_{i}'] = cut(543685, at, 0.36, 60, None, .004, .1)
     for i, at in enumerate([1.02, 2.13, 4.44, 6.62, 7.10], 1):
         out[f'step_grass_{i}'] = cut(764531, at, 0.2, 120, 9000, .01, .08)
+    out.update(storm())
     out.update(village())
+    return out
+
+
+def storm() -> dict:
+    """Act IV: thunder near and far, lightning that runs over wings, Tempest-Fire, a dragon's flames, and the voice of Ignis-Maw."""
+    b, out = bend, {}
+    # Close strokes tear the air first and roll afterwards
+    for i, (number, at, n) in enumerate([(840628, .42, 4.6), (434359, 2.85, 5.4), (243614, 7.15, 5.2)], 1):
+        out[f'thunder_{i}'] = shape(cut(number, at, n, 45, None, .004, 1.8), 1, .95, .7, .45, .2)
+    for i, (number, at, n) in enumerate([(717844, 3.3, 9.5), (717888, 9.0, 8.5)], 1):
+        out[f'thunder_far_{i}'] = cut(number, at, n, 130, 1500, .25, 3.5)
+    snap = lambda at, n: cut(362975, at, n, 500, None, .003, .12)
+    crack = cut(840628, .48, .9, 90, None, .002, .6)
+    for i in (1, 2):
+        out[f'storm_bolt_{i}'] = mix((b(crack, 1.15 if i == 1 else .95), 0, 0), (snap(3.0 + 4 * i, .8), -7, .02), (sparks(1.3, 90), -9, .05), (b(cut(434359, 3.3, 2.0, 60, 1500, .01, 1.4), .8), -6, .05))
+    # Tempest-Fire: coils and arcs above, a torn roar of air beneath
+    long = 6.0
+    coil, weld, bed = cut(362975, 8, long, 350), cut(264827, 0.05, 1.45, 300), cut(871766, .3, long, 700)
+    hum = noise(long, 85, 420)
+    out['tempest_beam'] = seamless(mix((tremble(coil, 23, .4), -3, 0), (bed, -9, 0), *[(weld, -10, .1 + 1.45 * k) for k in range(4)], (hum, -1, 0), (tremble(noise(long, 200, 1500), 11, .5), -5, 0))[:int(long * SR)], .8)
+    out['storm_drink'] = seamless(mix((tremble(bed, 7, .6), -4, 0), (tremble(noise(long, 160, 900), 1.3, .5), -3, 0), (sparks(long, 260), -8, 0))[:int(long * SR)], .8)
+    out['tempest_start_1'] = mix((b(crack, 1.3), -2, .1), (shape(noise(.5, 300, 5000), 0, .4, 1, .3, 0), -5, 0), (snap(20, .5), -5, .08), (sparks(.8, 60), -8, .1))
+    fire = decode(freesound(813328), 1)[0]
+    gust = noise(long, 70, 900)
+    out['fire_breath'] = seamless(mix((tremble(gust, 6.3, .45), 0, 0), (tremble(noise(long, 500, 3200), 9.7, .5), -9, 0), (band(fire[3 * SR:9 * SR], 90) / level(fire), -5, 0))[:int(long * SR)], .8)
+    # Older and far bigger than any other: a chest like a cave, stone and thunder in the breath
+    rumble = cut(717844, 5.0, 4.0, 45, 500, .5, 2.0)
+    out['ignis_roar_1'] = body(mix((b(sealion2(), .3, .24), 0, 0), (b(pup4(), .24, .36, .28, .2), -1, .15), (b(mad(), .3, .38, .24), -2, .1), (b(gator(3.0), .5, .4), -3, 0), (b(camel(), .36, .3), -3, .4), (rumble, -5, .2)), .19)
+    out['ignis_roar_2'] = body(mix((b(camel(), .34, .46, .28), 0, 0), (b(sealion(), .3, .22), -1, .2), (b(lynx(), .28, .34, .24), -2, .3), (b(gator(3.2), .46, .36), -3, 0), (b(sealion2(), .28, .22), -2, 1.7), (rumble, -5, .3)), .19)
+    out['ignis_pain_1'] = body(tremble(mix((b(pup(), .32, .3, .22), 0, 0), (b(sealion2(), .28, .2), -4, .2), (b(gator(2.4), .42, .34), -5, 0)), 4, .3), .19)
+    out['ignis_calm_1'] = body(mix((b(coo(), .22, .26), -2, .3), (b(pup2(), .24, .27, .2), 0, 0), (b(gator(2.4), .4, .34), -7, 0)), .19)
     return out
 
 
@@ -445,13 +477,17 @@ def village() -> dict:
 
 
 RAVEN = (3.87, 4.5)
-LOOPS = {'waterfall', 'sea', 'glider_canvas', 'torch_burn', 'village_day', 'village_night', 'vael_hatchling_purr', 'vael_scout_purr', 'vael_grown_purr'}
+LOOPS = {'tempest_beam', 'storm_drink', 'fire_breath', 'waterfall', 'sea', 'glider_canvas', 'torch_burn', 'village_day', 'village_night', 'vael_hatchling_purr', 'vael_scout_purr', 'vael_grown_purr'}
 
 
 def build_sounds(only) -> None:
     folder = ROOT / 'assets/raw/sounds'
     used.clear()
-    made = effects()
+    # `sounds act-four` makes only the storm's own, without the recordings that everything else needs
+    alone = only == ['act-four']
+    made = storm() if alone else effects()
+    if alone:
+        only = []
     for name, x in made.items():
         if only and not any(name.startswith(o) for o in only):
             continue
@@ -463,7 +499,11 @@ def build_sounds(only) -> None:
         # Compression adds a little to short peaks, most of all to the crackle of a fire
         write(folder / f'{name}.ogg', safe(x, -7 if name == 'torch_burn' else -3), 3 if x.ndim == 1 else 2)
     changes = 'cut, filtered, pitched and layered by pipeline/audio/build_audio.py'
-    (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(f'{n}.ogg' for n in made), 'changes': changes, 'sources': sorted(used.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
+    files, sources = {f'{n}.ogg' for n in made}, {s['page']: s for s in used.values()}
+    if alone:
+        before = json.loads((folder / 'SOURCES.json').read_text())
+        files, sources = files | set(before['files']), {s['page']: s for s in before['sources']} | sources
+    (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(files), 'changes': changes, 'sources': sorted(sources.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
     print(len(made), 'sounds,', sum(p.stat().st_size for p in folder.glob('*.ogg')) // 1024, 'KB')
 
 

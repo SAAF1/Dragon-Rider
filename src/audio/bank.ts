@@ -52,6 +52,14 @@ const THINGS = {
   lynx_growl: effect(-6, 2, 6, 140, 0.07),
   lynx_snarl: effect(-3, 2, 7, 180, 0.07),
   lynx_yelp: effect(-5, 2, 7, 180, 0.07),
+  thunder: effect(5, 2, 90, 2600, 0.12),
+  thunder_far: effect(3, 1, 400, 6000, 0.12),
+  storm_bolt: effect(3, 3, 30, 900, 0.08),
+  tempest_start: effect(2, 3, 25, 700),
+  ignis_roar: effect(6, 3, 70, 2600, 0.03),
+  ignis_pain: effect(5, 3, 60, 2200, 0.03),
+  ignis_calm: effect(4, 3, 50, 1500, 0.02),
+
   egg_crack: effect(-4, 3, 6, 120),
   egg_hatch: effect(-2, 3, 8, 160, 0),
 };
@@ -59,6 +67,9 @@ const THINGS = {
 /** Sounds that go round for ever; start them with audio.loop(). */
 const LOOPS = {
   glider_canvas: loop(-4, 2, 6, 90),
+  tempest_beam: loop(3, 3, 25, 800),
+  storm_drink: loop(-1, 2, 18, 300),
+  fire_breath: loop(1, 2, 22, 600),
   torch_burn: loop(-2, 2, 3, 60),
   vael_hatchling_purr: loop(-8, 2, 3, 45),
   vael_scout_purr: loop(-6, 2, 7, 120),

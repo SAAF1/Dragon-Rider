@@ -83,8 +83,11 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
-  const storms = vec3(0.13, 0.42, 0.9).mul(smoothstep(0.25, 0.9, vein)).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);
-  material.emissiveNode = skin.mul(thin).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
+  const charged = uniform(0).onRenderUpdate(() => storm.value).toVar();
+  const storms = vec3(0.13, 0.42, 0.9).mul(smoothstep(0.25, 0.9, vein)).mul(charged).mul(4)
+    // Brim-full, the skin between the veins glows as well
+    .add(vec3(0.025, 0.1, 0.3).mul(thin.mul(0.8).add(0.2)).mul(smoothstep(1.1, 2.6, charged)));
+  material.emissiveNode = skin.mul(thin).mul(mix(float(1), float(0.3), smoothstep(0.7, 1.7, charged))).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
 
   // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.
   // The arm and the claw on the wrist, which are partly of the other material, stay still

@@ -116,6 +116,8 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
+  /** How many times as large as Vael it is. */
+  bulk: number;
   /** Its build in flight. */
   private build: Stage = 'tier_1_scout';
   /** The finest level of detail to draw, for scenes with much else to draw. */
@@ -123,6 +125,7 @@ export class Dragon implements WorldPart {
 
   private constructor(name: string, model: THREE.Group, hero = true) {
     const nature = this.nature = NATURES[name] ?? VAEL;
+    this.bulk = nature.size;
     this.gaze = new Gaze(nature.weight);
     this.object.add(model);
     this.object.visible = false;
@@ -181,6 +184,23 @@ export class Dragon implements WorldPart {
     });
   }
 
+  /** The build it flies with from the next take-off on, or at once if it is in the air. */
+  become(stage: Stage): void {
+    this.build = stage;
+    if (this.body) this.grow(stage);
+  }
+
+  /** Part of the way from one build to the next, in mid-flight. */
+  change(from: Stage, to: Stage, share: number): void {
+    const size = THREE.MathUtils.lerp(this.stages[from].size, this.stages[to].size, share) * this.bulk;
+    this.between(from, to, share, size);
+  }
+
+  /** How brightly the storm shines in the veins of the wings: 0 dark, 1 Storm-Forged, and more while lightning runs through them. */
+  set charge(value: number) {
+    this.storm.value = value;
+  }
+
   /** Hand gear and effects their attachment point, for example 'socket_saddle'. */
   socket(name: string): THREE.Object3D | undefined {
     return this.object.getObjectByName(name);
@@ -196,7 +216,7 @@ export class Dragon implements WorldPart {
   /** Grow into a stage: proportions through bone scales, surface through the shape key of the same name. */
   grow(stage: Stage): void {
     const { size, bones } = this.stages[stage];
-    this.object.scale.setScalar(size * this.nature.size);
+    this.object.scale.setScalar(size * this.bulk);
     for (const [name, { bone }] of this.bones) bone.scale.setScalar(bones[name] ?? 1);
     this.storm.value = stage === 'tier_3_storm_apex' ? 1 : 0;
     this.object.traverse((node) => {
@@ -301,11 +321,6 @@ export class Dragon implements WorldPart {
   /** How much slower than Vael it moves. */
   get weight(): number {
     return this.nature.weight;
-  }
-
-  /** How many times as large as Vael it is. */
-  get bulk(): number {
-    return this.nature.size;
   }
 
   /** The way that a bone looks in the world, where every bone of the resting dragon looks straight ahead. As last posed and with its matrices up to date. */
