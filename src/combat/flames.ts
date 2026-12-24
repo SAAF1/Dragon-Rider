@@ -5,6 +5,7 @@ import {
 import { FIRES } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
 import type { Vec3 } from '../physics/flightModel';
+import { aloft } from '../rendering/behind';
 
 type Node3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
@@ -46,7 +47,7 @@ export class Flames {
 
   /** storm: the blue-white fire of a Tempest-Vein. */
   constructor(private readonly storm = false) {
-    const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+    const material = aloft(new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false }), true);
     // Fire adds its light, and hides some of the fire behind it, or a thick flame would be nothing but white
     Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
     const from = instancedBufferAttribute<'vec4'>(this.from, 'vec4'), speed = instancedBufferAttribute<'vec4'>(this.speed, 'vec4'), look = instancedBufferAttribute<'vec4'>(this.look, 'vec4');

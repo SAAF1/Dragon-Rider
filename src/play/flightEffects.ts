@@ -8,7 +8,7 @@ import { fireOn } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { underFall } from '../world/terrainWater';
-import { overSolid, softly } from '../rendering/behind';
+import { aloft, overSolid, softly } from '../rendering/behind';
 import { tornWater, vapour } from '../rendering/froth';
 import { WAKE } from '../rendering/wake';
 
@@ -177,7 +177,7 @@ export class FlightEffects {
       }
     }
     this.ribbon.setIndex(index);
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const material = aloft(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const look = attribute<'vec2'>('look', 'vec2');
     const wisps = mx_noise_float(positionWorld.mul(1.3)).mul(0.5).add(0.75);
     material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.15);
@@ -209,7 +209,7 @@ export class FlightEffects {
   }
 
   private makeMotes(): THREE.Object3D {
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const material = aloft(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const seed = vec3(hash(instanceIndex), hash(instanceIndex.add(7919)), hash(instanceIndex.add(15013)));
     // The same specks repeat in boxes around the camera, so there are always some near and none are ever moved by hand
     const near = mod(seed.mul(MOTE_BOX).sub(cameraPosition).add(vec3(this.time.mul(3), this.time.mul(-0.4), this.time.mul(1.4))), MOTE_BOX).sub(MOTE_BOX / 2);
@@ -230,7 +230,7 @@ export class FlightEffects {
 
   /** Rain in a box round the camera. At speed it comes at the eye in long streaks. */
   private makeRain(): THREE.Object3D {
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const material = aloft(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const seed = vec3(hash(instanceIndex), hash(instanceIndex.add(6151)), hash(instanceIndex.add(12289)));
     const falls = vec3(AIR.wind.x, float(-FALL), AIR.wind.y).toVar();
     const near = mod(seed.mul(RAIN_BOX).sub(cameraPosition).add(falls.mul(this.time)), RAIN_BOX).sub(RAIN_BOX / 2).toVar();

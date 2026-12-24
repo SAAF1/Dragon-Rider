@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraFar, cameraNear, cameraPosition, cameraWorldMatrix, float, Fn, instancedBufferAttribute, length, mx_noise_float, perspectiveDepthToViewZ, positionGeometry, positionView, positionWorld, screenUV, smoothstep, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportTexture } from 'three/tsl';
 import { AIR } from '../light/worldField';
+import { aloft } from '../rendering/behind';
 
 type V4 = THREE.Node<'vec4'>;
 type V2 = THREE.Node<'vec2'>;
@@ -20,7 +21,7 @@ export class Shimmer {
     shape.setAttribute('position', plane.attributes.position!);
     shape.setAttribute('uv', plane.attributes.uv!);
     shape.instanceCount = 0;
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    const material = aloft(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
     // Leaves alone what the picture's alpha says about sun and cover
     Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     const place = instancedBufferAttribute(this.places, 'vec4') as unknown as V4, form = instancedBufferAttribute(this.shapes, 'vec4') as unknown as V4;
