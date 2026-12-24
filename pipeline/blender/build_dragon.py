@@ -385,7 +385,7 @@ def lower_detail(obj, data, name, ratio):
     on a thin wing the nearest point of all is as often on the other side, and its normal would light the skin from behind."""
     # Each material by itself: a wing as thin as paper gives way last, and the body would pay for it. As meshes of their own, not by weights:
     # those spoil Blender's judgement of which points matter, and the result pokes through the skin whose shadow it casts
-    whole, limit, pieces = len(obj.data.polygons), (ratio + 0.04) * len(obj.data.polygons), []
+    limit, pieces = ratio * len(obj.data.polygons), []
     for part in sorted(np.unique(data["slot_v"]), reverse=True):  # the body last: it gets what the others leave
         piece = obj.copy()
         piece.data = obj.data.copy()
