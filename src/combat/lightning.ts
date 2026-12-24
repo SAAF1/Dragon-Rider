@@ -78,7 +78,7 @@ export class Lightning {
     this.strokes.push({ ...look, from: new THREE.Vector3(from.x, from.y, from.z), to: new THREE.Vector3(to.x, to.y, to.z), age: 0, seed: Math.random() * 1e4, drawn: -1, points: [] });
     if (this.strokes.length > 26) this.strokes.shift();
     // One that comes out of the sky lights the whole sky
-    if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > 300) callDown(this.strokes.at(-1)!.from, this.strokes.at(-1)!.to, false, Math.min(look.width / SKY_BOLT.width, 1));
+    if (Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > 300) callDown(this.strokes.at(-1)!.from, this.strokes.at(-1)!.to, false, Math.min(look.width / SKY_BOLT.width, 1) ** 2);
   }
 
   clear(): void {
