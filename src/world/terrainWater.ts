@@ -93,6 +93,22 @@ const foamLight = (light: Vec4, n: Vec3, thin: Float): Vec3 => {
   return (SUN.colour as unknown as Vec3).mul(direct).add(light.xyz.mul(n.y.mul(0.28).add(1).add(thin.mul(0.15)))) as Vec3;
 };
 
+let falling: readonly Course[] = [];
+/** How much of a fall comes down on a place: 1 within it, less in the spray beside it and round its foot, 0 away from all of them. */
+export function underFall({ x, y, z }: { x: number; y: number; z: number }, falls = falling): number {
+  let most = 0;
+  for (const { points, half } of falls) {
+    const last = STEPS - 1, lip = points[0]!, foot = points[last]!;
+    if (y > lip.y + 1 || y < foot.y - 3 || Math.hypot(x - foot.x, z - foot.z) > half[last]! * 3 + 60) continue;
+    let i = 0;
+    while (i < last && points[i + 1]!.y > y) i++;
+    const wide = half[i]!, off = Math.hypot(x - points[i]!.x, z - points[i]!.z), nearFoot = Math.max(0, 1 - (y - foot.y) / (wide * 2));
+    const whole = wide * 0.9 + 0.4, reach = whole + (wide + 1) * (0.5 + nearFoot);
+    most = Math.max(most, 1 - THREE.MathUtils.smoothstep(off, whole, reach));
+  }
+  return most;
+}
+
 /** Every waterfall as one mesh of falling sheets, and one set of loose clumps, spray and mist. */
 export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /** Where they come down on the sea, and how far they churn it up. */ feet: { x: number; z: number; reach: number }[] } {
   const time = uniform(0);
@@ -107,6 +123,7 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
     helper.updateMatrix();
     return fallCourse(fall.path.map((v) => new THREE.Vector3(...v).applyMatrix4(helper.matrix)), fall.width * helper.scale.x);
   });
+  falling = courses;
   const known = new Courses(courses), torn = tornWater(), mist = vapour();
 
   const position: number[] = [], life: number[] = [], which: number[] = [], index: number[] = [];
@@ -356,7 +373,7 @@ function surfMaterial(time: THREE.UniformNode<'float', number>, spots: THREE.Ins
     const corner = attribute<'vec3'>('position', 'vec3').xy, out = vec3(look.x, 0, look.y).toVar(), mist = spot.w;
     const { since, force } = surge(spot.xy as Vec2, look.xy as Vec2);
     // Water that is thrown to a height takes this long to reach it
-    const high = force.mul(force).mul(25).add(force.mul(5)).mul(look.w).toVar(), rising = sqrt(high.mul(2 / 9.81)).toVar(), age = since.sub(spot.z.mul(0.5)).toVar();
+    const high = force.mul(force).mul(25).add(force.mul(5)).min(21).mul(look.w).toVar(), rising = sqrt(high.mul(2 / 9.81)).toVar(), age = since.sub(spot.z.mul(0.5)).toVar();
     const lasts = mix(rising.mul(2).add(0.7), float(5.5), mist).toVar(), share = clamp(age.div(lasts), 0, 1).toVar();
     const top = mix(high.mul(float(1).sub(pow(age.div(max(rising, 0.1)).sub(1), 2))).max(0), high.mul(0.75).add(age.mul(0.6)), mist).toVar();
     const tall = mix(high.mul(1.2).add(1.2), high.mul(0.8).add(3).add(age.mul(1.1)), mist);
