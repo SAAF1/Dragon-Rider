@@ -220,6 +220,12 @@ export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE
       node.visible = level === 0;
       node.traverse((child) => {
         child.castShadow = child.receiveShadow = true;
+        // Hair is thinner than a pixel from a few metres away: a low cut-off and soft edges keep it from breaking into dots.
+        const material = (child as THREE.Mesh).material as THREE.Material | undefined;
+        if (material?.alphaTest) {
+          material.alphaTest = 0.22;
+          material.alphaToCoverage = true;
+        }
       });
       return node;
     });

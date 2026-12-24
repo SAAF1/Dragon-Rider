@@ -77,7 +77,7 @@ def sculpt(step=0.0048):
     for toes, w0, back, spread in ((TOES_FRONT, FORE_W, 322, 0.5), (TOES_HIND, HIND_W, 676, 0.5)):
         for dw, tip, r in toes:
             w = w0 + dw
-            f.chain(row([(back - 4, 878, w0 + dw * spread, r), ((back + tip) / 2 + 2, 877, w0 + dw * 0.86, r * 1.02), (tip + 6, 889, w, r * 0.92), (tip, 894, w, r * 0.62)]), k(3))
+            f.chain(row([(back - 4, 878, w0 + dw * spread, r), ((back + tip) / 2 + 2, 877, w0 + dw * 0.9, r * 0.98), (tip + 6, 889, w * 1.0 + dw * .05, r * 0.86), (tip, 894, w + dw * .05, r * 0.6)]), k(1.6))
             blob(f, tip + 12, 898, w, 12, 7, r * 0.8, None, 3)
 
     f.group(head(f), k(20))
@@ -98,7 +98,7 @@ def head(like):
     def cone(a, b, ra, rb, blend=6, squash=None, cut=False):
         f.cone(P(*a), P(*b), ra * M, rb * M, k(blend), squash, cut)
 
-    blob(192, 545, 0, 44, 43, 48)
+    blob(192, 547, 0, 45, 40, 50)
     blob(162, 541, 0, 32, 28, 37, rot_x(-28), 18)
     cone((205, 550, 0), (262, 580, 0), 42, 50, 30)
     # Muzzle: flat bridge, whisker pads, nose, chin.
@@ -109,7 +109,7 @@ def head(like):
     # Cheekbones, cheeks and the swept ruff.
     blob(158, 569, 36, 28, 13, 14, rot_z(-26), 12)
     blob(184, 580, 38, 34, 32, 25, None, 16)
-    blob(212, 600, 45, 26, 34, 19, rot_x(22), 14)
+    blob(210, 598, 47, 28, 36, 23, rot_x(22), 14)
     # Lower jaw, dropped open.
     f.chain([(*P(s, h, w), r * M) for s, h, w, r in ((196, 606, 27, 19), (166, 619, 19, 13.5), (142, 627, 11, 10.5), (131, 628, 5, 10))], k(9))
     blob(150, 630, 0, 24, 9, 16, None, 9)
@@ -126,7 +126,7 @@ def head(like):
     blob(*(e + (-7, 1, 3)), 12, 9, 13, rot_z(-24), 6, True)
     cone((131, 550, 14), (150, 540, 37), 5, 6.5, 11)
     cone((150, 541, 36), (170, 546, 46), 6.5, 4, 8)
-    for lid in (((130.5, 558.5, 17.5), (131.5, 548.5, 26), (137.0, 545.0, 34), (147.5, 549.5, 39.5)),
+    for lid in (((130.5, 558.5, 17.5), (132.0, 551.5, 25), (138.0, 548.3, 34), (148.5, 549.5, 40)),
                 ((130.5, 558.5, 17.5), (131.8, 563.0, 25), (137.0, 561.5, 34), (147.5, 551.5, 39.5))):
         f.chain([(*P(*q), 2.3 * M) for q in lid], k(3.5))
     # Ears: a leaf-shaped cup that opens forwards and out.
@@ -154,6 +154,11 @@ def muscle(p):
     out -= 3.0 * g(h - (s - 630) * 0.45, 690, 8) * g(s, 640, 36) * (w > 55)
     # Tendon hollows at the hock and wrist.
     out -= 3.5 * g(s - (h - 770) * 0.72, 692, 6) * g(h, 772, 20) * (w > 45) * (s > 640)
+    # Extensor tendons over the wrist and foot, and the hollow either side of them.
+    out -= 1.8 * g(w, 64, 3) * g(h, 838, 26) * (s < 345)
+    out -= 1.8 * g(w, 84, 3) * g(h, 838, 26) * (s < 345)
+    out -= 2.0 * g(s, 712, 4) * g(h, 838, 24) * (s > 640) * (np.abs(w - 58) < 30)
+    out += 1.6 * g(h, 800, 9) * g(w, 72, 8) * (s < 380)
     return out * M
 
 

@@ -285,16 +285,16 @@ def assemble(detail=1.0, extras=1.0):
     # Eyes: glossy domes with their own painted patch.
     n_ring, n_seg = max(3, int(5 * extras)), max(6, int(16 * extras))
     for sign in (1, -1):
-        centre = np.array([sign * 76.5, 436, 1.0])
+        centre = np.array([sign * 78.0, 436, 0.5])
         out_dir = unit(np.array([sign * 0.93, -0.28, 0.22]))
         s = unit(np.cross([0, 0, 1.0], out_dir))
         t = np.cross(out_dir, s)
-        vs, uvs = [out_dir * 8.0], [[0, 0]]
+        vs, uvs = [out_dir * 7.0], [[0, 0]]
         for i in range(1, n_ring + 1):
             th = np.radians(100) * i / n_ring
             for j in range(n_seg):
                 ph = 2 * np.pi * j / n_seg
-                vs.append((out_dir * np.cos(th) + (s * np.cos(ph) + t * np.sin(ph)) * np.sin(th)) * 8.0)
+                vs.append((out_dir * np.cos(th) + (s * np.cos(ph) + t * np.sin(ph)) * np.sin(th)) * 7.0)
                 uvs.append([np.cos(ph) * i / n_ring, np.sin(ph) * i / n_ring])
         fs = [[0, 1 + j, 1 + (j + 1) % n_seg] for j in range(n_seg)]
         for i in range(n_ring - 1):
@@ -314,7 +314,7 @@ def assemble(detail=1.0, extras=1.0):
             brow = 1 + 0.5 * max(np.sin(ph), 0)
             for j in range(n_tube):
                 th = 2 * np.pi * j / n_tube
-                q = out_dir * (4.2 + 1.9 * brow * np.sin(th)) + radial * (7.4 - 0.5 * brow + 1.9 * np.cos(th))
+                q = out_dir * (3.0 + 2.6 * brow * np.sin(th)) + radial * (7.6 - 0.9 * brow + 2.6 * np.cos(th))
                 lid.append(q + centre)
                 flat.append([26 + 2 * np.cos(ph), 436 + 2 * np.sin(ph) + j * 0.3])
         lid, flat = np.array(lid), np.array(flat)
@@ -403,18 +403,20 @@ def textures(edge):
         if not under:
             iris = hex_rgb("#3f7f86") - hex_rgb("#5b5a78")
             c = c + iris * (wash * 0.10)[:, None]
+            # Cool, deep flanks: the plate's painted sheen there would read as a brown patch under warm light.
+            c = mix(c, hex_rgb("#2a5563") * (1 + 0.18 * blotch)[:, None], 0.55 * smooth(455, 500, b) * (1 - smooth(700, 760, b)) * smooth(25, 55, a) * (1 - smooth(92, 125, a)))
             spots = smooth(0.62, 0.95, grain(q, 5.5, 2, 40)) * smooth(20, 60, e)
-            c = mix(c, hex_rgb("#9fc7c4"), spots * 0.20)
+            c = mix(c, hex_rgb("#9fc7c4"), spots * 0.05)
             c = np.maximum(mix(c.mean(1, keepdims=True), c, 1.45), 0) * mix(0.50, 0.80, np.clip(np.exp(-e / 40) * smooth(80, 180, a), 0, 1))[:, None]
         else:
             c = mix(c * 1.5, hex_rgb("#d8cdb9") * (0.95 + 0.1 * wash)[:, None], 0.45 * smooth(12, 60, e))
-            c = mix(c, hex_rgb("#41606d"), 0.8 * smooth(765, 815, b) * (a < 24))
+            c = mix(c, hex_rgb("#41606d"), 0.8 * smooth(745, 830, b) * (1 - smooth(860, 960, b) * smooth(10, 20, a)) * (1 - smooth(26, 60, a)))
         # Painted creases between the limbs would show as gaps, so the tail root gets plain, blended skin.
-        root = smooth(722, 752, b) * (1 - smooth(40, 58, a)) * (b < 840)
-        c = mix(c, (hex_rgb("#2f4b5a") if not under else mix(hex_rgb("#8f8f88"), hex_rgb("#41606d"), smooth(750, 812, b))) * (1 + 0.12 * blotch)[:, None], root * 0.85)
+        root = smooth(700, 780, b) * (1 - smooth(30, 66, a)) * (1 - smooth(800, 900, b))
+        c = mix(c, (hex_rgb("#2f4b5a") if not under else mix(hex_rgb("#8f8f88"), hex_rgb("#41606d"), smooth(750, 812, b))) * (1 + 0.12 * blotch)[:, None], root * 0.7)
         c = np.clip(c, 0.004, 0.86)
         membrane = np.maximum(np.exp(-e / 15) * smooth(60, 170, a), 1 - smooth(398, 420, b))
-        membrane = np.maximum(membrane, np.exp(-e / 9) * (b > 745) * (a > 25))
+        membrane = np.maximum(membrane, np.exp(-e / 9) * smooth(730, 775, b) * smooth(20, 40, a))
         c = mix(c, hex_rgb("#8fc3d2"), np.clip(membrane, 0, 1) * 0.35)
         colour[side] = c
         lobe = 1 - smooth(398, 422, b)
@@ -424,7 +426,7 @@ def textures(edge):
         see = 1 - 0.50 * np.exp(-e / 17) * smooth(110, 230, a) * smooth(560, 640, b + a * 0.05)
         see = np.minimum(see, 1 - 0.30 * np.exp(-e / 10) * smooth(100, 200, a))
         see = np.minimum(see, mix(0.62, 1.0, smooth(392, 424, b)))
-        see = np.where((a > 26) & (b > 745) & ~strip, np.minimum(see, 0.62 + 0.38 * smooth(4, 34, e)), see)
+        see = np.minimum(see, 1 - 0.38 * smooth(735, 780, b) * smooth(24, 44, a) * (1 - smooth(4, 34, e)) * ~strip)
         see = np.where(strip & (a > 13), mix(1.0, 0.6, smooth(860, 940, b)), see)
         r = 0.56 + 0.10 * blotch + 0.06 * speck + (0.10 if under else 0.0)
         g = np.zeros(len(a))
@@ -432,10 +434,10 @@ def textures(edge):
             pts = np.array(line) - [spine, 0]
             pts[:, 0] = np.abs(pts[:, 0])
             d, t = line_distance(a, b, pts)
-            wd = width * (0.45 + 0.55 * np.sin(np.pi * np.clip(t * 0.86 + 0.09, 0, 1))) * (1 + 0.18 * grain(q, 7, 1, 3))
+            wd = 0.82 * width * (0.25 + 0.75 * np.sin(np.pi * np.clip(t * 0.86 + 0.09, 0, 1))) * (1 + 0.18 * grain(q, 7, 1, 3))
             # A hot core, a soft halo under the skin, and a shallow channel in the surface.
             g = np.maximum(g, power * (1 - smooth(wd * 0.45, wd * 1.05, d)))
-            g = np.maximum(g, power * 0.13 * np.exp(-np.maximum(d - wd * 0.6, 0) / 4.2))
+            g = np.maximum(g, power * 0.07 * np.exp(-np.maximum(d - wd * 0.6, 0) / 4.2))
             hgt = hgt + 0.9 * np.exp(-(d / (wd * 1.3)) ** 2)
         for q0 in dots:
             d = np.hypot(a - abs(q0[0] - spine), b - q0[1])
@@ -489,7 +491,7 @@ def build_ray(render=True):
         (v, f, uv, sheet_id), edge = assemble(detail, extras)
         if skin is None:
             maps = textures(edge)
-            skin = build.material("glimmer_ray", maps, alpha="BLEND", emission=1.6, normal=1.0)
+            skin = build.material("glimmer_ray", maps, alpha="BLEND", emission=1.25, normal=1.0)
         # Weld the seams for smooth shading, but keep the thin edges as they are.
         keys = np.unique(np.column_stack([np.round(v * 1e5), sheet_id]), axis=0, return_inverse=True)[1].ravel()
         fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
