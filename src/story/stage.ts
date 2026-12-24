@@ -170,7 +170,7 @@ export class Stage {
   /** Where a scene with parts of its own is, for tests. */
   stageOf = '';
   /** Keys that a scene in the air may read: fire and use. */
-  pressed?: { fire: boolean; whistled: boolean; opened: boolean; spread: boolean };
+  pressed?: { fire: boolean; vaulted: boolean; whistled: boolean; opened: boolean; spread: boolean };
   private fetching?: Promise<void> | undefined;
   /** Vael flies by itself along this instead of answering the player. */
   course?: Course | undefined;

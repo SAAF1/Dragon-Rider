@@ -175,7 +175,7 @@ export class Fight {
   heat(at: Vec3, room: number, dt: number): number {
     const { vael, news } = this;
     let sum = 0;
-    for (const n of news) if (n.kind === 'spent' && n.who === vael && size(sub(n.at, at)) < room + 5) sum += 0.22;
+    for (const n of news) if (n.kind === 'spent' && n.who === vael && size(sub(n.at, at)) < room + 5) sum += 0.3;
     if (!vael.blowing) return sum;
     const way = sub(at, vael.mouth), far = size(way), straight = dot(way, vael.aim), aside = Math.sqrt(Math.max(far * far - straight * straight, 0));
     if (straight < 0 || straight - room > (vael.tempest ? vael.reach + 4 : RULES.arc.reach) || aside > room + (vael.tempest ? 3 : straight * RULES.arc.wide)) return sum;

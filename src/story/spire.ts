@@ -61,7 +61,7 @@ export class Spire {
   /** Off Vael's back and onto the floor in one long leap. */
   vault(from: THREE.Vector3): void {
     const { hero } = this.stage, to = this.stage.ground(this.landing.setY(this.beacon.floor.y + 1));
-    this.leap = { from: from.clone(), to, t: 0, seconds: clamp(from.distanceTo(to) / 17, 0.9, 2.1) };
+    this.leap = { from: from.clone(), to, t: 0, seconds: clamp(from.distanceTo(to) / 24, 0.9, 4) };
     hero.position.copy(from);
     hero.heading = Math.atan2(to.x - from.x, to.z - from.z);
     hero.still = 'fall';
