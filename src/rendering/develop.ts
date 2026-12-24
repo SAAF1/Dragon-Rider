@@ -161,7 +161,7 @@ export class Develop {
       const neutral = mix(vec3(1), light.tone, 0.62).toVar();
       // In blue shade the eye, and whoever sets a film camera, lean the other way. Gold and red are left as they are: that warmth is the point of them
       const cast = this.eyeNow.sample(vec2(0.5)).yz.sub(vec2(log2(neutral.x.div(neutral.y)), log2(neutral.z.div(neutral.y)))).toVar();
-      const cold = clamp(cast.y.sub(cast.x), 0, 1.6).mul(0.34).toVar();
+      const cold = clamp(cast.y.sub(cast.x), 0, 1.6).mul(0.62).toVar();
       neutral.mulAssign(vec3(exp2(cold.negate()), 1, exp2(cold)));
       seen.divAssign(neutral.div(dot(neutral, LUMA)));
 

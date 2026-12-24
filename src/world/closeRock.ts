@@ -13,7 +13,7 @@ export const CLOSE_REACH = 125;
 /** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
 const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
 /** Room for this many corners in all, and at most this many in one cell. */
-const ROOM = 130_000, CELL_ROOM = 2600;
+const ROOM = 108_000, CELL_ROOM = 2600;
 /** x y z, normal, uv, colour, turn, rise. */
 const STRIDE = 15;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */

@@ -111,7 +111,9 @@ export class PlantCards extends THREE.Group {
     // Darker at the root, where the crown shades itself.
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
-    const leaf = image.rgb.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
+    // The sheet was drawn too green: real leaves in the mass are olive
+    const drawn = mix(vec3(dot(image.rgb, vec3(0.2126, 0.7152, 0.0722))), image.rgb, 0.76).mul(vec3(1.12, 0.98, 0.86));
+    const leaf = drawn.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
     material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));

@@ -1,12 +1,9 @@
 import * as THREE from 'three/webgpu';
-import {
-  cameraPosition, dot, max, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep, texture, uniform, vec3,
-} from 'three/tsl';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { SUN } from '../rendering/sun';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
+import { hideMaterial, membraneMaterial } from './hide';
 import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
@@ -39,28 +36,6 @@ export interface FlightAttitude { x: number; y: number; z: number; heading: numb
 const turn = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
-
-/** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
-function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: { time: number; speed: number }): THREE.Material {
-  const material = new THREE.MeshStandardNodeMaterial({
-    map: source.map, normalMap: source.normalMap, normalScale: source.normalScale, roughnessMap: source.roughnessMap, metalness: 0,
-  });
-  const data = texture(source.roughnessMap!);
-  const toCamera = normalize(cameraPosition.sub(positionWorld));
-  const behind = max(dot(normalWorld, SUN.direction).negate(), 0);
-  const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
-  const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(data.b.oneMinus().pow(1.6)).mul(data.r.mul(0.38).oneMinus());
-  // Light that has been through the skin comes out redder, and the more so the darker the skin
-  const skin = texture(source.map!).rgb.pow(vec3(1.15, 1.55, 1.9)).mul(vec3(1.15, 0.95, 0.8));
-  const veins = vec3(0.13, 0.42, 0.9).mul(data.r).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);
-  // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.
-  const time = uniform(0).onRenderUpdate(() => air.time), speed = uniform(0).onRenderUpdate(() => air.speed);
-  const at = positionGeometry;
-  const wave = sin(at.x.mul(4.2).add(at.z.mul(3)).add(time.mul(17))).add(sin(at.z.mul(8).sub(at.x.mul(2)).add(time.mul(29))).mul(0.5));
-  material.positionNode = positionLocal.add(vec3(0, wave.mul(smoothstep(0.8, 4, at.x.abs())).mul(speed).mul(0.016), 0));
-  material.emissiveNode = skin.mul(SUN.colour).mul(through).add(veins);
-  return material;
-}
 
 export class Dragon implements WorldPart {
   readonly object = new THREE.Group();
@@ -105,7 +80,7 @@ export class Dragon implements WorldPart {
       return best;
     };
     this.tips = [1, -1].map((side) => ({ vertex: furthest(side), at: new THREE.Vector3() }));
-    const thin = new Map<THREE.Material, THREE.Material>();
+    const made = new Map<THREE.Material, THREE.Material>();
     model.traverse((node) => {
       if ((node as THREE.Bone).isBone) {
         const frame = node.parent!.getWorldQuaternion(new THREE.Quaternion());
@@ -113,12 +88,15 @@ export class Dragon implements WorldPart {
       }
       if (!(node instanceof THREE.SkinnedMesh)) return;
       node.frustumCulled = false; // its bounds do not follow the wings
-      node.castShadow = node.receiveShadow = true;
+      // Nobody would miss the shadow of an eye
+      node.receiveShadow = true;
+      node.castShadow = !(node.material as THREE.Material).name.endsWith('_eye');
       if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
-      if (!source.name.endsWith('_membrane')) return;
-      if (!thin.has(source)) thin.set(source, membraneMaterial(source, this.storm, this.air));
-      node.material = thin.get(source)!;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
+      if (!make) return;
+      if (!made.has(source)) made.set(source, make());
+      node.material = made.get(source)!;
     });
   }
 

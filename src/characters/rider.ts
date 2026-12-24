@@ -111,7 +111,9 @@ export class Rider implements WorldPart {
       dragon.socket(socket)!.add(model);
       model.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        node.castShadow = node.receiveShadow = true;
+        node.receiveShadow = true;
+        // The other pieces lie close against Vael, whose own shadow covers theirs
+        node.castShadow = kind === 'saddle' && node.name.endsWith('LOD0');
         node.layers.enable(HERO_LAYER);
       });
       this.gear.set(kind, [0, 1].map((level) => model.getObjectByName(`${file}_LOD${level}`)!));

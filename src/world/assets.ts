@@ -1,14 +1,15 @@
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ktx2Loader } from '../rendering/ktx2';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const urls = import.meta.glob<string>('/assets/processed/*.glb', { query: '?url', import: 'default', eager: true });
 
-/** Load assets/processed/<name>.glb. */
+/** Load assets/processed/<name>.glb. Throws at once if there is no such model. */
 export function loadAsset(name: string): Promise<GLTF> {
   const url = urls[`/assets/processed/${name}.glb`];
   if (!url) throw new Error(`No processed asset called ${name}`);
-  return loader.loadAsync(url);
+  return ktx2Loader().then((ktx2) => loader.setKTX2Loader(ktx2).loadAsync(url));
 }
 
 export interface Placement {
