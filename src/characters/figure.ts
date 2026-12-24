@@ -94,6 +94,8 @@ export class Figure {
   private readonly lidShades: THREE.Object3D[] = [];
   /** The fur that goes with each of the finer levels, for animals. */
   private readonly hair: THREE.SkinnedMesh[] = [];
+  /** A film camera is close to everybody, so that the sharp shadows are enough. */
+  filmed = false;
   /** The finest level of detail to draw. */
   finest = 0;
   private current?: THREE.AnimationAction;
@@ -105,6 +107,9 @@ export class Figure {
   private readonly clean = new Map<THREE.Object3D, THREE.Quaternion>();
   private readonly here = new THREE.Vector3();
   private readonly shade?: THREE.Object3D;
+  private readonly dim?: THREE.Object3D;
+  /** Casts into the landscape's shadow map. */
+  private readonly stand?: THREE.Object3D;
 
   /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
   static async load(name: string): Promise<Figure | undefined> {
@@ -136,16 +141,23 @@ export class Figure {
     // The simplest level also stands in for the figure in the landscape's shadow map
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
-    if (stand) this.levels.at(-1)!.parent!.add(stand);
+    if (stand) this.levels.at(-1)!.parent!.add(this.stand = stand);
     // The middle level casts the sharp shadow: nobody can count buttons in a shadow, and the finest would cost as much again
     const face = body.getObjectByName(`${name}_FACE1`);
     const shade = face ? oneShadow(this.levels[1]!, face) : this.levels[1]?.clone();
     shade?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
     if (shade) this.levels[1]!.parent!.add(this.shade = shade);
+    // Whoever nobody looks at makes do with the simplest one
+    const simple = this.levels[2]?.clone();
+    simple?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
+    if (simple) this.levels[2]!.parent!.add(this.dim = simple);
     body.traverse((node) => { if ((node as THREE.Bone).isBone) this.clean.set(node, node.quaternion.clone()); });
     const made = new Map<THREE.Material, THREE.Material>();
     const copy = this.faces[0] ? (copies.get(name) ?? 0) : 0;
     if (this.faces[0]) copies.set(name, copy + 1);
+    this.face = Face.of(body, name, this.expression);
+    // The skin of a face that is seen from close by has wrinkles, for which it carries a chart
+    const lined = new Map<THREE.Material, THREE.Material>();
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
@@ -164,16 +176,16 @@ export class Figure {
         return;
       }
       if (source.userData.metres === undefined) return; // only people carry it
-      if (!made.has(source)) made.set(source, personMaterial(source));
-      node.material = made.get(source)!;
+      const creases = node.geometry.attributes.uv1 && this.face?.creases, kept = creases ? lined : made;
+      if (!kept.has(source)) kept.set(source, personMaterial(source, creases));
+      node.material = kept.get(source)!;
     });
     const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
     if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 2 : 7)); node.parent!.add(this.hair[level]!); });
-    if (copy) for (const material of made.values()) {
+    if (copy) for (const material of [...made.values(), ...lined.values()]) {
       const key = material.customProgramCacheKey.bind(material);
       material.customProgramCacheKey = () => `${key()}|${name}${copy}`;
     }
-    this.face = Face.of(body, name, this.expression);
     this.show(0);
   }
 
@@ -278,12 +290,18 @@ export class Figure {
     if (this.face) this.face.distance = seen ? distance : Infinity; // a face that nobody sees need not move
     this.show(seen ? Math.max(this.finest, pickLod(distance / this.detail, this.face ? PEOPLE_AT : LOD_AT)) : Infinity);
     for (const node of this.lidShades) node.visible = distance < LID_SHADES;
-    if (this.shade) this.shade.visible = castsSharply(this.here, 1.5);
+    if (this.shade && !castsSharply(this.here, 1.5)) {
+      this.shade.visible = false;
+      if (this.dim) this.dim.visible = false;
+    }
   }
 
   private show(level: number): void {
     const shown = level === Infinity ? -1 : Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
+    if (this.shade && this.dim) this.shade.visible = !(this.dim.visible = this.finest > 0);
+    // Close to the camera the sharp map has their shadow already
+    if (this.stand) this.stand.visible = this.finest === 0 && !this.filmed;
     this.hair.forEach((node, i) => { node.visible = i === shown; });
     this.faces.forEach((node, i) => { if (node) node.visible = i === shown; });
   }

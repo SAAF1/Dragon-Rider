@@ -6,6 +6,9 @@ import { loadTexture } from '../rendering/ktx2';
 import { LAMPS } from '../world/lamps';
 import { Pool, type Hold } from './pool';
 import { Shimmer } from './shimmer';
+import { LITTER } from './litter';
+import { FallSpray, SPRAY } from './spray';
+import type { Course } from '../world/fallCourse';
 
 /** Colours of light from small fires and from static electricity. */
 export const FIRELIGHT = new THREE.Color(1, 0.43, 0.12), STATIC = new THREE.Color(0.22, 0.5, 1);
@@ -32,12 +35,18 @@ interface Flash { at: THREE.Vector3; colour: THREE.Color; strength: number; born
 class Effects {
   readonly object = new THREE.Group();
   pool!: Pool;
+  /** Films of a flame and of a rolling puff of smoke, 8 by 8 pictures each. */
+  films: readonly [THREE.Texture, THREE.Texture] = [new THREE.Texture(), new THREE.Texture()];
   readonly arcs = new Arcs();
   /** Hot air over a fire bends what is seen through it: EFFECTS.shimmer.over(at, 1.5, 4) in every picture. */
   readonly shimmer = new Shimmer();
   private flashes: Flash[] = [];
   /** How thick the cloud is at a place, 0..1. Set by whoever knows where the clouds are. */
   cloudAt: (p: Vec3) => number = () => 0;
+  /** Every waterfall of the world, set once it is built. */
+  falls: () => readonly Course[] = () => [];
+  private readonly spray = new FallSpray();
+  private drawn = -1;
   /** For players who asked for less motion: no flashes of light. */
   calm = false;
   now = 0;
@@ -48,11 +57,21 @@ class Effects {
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
       map.anisotropy = 1;
     }
+    this.films = [films[0]!, films[1]!];
     this.pool = new Pool(films[0]!, films[1]!);
     this.arcs.object.name = 'static';
-    this.object.add(this.pool.object, this.arcs.object, this.shimmer.object);
+    this.object.add(this.pool.object, this.pool.litter, this.arcs.object, this.shimmer.object);
     return this.object;
   }
+
+  /** How much of everything this computer can take. See SMALL_THINGS in core/settings.ts. */
+  scale({ share, reach, falls }: { share: number; reach: number; falls: number }): void {
+    this.pool.share = share;
+    LITTER.share = Math.max(share, 1); // so cheap that nobody has to go without
+    this.reach = reach;
+    Object.assign(SPRAY, { most: falls, reach });
+  }
+  reach = 1;
 
   tick(time: number): void {
     if (time < this.now - 1) {
@@ -71,6 +90,9 @@ class Effects {
   /** Once per picture, before the lamps are counted. */
   update(camera: THREE.Camera, time: number): void {
     this.tick(time);
+    // A clock that stands still, or goes back, throws up no spray
+    if (time !== this.drawn) this.spray.update(this.pool, this.falls(), camera.position, Math.max(time - this.drawn, 0));
+    this.drawn = time;
     this.arcs.update(camera.position, time);
     this.shimmer.update();
     this.flashes = this.flashes.filter((flash) => time - flash.born < flash.fades * 5);
@@ -118,7 +140,7 @@ class Effects {
     const ahead = new THREE.Vector3(way.x, way.y, way.z).normalize();
     for (let k = 0; k < 9; k++) this.after(k * 0.022, () => {
       const at = nose(), far = 1 - k / 14;
-      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { size: size * 0.09, grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.34, drag: 7, carried: 0.05, under: LIT_MIST });
+      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { soft: true, size: size * (0.07 + Math.random() * 0.07), grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.4, drag: 7, carried: 0.05, under: LIT_MIST });
       for (let m = 0; m < 2; m++) this.pool.ember(at, w.copy(ahead).multiplyScalar(size * (2.5 + Math.random() * 5)).add(anyway(b).multiplyScalar(size * 1.5)), { size: 0.0013 + Math.random() * 0.0012, life: 0.3 + Math.random() * 0.28, colour: MOTE, fall: 0.35, drag: 8, dance: 0.02 });
     });
     for (let k = 0; k < 5; k++) this.after(0.02 + k * 0.05, () => {
@@ -206,7 +228,7 @@ export class Torchlight {
   }
 }
 
-const GLARE = new THREE.Color(0.9, 0.28, 0.06);
+const GLARE = new THREE.Color(7.5, 2.1, 0.34);
 
 /** Burning wood: tongues of several sizes along whatever burns, a rolling column of black smoke, and embers that the heat takes up. */
 export class Blaze {
@@ -249,7 +271,7 @@ export class Blaze {
     });
     for (let k = this.soot.due(9 * this.smoke * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
-      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.6 + Math.random() * 0.35), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.62, grow: 5, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
+      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.12 + Math.random() * 0.5), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.5, grow: 6, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
     }
     for (let k = this.bits.due(9 * size * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
