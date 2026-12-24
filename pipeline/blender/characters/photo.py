@@ -12,6 +12,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 import build_dragon as build
 import common
@@ -85,7 +86,7 @@ def evened(picture, figure, keep=0.55, width=45):
     skin = (grey > 0.36) & (picture[..., 0] - picture[..., 2] > 0.14) & figure
     skin = ndimage.binary_opening(ndimage.binary_closing(skin, iterations=22), iterations=6).astype(np.float32)
     out = picture.copy()
-    for part in (skin, figure * (1 - skin)):
+    for part, keep in ((skin, 0.3), (figure * (1 - skin), keep)):
         if part.sum() < 100:
             continue
         soft = ndimage.gaussian_filter(part, width) + 1e-4
@@ -103,11 +104,11 @@ def local_contrast(grey, mask, size):
     return (near - around) / (np.sqrt(ndimage.gaussian_filter((near - around) ** 2, size * 6)) + 0.02)
 
 
-def registered(a, b, in_a, in_b, hold=0.14):
+def registered(a, b, in_a, in_b, hold=0.14, windows=((18, 4), (13, 3), (9, 2), (6.5, 1.2))):
     """How far (down, right) to move at each pixel of a to find the same feature in b. hold keeps it from wandering where nothing matches."""
     yy, xx = np.mgrid[:a.shape[0], :a.shape[1]].astype(np.float32)
     d = np.zeros((2, *a.shape), np.float32)
-    for window, size in ((18, 4), (13, 3), (9, 2), (6.5, 1.2)):
+    for window, size in windows:
         first, second = local_contrast(a, in_a, size), local_contrast(b, in_b, size)
         for _ in range(6):
             at = [yy + d[0], xx + d[1]]
@@ -127,8 +128,8 @@ def registered(a, b, in_a, in_b, hold=0.14):
 
 
 class Projection:
-    def __init__(self, name, obj, camera, picture, mirror):
-        """obj: the sculpt in the space the camera was found in."""
+    def __init__(self, name, obj, camera, picture, mirror, grey=False):
+        """obj: the sculpt in the space the camera was found in. grey: the backdrop has no tint, so go by smoothness from the edges inwards."""
         size = 1024
         raw = np.array(Image.open(common.ROOT / "art_bible/turnarounds" / picture).convert("RGB").resize((size, size)), np.float32) / 255
         v, f = build.arrays(obj)
@@ -140,8 +141,15 @@ class Projection:
             seen = cam.render(obj, sculpt.CACHE / f"{name}_{'mirror' if flip else 'view'}.png")
             # The backdrop is plain grey-blue: anything as smooth and as blue as that is not the figure
             backdrop = ((photo[..., 2] - photo[..., 0]) > 0.012) & (ndimage.gaussian_gradient_magnitude(photo.mean(2), 2) < 0.02)
+            if grey:
+                plain = (ndimage.gaussian_gradient_magnitude(photo.mean(2), 1.5) < 0.012) & (np.ptp(photo, axis=2) < 0.07)
+                part = ndimage.label(plain)[0]
+                rim = np.unique(np.r_[part[0], part[:, 0], part[:, -1], part[-1]])
+                backdrop = ndimage.binary_dilation(np.isin(part, rim[rim > 0]), iterations=2)
             figure = ndimage.binary_opening(~backdrop, iterations=2)
-            figure = ndimage.binary_fill_holes(figure)
+            # Goggles reflect the backdrop. Lower down, a gap between chin and strap really is backdrop
+            top = size * 3 // 10
+            figure[:top] = ndimage.binary_fill_holes(figure)[:top]
             grey = lambda im: (im @ np.float32([0.3, 0.59, 0.11]))[::2, ::2]
             half = registered(grey(seen), grey(photo), (seen.max(2) > 0.01)[::2, ::2], figure[::2, ::2])
             flow = np.stack([ndimage.zoom(k, 2, order=1) * 2 for k in half])
@@ -150,7 +158,7 @@ class Projection:
             self.views.append((cam, evened(photo, figure), solid, flow))
 
     def look(self, p, n):
-        """For points p facing n: [(colour, trust 0..1)] of each view."""
+        """For points p facing n: [(colour, trust 0..1, (down, right) in the picture)] of each view."""
         out = []
         for cam, photo, solid, flow in self.views:
             to = cam.at - p
@@ -165,5 +173,22 @@ class Projection:
             for i in np.flatnonzero(trust > 0):
                 if self.tree.ray_cast(Vector(p[i] + n[i] * 0.006), Vector(to[i]), far[i] - 0.01)[0] is not None:
                     trust[i] = 0
-            out.append((np.clip(colour, 0, 1), trust))
+            out.append((np.clip(colour, 0, 1), trust, at))
         return out
+
+
+def canvas_blur(canvas, values, sigma):
+    return ndimage.gaussian_filter(canvas.spread(values), sigma)[canvas.mask]
+
+
+def matched(base, photo, trust, p, skinny):
+    """The generator's colours, shifted to the picture's. Each place follows the nearest places of a like colour that the camera saw."""
+    known = np.flatnonzero(trust > 0.6)
+    known = np.random.default_rng(0).choice(known, min(len(known), 60000), replace=False)
+    key = np.c_[p, base * 0.12, skinny * 0.3]
+    some = np.arange(0, len(p), 40)  # the shift changes slowly, so a sample of places is enough
+    near = cKDTree(key[known]).query(key[some], k=250, workers=-1)[1]
+    level = lambda c: np.log(c + 0.05)  # the offset keeps near-black from turning into a colour
+    shift = (level(photo[known]) - level(base[known]))[near].mean(1)
+    shift = shift[cKDTree(key[some]).query(key, k=6, workers=-1)[1]].mean(1)
+    return np.clip(np.exp(level(base) + np.clip(shift, -0.6, 0.9)) - 0.05, 0.02, 1)

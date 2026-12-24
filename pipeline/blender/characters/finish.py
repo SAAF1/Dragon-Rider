@@ -61,7 +61,7 @@ def add_sockets(rig, sockets):
 
 
 def tell(rig, clips):
-    rig["clips"] = json.dumps({name: {"seconds": seconds, "loop": loop, **facts} for name, (seconds, loop, _, facts) in clips.items()})
+    rig["clips"] = json.dumps({name: {"seconds": round(seconds * FPS) / FPS, "loop": loop, **facts} for name, (seconds, loop, _, facts) in clips.items()})
 
 
 def strip(rig, level, name, action, seconds, folder, azimuth=60, count=8, size=(300, 400), target=(0, 0, 0.85), distance=4.6, samples=4, elevation=6, extra=()):

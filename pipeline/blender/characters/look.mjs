@@ -38,6 +38,10 @@ if (kind === 'clips') {
   views.push(...(animal
     ? [{ from: [3.8, 1.3, 1.2], at: [0, 0.6, 0], lens: 30 }, { from: [-2.4, 1.5, -3], at: [0, 0.6, 0], lens: 30 }, { from: [2.6, 1.0, 1.8], at: [0, 0.8, 0.3], lens: 28, light: 'dusk' }]
     : [{ from: [1.5, 1.35, 3.5], at: [0, 0.86, 0], lens: 28 }, { from: [-1.6, 1.4, -3.4], at: [0, 0.86, 0], lens: 28 }, { from: [0.72, 1.58, 1.6], at: eye, lens: 16, light: 'dusk' }]));
+} else if (kind === 'portrait') { // from where the reference picture was taken, to lay beside it, and closer
+  columns = 2;
+  [width, height] = [1000, 1000];
+  views = [{ from: [0.3424, 1.5382, 0.821], at: [-0.0425, 1.4976, -0.1011], lens: 32.3 }, { from: [0.32, 1.565, 0.72], at: [0.0, 1.53, 0.07], lens: 14.5 }];
 } else if (kind === 'levels') {
   columns = 3;
   [width, height] = [500, 640];

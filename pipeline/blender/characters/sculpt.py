@@ -1,4 +1,5 @@
 """Clean-up of generated sculpts, shared by every character."""
+import hashlib
 import sys
 from pathlib import Path
 
@@ -57,7 +58,7 @@ def delete_faces(obj, mask):
     edit(obj, lambda m: bmesh.ops.delete(m, geom=[m.faces[i] for i in np.flatnonzero(mask)], context="FACES"))
 
 
-def escapes(obj, faces, off=0.0015, rays=14):
+def escapes(obj, faces, off=0.0015, rays=24):
     """Which of these triangles can see out from a little above their front. Settles walls that lie on top of each other."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
@@ -99,6 +100,8 @@ def outer_skin(obj):
     hidden = seen < 0.03
     doubt = np.flatnonzero(hidden)
     hidden[doubt] = ~escapes(obj, doubt)
+    doubt = np.flatnonzero(hidden)
+    hidden[doubt] = ~escapes(obj, doubt, 0.004)  # walls that lie a little further apart
     hidden = sculpts.tidy(hidden, index[f], 60) & (seen < 0.03)
     edit(obj, lambda m: bmesh.ops.reverse_faces(m, faces=[m.faces[i] for i in np.flatnonzero(wrong & ~hidden)]))
     delete_faces(obj, hidden)
@@ -150,7 +153,7 @@ def joined(objects):
     return objects[0]
 
 
-def lighter(obj, target, detail=None):
+def lighter(obj, target, detail=None, pull=DETAIL):
     """A copy cut down to about target triangles, as (vertices, triangles). detail(v) in 0..1 says where to keep more of them."""
     v, f = build.arrays(obj)
     first, index = sculpts.welded(v, f)
@@ -164,7 +167,7 @@ def lighter(obj, target, detail=None):
         group = low.vertex_groups.new(name="keep")
         for i, k in enumerate(detail(v)):
             group.add([i], float(1 - k), "REPLACE")
-        mod.vertex_group, mod.vertex_group_factor = "keep", DETAIL
+        mod.vertex_group, mod.vertex_group_factor = "keep", pull
     only(low)
     bpy.ops.object.modifier_apply(modifier="cut")
     v, f = build.arrays(low)
@@ -313,4 +316,46 @@ def bake(sculpt, low, size, reach=0.012):
         out["seen"] = pixels.reshape(size, size, 4)[::-1, :, 3] > 0.5
         bpy.data.images.remove(image)
     bpy.data.materials.remove(mat)
+    return out
+
+
+def surface(name, sculpted, v, f, share, size):
+    """UVs, normals and the baked maps of a light model. Kept in .cache until its shape or its share of the texture changes."""
+    n = normals(v, f)
+    mark = hashlib.sha1(v.tobytes() + f.tobytes() + np.asarray(share(v[f].mean(1)), float).tobytes()).hexdigest()[:12]
+    kept = CACHE / f"{name}_{mark}.npz"
+    if kept.exists():
+        baked = dict(np.load(kept))
+        return baked.pop("uv"), n, baked
+    uv = unwrap(v, f, share)
+    low = rigging.make_mesh(f"{name}_bake", v, f, uv, n)
+    baked = bake(sculpted, low, size)
+    bpy.data.objects.remove(low)
+    for old in CACHE.glob(f"{name}_????????????.npz"):
+        old.unlink()
+    np.savez(kept, uv=uv, **{k: x.astype(np.float16) if x.dtype != bool else x for k, x in baked.items()})
+    return uv, n, baked
+
+
+def relief(baked_normal, detail):
+    """Lay fine relief over the baked one. Both are tangent space, 0..1."""
+    a, b = baked_normal * 2 - 1, detail * 2 - 1
+    out = np.c_[a[:, :2] + b[:, :2], a[:, 2] * b[:, 2]]
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6) * 0.5 + 0.5
+
+
+def coarser(obj, target, name, smallest=0.0015):
+    """The next level of detail, with the same texture. Loose tufts go first: they cannot be simplified, only left out."""
+    out = obj.copy()
+    out.data, out.name = obj.data.copy(), name
+    bpy.context.scene.collection.objects.link(out)
+    v, f = build.arrays(out)
+    f = sculpts.welded(v, f)[1][f]
+    bit = sculpts.bits(f, len(v))
+    area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
+    share = np.bincount(bit, area) / area.sum()
+    delete_faces(out, share[bit] < smallest)
+    for _ in range(4):
+        if common.triangles(out) > target * 1.02:
+            rigging.reduce(out, target)
     return out

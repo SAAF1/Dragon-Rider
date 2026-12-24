@@ -9,7 +9,8 @@ declare global {
 }
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: true });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping; // shows the colours as they are; the game's own grading comes on top
+renderer.toneMappingExposure = 1.55;
 renderer.shadowMap.enabled = true;
 await renderer.init();
 
@@ -34,27 +35,32 @@ function surroundings(sky: number, ground: number, panels: [number, number, [num
 
 const LIGHTS = {
   soft: {
-    back: 0x70757b, key: [0xfff0df, 2.6, [-2.2, 3.2, 4.2]], rim: [0xdfeaff, 2.2, [2.8, 3.2, -3.6]], fill: 0.8,
-    room: surroundings(0x9aa7b5, 0x4a4540, [[0xfff2e2, 5, [-8, 7, 11], 9], [0xe4eeff, 3, [11, 7, -8], 7], [0xffffff, 1.4, [10, 2, 8], 6]]),
+    back: 0x70757b, size: 1.5, key: [0xfff4ea, 1.25, [-1.5, 2.1, 4.8]], rim: [0xe6eeff, 1.2, [2.8, 3.2, -3.6]], fill: 1.0,
+    room: surroundings(0x9aa7b5, 0x4a4540, [[0xfff2e2, 5, [-8, 7, 11], 9], [0xe4eeff, 3, [11, 7, -8], 7], [0xffffff, 2.2, [9, 2, 10], 9]]),
   },
   dusk: {
-    back: 0x39404f, key: [0xffb878, 4.2, [4.5, 1.6, -1.2]], rim: [0xffa055, 2.0, [-3, 2.4, -4]], fill: 0.75,
+    back: 0x39404f, size: 0.5, key: [0xffb878, 3.4, [4.5, 1.6, -1.2]], rim: [0xffa055, 2.0, [-3, 2.4, -4]], fill: 0.75,
     room: surroundings(0x5c7196, 0x2c2a30, [[0xffb070, 9, [14, 4, -4], 9], [0x8fb0e8, 1.2, [-9, 9, 9], 10]]),
   },
 } as const;
 
 const scene = new THREE.Scene();
-const [key, rim] = [new THREE.DirectionalLight(), new THREE.DirectionalLight()];
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.2, bottom: -1.2, near: 0.1, far: 12 });
-key.shadow.camera.layers.set(HERO_LAYER);
-key.shadow.normalBias = 0.006;
-key.shadow.radius = 5;
+/** The key light is a cluster of weaker ones, so that its shadows have soft edges like those of a window or a cloudy sky. */
+const SPREAD = [[0, 0], [-1, 0.45], [1, 0.45], [-0.6, -0.7], [0.6, -0.7]] as const;
+const keys = SPREAD.map(() => new THREE.DirectionalLight());
+const rim = new THREE.DirectionalLight();
+for (const key of keys) {
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.2, bottom: -1.2, near: 0.1, far: 12 });
+  key.shadow.camera.layers.set(HERO_LAYER);
+  key.shadow.normalBias = 0.008;
+  key.shadow.radius = 4;
+}
 const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.MeshStandardMaterial({ color: 0x6b6f74, roughness: 0.95 }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
-scene.add(key, rim, floor);
+scene.add(...keys, rim, floor);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
 
 window.drawViews = async (name, views, columns, width, height) => {
@@ -70,18 +76,24 @@ window.drawViews = async (name, views, columns, width, height) => {
   for (const [i, { clip = 'idle', time = 0, from, at, lens = 30, light = 'soft', level }] of views.entries()) {
     const set = LIGHTS[light];
     scene.background = new THREE.Color(set.back);
+    floor.visible = true;
     scene.environment = set.room;
     scene.environmentIntensity = set.fill;
-    for (const [lamp, [colour, power, place]] of [[key, set.key], [rim, set.rim]] as const) {
-      lamp.color.set(colour);
-      lamp.intensity = power;
-      lamp.position.set(...place);
-    }
+    const place = new THREE.Vector3(...set.key[2]);
+    const across = new THREE.Vector3(0, 1, 0).cross(place).normalize();
+    keys.forEach((key, k) => {
+      key.color.set(set.key[0]);
+      key.intensity = set.key[1] / keys.length;
+      key.position.copy(place).addScaledVector(across, SPREAD[k]![0] * set.size).add(new THREE.Vector3(0, SPREAD[k]![1] * set.size, 0));
+    });
+    rim.color.set(set.rim[0]);
+    rim.intensity = set.rim[1];
+    rim.position.set(...set.rim[2]);
     camera.fov = lens;
     camera.position.set(...from);
     camera.lookAt(...at);
     camera.updateProjectionMatrix();
-    figure.play(clip === 'idle' ? 'walk' : 'idle', { fade: 0 }); // so that a looping clip starts from its beginning
+    figure.play(clip === 'idle' ? 'run' in figure.clips ? 'run' : 'walk' : 'idle', { fade: 0 }); // so that a looping clip starts from its beginning
     figure.play(clip, { fade: 0 });
     floor.visible = !clip.startsWith('ride') && !['glide', 'fall'].includes(clip);
     if (level !== undefined) camera.position.add(new THREE.Vector3(...at).negate()).setLength([4, 10, 40][level]!).add(new THREE.Vector3(...at));

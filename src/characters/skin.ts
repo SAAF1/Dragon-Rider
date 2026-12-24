@@ -11,8 +11,10 @@ import {
 
 /** Metres of leather that one tile of grain covers. */
 const GRAIN_TILE = 0.045;
+/** The same for skin. Its texture is packed about twice as densely on the face as the average that metres describes. */
+const PORE_TILE = 0.06;
 /** How far past the edge of the light each colour still glows: red travels furthest through skin. */
-const BLEED = vec3(0.42, 0.15, 0.08);
+const BLEED = vec3(0.3, 0.13, 0.08);
 
 type Lit = Parameters<THREE.PhysicalLightingModel['direct']>[0];
 
@@ -43,26 +45,28 @@ class PersonMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
-/** Small pebbles with creases between them, as a tiling normal map. */
-function grainTexture(size = 256, pebbles = 30): THREE.DataTexture {
+/** A tiling normal map of small cells with creases between them; blue holds the height. dimple 0 gives leather, 1 the pores of skin. */
+function cellTexture(size: number, cells: number, dimple: number, relief: number): THREE.DataTexture {
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const points = Array.from({ length: pebbles * pebbles }, () => [random(), random(), random()] as const);
+  const points = Array.from({ length: cells * cells }, () => [random(), random(), random()] as const);
   const height = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const px = (x / size) * pebbles, py = (y / size) * pebbles;
-      let first = 9, second = 9, tall = 0;
+      const px = (x / size) * cells, py = (y / size) * cells;
+      let first = 9, second = 9, own = 0;
       for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {
           const cx = Math.floor(px) + i, cy = Math.floor(py) + j;
-          const [ox, oy, h] = points[((cy + pebbles) % pebbles) * pebbles + ((cx + pebbles) % pebbles)]!;
+          const [ox, oy, h] = points[((cy + cells) % cells) * cells + ((cx + cells) % cells)]!;
           const d = Math.hypot(cx + ox - px, cy + oy - py);
-          if (d < first) [second, first, tall] = [first, d, h];
+          if (d < first) [second, first, own] = [first, d, h];
           else if (d < second) second = d;
         }
       }
-      height[y * size + x] = Math.min((second - first) * 2.2, 1) * (0.75 + 0.25 * tall);
+      const pebble = Math.min((second - first) * 2.2, 1) * (0.75 + 0.25 * own);
+      const pore = (1 - (0.35 + 0.65 * own) * Math.exp(-((first / 0.24) ** 2))) * (0.82 + 0.18 * Math.min((second - first) * 4, 1));
+      height[y * size + x] = pebble + (pore - pebble) * dimple;
     }
   }
   const data = new Uint8Array(size * size * 4);
@@ -70,8 +74,8 @@ function grainTexture(size = 256, pebbles = 30): THREE.DataTexture {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 4;
-      data[i] = 127.5 - 60 * (at(x + 1, y) - at(x - 1, y));
-      data[i + 1] = 127.5 - 60 * (at(x, y + 1) - at(x, y - 1));
+      data[i] = 127.5 - relief * (at(x + 1, y) - at(x - 1, y));
+      data[i + 1] = 127.5 - relief * (at(x, y + 1) - at(x, y - 1));
       data[i + 2] = at(x, y) * 255;
       data[i + 3] = 255;
     }
@@ -81,12 +85,12 @@ function grainTexture(size = 256, pebbles = 30): THREE.DataTexture {
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.generateMipmaps = true;
-  map.anisotropy = 4;
+  map.anisotropy = 8;
   map.needsUpdate = true;
   return map;
 }
 
-let grain: THREE.DataTexture | undefined;
+let grain: { leather: THREE.DataTexture; pores: THREE.DataTexture } | undefined;
 
 /** The build script leaves the metres that the full width of the texture covers in userData.metres. */
 export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
@@ -97,16 +101,18 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
   material.name = source.name;
   const skin = saturate(texture(source.map!).a.mul(2).sub(1)) as unknown as THREE.Node<'float'>;
   material.skin = skin;
-  grain ??= grainTexture();
-  const tiles = ((source.userData.metres as number | undefined) ?? 2) / GRAIN_TILE;
+  grain ??= { leather: cellTexture(256, 30, 0, 60), pores: cellTexture(256, 34, 1, 60) };
+  for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
+  const metres = (source.userData.metres as number | undefined) ?? 2;
   const relief = texture(source.normalMap!).xyz.mul(2).sub(1);
-  const pebbles = texture(grain, uv().mul(tiles));
+  const pebbles = texture(grain.leather, uv().mul(metres / GRAIN_TILE));
+  const pores = texture(grain.pores, uv().mul(metres / PORE_TILE));
   const smoothness = texture(source.roughnessMap!).g;
   const cloth = skin.oneMinus().mul(smoothstep(0.2, 0.38, smoothness)); // no grain on glass and eyes
-  const bent = relief.xy.add(pebbles.xy.mul(2).sub(1).mul(cloth).mul(0.55));
+  const bent = relief.xy.add(pebbles.xy.mul(2).sub(1).mul(cloth).mul(0.55)).add(pores.xy.mul(2).sub(1).mul(skin).mul(0.42));
   material.normalNode = normalMap(vec3(bent, relief.z).normalize().mul(0.5).add(0.5), vec2(1, 1));
-  material.colorNode = texture(source.map!).rgb.mul(select(frontFacing, 1, 0.22));
+  material.colorNode = texture(source.map!).rgb.mul(select(frontFacing, 1, 0.22)).mul(mix(1, pores.b.mul(0.16).add(0.86), skin));
   // Creases between the pebbles hold dirt and do not shine
-  material.roughnessNode = saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)));
+  material.roughnessNode = select(frontFacing, saturate(smoothness.add(pebbles.b.oneMinus().mul(0.14).mul(cloth)).add(pores.b.oneMinus().mul(0.3).mul(skin))), 1);
   return material;
 }

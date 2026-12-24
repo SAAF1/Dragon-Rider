@@ -61,7 +61,7 @@ def walk(seconds=1.0, speed=1.25):
     return pose
 
 
-def run(seconds=0.68, speed=3.9):
+def run(seconds=20 / 30, speed=3.9):
     def pose(t):
         q = t / seconds
         out = {"pos": (0.012 * np.sin(TAU * (q - 0.02)), 0.0, -0.062 - 0.042 * np.cos(2 * TAU * (q - 0.14))),
@@ -219,7 +219,7 @@ def lean(side):
 CLIPS = {
     "idle": (6.0, True, idle(), {}),
     "walk": (1.0, True, walk(), {"speed": 1.25}),
-    "run": (0.68, True, run(), {"speed": 3.9}),
+    "run": (20 / 30, True, run(), {"speed": 3.9}),
     "jump": (0.8, False, jump(), {"at": 0.29}),
     "fall": (1.1, True, fall(), {}),
     "land": (0.85, False, land(), {}),
