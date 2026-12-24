@@ -186,7 +186,7 @@ export class Tyrant {
       this.rest -= dt;
       this.turn += dt * 0.55;
       const sway = Math.sin(this.turn);
-      p.update({ at: spot(84 + 12 * Math.cos(this.turn * 1.3), sway * 62, 16 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62 + 48 * late, grip: 26 + 24 * late }, time, dt);
+      p.update({ at: spot(64 + 10 * Math.cos(this.turn * 1.3), sway * 50, 14 + 12 * Math.sin(this.turn * 0.8)), going, fast: 62 + 48 * late, grip: 26 + 24 * late }, time, dt);
       this.mind.tell('stalk', dt);
       if (this.rest < 0 && away < 190) {
         const next = (['plume', 'charge', 'gale'] as const).filter((m) => m !== this.before);
@@ -203,7 +203,7 @@ export class Tyrant {
       case 'plume':
         // It rears up in the player's way, turns its throat on them and sweeps a fan of fire from one side to the other
         this.mind.tell(acts ? 'breathe' : 'warn', dt);
-        p.update({ at: spot(66 - 16 * share, this.side * lerp(30, -22, share), 13), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 60, grip: 34 }, time, dt);
+        p.update({ at: spot(52 - 10 * share, this.side * lerp(24, -18, share), 10), going: going.multiplyScalar(0.92), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 60, grip: 34 }, time, dt);
         this.point(vael);
         if (since >= GLARE && since - dt < GLARE) this.dragon.act(this.side > 0 ? 'sweep_left' : 'sweep_right');
         break;
@@ -224,7 +224,7 @@ export class Tyrant {
       case 'gale': {
         // Upright on the air: both wings go up, hang there, and every time they come down a wall of wind follows
         this.mind.tell(acts ? 'peel' : 'stalk', dt);
-        p.update({ at: spot(66, this.side * 12, 10), going: going.multiplyScalar(0.96), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 58, grip: 34 }, time, dt);
+        p.update({ at: spot(48, this.side * 10, 8), going: going.multiplyScalar(0.96), face: Math.atan2(q.x - p.at.x, q.z - p.at.z), firm: true, fast: 58, grip: 34 }, time, dt);
         this.beat(dt);
         break;
       }
@@ -235,7 +235,7 @@ export class Tyrant {
       default:
         // Out of breath: it wallows along ahead with its glowing side turned
         this.mind.tell('cross', dt);
-        p.update({ at: spot(62, this.side * -24 + Math.sin(since * 1.1) * 10, 4 + Math.sin(since * 1.7) * 5), going, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
+        p.update({ at: spot(48, this.side * -20 + Math.sin(since * 1.1) * 10, 4 + Math.sin(since * 1.7) * 5), going, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
     }
     if (since < warns + lasts + (this.move === 'gale' ? (this.strokes - 1) * STROKES : 0)) return;
     this.begin(this.spent ? 'prowl' : 'spent');
