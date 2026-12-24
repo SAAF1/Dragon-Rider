@@ -4,7 +4,7 @@
  *
  *   node pipeline/capture/shake.mjs --scene a1_hatch [--jump 5] [--fps 60] [--seconds 8] [--keys KeyW] [--pictures 8 --on 4 --at 2] [--dist dist] [--out renders/shake]
  *
- * Prints what turned back and forth between frames (Kael, the camera, Vael). With pictures, writes that many consecutive frames, from second <at> of step <on>.
+ * Prints what turned back and forth between frames (Kael, the camera, Vael, and the heads of people and dragons: slow ones only, since a head that nods quickly also turns back). With pictures, writes that many consecutive frames, from second <at> of step <on>.
  */
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -65,7 +65,7 @@ for (let i = 0; i < total && !(pictures && taken >= pictures); i++) {
   if (asked === fps) await page.keyboard.press(s.hint[0]);
   if (i % 6 === 0) await hold(args.keys ? args.keys.split(',') : s.goal && !s.still && s.mode === 'walk' && Math.hypot(s.goal.x - s.at.x, s.goal.z - s.at.z) > 2 ? towards(s, s.goal, false) : []);
   before = s;
-  track.push({ drawn: shown, triangles: s.triangles, drawCalls: s.drawCalls, step: s.step, still: s.still, scene: s.scene, Kael: s.at, camera: s.camera, Vael: s.chick && { x: s.chick.x, y: s.chick.y, z: s.chick.z } });
+  track.push({ drawn: shown, triangles: s.triangles, drawCalls: s.drawCalls, step: s.step, still: s.still, scene: s.scene, Kael: s.at, camera: s.camera, ...s.seen, Vael: s.chick && { x: s.chick.x, y: s.chick.y, z: s.chick.z } });
   if (args.feet && i % (fps * 2) === 0 && s.chick) console.log(`step ${s.step}: Vael ${((s.chick.y - s.chick.floor) * 100).toFixed(1)} cm above the ground, lowest toe ${((Math.min(...s.chick.paws) - s.chick.floor) * 100).toFixed(1)} cm, Kael ${((s.at.y - s.chick.floor) * 100).toFixed(1)} cm`);
 }
 await browser.close();
@@ -73,7 +73,7 @@ await server.close();
 
 /** Turned round between one frame and the next: moved one way by over a fiftieth of a millimetre, then back the other way. */
 let found = false;
-for (const who of ['Kael', 'camera', 'Vael']) for (const axis of ['x', 'y', 'z']) {
+for (const who of ['Kael', 'camera', 'Vael', 'KaelFace', 'Soren', 'Astrid', 'VaelHead', 'Cinder']) for (const axis of ['x', 'y', 'z']) {
   const turns = {};
   for (let i = 2; i < track.length; i++) {
     const [a, b, c] = [track[i - 2][who], track[i - 1][who], track[i][who]];

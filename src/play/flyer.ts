@@ -88,8 +88,10 @@ export class Flyer {
     s.bank = ease(s.bank, bank, 6);
     s.bankRate = passed > 0 ? (s.bank - was) / passed : 0;
     const slow = 1 - Math.min(flat / 7, 1), course = flat > 0.5 ? Math.atan2(v.x, v.z) : s.heading;
-    const goal = way.facing === undefined ? course : course + wrap(way.facing - course) * slow;
-    s.heading += wrap(goal - s.heading) * near(9);
+    let turn = wrap(course - s.heading);
+    // Slow and with a way to face, it drifts backwards without turning round
+    if (way.facing !== undefined) turn = turn * (1 - slow) * (1 - Math.max(-Math.cos(turn), 0) * Math.min(slow * 12, 1)) + wrap(way.facing - s.heading) * slow;
+    s.heading += turn * near(9);
     s.pitch = ease(s.pitch, speed > 1 ? Math.asin(Math.max(-1, Math.min(1, v.y / speed))) * (1 - s.flare) + s.flare * 0.42 * Math.min(speed / 9, 1) : 0, 8);
     s.aim = s.pitch;
     s.load = Math.min(3.4, Math.hypot(a.x, a.y + 9.81, a.z) / 9.81);

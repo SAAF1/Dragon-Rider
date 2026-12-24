@@ -296,7 +296,7 @@ const a1_hatch: Scene<Stage> = {
         w.chick.wants.peck = sneeze > 0 && sneeze < 0.25 ? 1 : 0;
         w.chick.wants.shake = sneeze > 0.35 && sneeze < 0.8 ? 0.6 : 0;
         if (passes(1.1, t, dt)) {
-          w.spark(w.chick.mouth(new THREE.Vector3()), 60, 1.3);
+          w.sneeze();
           audio.play('vael_hatchling_sneeze', w.chick.at);
           w.performance.mood('kael', 'amused');
         }

@@ -91,5 +91,5 @@ def horn():
     return curve([(0, IDLE), (0.6, hold), (1.2, breath), (1.55, blow), (3.8, {**blow, "spine": (-7, 0, 0), "head": (-16, 0, 0)}), (4.4, hold), (5.2, IDLE)], False, 5.2, lag={"head": 0.03})
 
 
-RIDER = {**EVERYDAY, **{k: VILLAGER[k] for k in ("talk", "listen", "wave")}, **{k: KAEL[k] for k in ("stagger", "ride", "ride_lean_left", "ride_lean_right", "ride_crouch")}}
+RIDER = {**EVERYDAY, **{k: VILLAGER[k] for k in ("talk", "listen", "wave")}, **{k: KAEL[k] for k in ("stagger", "ride", "ride_lean_left", "ride_lean_right", "ride_crouch", "nod", "offer")}}
 ELDER = {**EVERYDAY, **{k: VILLAGER[k] for k in ("talk", "listen", "wave", "cower")}, "horn": (5.2, False, horn(), {"at": 1.55})}

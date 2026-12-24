@@ -216,10 +216,14 @@ def shell(turn, far, middle, height, gap, colour, normal, orm, material):
         seeds.append(min((k for k in loose if k not in seeds), key=lambda k: max(centre[k] @ centre[x] for x in seeds)))
     pieces = [{k for k in loose if max(seeds, key=lambda x: centre[k] @ centre[x]) == s} for s in seeds]
     folder = rigging.WORK
-    inner_paths = {"colour": save(folder / "egg_inner_colour.png", np.clip(colour * 0.50 * (1 - 0.4 * gap[..., None]) * np.array([1.05, 1.0, 0.95]), 0, 1)),
-                   "normal": save(folder / "egg_inner_normal.png", normal * 0.5 + 0.5),
-                   "orm": save(folder / "egg_inner_orm.png", np.dstack([orm[..., 0], np.full_like(gap, 0.92), np.zeros_like(gap)]))}
-    inside = rigging.material("storm_egg_inner", inner_paths)
+    # Outside above, inside below, in one texture: every part is then a single thing to draw
+    both = lambda outside, inside: np.concatenate([outside, inside], 0).astype(np.float32)
+    dark = np.clip(colour * 0.50 * (1 - 0.4 * gap[..., None]) * np.array([1.05, 1.0, 0.95]), 0, 1)
+    light = np.array(Image.open(folder / "egg_glow.png").convert("RGB"), np.float32) / 255
+    paths = {"colour": save(folder / "egg_shell_colour.png", both(colour, dark)), "normal": save(folder / "egg_shell_normal.png", both(normal, normal) * 0.5 + 0.5),
+             "orm": save(folder / "egg_shell_orm.png", both(orm, np.dstack([orm[..., 0], np.full_like(gap, 0.92), np.zeros_like(gap)]))),
+             "glow": save(folder / "egg_shell_glow.png", both(light, np.zeros_like(light)))}
+    material = rigging.material("storm_egg_shell", paths, emission=3.0)
     thick = 0.015
     made = []
     for name, keep in (("storm_egg_cup", cup), *((f"storm_egg_piece_{i + 1}", p) for i, p in enumerate(pieces))):
@@ -272,10 +276,12 @@ def shell(turn, far, middle, height, gap, colour, normal, orm, material):
         wall_uv = np.concatenate([np.stack([ru[y], ru[x], ru[x] + [0.03, 0.03]], 1), np.stack([ru[y], ru[x] + [0.03, 0.03], ru[y] + [0.03, 0.03]], 1)])
         faces = np.concatenate([faces, faces[:, ::-1] + n, walls])
         uv = np.concatenate([face_uv, face_uv[:, ::-1] * [1, 1], wall_uv])
-        slot = np.r_[np.zeros(len(index) * 2, int), np.ones(len(index) * 2 + len(walls), int)]
+        uv = np.asarray(uv, float)
+        uv[:len(index) * 2, :, 1] = 0.5 + uv[:len(index) * 2, :, 1] / 2
+        uv[len(index) * 2:, :, 1] = (uv[len(index) * 2:, :, 1] % 1.0001) / 2
         origin = (out.min(0) + out.max(0)) / 2 if not name.endswith("cup") else np.zeros(3)
-        obj = rigging.make_mesh(name, points - origin, faces, uv, sculpt.normals(points, faces), material_ids=slot, materials=[material, inside])
-        rigging.reduce(obj, 9000 if name.endswith("cup") else max(500, len(faces) // 3))
+        obj = rigging.make_mesh(name, points - origin, faces, uv, sculpt.normals(points, faces), materials=[material])
+        rigging.reduce(obj, 4800 if name.endswith("cup") else max(500, len(faces) // 3))
         obj.location = origin
         made.append(obj)
         print(name, common.triangles(obj), np.ptp(out, axis=0).round(2))

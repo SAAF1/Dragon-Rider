@@ -186,7 +186,7 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
         w.chick.age = AGES[n - 1]!;
         w.fish.rotation.set(0.1, 0, 0);
         // Another day, and another corner of the glade
-        w.hero.still = undefined;
+        w.hero.still = w.hero.gaze = undefined;
         w.director.drop();
         w.hero.put(MEALS[n - 1]!.kael, facing(MEALS[n - 1]!.kael, MEALS[n - 1]!.vael));
         w.chick.put(MEALS[n - 1]!.vael, facing(MEALS[n - 1]!.vael, MEALS[n - 1]!.kael), AGES[n - 1]);
@@ -212,8 +212,8 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
         thrown = hero.position.clone().add(new THREE.Vector3(Math.sin(a) * long, 0, Math.cos(a) * long));
         const middle = g(0, 0, 0.6), out = thrown.distanceTo(middle);
         if (out > 4) thrown.lerp(middle, 1 - 4 / out);
-        const side = hero.heading + 2.2, far = 3 + chick.size * 4, eye = chick.at.clone().lerp(thrown, 0.5).add(new THREE.Vector3(Math.sin(side) * far, 0.55 + chick.size * 0.9, Math.cos(side) * far));
-        w.director.show({ from: eye, at: () => chick.at.clone().setY(chick.at.y + 0.3 + chick.size * 1.3), fov: 46, hand: 1, lag: 5 });
+const side = hero.heading + 2.2, far = 1.7 + chick.size * 5, eye = chick.at.clone().lerp(thrown, 0.5).add(new THREE.Vector3(Math.sin(side) * far, 0.55 + chick.size * 0.9, Math.cos(side) * far));
+        w.director.show({ from: eye, at: () => chick.at.clone().setY(chick.at.y + 0.3 + chick.size * 1.3), fov: 42, hand: 1, lag: 5 });
         thrown.y = GROTTO.origin.y + 0.05;
         audio.play('step_grass', from);
       },
@@ -236,7 +236,7 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
         chick.wants.flutter = t > 2.4 && t < 3.6 ? 0.8 : 0;
         if (n === 2 && t >= 2.6 && t - dt < 2.6) {
           // Too much at once: a sneeze full of sparks
-          w.spark(mouth, 70, 1.8);
+          w.sneeze();
           audio.play('vael_hatchling_sneeze', chick.at);
         }
         if (n === 3 && t > 2.6 && t < 5 && !chick.walking) chick.goal = g(Math.sin(t * 2.4) * 2.6, 0.03, Math.cos(t * 2.4) * 2.6 + 0.5);
@@ -282,7 +282,7 @@ const a2_growing: Scene<Stage> = {
         if (t > 2.2) chick.age = 1;
         chick.wants.flutter = t > 3.2 && t < 6.2 ? 1 : 0;
         chick.wants.gape = t > 4.6 && t < 5.8 ? 1 : 0;
-        if (t > 2 && t < 4 && Math.random() < dt * 16) w.spark(chick.at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.4 + Math.random() * chick.size, (Math.random() - 0.5) * 3)), 6, 1.4);
+        if (t > 2 && t < 4 && Math.random() < dt * 16) w.bristle(2, 1.6);
         if (t >= 4.6 && t - dt < 4.6) {
           audio.stage = 'scout';
           audio.vael('roar', chick.at);
@@ -453,7 +453,7 @@ const a2_first_flight: Scene<Stage> = {
     },
     {
       say: lines('a2_first_flight', 5),
-      enter: (w) => audio.vael('worry', w.hero.position),
+      enter(w) { audio.vael('worry', w.hero.position); w.smoke(true); },
       goal: () => DECK.rail,
       until: (w, t) => t > 5 && !w.hud.speaking,
     },
@@ -470,10 +470,11 @@ const a2_raid: Scene<Stage> = {
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(PORCH.at(0, 8, 16), 0.42, [CHASM]);
+    w.smoke(true);
     w.set(STORY_MOODS.raid, 1.1, 'fight');
     audio.stage = 'scout';
     audio.prepare('fight', 'torch_whoosh', 'vael_grown_roar', 'vael_grown_anger', 'vael_grown_worry');
-    w.gather({ who: 'halvard', at: DECK.folk[1]!, facing: RAID_MIDDLE, clip: 'wave' }, { who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'cower' }, { who: 'villager_b', at: DECK.spawn, facing: DECK.folk[0]!, clip: 'cower' });
+    w.gather({ who: 'halvard', at: DECK.folk[1]!, facing: RAID_MIDDLE, clip: 'wave' }, { who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'cower' });
     w.callDrakes();
   },
   update: (w) => void w.startRaid(),

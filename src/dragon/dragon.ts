@@ -62,7 +62,7 @@ const NATURES: Record<string, Nature> = {
   vael_hatchling: { ...VAEL, eye: 'painted', lid: 94 },
   cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, eye: AMBER, lid: LID, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
   crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, eye: AMBER, lid: LID },
-  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, eye: EMBER, lid: LID, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, ragged: true, hearth: true },
+  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, eye: EMBER, lid: LID, tint: new THREE.Color(0.79, 0.6, 0.51), torn: true, ragged: true, hearth: true },
 };
 
 const turn = new THREE.Quaternion();
@@ -146,10 +146,12 @@ export class Dragon implements WorldPart {
     const rig = model.getObjectByName(`${name}_rig`)!;
     this.stages = JSON.parse(rig.userData.stages as string) as Record<Stage, StageShape>;
     this.levels = [0, 1, 2].map((i) => model.getObjectByName(`${name}_LOD${i}`)!);
-    // The simplest level also stands in for the dragon in the landscape's shadow map
-    const stand = this.levels[2]!.clone();
-    stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
-    this.levels[2]!.parent!.add(stand);
+    // The simplest level also stands in for the dragon in the landscape's shadow map. One of a flock is a few pixels there, and does without
+    if (hero) {
+      const stand = this.levels[2]!.clone();
+      stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
+      this.levels[2]!.parent!.add(stand);
+    }
     if (hero) this.sharp();
     let widest: THREE.SkinnedMesh | undefined, span = 0;
     this.levels[2]!.traverse((node) => {

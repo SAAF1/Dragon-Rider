@@ -32,7 +32,7 @@ export const MOODS: Record<LookName, Mood> = {
   golden_clouds: from('golden_clouds', { haze: 3, cover: 0.66, low: 0.74, veil: 0.16, storm: 0.1, swell: 0.75, key: 0 }),
   overcast_canyon: from('overcast_canyon', { haze: 4, low: 0.7, veil: 0.72, storm: 0.25, swell: 1, key: -0.1 }),
   // The sun is gone: charcoal and indigo, and all warmth comes from the beacon
-  storm_crown: from('storm_crown', { height: -7, haze: 0.7, cover: 0.9, low: 1.2, veil: 0.08, storm: 0.9, mist: 0.00004, swell: 1, key: -1 }),
+  storm_crown: from('storm_crown', { height: -7, haze: 0.7, cover: 0.9, low: 1.2, veil: 0.08, storm: 0.9, mist: 0.00004, swell: 1.35, key: -1 }),
   arches_golden: from('arches_golden', { haze: 5, cover: 0.46, low: 0.78, veil: 0.12, storm: 0, swell: 0.6, key: 0.1 }),
   skarhold_dusk: from('skarhold_dusk', { haze: 2.5, cover: 0.66, low: 0.74, veil: 0.2, storm: 0.1, swell: 0.7, key: -0.2 }),
   academy_gold: from('academy_gold', { haze: 4, cover: 0.36, low: 1, veil: 0.1, storm: 0, swell: 0.6, key: 0.1 }),
@@ -51,7 +51,7 @@ export const STORY_MOODS = {
   /** The sun breaks through as the shell opens. */
   hatched: { height: 9, haze: 4, cover: 0.6, low: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
   /** The far north's blue hour: no true night, but dark enough for lanterns. */
-  village_evening: { height: -5, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1 },
+  village_evening: { height: -7, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0007, swell: 0.5, key: -1.35 },
   /** The smoke has blown off: a low clear sun from the side, on the faces of those who stood together. */
   after_raid: { height: 5, haze: 2.5, cover: 0.45, low: 0.45, veil: 0.05, storm: 0, mist: 0.0002, swell: 0.6, key: 0.15 },
   /** Blue hour with mist on the water: dark enough for lantern beams, light enough to see the rock that hides one. */

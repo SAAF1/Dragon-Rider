@@ -197,6 +197,12 @@ export class Talk {
     if (!this.cue || this.part !== 'line') this.advance();
   }
 
+  /** Say these after all that is still to be said. */
+  add(cues: readonly Cue[]): void {
+    this.queue.push(...cues);
+    if (!this.cue) this.advance();
+  }
+
   hush(): void {
     this.queue = [];
     this.cue = undefined;

@@ -103,6 +103,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const under = smoothstep(0.02, -0.6, massif.push.y.mul(0.6).add(broadNormal.push.y).add(chunks.push.y.mul(beside).mul(0.7))).mul(float(1).sub(weight.y));
   const occlusion = bake.a.mul(mix(float(1), smoothstep(-0.12, 0.42, stands).mul(0.6).add(0.4), beside)).mul(mix(ledges, float(1), max(beside.mul(0.5), hand.mul(0.8)))).mul(chips ? mix(float(1), smoothstep(-0.05, 0.4, chips.value.a).mul(0.65).add(0.35), hand) : float(1))
     .mul(mix(float(1), cleft, afar.mul(0.55).add(0.25))).mul(under.mul(0.6).oneMinus()).toVar();
+  // The scan's own picture has its cracks dark already, so the light may only take a part of them away once more. Light also bounces from side to side in there
+  const reached = pow(max(occlusion, 0.02), 0.5).toVar();
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
   const drift = sodDrift(positionWorld, grain, inFragment);
   const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.y.mul(0.7)), positionWorld.z.add(positionWorld.y.mul(0.9))).div(170)).g;
@@ -158,6 +160,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const hue = turfHue(positionWorld, grain, inFragment);
   const turf = hue.mul(pow(sward.rgb.mul(2), vec3(1.5))).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
   const cushion = MOSS.mul(mix(vec3(1), vec3(1.3, 1.5, 0.95), hollow)).mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
+  // As pale as weathered basalt with lichen on it really is, and as pale as light/surroundings.ts takes it to be
+  stone = stone.mul(1.4);
   let ground = mix(stone, cushion, mossShare.mul(0.92));
   ground = mix(ground, SOIL.mul(soil.rgb.mul(2)), soilShare);
   ground = mix(ground, turf, turfShare);
@@ -166,8 +170,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   // Grottos are dark, with light only from the moss inside.
   const grotto = vertexColor().r;
-  const dry = ground.mul(mix(float(0.7), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
-  material.aoNode = occlusion;
+  const dry = ground.mul(mix(float(0.88), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
+  material.aoNode = reached;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
   const push = massif.push.mul(afar.mul(0.7).add(0.42)).add(broadNormal.push.mul(mix(mix(float(0.85), float(0.45), max(beside, afar)), float(0.16), hand))).add(chunks.push.add(chips ? chips.push.mul(hand).mul(0.9) : vec3(0)).mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.3), max(touching, afar)))).mul(mix(float(1), float(0.3), cover))

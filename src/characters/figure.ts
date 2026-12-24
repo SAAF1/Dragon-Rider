@@ -100,6 +100,11 @@ export class Figure {
   finest = 0;
   private current?: THREE.AnimationAction;
   private name = '';
+  /** How much of the pose each clip that still shows gives, and how much it gave when the present blend began. */
+  private readonly shares = new Map<THREE.AnimationAction, { now: number; from: number }>();
+  private fading = { left: 0, long: 0 };
+  /** Every bone as the clips alone have it. */
+  private readonly clean = new Map<THREE.Object3D, THREE.Quaternion>();
   private readonly here = new THREE.Vector3();
   private readonly shade?: THREE.Object3D;
   private readonly dim?: THREE.Object3D;
@@ -146,6 +151,7 @@ export class Figure {
     const simple = this.levels[2]?.clone();
     simple?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
     if (simple) this.levels[2]!.parent!.add(this.dim = simple);
+    body.traverse((node) => { if ((node as THREE.Bone).isBone) this.clean.set(node, node.quaternion.clone()); });
     const made = new Map<THREE.Material, THREE.Material>();
     const copy = this.faces[0] ? (copies.get(name) ?? 0) : 0;
     if (this.faces[0]) copies.set(name, copy + 1);
@@ -202,23 +208,48 @@ export class Figure {
       next.setEffectiveTimeScale(rate);
       return;
     }
-    if (this.name === MIXED) this.mixer.stopAllAction();
-    const before = this.current;
-    next.reset().setEffectiveTimeScale(rate).setEffectiveWeight(1);
-    if (rate < 0) next.time = next.getClip().duration;
-    next.play();
-    if (before && !same) {
-      if (fade > 0) next.crossFadeFrom(before, fade, false);
-      else before.stop();
+    if (this.name === MIXED) {
+      this.mixer.stopAllAction();
+      this.shares.clear();
     }
+    const had = this.shares.get(next)?.now ?? 0;
+    // A loop that has not faded away yet goes on from where it is. Starting over would make it jump
+    if (had > 0 && next.loop !== THREE.LoopOnce) next.setEffectiveTimeScale(rate);
+    else {
+      next.reset().setEffectiveTimeScale(rate);
+      if (rate < 0) next.time = next.getClip().duration;
+      next.play();
+    }
+    // Whatever shows now, in whatever shares, gives way to it: a change of mind halfway must not be seen
+    this.shares.set(next, { now: had, from: had });
+    for (const share of this.shares.values()) share.from = share.now;
+    this.fading = { left: this.shares.size > 1 ? fade : 0, long: fade };
     this.current = next;
     this.name = name;
+    this.blend(0);
+  }
+
+  /** Shares always add up to one, or the bones would fall back towards the pose the model was made in. */
+  private blend(dt: number): void {
+    const { fading, shares, current } = this;
+    if (this.name === MIXED || !shares.size) return;
+    fading.left = Math.max(fading.left - dt, 0);
+    const k = fading.left > 0 ? 1 - fading.left / fading.long : 1;
+    for (const [action, share] of shares) {
+      const goal = action === current ? 1 : 0;
+      share.now = share.from + (goal - share.from) * k;
+      action.setEffectiveWeight(share.now);
+      if (goal || share.now > 0) continue;
+      action.stop();
+      shares.delete(action);
+    }
   }
 
   /** Show several looping clips at once, each by its share, instead of one after another. Until the next play(). */
   mix(shares: Readonly<Record<string, number>>): void {
     if (this.name !== MIXED) {
-      this.current?.stop();
+      for (const action of this.shares.keys()) action.stop();
+      this.shares.clear();
       this.current = undefined;
       this.name = MIXED;
     }
@@ -242,7 +273,11 @@ export class Figure {
 
   /** The two halves of update(), for whoever changes the pose in between. */
   step(dt: number): void {
+    this.blend(dt);
+    // The mixer leaves a bone alone while its clip holds it still. What gaze, breath or wind turned since then has to go first, or it would add up
+    for (const [bone, pose] of this.clean) bone.quaternion.copy(pose);
     this.mixer.update(dt);
+    for (const [bone, pose] of this.clean) pose.copy(bone.quaternion);
     this.face?.update(dt);
   }
 

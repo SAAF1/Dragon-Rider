@@ -241,11 +241,6 @@ export class Performance {
     return ahead(0, 6, -0.1);
   }
 
-  /** Before the clips move on. */
-  before(): void {
-    this.kael.acting.undo();
-  }
-
   /** After Kael has moved, and before anybody else does. */
   update(talk: Talk, dt: number, time: number): void {
     const { kael } = this, { cue } = talk;

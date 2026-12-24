@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
+import { FightSounds } from './fightSounds';
 import { Dragon } from '../dragon/dragon';
 import type { Collider } from '../physics/collider';
 import { idlePilot, takeBlow, wrap, type Pilot, type Tuning, TUNING, type Vec3 } from '../physics/flightModel';
@@ -9,17 +10,23 @@ import type { FlightSession } from '../play/session';
 import { swellHeight } from '../rendering/sea';
 import { hasAsset } from '../world/assets';
 import type { WorldPart } from '../world';
+import { LAMPS } from '../world/lamps';
 import { rng } from '../world/noise';
 import { Fight, fighter, type Fighter } from './fight';
+import { Blaze, EFFECTS, FIRELIGHT } from '../effects';
 import { Flames } from './flames';
 import { Mind, type Brain } from './mind';
 import type { Rider } from '../characters/rider';
 
 /** Wild ones fly a little slower than Vael, and turn wider. */
 const WILD: Tuning = { ...TUNING, thrust: 9, cruise: 25, bank: (60 * Math.PI) / 180 };
+const SCORCHED = new THREE.Color(1.6, 0.55, 0.12);
 /** Beyond this nobody can make out a dragon. */
 const SEEN = 1600;
 const push = new THREE.Vector3(), facing = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3();
+
+/** Where the boards round a place burn. */
+const pyre = (at: Vec3): Vec3[] => Array.from({ length: 9 }, (_, i) => ({ x: at.x + Math.sin(i * 2.4) * 0.95 * Math.sqrt(i), y: at.y + 0.05, z: at.z + Math.cos(i * 2.4) * 0.95 * Math.sqrt(i) }));
 
 interface Rival { dragon: Dragon; flyer: Flyer; who: Fighter; home: Vec3; aim: string; /** Places it sets on fire, one after another. */ prey: readonly Vec3[]; first: number; razed: number; rider?: Rider | undefined }
 /** Lines for the player, most urgent first. */
@@ -49,7 +56,7 @@ export class Skirmish implements WorldPart {
   private roaring = 0;
   private now = 0;
   /** Places that burn. */
-  readonly burning = new Set<Vec3>();
+  readonly burning = new Map<Vec3, Blaze>();
   /** Dives on a prey that were carried out. */
   razings = 0;
 
@@ -77,6 +84,8 @@ export class Skirmish implements WorldPart {
     for (const { dragon } of this.rivals) dragon.hide();
     this.rivals.length = 0;
     this.fight = undefined;
+    this.sounds.end();
+    for (const blaze of this.burning.values()) blaze.out();
     this.burning.clear();
     this.razings = 0;
     this.flames.clear();
@@ -138,6 +147,8 @@ export class Skirmish implements WorldPart {
   /** Levels of detail, for the picture. */
   update(camera: THREE.Camera, time: number): void {
     for (const { dragon, rider } of this.rivals) { dragon.update(camera, time); rider?.update(camera); }
+    for (const blaze of this.burning.values()) blaze.shine();
+    this.glow();
   }
 
   play(fire: boolean, time: number, dt: number): void {
@@ -145,6 +156,7 @@ export class Skirmish implements WorldPart {
     if (!fight || !session) return;
     const passed = Math.min(dt, 0.1), { state: s } = session, me = fight.vael;
     this.now = time;
+    this.hot = [];
     flames.begin(time);
     this.vael.socket('socket_breath_origin')?.getWorldPosition(mouth);
     Object.assign(me.mouth, { x: mouth.x, y: mouth.y, z: mouth.z });
@@ -160,7 +172,7 @@ export class Skirmish implements WorldPart {
       if (mind.rail) { flyer.follow(mind.rail); mind.rail = undefined; }
       if (mind.razed !== undefined && mind.razed > r.razed) {
         r.razed = mind.razed;
-        this.burning.add(prey!);
+        if (!this.burning.has(prey!)) this.burning.set(prey!, new Blaze(pyre(prey!), 3.4));
         this.razings++;
         flames.burst(prey!, { x: 0, y: 4, z: 0 }, 1.6);
       }
@@ -182,6 +194,34 @@ export class Skirmish implements WorldPart {
     this.show(passed);
     session.watch(fight.locked && fight.target ? fight.target.state.position : undefined);
     flames.end(passed);
+    this.sounds.hear(fight, this.burning, passed);
+  }
+
+  private readonly sounds = new FightSounds();
+  /** What flame does to the air it goes through: soot where it burns out, and light on the jaws it comes from. */
+  private scorch(f: Fighter, { x, y, z }: Vec3, dt: number): void {
+    const { mouth: from, aim } = f, spread = () => (Math.random() - 0.5) * 9;
+    // Tongues that roll along the jet and give it its shape
+    this.owed = Math.min(this.owed + dt * 62, 8);
+    for (; this.owed >= 1; this.owed--) {
+      const pace = 92 + Math.random() * 34, before = Math.random() * dt;
+      EFFECTS.pool.flame({ x: from.x - x * before, y: from.y - y * before, z: from.z - z * before }, { height: 4.6 + Math.random() * 3, wide: 1.25, light: 0.62, pace: 34, life: 0.75 + Math.random() * 0.45, lean: aim, going: { x: x + aim.x * pace + spread(), y: y + aim.y * pace + spread(), z: z + aim.z * pace + spread() }, drag: 1.35 }, undefined, before);
+    }
+    if (Math.random() < dt * 16) {
+      const pace = 62 + Math.random() * 40, far = 7 + Math.random() * 9;
+      EFFECTS.pool.puff({ x: from.x + aim.x * far, y: from.y + aim.y * far + 0.8, z: from.z + aim.z * far }, { x: x + aim.x * pace, y: y + aim.y * pace + 3, z: z + aim.z * pace }, { size: 1.4, grow: 4, life: 1.8 + Math.random(), rise: 3.5, white: 0.08, cover: 0.5, drag: 1.7, carried: 0.8, under: SCORCHED });
+    }
+    this.hot.push({ x: from.x, y: from.y, z: from.z, aim: { ...aim } });
+  }
+  private owed = 0;
+  private hot: (Vec3 & { aim: Vec3 })[] = [];
+
+  /** Once per picture. */
+  private glow(): void {
+    for (const { x, y, z, aim } of this.hot) {
+      LAMPS.shine(push.set(x + aim.x * 1.1, y + aim.y * 1.1 - 0.1, z + aim.z * 1.1), FIRELIGHT, 34);
+      for (const far of [3, 9]) EFFECTS.shimmer.over({ x: x + aim.x * far, y: y + aim.y * far + 0.9, z: z + aim.z * far }, 1.6 + far * 0.35, 1.6 + far * 0.35);
+    }
   }
 
   private rivalOf(who: Fighter | undefined): Rival | undefined {
@@ -195,6 +235,7 @@ export class Skirmish implements WorldPart {
     for (const f of [me, ...fight.rivals]) {
       if (!f.blowing) continue;
       flames.jet(f, f.mouth, f.aim, carried(f), dt);
+      this.scorch(f, carried(f), dt);
       if (f === me) session!.act('blow');
       this.roaring -= dt;
       if (this.roaring <= 0) {
@@ -202,7 +243,7 @@ export class Skirmish implements WorldPart {
         audio.play('torch_whoosh', f.mouth, { speed: 0.5, gain: 1.5 });
       }
     }
-    for (const place of this.burning) flames.smoulder(place, dt);
+    for (const blaze of this.burning.values()) blaze.burn(dt);
     for (const b of fight.bolts) flames.bolt(b, b.at, b.going, dt);
     shown.cleared -= dt; shown.staggered -= dt;
     for (const n of fight.news) {
