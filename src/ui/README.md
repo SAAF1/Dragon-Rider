@@ -31,21 +31,21 @@ The brass and leather tiles come from `pipeline/ui/`. Icons are paths in `icons.
 * Panels are made with `openPanel()`, questions with `ask()`, lines of a menu with `entry()`. Then keyboard, gamepad, focus and Escape work by themselves.
 * Text that is not written yet is left out (`written()`), or an older key stands in.
 
-## For Act III: the armory
+## The armory
 
-You keep the rules, the screen only shows them. The contract is `roostState.ts`:
+Its rules are in `play/gear.ts` (prices) and `story/save.ts` (`Winnings`). They have two faces: in the scene `a3_armory`, `shopCard.ts` puts a tag beside the stand
+one steps up to; from the title, `roostScreen.ts` lists everything, shows it on Vael behind it and can bolt it on. The roost talks to the game through `roostState.ts` only:
 
 ```ts
-interface RoostState { marks: number; gear: Record<'saddle' | 'fin' | 'winch', { cost: number; state: 'locked' | 'costly' | 'open' | 'fitted' }>; tier: 0 | 1 | 2 | 3; fed?: { now: number; wanted: number }; journal: readonly JournalId[] }
 interface RoostHost { state(): RoostState; fit(gear): RoostState; preview(gear | undefined): void }
-
-openRoost(ui, host, closed, 'armory');
 ```
 
-* `fit` is only called for gear that is `open`. Take the marks, save, and return how things stand; the screen draws itself again from that.
-* `preview` is called when a piece gets or loses the focus. On the title's ledge `Roost.wear()` and `Roost.look()` show it on Vael; in a scene of your own, put it on with `Rider.wear()` and move your camera.
-* Until your save exists, `roostOf(scene)` derives everything from the story's scene. Replace that call in `main.ts` (search for `openRoost`), and leave `COSTS` as the one place for prices.
-* For the storm charge, pass `storm: 0..1` as the last argument of `FightHud.show()`. The arc appears by itself.
+`roostOf(save)` derives all of it from the save. For the storm charge, pass `storm: 0..1` as the last argument of `FightHud.show()`; the arc appears by itself.
+
+## Trials, bouts and the watch
+
+`trialHud.ts` is told once when something changes, except for `run()`. What a trial asks for has the floor before anybody speaks, for four seconds. A bout and the
+watch are fields of the state of `StoryHud.update()`: `bars` and `watch`.
 
 ## Looking at it
 

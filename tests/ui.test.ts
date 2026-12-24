@@ -136,11 +136,16 @@ describe('the roost', () => {
   });
   it('opens once Vael has hatched', () => {
     expect([undefined, 'a1_hatch', 'a2_tithe', 'a3_ascent'].map(hasRoost)).toEqual([false, false, true, true]);
-    expect(roostOf('a2_tithe').tier).toBe(0);
-    expect(roostOf('a2_raid').tier).toBe(1);
+    expect(roostOf({ scene: 'a2_tithe' }).tier).toBe(0);
+    expect(roostOf({ scene: 'a2_raid' }).tier).toBe(1);
+  });
+  it('knows what was won and bought', () => {
+    const { marks, gear, tier } = roostOf({ scene: 'a3_armory', medals: { rings: 3, dive: 2 }, gear: ['saddle'] });
+    expect([marks, tier, gear.saddle.state, gear.fin.state, gear.winch.state]).toEqual([3, 2, 'fitted', 'open', 'costly']);
+    expect(roostOf({ scene: 'a2_raid' }).gear.fin.state).toBe('locked');
   });
   it('has a title and a text for every entry of the field log', () => {
-    const { journal } = roostOf('a4_open_sky');
+    const { journal } = roostOf({ scene: 'a4_open_sky' });
     expect(new Set(journal).size).toBe(journal.length);
     for (const id of journal) {
       expect(lookup(copy, `codex.titles.${id}`), id).toBeTruthy();
@@ -162,5 +167,5 @@ describe('screens', () => {
     expect(zoneAt({ x: 900, y: 1000, z: -200 })).toBe('arches');
     expect(zoneAt({ x: 0, y: 2900, z: 0 })).toBeUndefined();
   });
-  it('lists the acts that are built', () => expect(ACTS.map((a) => a.id)).toEqual(['a1', 'a2']));
+  it('lists the acts that are built', () => expect(ACTS.map((a) => a.id)).toEqual(['a1', 'a2', 'a3']));
 });

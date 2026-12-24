@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
-import { cameraPosition, cameraViewMatrix, clamp, dot, float, If, instancedBufferAttribute, int, length, Loop, max, normalize, normalWorld, positionWorld, sin, smoothstep, sqrt, uniformArray, uv, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cameraViewMatrix, clamp, dot, float, If, instancedBufferAttribute, int, length, Loop, max, mix, normalize, normalWorld, positionWorld, sin, smoothstep, sqrt, uniformArray, uv, vec3, vec4 } from 'three/tsl';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
+import { KEY, type Candle } from '../light/key';
 
 type Vec3 = THREE.Node<'vec3'>;
 type Vec4 = THREE.Node<'vec4'>;
@@ -13,7 +14,7 @@ const NEAR = 8;
 /** Metres that a lamp's light reaches, and how far off the player's own lamps may be. */
 const REACH = 15, FURTHEST = 75;
 /** Burning fish oil behind horn. */
-const FLAME = new THREE.Color(1, 0.43, 0.115);
+const FLAME = new THREE.Color(1, 0.49, 0.165);
 
 export interface Lamp {
   at: THREE.Vector3;
@@ -41,7 +42,7 @@ class Lamps {
   private readonly count = shared(0);
   /** How far from the eye the real lights end. Up to there the painted pools fade out. */
   private readonly edge = shared(FURTHEST);
-  private readonly tint = shared(FLAME);
+  private readonly tint = shared(FLAME.clone());
 
   add(lamps: readonly Lamp[]): void {
     this.all.push(...lamps);
@@ -57,7 +58,14 @@ class Lamps {
     return best ? new THREE.Vector4(...best.at.toArray(), best.strength) : new THREE.Vector4(0, -1e4, 0, 0);
   }
 
+  /** The lamps that may throw shadows round a place. */
+  candles(p: THREE.Vector3, reach: number): Candle[] {
+    return this.all.filter((l) => l.at.distanceTo(p) < reach).map((l) => ({ id: l, at: l.at, arrives: l.strength / (l.at.distanceToSquared(p) + 0.4) }));
+  }
+
   update(eye: THREE.Vector3, time: number): void {
+    // By day the wicks are turned down. Light meter: about -3 in the sun and -7.5 in the blue hour
+    this.tint.value.copy(FLAME).multiplyScalar(0.16 + 0.84 * THREE.MathUtils.smoothstep(-LIGHT.meter.value, 3.4, 6.6));
     const ranked = this.all.map((lamp) => ({ lamp, far: lamp.at.distanceTo(eye) })).filter((l) => l.far < FURTHEST).sort((a, b) => a.far - b.far);
     // A lamp has faded out by the time that another takes its place
     const edge = this.edge.value = ranked[NEAR]?.far ?? FURTHEST;
@@ -80,11 +88,13 @@ class Lamps {
   /** What the near lamps give a surface: the strongest with its direction, and the sum of all others. Both in W per m2 on a matt face. */
   gather(p: Vec3, n: Vec3): { main: Vec4; rest: Float } {
     const main = vec4(0, 1, 0, 0).toVar(), rest = float(0).toVar();
+    const shade = mix(float(1), KEY.shade, KEY.on.mul(KEY.fire.oneMinus())).toVar();
     If(this.count.greaterThan(0), () => {
       Loop({ start: int(0), end: int(this.count), type: 'int', condition: '<' }, ({ i }) => {
         const lamp = this.near.element(i) as unknown as Vec4;
         const way = lamp.xyz.sub(p).toVar(), far2 = dot(way, way).toVar();
-        const strength = arrives(far2 as Float).mul(lamp.w).toVar(), to = way.div(sqrt(far2.add(1e-4))).toVar();
+        const keyed = smoothstep(0.3, 0.1, length(lamp.xyz.sub(KEY.at)));
+        const strength = arrives(far2 as Float).mul(lamp.w).mul(mix(float(1), shade, keyed)).toVar(), to = way.div(sqrt(far2.add(1e-4))).toVar();
         const wrapped = max(dot(n, to).mul(0.8).add(0.2), 0);
         If(strength.greaterThan(main.w), () => {
           rest.addAssign(main.w.mul(max(dot(n, main.xyz).mul(0.8).add(0.2), 0)));

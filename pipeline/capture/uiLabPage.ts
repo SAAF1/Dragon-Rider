@@ -10,6 +10,10 @@ import { openRoost } from '../../src/ui/roostScreen';
 import { roostOf, type RoostState } from '../../src/ui/roostState';
 import { openControls, openSettings, pauseDialog, titleScreen, type Tale } from '../../src/ui/screens';
 import { StoryHud, type HudState, type Mark } from '../../src/ui/storyHud';
+import { ShopCard } from '../../src/ui/shopCard';
+import { TrialHud } from '../../src/ui/trialHud';
+import type { Run } from '../../src/play/trials';
+import type { Winnings } from '../../src/story/save';
 import { Veil } from '../../src/ui/veil';
 import { openCredits } from '../../src/ui/credits';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../../src/play/controls';
@@ -51,7 +55,13 @@ function fight(notice: object, vigour: number, locked: boolean, storm?: number, 
   const skirmish = { hunted: true, notice: { downed: false, incoming: false, staggered: false, cleared: false, ...notice }, fight: { rivals, target: rivals[0], locked, vael: { vigour, breath: 0.72, state: { spinSide: 0 } } } } as unknown as Skirmish;
   for (let t = 0; t < seconds; t += 0.1) { hud.show(skirmish, camera, 0.1, storm); if (air) air.show(flight({}), none, 0.1, true); else along?.(); }
 }
-const bought: RoostState = { ...roostOf('a4_maelstrom'), marks: 3, gear: { saddle: { cost: 2, state: 'fitted' }, fin: { cost: 3, state: 'open' }, winch: { cost: 4, state: 'costly' } } };
+/** The displays of Act III lie inside the story's own. */
+function trial(show: (hud: TrialHud) => void): void {
+  const go = story({ flying: { speed: 31, height: 1650 } }, undefined, 7.5);
+  show(new TrialHud(document.querySelector<HTMLElement>('.story')!));
+  for (let i = 0; i < 8; i++) go();
+}
+const bought: RoostState = { ...roostOf({ scene: 'a4_maelstrom' }), marks: 3, gear: { saddle: { cost: 2, state: 'fitted' }, fin: { cost: 3, state: 'open' }, winch: { cost: 4, state: 'costly' } } };
 const roost = (state: RoostState, tab?: 'armory' | 'journal') => openRoost(ui, { state: () => state, fit: () => state, preview: nothing }, nothing, tab);
 
 const STATES: Record<string, () => void> = {
@@ -64,10 +74,10 @@ const STATES: Record<string, () => void> = {
   controls_pad: () => { used('pad'); title(tale); openControls(ui, settings, nothing); },
   credits: () => { title(tale); openCredits(ui); },
   pause: () => { pauseDialog(ui, settings, { settings: nothing, resume: nothing, title: nothing, retry: nothing }, { place: 'hud.altitude_arches', objective: 'story.objectives.a2_first_flight' }); },
-  stable: () => roost(roostOf('a2_raid')),
+  stable: () => roost(roostOf({ scene: 'a2_raid' })),
   armory: () => roost(bought, 'armory'),
-  armory_locked: () => roost(roostOf('a2_raid'), 'armory'),
-  journal: () => roost(roostOf('a3_welcome'), 'journal'),
+  armory_locked: () => roost(roostOf({ scene: 'a2_raid' }), 'armory'),
+  journal: () => roost(roostOf({ scene: 'a3_welcome' }), 'journal'),
   flight: () => { fly({}, 6); },
   flight_warn: () => { fly({ stall: true }, 6, { airspeed: 9 }); },
   flight_news: () => { fly({ thermal: true }, 2); },
@@ -110,6 +120,16 @@ const STATES: Record<string, () => void> = {
       return n;
     };
   },
+  watch_calm: () => story({ watch: { near: false, seen: 0 } }, undefined, 7.5),
+  watch_near: () => story({ watch: { near: true, seen: 0.55 } }, undefined, 0.6),
+  bout: () => story({ bars: [{ name: 'names.astrid', left: 0.7, foe: true }, { name: 'names.vael', left: 0.3, foe: false }], flying: { speed: 31, height: 1650 } }, undefined, 7.5),
+  trial_brief: () => trial((hud) => hud.brief('rings')),
+  trial_run: () => trial((hud) => { hud.begin(58.4); hud.run({ next: 3, time: 41.27, missed: 0, course: { gates: Array(8), times: [50, 65, 90] } } as unknown as Run); }),
+  trial_won: () => trial((hud) => hud.result({ medal: 3, time: 47.31, marks: 2, record: true })),
+  trial_bronze: () => trial((hud) => hud.result({ medal: 1, time: 87.3, marks: 1, record: false })),
+  trial_lost: () => trial((hud) => hud.result(undefined)),
+  shop: () => trial(() => new ShopCard(document.querySelector('.story')!).show({ marks: 3, gear: [], has: () => false, affords: () => true } as unknown as Winnings, 'fin')),
+  shop_poor: () => trial(() => new ShopCard(document.querySelector('.story')!).show({ marks: 1, gear: [], has: () => false, affords: () => false } as unknown as Winnings, 'winch')),
   veil: () => { void new Veil(document.body, 'ui.boot.loading'); },
 };
 const speech = 'dialogue.a1_hum.04_kael' as never;

@@ -12,6 +12,7 @@ export const KEYS = {
   gust: ['KeyQ'],
   breath: ['KeyR'],
   lock: ['KeyC'],
+  vault: ['KeyV'],
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
@@ -77,7 +78,7 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], pause: 9 } as const;
+export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], pause: 9 } as const;
 export const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
 const LOOK = { mouse: 0.0024, stick: 2.8 };
@@ -107,6 +108,14 @@ export class Controls {
   /** Breath is held in flight, and the target key went down since the last read(). */
   fire = false;
   aimed = false;
+  /** Pressed since the last read(): jump off, whistle (the use key), and open or fold the glider (the beat key). */
+  vaulted = false;
+  whistled = false;
+  opened = false;
+  /** The grapple's key is held. */
+  hooking = false;
+  /** Wings are held spread. */
+  spread = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
@@ -231,6 +240,17 @@ export class Controls {
     this.aimed = this.active && (KEYS.lock.some((code) => this.tapped.has(code)) || (locks && !this.padHeld.has('lock')));
     if (locks) this.padHeld.add('lock');
     else this.padHeld.delete('lock');
+    const hit = (name: string, keys: readonly string[], buttons: readonly number[]) => {
+      const down = buttons.some((i) => pad?.buttons[i]?.pressed), fresh = down && !this.padHeld.has(name);
+      if (down) this.padHeld.add(name);
+      else this.padHeld.delete(name);
+      return this.active && (keys.some((code) => this.tapped.has(code)) || fresh);
+    };
+    this.vaulted = hit('vault', KEYS.vault, PAD.vault);
+    this.whistled = hit('whistle', FOOT_KEYS.use, [1]);
+    this.opened = hit('open', KEYS.beat, [0]);
+    this.spread = this.active && (held.has('flare') || PAD.flare.some((i) => !!pad?.buttons[i]?.pressed));
+    this.hooking = this.active && (this.held.has(FOOT_KEYS.tool[0]) || pressed);
     this.fire = this.active && (KEYS.breath.some((code) => this.held.has(code) || this.tapped.has(code)) || PAD.breath.some((i) => !!pad?.buttons[i]?.pressed));
     this.tapped.clear();
     this.look.x = this.look.y = 0;

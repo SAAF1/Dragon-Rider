@@ -27,17 +27,17 @@ export class Fade {
   }
 }
 
-/** A number on little wheels, like the counter of an old instrument. Turning a wheel is only a transform. */
-export class Counter {
+/** A number on little wheels, like the counter of an old instrument. Turning a wheel is only a transform. full: with zeros in front. */
+export class Digits {
   readonly node: HTMLElement;
   private readonly wheels: HTMLElement[];
   private shown = -1;
 
-  constructor(label: CopyKey, unit: CopyKey | undefined, places: number) {
+  constructor(places: number, private readonly full = false) {
     this.wheels = Array.from({ length: places }, () => words('i', '', '0\n1\n2\n3\n4\n5\n6\n7\n8\n9'));
-    const wheels = el('b', 'wheels', undefined, ...this.wheels.map((wheel) => el('span', '', undefined, wheel)));
-    wheels.setAttribute('aria-hidden', 'true');
-    this.node = el('p', 'counter', undefined, el('span', 'name', label), wheels, ...(unit && written(unit) ? [el('span', 'unit', unit)] : []));
+    this.node = el('span', 'wheels', undefined, ...this.wheels.map((wheel) => el('span', '', undefined, wheel)));
+    this.node.style.width = `${places * 0.56 + 0.04}em`;
+    this.node.setAttribute('aria-hidden', 'true');
     this.set(0);
   }
 
@@ -47,11 +47,24 @@ export class Counter {
     const was = this.shown;
     this.shown = next;
     this.wheels.forEach((wheel, i) => {
-      const unit = 10 ** (this.wheels.length - 1 - i), digit = Math.floor(next / unit) % 10, seen = next >= unit || unit === 1;
-      if (was >= 0 && digit === Math.floor(was / unit) % 10 && seen === (was >= unit || unit === 1)) return;
+      const unit = 10 ** (this.wheels.length - 1 - i), digit = Math.floor(next / unit) % 10, seen = this.full || next >= unit || unit === 1;
+      if (was >= 0 && digit === Math.floor(was / unit) % 10 && seen === (this.full || was >= unit || unit === 1)) return;
       wheel.style.transform = `translateY(${-digit * 10}%)`;
       wheel.style.opacity = seen ? '1' : '0';
     });
+  }
+}
+
+/** A number with its name above and its unit behind. */
+export class Counter {
+  readonly node: HTMLElement;
+  private readonly digits: Digits;
+  constructor(label: CopyKey, unit: CopyKey | undefined, places: number) {
+    this.digits = new Digits(places);
+    this.node = el('p', 'counter', undefined, el('span', 'name', label), this.digits.node, ...(unit && written(unit) ? [el('span', 'unit', unit)] : []));
+  }
+  set(value: number): void {
+    this.digits.set(value);
   }
 }
 

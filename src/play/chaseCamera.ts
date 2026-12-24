@@ -101,6 +101,8 @@ export class ChaseCamera {
     let fov = THREE.MathUtils.lerp(FOV.slow, this.calm ? 64 : FOV.fast, this.stretch);
     if (arrived < 1) {
       eye.lerpVectors(this.from, eye, arrived);
+      // The straight way there may lead through a rock
+      if (eye.distanceTo(focus) < 40) eye.lerpVectors(focus, eye, this.rocks.sweep(focus, eye, shape.radius));
       facing.slerpQuaternions(this.fromFacing, facing, arrived);
       fov = THREE.MathUtils.lerp(this.fromFov, fov, arrived);
     }
