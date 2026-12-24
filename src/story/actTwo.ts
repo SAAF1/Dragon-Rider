@@ -4,6 +4,7 @@ import { written, type CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { wrap } from '../physics/flightModel';
 import { chain, curve } from '../play/rail';
 import { LETS_GO } from './person';
 import type { Hint, Scene, Step } from './runner';
@@ -287,7 +288,7 @@ const a2_growing: Scene<Stage> = {
         const { chick, hero } = w, way = chick.at.clone().sub(hero.position).setY(0).normalize();
         chick.age = 1;
         hero.walker.put(hero.position.clone(), Math.atan2(way.x, way.z));
-        chick.goal = hero.position.clone().addScaledVector(way, chick.nose + 0.9).setY(chick.at.y);
+        chick.goal = hero.position.clone().addScaledVector(way, chick.nose + 1.1).setY(chick.at.y);
         const side = new THREE.Vector3(way.z, 0, -way.x), middle = hero.position.clone().addScaledVector(way, 0.7);
         w.director.show({ from: middle.clone().addScaledVector(side, 3.4).addScaledVector(way, -0.9).setY(hero.position.y + 1.5), at: middle.setY(hero.position.y + 1.2), fov: 50 });
       },
@@ -300,7 +301,10 @@ const a2_growing: Scene<Stage> = {
         chick.wants.bow = THREE.MathUtils.clamp(chick.wants.bow + dt * 0.8 * (muzzle.y - hero.position.y - 1.32), 0, 1.6);
         chick.watch = hero.middle.clone();
         if (chick.walking) return;
-        if (Math.abs(ahead - 0.6) > 0.12 && t > 2.4) chick.goal = hero.position.clone().addScaledVector(line, far - ahead + 0.6).setY(chick.at.y);
+        // Turn to Kael first: how far the neck reaches only counts straight ahead. And only ever closer, never away
+        const off = wrap(Math.atan2(-line.x, -line.z) - chick.heading);
+        chick.heading += off * (1 - Math.exp(-3.5 * dt));
+        if (Math.abs(off) < 0.12 && ahead > 0.72 && t > 2.4) chick.goal = hero.position.clone().addScaledVector(line, far - ahead + 0.6).setY(chick.at.y);
         if (way.length() > 0.85 || muzzle.y > hero.position.y + 1.6) return;
         hero.still = 'touch';
         // The wrist stays short of it, and the palm lies on it

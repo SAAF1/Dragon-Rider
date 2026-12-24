@@ -46,7 +46,7 @@ export class Glider extends Figure {
   constructor(model: GLTF, private readonly pack: THREE.Object3D) {
     super('kael_glider', model);
     this.wings = this.object.children[0]!;
-    this.detail = 0.4;
+    this.detail = 1.8; // spread wide above Kael, it is what the picture shows
     heroShadows(pack);
     this.object.add(pack);
   }
@@ -70,7 +70,7 @@ export class Glider extends Figure {
     pack.traverse((node) => { const l = /_LOD(\d)$/.exec(node.name); if (l) node.visible = +l[1]! === level; });
   }
 }
-const PACK_AT = [5, 20] as const, spot = new THREE.Vector3();
+const PACK_AT = [3.4, 14] as const, spot = new THREE.Vector3();
 
 export async function loadGlider(): Promise<Glider> {
   const [wings, pack] = await Promise.all([loadAsset('kael_glider'), loadAsset('glider_pack')]);
