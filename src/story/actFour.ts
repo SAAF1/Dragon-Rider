@@ -191,7 +191,7 @@ function cloudAhead(w: Stage): THREE.Vector3 {
   let best = new THREE.Vector3(EYE.x, 2200, EYE.z), worth = 0;
   for (let i = 0; i < 160; i++) {
     const a = h + ((i % 16) / 15 - 0.5) * 2, far = 160 + Math.floor(i / 16) * 110, x = p.x + Math.sin(a) * far, y = Math.max(p.y, 2050), z = p.z + Math.cos(a) * far;
-    const value = w.parts.clouds.thicknessAt(x, y, z) / (1 + far / 500);
+    const value = w.parts.clouds.thicknessAt({ x, y, z }) / (1 + far / 500);
     if (value > worth) [best, worth] = [new THREE.Vector3(x, y, z), value];
   }
   s.found = { at: best, in: w.time + 3 };

@@ -9,6 +9,7 @@ import type { Collider, Contact } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
+import { asDrawn } from '../play/flyer';
 import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
@@ -53,6 +54,7 @@ import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
 import { Blaze, EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
 import { RisingAir, Shaft } from '../effects/air';
+import { dustRing } from '../effects/wash';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
@@ -124,6 +126,7 @@ export class Stage {
   private purr?: Lasting;
   /** The one light near the player that is not the sun. It eases from one to the next. */
   glow?: Glow;
+  /** The light as it is now, on its way from one to another. colour is what arrives a metre away: were it kept per size, a big light that shrinks to a small one would blaze on the way. */
   private readonly lit = { colour: new THREE.Color(0, 0, 0), size: 1 };
   fishAt?: THREE.Vector3;
   private strikes: number[] = [];
@@ -396,6 +399,7 @@ export class Stage {
   /** From the air onto the ground in one movement, with Kael still in the saddle. */
   alight(at: THREE.Vector3, heading: number, age = this.winnings.gear.length ? 2 : 1): void {
     this.parts.vael.ease(0.7);
+    dustRing(at, 1);
     this.ride = undefined;
     this.parts.effects.clear();
     audio.flight(null);
@@ -845,7 +849,8 @@ export class Stage {
     this.heard = !!line && !hero.talking;
     this.troupe?.update(dt, time, line);
     if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
-    if (this.director.update(camera, dt, this.calm)) picture.restart();
+    const flyers = [this.ride?.flyer, ...(this.troupe?.wings.map((wing) => wing.flyer) ?? []), ...(this.skirmish?.flyers ?? [])];
+    if (asDrawn(flyers, () => this.director.update(camera, dt, this.calm))) picture.restart();
   }
 
   /** Act IV is on. */
@@ -995,12 +1000,12 @@ export class Stage {
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
     this.snap = false;
     lit.size += ((glow?.size ?? 1) - lit.size) * share;
-    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength / (glow.size * glow.size)) : shade.setRGB(0, 0, 0), share);
+    lit.colour.lerp(glow ? shade.copy(glow.colour).multiplyScalar(glow.strength) : shade.setRGB(0, 0, 0), share);
     if (glow && !this.tempest.burning && !this.skirmish?.aflame) {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     // Dragon fire keeps the light to itself while it burns
-    if (!this.tempest.burning && !this.skirmish?.aflame) near.glow.value.copy(lit.colour);
+    if (!this.tempest.burning && !this.skirmish?.aflame) near.glow.value.copy(lit.colour).multiplyScalar(1 / (lit.size * lit.size));
   }
 
   /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */

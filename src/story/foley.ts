@@ -208,7 +208,7 @@ export class Foley {
     const space: Space = p.distanceTo(GROTTO.origin) < 13 ? 'grotto' : p.distanceTo(LEDGE.origin) < 55 ? 'arch' : p.distanceTo(DECK.spawn) < 45 ? 'cliffs' : p.distanceTo(COURT_AT) < 45 ? 'court' : 'open';
     audio.space(space);
     // Mist lies everywhere, a cloud only round whoever flies through it
-    const { smoothstep } = THREE.MathUtils, cloud = w.ride ? smoothstep(w.parts.clouds.thicknessAt(p.x, p.y, p.z), 0.05, 0.6) * 0.8 : 0;
+    const { smoothstep } = THREE.MathUtils, cloud = w.ride ? smoothstep(w.parts.clouds.thicknessAt(p), 0.05, 0.6) * 0.8 : 0;
     audio.wrapped(Math.max(smoothstep(w.mist, 0.0012, 0.005) * 0.85, cloud));
     this.keep('glade', near(9, 34, p.distanceTo(GROTTO.origin)), GROTTO.origin);
   }

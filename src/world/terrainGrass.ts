@@ -101,7 +101,7 @@ export class Grass extends THREE.Group {
   /** Below 1 where there is more grass than the budget allows: it grows thinner, and not as far out. */
   private readonly plenty = uniform(1);
   /** Scratch space for inView. */
-  private readonly seen = new Float32Array(40_000 * SPOT);
+  private readonly seen = new Float32Array(120_000 * SPOT);
   /** Where the clumps of each ring stand, by cell, as dense as `sownAs` says. */
   private sown = new WeakMap<Cell, Float32Array[]>();
   private sownAs = allowed;

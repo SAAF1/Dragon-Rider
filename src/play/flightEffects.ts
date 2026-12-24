@@ -181,7 +181,7 @@ export class FlightEffects {
     const look = attribute<'vec2'>('look', 'vec2');
     const wisps = mx_noise_float(positionWorld.mul(1.3)).mul(0.5).add(0.75);
     material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.15);
-    material.opacityNode = look.y.mul(smoothstep(4, 14, length(positionWorld.sub(cameraPosition)))).mul(look.x.abs().oneMinus().max(0).pow(1.5)).mul(wisps).mul(0.5);
+    material.opacityNode = look.y.mul(smoothstep(4, 14, length(positionWorld.sub(cameraPosition)))).mul(look.x.abs().oneMinus().max(0).pow(1.5)).mul(wisps).mul(0.8).min(0.85);
     const mesh = new THREE.Mesh(this.ribbon, material);
     mesh.renderOrder = 4;
     return mesh;
@@ -195,7 +195,7 @@ export class FlightEffects {
         const share = i / (TRAIL - 1);
         across.crossVectors(next.subVectors(after, at), toEye.subVectors(eye, at));
         if (across.lengthSq() < 1e-8) across.set(0, 1, 0);
-        across.normalize().multiplyScalar(0.05 + share * 0.34);
+        across.normalize().multiplyScalar(0.07 + share * 0.5);
         const shown = i < points.length ? strength[i]! * (1 - share) ** 1.3 * Math.min(1, i / 2) : 0;
         for (const side of [0, 1]) {
           const corner = (t * TRAIL + i) * 2 + side;

@@ -3,15 +3,17 @@ import './ui/style.css';
 import { audio } from './audio';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
-import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
+import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { setGrass } from './world/terrainGrass';
+import { FINE } from './world/assets';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
 import { RisingAir, Shaft } from './effects/air';
+import { dustRing } from './effects/wash';
 import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -78,7 +80,7 @@ async function main(): Promise<void> {
   THREE.DefaultLoadingManager.onProgress = (_, done, all) => veil?.progress(done / all);
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
-  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
@@ -88,6 +90,7 @@ async function main(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
+  EFFECTS.cloudAt = (p) => clouds.thicknessAt(p);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object, small);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
@@ -98,12 +101,15 @@ async function main(): Promise<void> {
     setSensitivity(s.sensitivity);
     document.documentElement.style.setProperty('--text', String(s.textSize));
     speed.reset();
-    finest = Math.min(devicePixelRatio, DPR_CAP[s.quality]);
+    speed.aim = PACE[s.quality];
+    THRIFT.most = TRIANGLES[s.quality];
+    FINE.reach = FINE_REACH[s.quality];
+    finest = pixelsPerPoint(s.quality, devicePixelRatio, innerWidth * innerHeight);
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
     setGrass(s.quality);
-    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
+    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -212,7 +218,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
     return;
   }
 
@@ -310,7 +316,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   })();
 
   /** The storm at a place, as far as Vael can drink it. */
-  const sky = ({ x, y, z }: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(x, y, z), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
+  const sky = (p: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(p), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
   const roost = new Roost({ dragon: vael, rider, camera, atmosphere, picture, });
   if (params.has('probe')) window.__ROOST__ = roost;
   const look = (id: ZoneId | undefined) => {
@@ -466,7 +472,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       step: (dt) => {
         const passed = Math.min(dt, 0.1);
         clock += passed;
-        session.update(controls, settings.invertPitch, clock, passed);
+        clock += session.update(controls, settings.invertPitch, clock, passed);
       },
       end: () => session.dispose(),
     };
@@ -481,6 +487,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   veil.open();
 
   if (params.has('probe') || params.has('film')) {
+    window.__EFFECTS__ = { EFFECTS, flight: () => flight }; // for the staged shots of pipeline/capture/film.mjs
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.

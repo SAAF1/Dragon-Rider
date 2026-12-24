@@ -36,6 +36,8 @@ class Effects {
   /** Hot air over a fire bends what is seen through it: EFFECTS.shimmer.over(at, 1.5, 4) in every picture. */
   readonly shimmer = new Shimmer();
   private flashes: Flash[] = [];
+  /** How thick the cloud is at a place, 0..1. Set by whoever knows where the clouds are. */
+  cloudAt: (p: Vec3) => number = () => 0;
   /** For players who asked for less motion: no flashes of light. */
   calm = false;
   now = 0;

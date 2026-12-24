@@ -158,7 +158,8 @@ def open_edges(f):
 
 
 def fill_small_holes(skin, where, longest=10):
-    """Close gaps of a few edges in the face, which the clean-up of the sculpt left. They get the colour of one of their corners."""
+    """Close gaps of a few edges in the face, which the clean-up of the sculpt left. They get the colour of one of their corners. The
+    bottom of a pocket comes forward to the skin around it."""
     after = {a: b for a, b in open_edges(skin.f) if where(skin.v[[a, b]]).all()}
     at = np.zeros((len(skin.v), 2))
     at[skin.f.ravel()] = skin.uv.reshape(-1, 2)
@@ -175,7 +176,16 @@ def fill_small_holes(skin, where, longest=10):
         if here == first and 3 <= len(ring) <= longest:
             ring = ring[::-1]
             f += [(ring[0], a, b) for a, b in zip(ring[1:], ring[2:])]
-            uv += [np.tile(at[ring[0]], (3, 1))] * (len(ring) - 2)
+            together = np.ptp(at[ring], axis=0).max() < 0.02  # in one place of the picture
+            uv += [at[[ring[0], a, b]] if together else np.tile(at[ring[0]], (3, 1)) for a, b in zip(ring[1:], ring[2:])]
+            touching = skin.f[np.isin(skin.f, ring).any(1)]
+            around = {a: np.setdiff1d(touching[(touching == a).any(1)], ring) for a in ring}
+            level = {a: skin.v[o, 1].mean() for a, o in around.items() if len(o)}
+            if level and np.mean([skin.v[a, 1] - y for a, y in level.items()]) > 2 * MM:
+                rim = np.unique(np.concatenate(list(around.values())))
+                for a in ring:
+                    skin.v[a, 1] = level.get(a, np.mean(list(level.values())))
+                    skin.n[a] = skin.n[rim].mean(0) / np.linalg.norm(skin.n[rim].mean(0))
             m += [slot[ring[0]]] * (len(ring) - 2)
     if f:
         skin.f, skin.uv, skin.m = np.concatenate([skin.f, f]), np.concatenate([skin.uv, uv]), np.concatenate([skin.m, m])
@@ -562,6 +572,17 @@ def repaint(material, skin, shapes, eyes, marks, slot, paint):
     canvas = Canvas(size, skin.v, skin.n, skin.f[near], skin.uv[near])
     p, colour, is_skin = canvas.p, pixels[canvas.mask][:, :3].copy(), np.clip(pixels[canvas.mask][:, 3] * 2 - 1, 0, 1)
 
+    # Spots with a wrong colour take the one around them
+    if marks.mend:
+        apart = np.min([np.hypot(p[:, 0] - x * MM, p[:, 2] - z * MM) - wide * MM for x, z, wide in marks.mend], axis=0)
+        apart[p[:, 1] > (marks.front + 75) * MM] = 1
+        spot, around = np.flatnonzero(apart < 0.6 * MM), np.flatnonzero((apart > 0.6 * MM) & (apart < 3 * MM))[::3]
+        d, i = cKDTree(p[around]).query(p[spot], k=80)
+        w = 1 / (d + 0.4 * MM) ** 2
+        t = smooth(0.6 * MM, 0, apart[spot])[:, None]
+        colour[spot] = colour[spot] * (1 - t) + (colour[around][i] * w[..., None]).sum(1) / w.sum(1)[:, None] * t
+        is_skin[spot] = is_skin[spot] * (1 - t[:, 0]) + np.median(is_skin[around]) * t[:, 0]
+
     # Smears: too grey for skin, next to skin that is not. Brows, eyes and the mouth are left alone
     warm = (colour[:, 0] - colour[:, 2]) / np.maximum(colour[:, 0], 0.05)
     left_out = np.zeros(len(p), bool)
@@ -582,8 +603,6 @@ def repaint(material, skin, shapes, eyes, marks, slot, paint):
     pool = np.flatnonzero(open_skin & (is_skin > 0.8) & (warm > usual * 0.78))[::23]
     open_skin &= canvas.n[:, 1] < 0.1
     core = open_skin & (warm < usual * 0.62) & (grey > 0.16) | beneath & ((warm < usual * 0.62) | (grey < 0.30) | (is_skin < 0.4))
-    for x, z, wide in marks.mend:
-        core |= np.hypot(p[:, 0] - x * MM, p[:, 2] - z * MM) < wide * MM
     if core.sum() > 100:
         far = np.full(len(p), 1.0)
         close = np.flatnonzero(~left_out & (p[:, 1] < (marks.front + 72) * MM) | beneath | core)
@@ -621,6 +640,7 @@ def repaint(material, skin, shapes, eyes, marks, slot, paint):
         middle = np.stack([np.interp(np.arange(12), np.flatnonzero(known), middle[known, k]) for k in range(3)], 1)
         tone = np.stack([np.interp(p[dark, 0], (bins[:-1] + bins[1:]) / 2, middle[:, k]) for k in range(3)], 1) * (np.array([0.86, 0.74, 0.74]) if up else np.array([1.0, 0.94, 0.94]))  # the upper lip faces down and is darker
         need = smooth(0.98, 0.72, grey[dark] / np.maximum(tone.mean(1), 1e-3)) * share[dark] * (0.8 if up else 1)
+        need = need * smooth(0.75, 0.40, (np.abs(h[dark]) - 0.3 * MM) / tall[dark])  # no edge against the skin
         fresh[dark] = colour[dark] * (1 - need[:, None]) + (tone * 0.9 + colour[dark] * 0.1) * need[:, None]
     colour = fresh
 
@@ -987,6 +1007,18 @@ def strands_of(hairs):
     return connected_components(csr_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(hairs.v),) * 2), directed=False)[1]
 
 
+def chart(v, marks):
+    """Where points lie on a face like all others, so that the game can draw wrinkles in the same places on each: the eyes at 0.25 and 0.75
+    across, and from below the mouth at 0.2, the tip of the nose at 0.4, the eyes at 0.6, the brows at 0.72 and the hair at 1."""
+    left, right = marks.iris["L"], marks.iris["R"]
+    middle, half = (left[0] + right[0]) / 2, (left[0] - right[0]) / 2
+    mouth = marks.lips[len(marks.lips) // 2][1]
+    brow = np.mean([z for _, zs in marks.brows.values() for z in zs])
+    heights = [marks.chin, mouth, marks.nose[1], (left[1] + right[1]) / 2, brow, marks.brow_top]
+    x, z = v[:, 0] / MM, v[:, 2] / MM
+    return np.c_[np.clip(0.5 + 0.25 * (x - middle) / half, 0, 1), 1 - np.interp(z, heights, [0.03, 0.2, 0.4, 0.6, 0.72, 1.0])]  # the exporter turns heights over, which this undoes
+
+
 def to_head(v, w, marks, bones):
     """Everything above the chin goes with the head alone. Measured through the body, a chin near the chest is close to the collarbones too."""
     own = smooth((marks.chin - 8) * MM, (marks.chin + 14) * MM, v[:, 2])[:, None]
@@ -1082,6 +1114,12 @@ def assemble(name, level, source, marks, rig, bones, materials, eyes_material, s
     used = np.unique(slot)
     obj = rigging.make_mesh(f"{name}_FACE{level}", cat(0), np.concatenate([q[2] + s for q, s in zip(parts, start)]), cat(3), cat(1),
                             material_ids=np.searchsorted(used, slot), materials=[all_materials[i] for i in used])
+    if fine:
+        corners = obj.data.uv_layers.new(name="Chart", do_init=False)
+        index = np.empty(len(obj.data.loops), int)
+        obj.data.loops.foreach_get("vertex_index", index)
+        corners.data.foreach_set("uv", chart(cat(0), marks)[index].astype(np.float32).ravel())
+        obj.data.uv_layers.active_index = 0
     rigging.bind(obj, rig, bones, cat(5))
     obj.shape_key_add(name="Basis")
     for s in SHAPES:

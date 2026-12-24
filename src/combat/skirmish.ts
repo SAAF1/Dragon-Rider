@@ -70,6 +70,8 @@ export class Skirmish implements WorldPart {
   private readonly fingers: THREE.Object3D[];
   private gleam = 0;
   private readonly rivals: Rival[] = [];
+  /** Everyone who fights against Vael, in the air. */
+  get flyers(): Flyer[] { return this.rivals.map((r) => r.flyer); }
   private session?: FlightSession;
   private rocks?: Collider;
   private readonly air = stillAir();
