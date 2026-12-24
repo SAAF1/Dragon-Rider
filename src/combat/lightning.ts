@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { callDown } from '../light/fires';
 import { attribute, float, uv, varying, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 
 /** How a stroke looks. arms: how many branches leave it. rough: how far it strays, as a share of its length. */
@@ -59,11 +60,11 @@ export class Lightning {
     const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.heat = new THREE.InstancedBufferAttribute(new Float32Array(ROOM), 1);
     plane.setAttribute('heat', this.heat);
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const across = uv().x.sub(0.5).abs().mul(2), heat = varying(attribute<'float'>('heat', 'float'));
     // A white wire in a wide blue glow
     const wire = float(1).sub(across.mul(5.5)).clamp(0, 1), glow = float(1).sub(across).pow(3);
-    material.colorNode = vec3(0.7, 0.86, 1).mul(wire.mul(1.4)).add(vec3(0.1, 0.3, 1).mul(glow.mul(0.34))).mul(heat);
+    shines(material, vec3(0.7, 0.86, 1).mul(wire.mul(1.4)).add(vec3(0.1, 0.3, 1).mul(glow.mul(0.34))).mul(heat));
     this.object = new THREE.InstancedMesh(plane, material, ROOM);
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;

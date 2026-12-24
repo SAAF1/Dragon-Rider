@@ -33,6 +33,9 @@ export function falloff(distance: number, near: number, far: number): number {
   return (near / distance) * (1 - smooth(0.6 * far, far, distance));
 }
 
+/** Vael calls louder against the wind, by up to 5 dB. */
+export const overWind = (airspeed: number) => 1 + 0.8 * smooth(20, 60, airspeed);
+
 /** Where the listener is and which way their right ear points. */
 export interface Ear extends Place { right: Place }
 
@@ -88,16 +91,25 @@ export interface Wind {
 }
 
 /** Wind in the rider's ears. It grows with speed, narrows and whistles in a dive, and thuds against spread wings. */
-export function windFor(airspeed: number, tuck = 0, flare = 0): Wind {
+export function windFor(airspeed: number, tuck = 0, flare = 0, carve = 0): Wind {
   const fast = clamp01(airspeed / 70);
   const dive = tuck * smooth(24, 58, airspeed);
   const brake = flare * smooth(6, 30, airspeed);
   return {
-    body: (0.09 + 1.1 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
-    rush: 0.05 + 0.95 * fast ** 2.1 + 0.7 * dive, rushAt: 520 + 1500 * fast + 700 * dive,
+    body: (0.09 + 0.95 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
+    rush: 0.05 + 0.8 * fast ** 2.1 + 0.6 * dive + 0.16 * clamp01(carve) * smooth(10, 30, airspeed), rushAt: 520 + 1500 * fast + 700 * dive,
     whistle: 0.45 * dive ** 1.5, whistleAt: 900 + 26 * airspeed,
     gusts: clamp01(0.28 + 0.5 * brake - 0.18 * dive),
   };
+}
+
+/**
+ * The glider's canvas. It hangs loose below 10 m/s, hums at the 28 m/s of a steady glide, and drums in a dive or when a carve
+ * loads it. rate: how fast it flutters.
+ */
+export function canvasFor(airspeed: number, load = 1): { level: number; rate: number } {
+  const wind = clamp01(airspeed / 44) ** 1.4;
+  return { level: Math.min(1, 0.05 + wind * (0.95 + 0.5 * clamp01(load - 1))), rate: 0.75 + 0.55 * clamp01(airspeed / 44) + 0.1 * clamp01(load - 1) };
 }
 
 export type Cue = 'beat' | 'fold' | 'flare' | 'joy';

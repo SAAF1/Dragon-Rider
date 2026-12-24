@@ -4,8 +4,8 @@ import type { Turns } from '../dragon/flight';
 import { wrap } from '../physics/flightModel';
 
 /** What the hatchling is doing, each from 0 to 1. They mix, and ease in and out by themselves. */
-export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number }
-const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0 };
+export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number; /** A grown one lets its head down, to be touched. */ bow: number }
+const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0, bow: 0 };
 /** Walking speed and the metres that all four feet cover in one round, for a scout. Smaller ones take shorter, quicker steps. */
 const PACE = 2.2, STEP = 2.6;
 /** The newly hatched one has a body of its own, with shorter legs. Vael outgrows it at this age, which falls between two meals. */
@@ -191,8 +191,8 @@ export class Hatchling {
     set('root', 0, 0, shiver * 7);
     set('jaw', -3.5 + 26 * now.gape, 0, 0);
     // Looking up is a negative turn about x, as in FlyingBody
-    for (let i = 1; i <= 4; i++) set(`neck_0${i}`, -this.lookX * 0.13 - 7 + now.peck * 15 + sleep * 15 + breath * 0.5, this.lookY * 0.16 + sleep * 27, shiver * 4 + now.tilt * 3);
-    set('head', -this.lookX * 0.3 + 20 - now.peck * 12, this.lookY * 0.34 + sleep * 18, now.tilt * 27 + shiver * 8);
+    for (let i = 1; i <= 4; i++) set(`neck_0${i}`, -this.lookX * 0.13 - 7 + now.peck * 15 + now.bow * 15 + sleep * 15 + breath * 0.5, this.lookY * 0.16 + sleep * 27, shiver * 4 + now.tilt * 3);
+    set('head', -this.lookX * 0.3 + 20 - now.peck * 12 - now.bow * 34, this.lookY * 0.34 + sleep * 18, now.tilt * 27 + shiver * 8);
     for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
     const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * Math.max(1 - this.grown, 0))));
     const fold = 1 - open * 0.8;

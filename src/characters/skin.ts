@@ -146,7 +146,7 @@ export function personMaterial(source: THREE.MeshStandardMaterial, deep?: Crease
   }
   // Rain darkens leather as it soaks in, and leaves a film on both that shines
   const open = texture(source.aoMap ?? source.roughnessMap!).r as unknown as THREE.Node<'float'>;
-  const wet = AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open);
+  const wet = max(AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open), AIR.drenched(positionWorld as THREE.Node<'vec3'>));
   const inside = select(frontFacing, 1, 0.22);
   material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus()).mul(height ? height.mul(vec3(0.55, 0.8, 0.85)).add(1) : 1); // little light reaches the bottom of a crease
   // Creases between the pebbles hold dirt and do not shine

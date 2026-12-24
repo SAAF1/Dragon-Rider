@@ -10,6 +10,8 @@ import { Shimmer } from './shimmer';
 /** Colours of light from small fires and from static electricity. */
 export const FIRELIGHT = new THREE.Color(1, 0.43, 0.12), STATIC = new THREE.Color(0.22, 0.5, 1);
 const GLOWING = new THREE.Color(12, 4, 0.8), CHARGED = new THREE.Color(3, 6.5, 14);
+/** Mist with static in it, and the motes that float there. */
+const LIT_MIST = new THREE.Color(1.6, 4.2, 11), MOTE = new THREE.Color(1.4, 3.4, 8);
 
 const a = new THREE.Vector3(), b = new THREE.Vector3(), w = new THREE.Vector3(), lean = new THREE.Vector3(), step = new THREE.Vector3();
 const off = () => (Math.random() - 0.5) * 2;
@@ -53,10 +55,15 @@ class Effects {
   tick(time: number): void {
     if (time < this.now - 1) {
       this.flashes = [];
+      this.waiting = [];
       this.arcs.clear();
     }
     this.now = time;
     this.pool.tick(time);
+    if (!this.waiting.length) return;
+    const due = this.waiting.filter((o) => o.when <= time);
+    this.waiting = this.waiting.filter((o) => o.when > time);
+    for (const { act } of due) act();
   }
 
   /** Once per picture, before the lamps are counted. */
@@ -101,17 +108,31 @@ class Effects {
     }
   }
 
-  /** A newly hatched storm dragon sneezes: threads that fan out from its nose, specks that skip over the floor, and a breath of steam. */
-  sneeze(nose: Vec3, way: Vec3, size: number, floor: number): void {
-    const across = a.copy(way as THREE.Vector3).normalize().clone();
-    for (let k = 0; k < 7; k++) {
-      anyway(b).multiplyScalar(0.62).add(across).normalize().multiplyScalar(size * (0.5 + Math.random() * 0.9));
-      b.x += nose.x; b.y = Math.max(b.y + nose.y, floor + 0.01); b.z += nose.z;
-      this.crackle(nose, b, { power: 1.5, floor, sparks: 1 });
-    }
-    this.specks(34, nose, w.copy(across).multiplyScalar(size * 5).clone(), size * 3.4, floor);
-    for (let k = 0; k < 4; k++) this.pool.puff(nose, w.copy(across).multiplyScalar(size * (3 + k * 1.6)).add(anyway(b).multiplyScalar(size * 0.7)), { size: size * 0.13, grow: 5, life: 0.9 + k * 0.15, rise: 0.12, white: 0.75, cover: 0.2, drag: 4, carried: 0.1 });
-    this.flash(b.copy(nose as THREE.Vector3).addScaledVector(across, size * 0.4), STATIC, 1.3, 0.07);
+  /**
+   * A newly hatched storm dragon sneezes: a breath of mist, lit blue from inside by a few short threads, and motes that hang in it. Gone in 0.6 s.
+   * nose: where it is just now, since the head moves. way: where the breath goes; keep it below the eyes.
+   */
+  sneeze(nose: () => Vec3, way: Vec3, size: number): void {
+    const ahead = new THREE.Vector3(way.x, way.y, way.z).normalize();
+    for (let k = 0; k < 9; k++) this.after(k * 0.022, () => {
+      const at = nose(), far = 1 - k / 14;
+      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { size: size * 0.09, grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.34, drag: 7, carried: 0.05, under: LIT_MIST });
+      for (let m = 0; m < 2; m++) this.pool.ember(at, w.copy(ahead).multiplyScalar(size * (2.5 + Math.random() * 5)).add(anyway(b).multiplyScalar(size * 1.5)), { size: 0.0013 + Math.random() * 0.0012, life: 0.3 + Math.random() * 0.28, colour: MOTE, fall: 0.35, drag: 8, dance: 0.02 });
+    });
+    for (let k = 0; k < 5; k++) this.after(0.02 + k * 0.05, () => {
+      const at = nose(), long = size * (0.3 + 0.09 * k + Math.random() * 0.12);
+      b.copy(ahead).add(anyway(a).multiplyScalar(0.34)).normalize().multiplyScalar(long);
+      b.x += at.x; b.y += at.y; b.z += at.z;
+      this.arcs.strike(at, b, this.now, { width: 0.00045, rough: 0.12, forks: 2, life: 0.06, linger: 0.14, light: 0.075 });
+    });
+    const at = nose();
+    this.flash(b.copy(at as THREE.Vector3).addScaledVector(ahead, size * 0.45), STATIC, 0.75, 0.13);
+  }
+
+  private waiting: { when: number; act: () => void }[] = [];
+  /** Do something a moment from now, by the game's clock. */
+  private after(seconds: number, act: () => void): void {
+    this.waiting.push({ when: this.now + seconds, act });
   }
 }
 export const EFFECTS = new Effects();

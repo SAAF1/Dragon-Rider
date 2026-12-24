@@ -281,6 +281,7 @@ export class Performance {
       if (acting.gaze) acting.gaze.at = look;
       // Kael's head is turned by Person, which knows more poses
       else if (!led && (this.spoke.size || look)) { acting.eyes = look; kael.hero.gaze = look; }
+      if (party === kael) this.handsTalk = party === speaker && acting.gesture === 'none' && !acting.lead && line!.voice !== 'whisper';
       if (party instanceof ActorParty) party.actor.speaking = party === speaker && acting.gesture === 'none' && line!.voice !== 'whisper';
     }
     // Kael's feet follow when the neck cannot
@@ -297,6 +298,9 @@ export class Performance {
     // In the end everybody looks after their own business again
     if (!this.filming && this.quiet > 2.5 && this.eyes.size) this.eyes.clear();
   }
+
+  /** Kael speaks, and the hands have nothing else to do. */
+  handsTalk = false;
 
   private get kaelActs(): boolean {
     const { hero } = this.kael;

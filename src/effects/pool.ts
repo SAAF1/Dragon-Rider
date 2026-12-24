@@ -268,7 +268,7 @@ export class Pool {
         };
         spot.assign(flies(age as unknown as Float));
         const was = flies(age.sub(0.014).max(0) as Float).toVar(), away = eye(spot).toVar();
-        const size = max(speed.w, away.mul(0.0008)).toVar(), run = spot.sub(was).toVar(), long = length(run).toVar();
+        const size = max(speed.w, away.mul(0.0015)).toVar(), run = spot.sub(was).toVar(), long = length(run).toVar();
         const toEye = normalize(cameraPosition.sub(spot)), along = select(long.greaterThan(1e-4), run.div(long.max(1e-4)), over), side = normalize(cross(along, toEye).add(right.mul(1e-3)));
         // As long as the way it flies while a film camera's shutter is open
         out.assign(mix(was, spot, up).add(along.mul(up.sub(0.5)).mul(2).mul(size)).add(side.mul(across.mul(2)).mul(size)));

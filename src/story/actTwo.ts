@@ -3,10 +3,12 @@ import { audio } from '../audio';
 import { written, type CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { ANOTHER_TRY, ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { wrap } from '../physics/flightModel';
 import { chain, curve } from '../play/rail';
 import { converse } from './converse';
 import { lines } from './talk';
+import { LETS_GO } from './person';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -72,9 +74,9 @@ const a2_first_catch: Scene<Stage> = {
     w.clear('world');
     w.egg.visible = false;
     w.timber = true;
-    w.blowUp(WAY_HOME);
+    w.blowUp(ANOTHER_TRY);
     w.shoal.begin(FISHING);
-    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
     w.hero.perch = PORCH.at(0, 1, 2);
     w.glow = undefined;
@@ -86,7 +88,7 @@ const a2_first_catch: Scene<Stage> = {
   steps: [
     {
       say: lines('a2_first_catch', 1, 2),
-      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : overWater),
+      goal: (w) => (!w.hero.walker.grounded ? overWater : w.near(DECK.rail, 3) ? DECK.off : DECK.rail),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
@@ -98,7 +100,8 @@ const a2_first_catch: Scene<Stage> = {
     },
     {
       say: lines('a2_first_catch', 4),
-      enter: () => audio.stage = 'hatchling',
+      // The wind comes up from under the cliff as soon as there is something to carry
+      enter(w) { audio.stage = 'hatchling'; w.blowUp(WAY_HOME); },
       goal: () => door,
       hint: (w) => (w.near(door, 60) ? { text: 'hud.land_prompt', keys: KEYS.flare } : undefined),
       until: (w) => w.near(door, w.hero.mode === 'walk' ? 14 : 7),
@@ -125,7 +128,7 @@ function fromHand(before: readonly CopyKey[]): Step<Stage>[] {
     {
       say: before,
       update(w, _, t) {
-        w.fishAt = w.palm();
+        w.offerFish();
         w.chick.watch = w.fishAt;
         w.hero.gaze = w.chick.at.clone().setY(w.chick.at.y + 0.35);
         w.chick.wants.tilt = Math.sin(t * 1.4) > 0.3 ? 0.8 : -0.5;
@@ -156,7 +159,8 @@ function fromHand(before: readonly CopyKey[]): Step<Stage>[] {
         chick.wants.gape = t > 3 && t < 3.35 ? 1 : t > 3.4 && t < 5 && Math.sin(t * 14) > 0 ? 0.55 : 0;
         chick.wants.peck = t > 3.1 && t < 3.5 ? 0.6 : 0;
         if (t > 3.35 && !eaten) { eaten = true; audio.vael('chirp', chick.at); }
-        w.fishAt = eaten ? (t < 4.9 ? chick.mouth(new THREE.Vector3()) : undefined) : palm;
+        if (eaten) w.fishAt = t < 4.9 ? chick.mouth(new THREE.Vector3()) : undefined;
+        else w.offerFish();
         chick.wants.flutter = t > 4.9 && t < 6 ? 0.8 : 0;
         if (t > 6 && !w.hud.speaking) w.dim = Math.min(1, w.dim + dt / 0.6);
       },
@@ -170,7 +174,7 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
   let thrown = new THREE.Vector3(), from = new THREE.Vector3();
   const beg = (w: Stage, t: number) => {
     const { chick, hero } = w, palm = w.palm(), gap = Math.hypot(chick.at.x - hero.position.x, chick.at.z - hero.position.z), want = chick.nose + 0.9;
-    w.fishAt = palm;
+    w.offerFish();
     chick.watch = palm;
     // Close, but never on Kael's toes
     if (!chick.walking && gap > want + 0.7) chick.goal = hero.position.clone().lerp(chick.at, want / gap).setY(chick.at.y);
@@ -184,7 +188,6 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
       say: before,
       enter(w) {
         w.chick.age = AGES[n - 1]!;
-        w.fish.rotation.set(0.1, 0, 0);
         // Another day, and another corner of the glade
         w.hero.still = w.hero.gaze = undefined;
         w.director.drop();
@@ -205,8 +208,6 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
       say: after,
       enter(w) {
         const { chick, hero } = w;
-        hero.still = 'offer';
-        from = w.palm();
         // Where Kael faces: into the open at noon, to the water's edge in the evening, and high up at dusk
         const a = hero.heading + (n === 2 ? -0.75 : n === 3 ? 0.35 : 0.6), long = (n === 3 ? 3.4 : 2.2) + chick.nose;
         thrown = hero.position.clone().add(new THREE.Vector3(Math.sin(a) * long, 0, Math.cos(a) * long));
@@ -215,14 +216,19 @@ function meal(n: 2 | 3 | 4, before: readonly CopyKey[], after: readonly CopyKey[
 const side = hero.heading + 2.2, far = 1.7 + chick.size * 5, eye = chick.at.clone().lerp(thrown, 0.5).add(new THREE.Vector3(Math.sin(side) * far, 0.55 + chick.size * 0.9, Math.cos(side) * far));
         w.director.show({ from: eye, at: () => chick.at.clone().setY(chick.at.y + 0.3 + chick.size * 1.3), fov: 42, hand: 1, lag: 5 });
         thrown.y = GROTTO.origin.y + 0.05;
-        audio.play('step_grass', from);
+        hero.still = 'throw';
       },
       update(w, dt, t) {
-        const { chick } = w;
+        const { chick, hero } = w;
+        if (t < LETS_GO.throw) { w.offerFish(); from = w.palm(); chick.watch = from; chick.wants.crouch = 0.8; return; }
+        if (t < LETS_GO.throw + dt) audio.play('step_grass', from);
+        if (t > 1) hero.still = undefined;
+        t -= LETS_GO.throw;
+        chick.wants.crouch = 0;
         const k = Math.min(t / 0.75, 1);
         const mouth = chick.mouth(new THREE.Vector3());
         w.fishAt = t < 0.75 ? from.clone().lerp(thrown, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * (n === 4 ? 3.4 : 1.5), 0)) : t < 2 ? mouth : undefined;
-        w.fish.rotation.x = t < 0.75 ? t * 8 : 0.2;
+        w.fish.rotation.set(t < 0.75 ? t * 8 : 0.2, hero.heading, 0);
         chick.watch = t < 0.75 ? w.fishAt : w.hero.middle.clone();
         if (t >= 0.3 && t - dt < 0.3) {
           // Lands with its jaws, not its middle, on the fish
@@ -291,9 +297,39 @@ const a2_growing: Scene<Stage> = {
       },
       until: (_, t) => t > 7.4,
     },
-    converse(lines('a2_growing', 5), () => ({ from: g(3.6, 1.6, 3), lamp: 0.8 })),
+    {
+      // Vael comes over, and for the first time a hand lies on that muzzle
+      say: lines('a2_growing', 5),
+      enter(w) {
+        const { chick, hero } = w, way = chick.at.clone().sub(hero.position).setY(0).normalize();
+        chick.age = 1;
+        hero.walker.put(hero.position.clone(), Math.atan2(way.x, way.z));
+        chick.goal = hero.position.clone().addScaledVector(way, chick.nose + 1.1).setY(chick.at.y);
+        const side = new THREE.Vector3(way.z, 0, -way.x), middle = hero.position.clone().addScaledVector(way, 0.7);
+        w.director.show({ from: middle.clone().addScaledVector(side, 3.4).addScaledVector(way, -0.9).setY(hero.position.y + 1.5), at: middle.setY(hero.position.y + 1.2), fov: 50 });
+      },
+      update(w, dt, t) {
+        const { chick, hero } = w, muzzle = chick.mouth(new THREE.Vector3());
+        hero.gaze = muzzle.clone();
+        if (t < 0.5) return;
+        // The head comes down to the height of a shoulder, and then the last short steps. ahead: from Kael to the muzzle, along Vael's own line
+        const line = chick.at.clone().sub(hero.position).setY(0), far = line.length(), way = muzzle.clone().sub(hero.position).setY(0), ahead = way.dot(line.normalize());
+        chick.wants.bow = THREE.MathUtils.clamp(chick.wants.bow + dt * 0.8 * (muzzle.y - hero.position.y - 1.32), 0, 1.6);
+        chick.watch = hero.middle.clone();
+        if (chick.walking) return;
+        // Turn to Kael first: how far the neck reaches only counts straight ahead. And only ever closer, never away
+        const off = wrap(Math.atan2(-line.x, -line.z) - chick.heading);
+        chick.heading += off * (1 - Math.exp(-3.5 * dt));
+        if (Math.abs(off) < 0.12 && ahead > 0.72 && t > 2.4) chick.goal = hero.position.clone().addScaledVector(line, far - ahead + 0.6).setY(chick.at.y);
+        if (way.length() > 0.85 || muzzle.y > hero.position.y + 1.6) return;
+        hero.still = 'touch';
+        // The wrist stays short of it, and the palm lies on it
+        w.performance.hand(muzzle.addScaledVector(way.normalize(), -0.09).add(new THREE.Vector3(0, 0.05, 0)));
+      },
+      until: (w, t) => t > 9 && !w.hud.speaking,
+    },
   ],
-  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; w.director.drop(); },
+  end: (w) => { w.hero.still = w.hero.camera.shot = w.hero.gaze = undefined; w.performance.hand(undefined); w.director.drop(); },
 };
 
 const a2_lanterns: Scene<Stage> = {
@@ -304,7 +340,7 @@ const a2_lanterns: Scene<Stage> = {
     w.timber = true;
     w.blowUp(WAY_HOME, false);
     w.rays.begin(RAY_WATERS);
-    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
     w.hero.perch = PORCH.at(0, 1, 2);
     w.glow = undefined;
@@ -318,7 +354,7 @@ const a2_lanterns: Scene<Stage> = {
   steps: [
     {
       say: lines('a2_lanterns', 1, 2),
-      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : RAY_WATERS),
+      goal: (w) => (!w.hero.walker.grounded ? RAY_WATERS : w.near(DECK.rail, 3) ? DECK.off : DECK.rail),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
