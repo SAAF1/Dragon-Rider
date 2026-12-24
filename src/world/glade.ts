@@ -14,10 +14,10 @@ export const POOL = { x: 2, z: -6.2, rx: 2.9, rz: 2.9, level: -0.15, foot: new T
 
 /** Where Lumen-Moss grows: in the recesses that shapes.py cuts into both hollows, along the foot of their walls, and round the egg. */
 export const GROVES: readonly Grove[] = [
-  { matrix: GLADE_MATRIX, seats: [[10.2, 1.7, 2.2, 3.6, 7], [4.2, 1.2, -10.2, 2.6, 4], [-10.2, 1.6, 4.4, 3.8, 7], [2.5, 0.8, 9.6, 3, 3], [-9, 1.2, -3.4, 3, 3], [0, 0, 0, 1.4, 0.8]] },
+  { matrix: GLADE_MATRIX, seats: [[10.2, 1.7, 2.2, 3.6, 12], [4.2, 1.2, -10.2, 2.6, 6], [-10.2, 1.6, 4.4, 3.8, 12], [2.5, 0.8, 9.6, 3, 5], [-9, 1.2, -3.4, 3, 6], [0, 0, 0, 1.4, 1.4]] },
   {
     matrix: new THREE.Matrix4().makeRotationY(NEST_LEDGE.turn).setPosition(...NEST_LEDGE.position),
-    seats: [[27, 2.2, -8, 5.5, 26], [18.5, 2.4, -6.5, 4.5, 16], [36, 2.2, -6, 4.5, 16], [27, 8, -4, 6, 22], [26, 0, 4, 1.8, 2.4], [-37, 1.4, -6.4, 3.8, 14]],
+    seats: [[27, 2.2, -8, 5.5, 26], [18.5, 2.4, -6.5, 4.5, 16], [36, 2.2, -6, 4.5, 16], [24, 6, 1, 7, 34], [26, 0, 4, 1.8, 2.4], [-37, 1.4, -6.4, 3.8, 14]],
   },
 ];
 

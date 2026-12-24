@@ -27,8 +27,9 @@ class Lumen {
   /** World place and reach. */
   private readonly seats = Array.from({ length: MOST }, () => shared(new THREE.Vector4(0, -1e4, 0, 1)));
   private readonly lights = Array.from({ length: MOST }, () => shared(0));
-  /** 0 in full sun, 1 under a black sky. Without a grove nearby the shaders skip it all. */
-  readonly dark = shared(0);
+  /** The eye opens by two stops from a clear day to a dark storm. The moss gives up less than that of its light, so it still gains on the day as it darkens. */
+  private readonly strength = shared(1);
+  /** Without a grove nearby the shaders skip it all. */
   private readonly on = shared(0);
   /** Where it was touched last. It follows a little behind, so that steps leave light. */
   private readonly touched = shared(new THREE.Vector3(0, -1e4, 0));
@@ -44,7 +45,7 @@ class Lumen {
   update(eye: THREE.Vector3, time: number, sun: number): void {
     const dt = THREE.MathUtils.clamp(time - this.time.value, 0, 0.25), at = AIR.dripping.value;
     this.time.value = time;
-    this.dark.value = 1 - THREE.MathUtils.smoothstep(sun, 0.2, 3);
+    this.strength.value = THREE.MathUtils.lerp(0.4, 1, THREE.MathUtils.smoothstep(sun, 0.2, 2.5));
     v.set(at.x, at.y, at.z);
     if (v.distanceTo(this.touched.value) > 6) this.touched.value.copy(v);
     else this.touched.value.lerp(v, 1 - Math.exp(-dt / 0.6));
@@ -78,7 +79,7 @@ class Lumen {
         }
         const away = p.sub(this.touched);
         const touch = exp(dot(away, away).div(-1.7)).mul(1.6).add(1);
-        out.assign(out.min(1.2).mul(this.breath(p)).mul(touch).mul(this.dark.mul(0.5).add(0.75)));
+        out.assign(out.min(1.2).mul(this.breath(p)).mul(touch).mul(this.strength));
       });
       return out;
     })() as unknown as Float;
@@ -94,7 +95,7 @@ class Lumen {
           const way = seat.xyz.sub(p).toVar(), size = seat.w.mul(0.6), far = max(length(way), 0.01);
           out.addAssign(this.lights[i]!.mul(dot(n, way).div(far).mul(0.6).add(0.4).max(0)).div(way.dot(way).add(size.mul(size))));
         }
-        out.mulAssign(this.breath(p).mul(this.dark.mul(0.5).add(0.75)));
+        out.mulAssign(this.breath(p).mul(this.strength));
       });
       return vec3(COLOUR.r, COLOUR.g, COLOUR.b).mul(out);
     })() as unknown as Vec3;

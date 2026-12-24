@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, exp2, float, floor, fract, length, log2, max, min, mix, normalize,
-  normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
 import { CHIP, CLOSE, CLOSE_TILE } from './closeRock';
@@ -206,7 +206,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // the cracks between stones it runs in thin broken veins, and where moss lies thick the tips of its cushions burn. A wall that glowed all over
   // would show the outline of the hollow's mouth, and look like a lit window
   const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a));
-  const shade = max(smoothstep(0.35, -0.25, shape.y), smoothstep(0.85, 0.4, bake.a)).mul(smoothstep(0.2, 0.5, hollow));
+  const shade = max(smoothstep(0.35, -0.25, shape.y), smoothstep(0.85, 0.4, bake.a));
   const thick = LUMEN.field(positionWorld as Vec3).toVar(), grows = max(deep, thick.mul(shade)).toVar();
   const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
   // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
@@ -214,9 +214,11 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
   const vein = seams.mul(clumps).mul(grows).toVar();
   const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
+  const sideways = step(smooth.x.abs(), smooth.z.abs()), across = vec2(mix(positionWorld.z, positionWorld.x, sideways), positionWorld.y.add(mix(positionWorld.x, positionWorld.z, sideways).mul(0.6)));
   // Its colonies: ragged patches of cushions on damp walls and floors, a hand to a metre wide, brightest in the middle
-  const colony = smoothstep(0.42, 0.62, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z).add(positionWorld.y.mul(0.35)), positionWorld.y.sub(positionWorld.x.mul(0.4))).div(9.3)).level(float(1.5)).b.mul(0.7).add(clumps.mul(0.12)).add(mossy.a.mul(0.22)));
-  const cushions = colony.mul(tips.mul(0.6).add(0.16)).mul(thick).mul(shade.mul(0.85).add(0.15)).mul(turfShare.mul(0.7).oneMinus());
-  material.emissiveNode = LUMEN.colour.mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).mul(thick.mul(2.5).add(1)).add(stone.mul(vein).mul(0.5)).add(cushions.mul(0.5)));
+  const colony = smoothstep(0.48, 0.92, texture(grain.fine, across.div(7.3)).level(float(1.5)).b.mul(0.7).add(clumps.mul(0.12)).add(mossy.a.mul(0.22)));
+  const cushions = colony.mul(tips.mul(0.62).add(0.05)).mul(thick).mul(shade.mul(0.85).add(0.15)).mul(turfShare.mul(0.7).oneMinus());
+  // In the sun it is pale moss like any other
+  material.emissiveNode = LUMEN.colour.mul(facing.mul(smoothstep(-0.1, 0.12, dot(smooth, sun))).mul(0.94).oneMinus()).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).mul(thick.mul(2.5).add(1)).add(stone.mul(vein).mul(0.5)).add(cushions.mul(0.72)));
   return material;
 }
