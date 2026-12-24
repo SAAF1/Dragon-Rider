@@ -310,6 +310,7 @@
     "siphon": "Hold {key} inside storm clouds to drink lightning into Storm Charge.",
     "lock_on": "Press {key} to lock your view onto the nearest rival drake.",
     "glider_launch": "Step off the timber deck and press {key} to snap open your glider.",
+    "glider_open": "[GEMINI_COPY: in free fall, which key opens the glider; holds {key}; max 70 chars]",
     "glider_steer": "Use {key} to bank your canvas glider toward the harmonic hum.",
     "grapple": "Press {key} to fire your grappling hook across the chasm.",
     "torch": "Press {key} to swing your flare-torch and scare off the lynx pack!",

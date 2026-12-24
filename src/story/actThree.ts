@@ -1,37 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
-import { MOODS, type Mood } from '../light/moods';
 import type { Jet } from '../physics/wind';
-import { FOOT_KEYS, KEYS } from '../play/controls';
+import { KEYS } from '../play/controls';
 import { curve } from '../play/rail';
 import { COURT_AT } from '../world/academy';
-import { beside, closeUp, over, talk, type Face } from './film';
+import { beside, closeUp, over, talk } from './film';
 import type { Hint, Scene } from './runner';
-import { Site } from './sets';
+import { attend, c, HIGH_MOODS, kaelFace, NORTH, onCourt, patrol, SPOT, STANDS, together, TOUCH, vaelFace } from './aether';
+import { a3_armory } from './armoryScene';
+import { trial } from './trialScene';
 import type { Stage } from './stage';
 
-/** Light of the high places: a low sun, thin blue air, and a sea of cloud that lights everyone from below. */
-export const HIGH_MOODS = {
-  /** Inside the cloud: grey, close and cold. */
-  murk: { height: 13, haze: 3, cover: 0.9, low: 1.7, veil: 0.8, storm: 0.12, mist: 0.006, swell: 0.7, key: -0.35 },
-  /** Out of it: the first morning above the world. */
-  above: { ...MOODS.academy_gold, height: 11, haze: 2.6, cover: 0.3, low: 1.3, veil: 0.04, mist: 0.00009, key: 0 },
-  /** Noon on the court. */
-  court: { ...MOODS.academy_gold, height: 32, haze: 2.2, cover: 0.34, low: 1.05, veil: 0.06, mist: 0.0001, key: 0.1 },
-} satisfies Record<string, Mood>;
-
-/** The amphitheatre's floor: z runs out to the edge that faces the rings, x to the east. */
-const FLOOR = new Site(COURT_AT, 0);
-const c = (x: number, y: number, z: number) => FLOOR.at(x, y, z);
-const NORTH = Math.PI;
 /** The middle of an open part of the great rings, on the way in. */
 const RINGS = new THREE.Vector3(1530, 1770, -1900);
 const EYE = new THREE.Vector3(1648, 1712, -1880);
-/** Where Vael comes down. */
-const TOUCH = c(0, 0, 19);
-/** Vael's middle is this high when standing. */
-const STANDS = 1.45;
-
 /** The climb: from under the cloud to where its top lies open to the sun, a kilometre before the rings. */
 const START = new THREE.Vector3(1694, 950, -75), TOP = new THREE.Vector3(1650, 1470, -930);
 /** Warm air that pours up through the clouds. */
@@ -163,49 +145,6 @@ const a3_ascent: Scene<Stage> = {
   ],
 };
 
-/** Where everyone stands to talk. Kael faces north, Soren and Astrid south. */
-const SPOT = { kael: c(0, 0, 5.7), soren: c(0.75, 0, 3), astrid: c(-1.45, 0, 2.75), vael: c(2.5, 0, 9.9) };
-const kaelFace = (w: Stage): Face => ({ face: w.hero.figure.object.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.09, -0.06)), heading: w.hero.heading });
-const vaelFace = (w: Stage): Face => ({ face: w.parts.vael.object.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()), heading: w.chick.heading });
-
-const onCourt = (w: Stage) => {
-  w.clear('world');
-  w.egg.visible = false;
-  w.glow = undefined;
-  // Three people whose faces fill the picture leave less for scales
-  w.crowded();
-  w.set(HIGH_MOODS.court, 1.55, 'title');
-  audio.stage = 'scout';
-  const { astrid, soren } = w.troupe;
-  soren.put(SPOT.soren, 0.1, 'listen');
-  astrid.put(SPOT.astrid, 0.35, 'idle');
-  w.troupe.stable(0, c(-7.6, 0, -3.6), 0.5);
-  w.troupe.stable(1, c(15, 0, -13), -0.7);
-  w.troupe.wings[2]!.launch(new THREE.Vector3(1420, 1790, -2000), 1.2);
-};
-/** Kael before Soren, with Vael looking over the shoulder. */
-const together = (w: Stage) => {
-  w.hero.put(SPOT.kael, NORTH);
-  w.hero.still = 'idle';
-  w.chick.put(SPOT.vael, NORTH + 0.12, 1);
-};
-/** One rides rounds before the rings, for whoever looks up. */
-const patrol = (w: Stage, time: number) => {
-  const a = time * 0.16;
-  w.troupe.courses[2] = { to: new THREE.Vector3(1530 + Math.sin(a) * 170, 1770 + Math.sin(a * 2.3) * 25, -2010 + Math.cos(a) * 80), pace: 27 };
-};
-/** Everyone looks at whoever speaks, and the speaker at whom it concerns. */
-const attend = (w: Stage) => {
-  const { astrid, soren, kael, mounts } = w.troupe, { line } = w.hud, who = line?.slice(line.lastIndexOf('_') + 1), mine = kaelFace(w).face;
-  const talking = who === 'astrid' ? astrid.face : who === 'kael' ? mine : soren.face;
-  astrid.gaze.at = who === 'astrid' ? mine : talking;
-  soren.gaze.at = who === 'soren' ? mine : talking;
-  kael.at = who === 'kael' ? astrid.face : talking;
-  w.chick.watch = who === 'kael' ? mine : talking;
-  mounts[0]!.watch = vaelFace(w).face;
-  mounts[1]!.watch = talking;
-};
-
 const a3_welcome: Scene<Stage> = {
   place: 'hud.altitude_academy', objective: 'story.objectives.a3_welcome', next: 'a3_trials',
   begin(w) {
@@ -261,7 +200,7 @@ const a3_welcome: Scene<Stage> = {
         soren.gaze.at = v;
         if (t > 1.6 && t < 1.8) w.chick.goal = SPOT.vael.clone().add(new THREE.Vector3(-0.15, 0, -1.25));
         w.chick.watch = soren.face;
-        if (t > 1.2 && !soren.goal && soren.at.distanceTo(c(2.2, 0, 4.75)) > 0.2) soren.goal = { to: c(2.2, 0, 4.75), facing: 0.1 };
+        if (t > 1.2 && !soren.goal && soren.at.distanceTo(c(2.25, 0, 5.3)) > 0.2) soren.goal = { to: c(2.25, 0, 5.3), facing: 0.1 };
         const second = w.hud.line?.includes('06') || t > 5;
         w.chick.wants.crouch = second ? 0.45 : 0.1;
         w.chick.wants.tilt = second ? 0.35 : 0;
@@ -287,5 +226,24 @@ const a3_welcome: Scene<Stage> = {
   end: (w) => { w.hero.still = undefined; w.director.drop(); },
 };
 
-export const ACT_THREE: Readonly<Record<string, Scene<Stage>>> = { a3_ascent, a3_welcome };
-void FOOT_KEYS;
+const a3_trials: Scene<Stage> = {
+  place: 'hud.altitude_academy', objective: 'story.objectives.a3_trials', next: 'a3_armory',
+  begin(w) {
+    onCourt(w);
+    together(w);
+  },
+  steps: [
+    talk(['dialogue.a3_trials.01_soren', 'dialogue.a3_trials.02_soren'], {
+      '01': () => ({ from: (t: number) => c(5.6 - t * 0.12, 2.3 + t * 0.05, -4.2), at: c(0.6, 2.9, 9), fov: 48, hand: 0.5 }),
+      '02': (w) => closeUp(w.troupe.soren, 0.5),
+    }, { update: (w) => { attend(w); patrol(w, w.time); } }),
+    { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.4); }, until: (w) => w.dim >= 1 },
+    trial('rings', { gate: [5, 'dialogue.a3_trials.03_cadet'] }),
+    trial('dive', { gate: [8, 'dialogue.a3_trials.04_soren'] }),
+    trial('thermal'),
+    trial('catch', { end: ['dialogue.a3_trials.05_soren'] }),
+  ],
+  end: (w) => { w.trial.clear(); w.director.drop(); },
+};
+
+export const ACT_THREE: Readonly<Record<string, Scene<Stage>>> = { a3_ascent, a3_welcome, a3_trials, a3_armory };

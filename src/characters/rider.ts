@@ -93,6 +93,12 @@ export class Rider implements WorldPart {
   private readonly nod = new Spring(8, 0.9);
   private speed = 0;
   private fresh = true;
+  private loose = false;
+  private shade?: THREE.Object3D;
+  private settling = 0;
+  private settles = 1;
+  private readonly from = new THREE.Vector3();
+  private readonly fromTurn = new THREE.Quaternion();
 
   /** who: anyone whose model has the ride clips. gear: what hangs on the dragon, and the saddle at least. */
   static async load(dragon: Dragon, who = 'kael', gear: readonly Gear[] = Object.keys(GEAR) as Gear[]): Promise<Rider | undefined> {
@@ -117,7 +123,7 @@ export class Rider implements WorldPart {
         node.castShadow = false;
       });
       if (kind === 'saddle') {
-        const shade = model.getObjectByName(`${file}_LOD1`)!.clone();
+        const shade = this.shade = model.getObjectByName(`${file}_LOD1`)!.clone();
         shade.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; });
         model.getObjectByName(`${file}_LOD1`)!.parent!.add(shade);
       }
@@ -144,6 +150,49 @@ export class Rider implements WorldPart {
     for (const [kind, on] of Object.entries(choice) as [Gear, boolean][]) { const model = this.gear.get(kind); if (model) model[0]!.parent!.visible = on; }
   }
 
+  /** Out of the saddle and into the open air, standing where they sat. Until regain(), whoever let them go moves `object`. */
+  release(into: THREE.Object3D): void {
+    this.seat.updateWorldMatrix(true, false);
+    into.attach(this.object);
+    this.loose = true;
+    this.object.visible = true;
+  }
+
+  /** Back into the saddle over some seconds, from wherever they are. */
+  regain(seconds = 0.4): void {
+    if (!this.loose) return;
+    this.loose = false;
+    this.seat.updateWorldMatrix(true, false);
+    this.seat.attach(this.object);
+    this.from.copy(this.object.position);
+    this.fromTurn.copy(this.object.quaternion);
+    this.settling = this.settles = seconds;
+    this.object.scale.setScalar(1);
+    if (seconds === 0) { this.object.position.set(0, 0, 0); this.object.quaternion.identity(); }
+    this.fresh = true;
+  }
+
+  /** While loose: one of the model's own clips. */
+  play(clip: string, fade: number, rate = 1): void {
+    this.kael.play(clip, { fade, rate });
+  }
+
+  playing(clip: string): boolean {
+    return this.kael.playing === clip;
+  }
+
+  step(dt: number): void {
+    this.kael.step(dt);
+  }
+
+  /** Kael is elsewhere, but the gear stays on Vael. */
+  set seated(on: boolean) {
+    this.object.visible = on;
+  }
+
+  /** Ride without the saddle, before there is one. */
+  bare = false;
+
   /** Turn a bone about Kael's own axes, on top of what the clips do: x forwards, y to the left, z over to the right. */
   private bend(name: string, x: number, y: number, z: number): void {
     const bone = this.bones.get(name)!;
@@ -155,6 +204,7 @@ export class Rider implements WorldPart {
 
   /** Follow the flight, with what Dragon.fly was given, right after it. */
   fly(at: FlightAttitude, motion: FlightMotion, dt: number, spin = 0): void {
+    if (this.loose) return;
     const { kael } = this, { bank, wishRoll, wishPitch } = motion;
     if (this.fresh) {
       this.fresh = false;
@@ -176,6 +226,12 @@ export class Rider implements WorldPart {
     const tip = this.tip.toward(clamp(-gain * 0.5 + push * 4.5 - motion.flare * 7, -14, 16), dt);
     const tilt = this.tilt.toward(clamp(motion.roll * 0.035, -9, 9), dt);
     this.object.position.set(0, clamp(rise * 0.028, -0.018, 0.055), 0);
+    if (this.settling > 0) {
+      this.settling -= dt;
+      const k = THREE.MathUtils.smootherstep(1 - this.settling / this.settles, 0, 1);
+      this.object.position.lerpVectors(this.from, a.copy(this.object.position), k);
+      this.object.quaternion.copy(this.fromTurn).slerp(turn.identity(), k);
+    } else this.object.quaternion.identity();
     this.object.updateWorldMatrix(true, true);
     this.bend('spine_01', tip * 0.45, 0, -tilt * 0.5);
     this.bend('spine_03', tip * 0.55, 0, -tilt * 0.5);
@@ -200,7 +256,8 @@ export class Rider implements WorldPart {
   update(camera: THREE.Camera): void {
     this.kael.choose(camera);
     const level = pickLod(this.object.getWorldPosition(a).distanceTo(camera.position), GEAR_LOD);
-    for (const levels of this.gear.values()) levels.forEach((node, i) => { node.visible = i === level; });
+    for (const [kind, levels] of this.gear) levels.forEach((node, i) => { node.visible = i === level && !(kind === 'saddle' && this.bare); });
+    if (this.shade) this.shade.visible = !this.bare;
   }
 
   /** Where the light of the lantern on the winch comes from. */

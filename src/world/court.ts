@@ -11,7 +11,7 @@ import { rng } from './noise';
 export const COURT = { radius: 38, /** Metres of open edge, in the middle of the south side. */ gate: 20, deep: 20 };
 
 /** What a corner is made of: tint 0..1, brass 0 or 1, and how sheltered it is. */
-class Mason {
+export class Mason {
   readonly position: number[] = [];
   readonly look: number[] = [];
 
@@ -104,7 +104,7 @@ function layFloor(): THREE.BufferGeometry {
 }
 
 /** Pale worn limestone, moss in every joint, brass that many feet have polished. */
-async function stone(): Promise<THREE.Material> {
+export async function stone(): Promise<THREE.Material> {
   const [colour, relief, fine, moss] = await Promise.all(['terrain_rock_colour', 'terrain_rock_normal', 'terrain_grain', 'terrain_moss'].map(loadTexture)) as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
   const look = attribute<'vec3'>('look', 'vec3'), n = normalWorldGeometry, sharp = pow(abs(n), vec3(6)), w = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
   // Each stone was cut from another part of the quarry

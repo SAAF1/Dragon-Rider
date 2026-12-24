@@ -23,6 +23,15 @@ import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
 import { Troupe } from './troupe';
+import { Gates } from './gates';
+import { Rack } from './armoryScene';
+import type { ShopCard } from '../ui/shopCard';
+import type { TrialHud } from '../ui/trialHud';
+import type { Run } from '../play/trials';
+import type { Winnings } from './save';
+import { Leap } from '../play/leap';
+import { Grapple } from '../play/grapple';
+import { tuned } from '../play/gear';
 import { Director } from '../play/director';
 import { steer } from '../combat/mind';
 import type { Course } from '../play/wingmate';
@@ -118,6 +127,21 @@ export class Stage {
   readonly director = new Director();
   /** The people and dragons of the Aether Ring, once prepare() has fetched them. */
   troupe!: Troupe;
+  /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
+  leap?: Leap | undefined;
+  grapple?: Grapple;
+  rack!: Rack;
+  shop!: ShopCard;
+  gates!: Gates;
+  /** What the player has won. */
+  winnings!: Winnings;
+  trial!: TrialHud;
+  /** The run on a course that is under way. */
+  run?: Run | undefined;
+  /** Where a scene with parts of its own is, for tests. */
+  stageOf = '';
+  /** Keys that a scene in the air may read: fire and use. */
+  pressed?: { fire: boolean; whistled: boolean; opened: boolean };
   private fetching?: Promise<void> | undefined;
   /** Vael flies by itself along this instead of answering the player. */
   course?: Course | undefined;
@@ -133,7 +157,11 @@ export class Stage {
   async prepare(scene: string): Promise<void> {
     if (!/^a[34]_/.test(scene) || this.troupe) return;
     const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
-    this.root.add(troupe.object);
+    if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
+    [this.gates, this.rack] = await Promise.all([Gates.build(), Rack.load()]);
+    this.root.add(this.rack.object);
+    this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
+    this.root.add(troupe.object, this.gates.object);
     await renderer.compileAsync(troupe.object, camera, whole);
     troupe.clear();
     this.troupe = troupe;
@@ -228,6 +256,12 @@ export class Stage {
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = this.raid = undefined;
     this.troupe?.clear();
+    this.gates?.show([]);
+    this.trial?.clear();
+    this.shop?.clear();
+    this.rack?.show(undefined);
+    this.run = undefined;
+    this.stageOf = '';
     this.director.drop();
     this.course = undefined;
     this.dismount();
@@ -255,17 +289,24 @@ export class Stage {
   }
 
   /** Mount Vael in mid-air. */
-  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = []): void {
+  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = [], { vault = false, thermals = [] as readonly Thermal[] } = {}): void {
     const { camera, vael, effects, rider } = this.parts;
-    rider?.wear({ saddle: true });
+    const { gear } = this.winnings;
+    if (rider) {
+      rider.wear({ saddle: true, fin: gear.includes('fin'), winch: gear.includes('winch') });
+      rider.seated = true;
+    }
+    vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
     this.chick.hide();
     this.hero.away = true;
     this.skimmed = 0;
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
-    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets });
-    this.columns.show([], jets);
+    this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets, thermals, tuning: tuned(gear) });
+    if (gear.includes('winch')) this.ride.grapple = this.grapple;
+    if (vault) this.ride.leap = this.leap;
+    this.columns.show(thermals, jets);
     this.hero.position.copy(at);
   }
 
@@ -274,7 +315,7 @@ export class Stage {
   private readonly resting = steadyMotion();
 
   /** From the air onto the ground in one movement, with Kael still in the saddle. */
-  alight(at: THREE.Vector3, heading: number, age = 1): void {
+  alight(at: THREE.Vector3, heading: number, age = this.winnings.gear.length ? 2 : 1): void {
     this.parts.vael.ease(0.7);
     this.ride = undefined;
     this.parts.effects.clear();
@@ -287,12 +328,22 @@ export class Stage {
   private dismount(): void {
     this.mounted = this.hero.away = false;
     this.parts.vael.finest = 0;
+    this.leap?.end();
+    this.grapple?.release();
     if (!this.ride) return;
     this.ride = undefined;
     this.hero.away = false;
     this.parts.effects.clear();
     this.parts.vael.place(undefined, undefined, false);
     audio.flight(null);
+  }
+
+  /** Vael on the ground wears what has been bought, with Kael on foot. */
+  dress(): void {
+    const { rider } = this.parts, { gear } = this.winnings;
+    if (!rider) return;
+    rider.wear({ saddle: gear.includes('saddle'), fin: gear.includes('fin'), winch: gear.includes('winch') });
+    rider.seated = false;
   }
 
   /** Light up an arch to fly through, or none. */
@@ -492,7 +543,7 @@ export class Stage {
         steer(this.ride.state, { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z }, pace, this.alone);
       }
       this.ride.update(this.course ? this.alone : pilot ?? idlePilot(), time, dt);
-      const { x, y, z } = this.ride.state.position;
+      const { x, y, z } = this.ride.kael.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
       if (this.raid) this.battle(dt, this.raid, this.ride);
@@ -676,6 +727,7 @@ export class Stage {
     this.drakes.update(this.raid, RAID_DECKS, camera, this.time, dt);
     hero.figure.choose(camera);
     this.troupe?.draw(camera, this.time);
+    this.gates?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     let glow = this.glow;
     if (torch.visible) {
@@ -697,7 +749,7 @@ export class Stage {
 
   /** What the sharp shadows and the eye should stay with. */
   get focus(): THREE.Vector3 {
-    return this.ride ? this.parts.vael.object.position : this.hero.position;
+    return this.ride && !this.leap?.away ? this.parts.vael.object.position : this.hero.position;
   }
 
   get facing(): number {

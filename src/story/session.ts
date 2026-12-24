@@ -9,7 +9,9 @@ import { FIGHT } from './lynxFight';
 import { RAID } from './raid';
 import { LEDGE } from './places';
 import { Runner, type Scene } from './runner';
-import { saveProgress } from './save';
+import { Winnings } from './save';
+import { ShopCard } from '../ui/shopCard';
+import { TrialHud } from '../ui/trialHud';
 import type { Stage } from './stage';
 import * as THREE from 'three/webgpu';
 
@@ -35,6 +37,9 @@ export class StorySession {
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
     this.hud = stage.hud = new StoryHud(ui);
+    stage.trial = new TrialHud(ui.querySelector<HTMLElement>('.story')!);
+    stage.shop = new ShopCard(ui.querySelector<HTMLElement>('.story')!);
+    const won = stage.winnings = new Winnings(scene);
     this.act = scene.startsWith('a3') ? 'story.act_3_title' : scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
@@ -43,7 +48,7 @@ export class StorySession {
       hush: () => this.hud.hush(),
       ready: (id) => stage.ready(id),
       started: (id, { place, objective }) => {
-        saveProgress({ scene: id });
+        won.reach(id, id === FIRST_SCENE);
         this.hud.scene(place, objective);
         const opening = TITLES[id];
         if (opening) this.hud.title(this.act = opening, CARD);
@@ -51,7 +56,7 @@ export class StorySession {
       },
       checkpoint: () => this.hud.tell('hud.checkpoint'),
       finished: (next) => {
-        saveProgress({ scene: next });
+        won.reach(next);
         this.hud.title(this.act, CARD);
         this.hud.tell('hud.checkpoint');
         this.closing = CARD;
@@ -71,6 +76,14 @@ export class StorySession {
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
     stage.spitting = !!stage.ride && controls.spitting && runner.curtain < 0.6;
     feet.tool = flying ? controls.hooked : feet.tool;
+    const { ride } = stage;
+    if (ride && runner.phase === 'playing' && !stage.director.showing) {
+      if (controls.vaulted) ride.vault();
+      if (controls.whistled) ride.whistle();
+      if (controls.opened && ride.leap?.away) ride.leap.spread();
+    }
+    if (ride?.grapple) ride.grapple.wanted = controls.hooking && !stage.director.showing;
+    stage.pressed = controls;
     const asked = this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage);
     // Those who have read a line may go on
     if (feet.use && !asked) hud.next();
@@ -86,7 +99,7 @@ export class StorySession {
       this.mark.at.set(goal.x, goal.y, goal.z);
       this.marks.push(this.mark);
     }
-    const { fight, raid, flying: state } = stage;
+    const { fight, raid, } = stage, state = stage.ride?.kael ?? stage.flying;
     hud.update({
       hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
@@ -101,13 +114,14 @@ export class StorySession {
     const { stage, runner, camera } = this;
     const { hero, fight } = stage;
     const flat = ({ x, y, z }: Vec3) => ({ x, y, z });
-    const site = LEDGE.local(hero.position);
+    const site = LEDGE.local(hero.position), flown = stage.ride?.kael ?? stage.flying;
     const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
     return {
       caught: stage.caught, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
-      flight: stage.flying && { speed: stage.flying.airspeed, pitch: stage.flying.pitch, heading: stage.flying.heading, lift: hero.lift },
+      leap: stage.leap?.mode, fall: stage.leap?.away ? stage.leap.sinking : 0, run: stage.run && { next: stage.run.next, time: stage.run.time, missed: stage.run.missed, clean: stage.run.clean, done: stage.run.done }, part: stage.stageOf || undefined, gate: stage.run?.gate && { ...stage.run.gate }, course: stage.run?.course.id, drift: stage.leap?.away ? stage.leap.drift : undefined,
+      flight: flown && { speed: flown.airspeed, pitch: flown.pitch, heading: flown.heading, bank: flown.bank, lift: hero.lift },
       goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,
       wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },

@@ -17,6 +17,7 @@ import { idlePilot } from './physics/flightModel';
 import { Controls } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
+import { Leap } from './play/leap';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { FIRST_SCENE, SCENES, StorySession } from './story/session';
@@ -218,6 +219,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const title = () => {
     game?.controls.dispose();
     game?.end?.();
+    flight?.leap?.end();
     game = flight = story = weather = undefined;
     skirmish?.leave();
     effects.clear();
@@ -261,6 +263,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     const controls = listen(() => controlList(settings.invertPitch));
     const hud = flightHud(ui, settings.invertPitch), fightHud = new FightHud(ui);
     let quiet = 0, music = 'calm_flight';
+    if (rider) void Leap.load(camera, rocks, rider, scene, still.matches).then((leap) => { if (flight === session) session.leap = leap; }, console.error);
     void wild().then((s) => { if (flight === session) s.enter(session, rocks!); }, console.error);
     game = {
       controls,
@@ -280,6 +283,9 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
           }
           skirmish.guide(wishes, dt);
         }
+        if (controls.vaulted) session.vault();
+        if (controls.whistled) session.whistle();
+        if (controls.opened && session.leap?.away) session.leap.spread();
         session.update(wishes, clock, dt);
         if (skirmish?.fight) {
           if (controls.aimed) skirmish.fight.lock();
