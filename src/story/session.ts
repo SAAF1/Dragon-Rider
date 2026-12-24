@@ -5,7 +5,7 @@ import { ACT_ONE } from './actOne';
 import { ACT_TWO } from './actTwo';
 import { ACT_FOUR } from './actFour';
 import { ACT_THREE } from './actThree';
-import { written, type CopyKey } from '../core/copy';
+import type { CopyKey } from '../core/copy';
 import { FIGHT } from './lynxFight';
 import { FightHud } from '../ui/fightHud';
 import { LEDGE } from './places';
@@ -103,9 +103,9 @@ export class StorySession {
     this.pressed = controls.pressing ? this.pressed + dt : 0;
     // Tell it once, to those who have waited a while
     this.quiet = this.watching ? this.quiet + dt : 0;
-    if (this.quiet > 4 && !this.told && written('hud.hurry')) {
+    if (this.quiet > 4 && !this.told) {
       this.told = true;
-      this.hud.tell('hud.hurry');
+      this.hud.offerHurry();
     }
     let more = 0;
     while (more < dt * (HURRY - 1) - 1e-6 && this.pressed > 0.3 && this.watching && !this.done) {
@@ -159,7 +159,7 @@ export class StorySession {
       bars: stage.score,
       watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
       flying: !filmed && state && { speed: state.airspeed, height: state.position.y }, rivals: this.fightHud.seen,
-      does: flying || !stage.hero.walker.grounded || stage.hero.still ? undefined : { walk: Math.hypot(feet.x, feet.y) > 0.3, look: Math.hypot(feet.turn, feet.tilt) > 0.01 },
+      does: flying || stage.hero.mode !== 'walk' || !stage.hero.walker.grounded || stage.hero.still ? undefined : { walk: Math.hypot(feet.x, feet.y) > 0.3, look: Math.hypot(feet.turn, feet.tilt) > 0.01 },
     }, this.camera, dt);
     const seen = runner.curtain > 0.3 || stage.hero.camera.shot ? undefined : stage.raid ?? (stage.stormy && !stage.storm!.filming ? stage.storm!.skirmish : undefined);
     this.fightHud.show(seen, this.camera, dt);
