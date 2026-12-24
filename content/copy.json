@@ -330,7 +330,9 @@
     "torch": "Press {key} to swing your flare-torch and scare off the lynx pack!",
     "feed": "Walk close to Vael and press {key} to toss your fresh catch.",
     "stealth": "Use {key} to duck behind timber cover and stay out of lantern beams.",
-    "clear_ice": "[GEMINI_COPY: on foot, swing the torch to smash storm-ice, with {key}; max 80 chars]"
+    "clear_ice": "[GEMINI_COPY: on foot, swing the torch to smash storm-ice, with {key}; max 80 chars]",
+    "touch": "[GEMINI_COPY: on foot, close to Vael: lay a hand on Vael's muzzle, with {key}; max 70 chars]",
+    "strap": "[GEMINI_COPY: the saddle lies on Vael's back: pull its straps tight, with {key}; max 70 chars]"
   },
   "trials": {
     "rings_title": "Ring-Weave Slalom",

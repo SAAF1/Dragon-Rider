@@ -27,7 +27,7 @@ export const TOUCH = c(0, 0, 19);
 export const STANDS = 1.45;
 
 /** Where everyone stands to talk. Kael faces north, Soren and Astrid south. */
-export const SPOT = { kael: c(0, 0, 5.7), soren: c(0.75, 0, 3), astrid: c(-1.45, 0, 2.75), vael: c(2.5, 0, 9.9) };
+export const SPOT = { kael: c(0, 0, 5.7), soren: c(0.75, 0, 3), astrid: c(-1.45, 0, 2.75), vael: c(2.5, 0, 9.9), /** Vael a few steps closer, for a hand to reach, and Soren who watches it. */ near: c(1.2, 0, 10.4), witness: c(3.1, 0, 7.1) };
 export const kaelFace = (w: Stage): Face => ({ face: w.hero.figure.object.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.09, -0.06)), heading: w.hero.heading });
 export const vaelFace = (w: Stage): Face => ({ face: w.parts.vael.object.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()), heading: w.chick.heading });
 

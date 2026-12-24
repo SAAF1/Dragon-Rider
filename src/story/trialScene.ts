@@ -31,7 +31,8 @@ const HINTS: Record<TrialId, (w: Stage) => Hint | undefined> = {
   thermal: (w) => (w.run!.next < 3 ? hint('tutorial.thermal', [KEYS.left[0], KEYS.right[0]]) : undefined),
   catch: (w) => {
     const { mode } = w.leap!;
-    if (mode === 'no') return w.run!.next < 1 ? hint('tutorial.vault', KEYS.vault) : undefined;
+    // Caught at full speed, with the nose still down
+    if (mode === 'no') return w.run!.next < 1 ? hint('tutorial.vault', KEYS.vault) : hint('tutorial.climb', [KEYS.up[0]]);
     if (!w.run!.gate) return mode === 'called' ? undefined : hint('tutorial.whistle', FOOT_KEYS.use);
     return mode === 'fall' && w.run!.next === 1 ? hint(written('tutorial.glider_open') ? 'tutorial.glider_open' : 'hud.vault_prompt', KEYS.beat) : undefined;
   },
@@ -158,12 +159,18 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
           again = part === 'lost' ? since > 3.4 || !!w.pressed?.fire : since > 0.6 && !!w.pressed?.fire;
           leaving = again || (part === 'won' && ((since > 8.5 && !w.hud.speaking) || (since > 1.2 && !!w.pressed?.whistled)));
         }
+        // A look at the two of them, and then the sky is the player's again while the numbers stand
+        if (part === 'won' && since > 3.6 && w.course) {
+          w.course = undefined;
+          w.director.release(1.6);
+        }
         if (leaving) w.dim = Math.min(1, w.dim + dt / 0.45);
         if (again && w.dim >= 1) return line(w);
       }
       if (!leaving) w.dim = Math.max(0, w.dim - dt / 0.6);
     },
-    goal: (w) => (part === 'run' ? w.run?.gate : undefined),
+    // Once Vael has been called, the thing to look for is Vael
+    goal: (w) => (part !== 'run' ? undefined : w.run?.gate ?? (id === 'catch' && w.leap?.away ? w.ride!.state.position : undefined)),
     hint: (w) => (part === 'run' ? HINTS[id](w) : part === 'won' && since > 1 ? hint('combat.retry', KEYS.breath) : undefined),
     until: (w) => part === 'won' && leaving && !again && w.dim >= 1,
   };

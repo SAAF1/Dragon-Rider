@@ -391,3 +391,10 @@ Until these are written, the game leaves the words out (the sliders have icons, 
 | Key | Screen / Context | Max Length | Status |
 |---|---|---|---|
 | `ui.settings.quality_ultra` | Settings, "Visual Quality": the fourth and highest choice, above "Cinematic", for desktop gaming computers. It is chosen by itself on the first start there. Until then "Cinematic +" is shown | 24 | `OPEN` |
+
+### Act III, things to do between the lines (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `tutorial.touch` | `a3_welcome`: Soren has asked everyone to look at Vael, and the player walks up and lays a hand on Vael's muzzle, which makes blue static leap. Holds `{key}`. Until then only "Vael" is shown beside the key | 70 | `OPEN` |
+| `tutorial.strap` | `a3_armory`: the piece lies on Vael's back and the player pulls the straps tight. Holds `{key}`. Until then "Bolt On" is shown | 70 | `OPEN` |

@@ -373,6 +373,7 @@ export class Stage {
     vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
     this.chick.hide();
     this.hero.away = true;
+    this.mounted = false;
     this.skimmed = 0;
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
@@ -406,6 +407,16 @@ export class Stage {
     this.hero.put(at, heading);
     this.hero.away = this.mounted = true;
     this.chick.put(at, heading, age);
+  }
+
+  /** Kael climbs onto Vael, who stands where it stood. */
+  mount(): void {
+    this.hero.put(this.chick.at, this.chick.heading);
+    this.hero.away = this.mounted = true;
+    // Kael comes and goes with the saddle, so it is there even before the armory, as in the air
+    this.parts.rider?.wear({ saddle: true, fin: this.winnings.gear.includes('fin'), winch: this.winnings.gear.includes('winch') });
+    if (this.parts.rider) this.parts.rider.seated = true;
+    audio.play('hook_catch', this.chick.at, { speed: 0.7, gain: 0.6 });
   }
 
   private dismount(): void {

@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
+import { written } from '../core/copy';
 import type { Mood } from '../light/moods';
 import { PIECES, type Piece } from '../play/gear';
 import { FOOT_KEYS } from '../play/controls';
 import type { Shot } from '../play/director';
 import { armoury, TACK } from '../world/academy';
 import { attend, HIGH_MOODS, kaelFace, NORTH, onCourt, vaelFace } from './aether';
-import { closeUp, talk } from './film';
+import { talk } from './film';
 import type { Scene } from './runner';
 import type { Stage } from './stage';
 
@@ -27,7 +28,7 @@ const FITTING: Record<Piece, (t: number) => Shot> = {
   winch: () => ({ from: (t) => a(11.1 - t * 0.1, 2.3, -2.1), at: a(10.5, 1.7, 1.1), fov: 38, hand: 0.6 }),
 };
 
-let part: 'choose' | 'fit' | 'grow' = 'choose', since = 0, first = true;
+let part: 'choose' | 'fit' | 'tight' | 'grow' = 'choose', since = 0, first = true;
 const before = (w: Stage): Piece | undefined => PIECES.find((p) => Math.hypot(STANDS[p].x - w.hero.position.x, STANDS[p].z - w.hero.position.z) < 2.3);
 /** Whatever Vael wears is no longer on its stand. */
 const show = (sold: readonly Piece[]) => { TACK.taken = sold; };
@@ -60,11 +61,12 @@ export const a3_armory: Scene<Stage> = {
     audio.prepare('hook_catch', 'vael_grown_roar', 'vael_grown_joy');
   },
   steps: [
-    talk(['dialogue.a3_armory.01_soren', 'dialogue.a3_armory.02_soren'], {
+    talk(['dialogue.a3_armory.01_soren'], {
       '01': () => ({ from: (t: number) => a(5.8 - t * 0.12, 1.75, -4.8 + t * 0.16), at: a(0.8, 1.25, 1.9), fov: 46, hand: 0.5 }),
-      '02': (w) => closeUp(w.troupe.soren, -0.5, 1.7),
     }, { enter: (w) => { w.hero.still = 'idle'; }, update: mind }),
     {
+      // Soren goes on while Kael already looks round
+      say: ['dialogue.a3_armory.02_soren'],
       enter(w) {
         w.hero.still = undefined;
         w.director.release(1.4);
@@ -91,16 +93,25 @@ export const a3_armory: Scene<Stage> = {
         }
         const past = (t: number) => since >= t && since - dt < t;
         if (part === 'fit') {
+          // The piece sits, and the player pulls the straps tight
           if (past(0.9)) {
             w.dress();
             audio.play('hook_catch', chick.at, { speed: 0.8 });
           }
-          if (past(1.5)) audio.play('hook_catch', chick.at, { speed: 1.25 });
+          if (since > 1.2 && w.feet.use) {
+            part = 'tight';
+            since = 0;
+            audio.play('hook_catch', chick.at, { speed: 1.25 });
+          }
+          chick.wants.flutter = !winnings.has('fin') && !winnings.has('winch') ? 0.95 : 0;
+          return;
+        }
+        if (part === 'tight') {
           // Is it on? A shake from nose to tail
-          chick.wants.shake = since > 1.9 && since < 2.8 ? 0.55 : 0;
-          chick.wants.flutter = since < 3.2 && !w.winnings.has('fin') && !w.winnings.has('winch') ? 0.95 : 0;
-          if (past(3)) audio.vael('chirp', chick.at);
-          if (since > 4.2) {
+          chick.wants.shake = since > 0.3 && since < 1.2 ? 0.55 : 0;
+          chick.wants.flutter = since < 1.4 && !winnings.has('fin') && !winnings.has('winch') ? 0.95 : 0;
+          if (past(1.2)) audio.vael('chirp', chick.at);
+          if (since > 2) {
             part = first ? 'grow' : 'choose';
             since = 0;
             if (!first) { w.director.release(1.2); w.hero.still = undefined; }
@@ -120,9 +131,10 @@ export const a3_armory: Scene<Stage> = {
           audio.vael('roar', chick.at);
           w.hud.tell('ui.roost.evolution_tier_2');
         }
-        if (past(4.8)) w.say(['dialogue.a3_armory.03_kael']);
-        if (past(5)) w.director.show(closeUp(kaelFace(w), 0.5, 1.7));
-        if (since > 9.4 && !w.hud.speaking) {
+        // Kael says so while walking round them
+        if (since > 5.2) {
+          w.say(['dialogue.a3_armory.03_kael']);
+          chick.wants.flutter = chick.wants.gape = 0;
           part = 'choose';
           since = 0;
           w.hero.still = undefined;
@@ -131,6 +143,7 @@ export const a3_armory: Scene<Stage> = {
       },
       goal: (w) => (part !== 'choose' ? undefined : w.winnings.gear.length ? w.chick.at.clone().setY(w.chick.at.y + 2.7) : STANDS.saddle.clone().setY(STANDS.saddle.y + 2.2)),
       hint(w) {
+        if (part === 'fit' && since > 1.2) return { text: written('tutorial.strap') ? 'tutorial.strap' : 'ui.roost.fit', keys: FOOT_KEYS.use };
         if (part !== 'choose') return undefined;
         const piece = before(w);
         if (piece) return w.winnings.affords(piece) ? { text: 'ui.roost.fit', keys: FOOT_KEYS.use } : undefined;

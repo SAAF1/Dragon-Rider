@@ -75,6 +75,8 @@ function leaping(n) {
 export function follow(n) {
   if (n.phase !== 'playing') return [];
   if (n.flight && n.filmed && n.hint?.includes('KeyE')) return ['KeyE'];
+  // A film that waits for a key: a strap to pull, a leap into the air
+  if (n.filmed && !n.flight && n.hint) return Math.floor(n.clock * 4) % 2 ? ['KeyE', 'Space'].filter((k) => n.hint.includes(k)) : [];
   if (n.filmed) return [];
   if (n.leap && n.leap !== 'no') return leaping(n);
   if (n.part === 'won') return [];
