@@ -389,3 +389,7 @@ dialog.covered::backdrop { display: none; }
 .tag .done { color: var(--moss); }
 .tag .poor { margin-top: .2rem; color: #eda488; }
 .calm .coin { animation: none; }
+
+/* A tool, not a part of the game: milliseconds per picture, shown by the backquote key */
+.pace { position: fixed; right: .8rem; bottom: .6rem; z-index: 50; padding: .15rem .5rem; background: #0f1418b0; color: var(--parchment); font: 600 .85rem/1.4 ui-monospace, monospace; border-radius: 4px; pointer-events: none; }
+.pace[hidden] { display: none; }

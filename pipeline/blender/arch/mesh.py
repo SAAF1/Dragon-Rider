@@ -200,6 +200,12 @@ class Kit:
             n = np.abs(np.cross(q[1] - q[0], q[2] - q[0]))
             axis = int(np.argmax(n))
             x, y = [(1, 2), (0, 2), (0, 1)][axis]
+            if self.sheet == "house":  # seen from close by: the picture keeps its proportions, and each face lies whole within the strip
+                mx, my = q[:, x].mean(), q[:, y].mean()
+                fit = min(1.0, (v1 - v0) * 0.96 / max(np.ptp(q[:, y]) / self.metres, 1e-6))
+                at = np.clip(mid + lo * half, v0 + np.ptp(q[:, y]) / self.metres * fit * 0.55, v1 - np.ptp(q[:, y]) / self.metres * fit * 0.55)
+                uvs.append([(u0 + (w[x] - mx) / self.metres * fit, float(np.clip(at + (w[y] - my) / self.metres * fit, v0, v1))) for w in q])
+                continue
             uvs.append([(u0 + (w[x] - centre[x]) / self.metres, float(np.clip(mid + half * (lo + (w[y] - centre[y]) / max(size) * 0.8), v0, v1))) for w in q])
         self.add([tuple(v) for v in p], faces, uvs, False, moss, 0.5 + r.uniform(-0.2, 0.2) if tint is None else tint)
 

@@ -62,6 +62,7 @@ export class Leap {
   private readonly companion = idlePilot();
   private readonly want = { right: 0, ahead: 0, dive: 0 };
   private around = 0;
+  private readonly hand = { x: 0, y: 0 };
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, private readonly rider: Rider, private readonly glider: Figure,
@@ -102,7 +103,7 @@ export class Leap {
     Object.assign(s, startFlight({ x: p.x, y: p.y + 0.9, z: p.z }, h, 10));
     Object.assign(s.air, { x: dragon.air.x + dragon.wind.x - Math.cos(h) * 2.5, y: Math.max(dragon.air.y, -6) + FALL.jump, z: dragon.air.z + dragon.wind.z + Math.sin(h) * 2.5 });
     this.mode = 'fall';
-    this.seconds = this.since = this.falling = this.left = 0;
+    this.seconds = this.since = this.falling = this.left = this.hand.x = this.hand.y = 0;
     this.saved = false;
     this.around = h;
     this.lie.settle(0.2); this.lean.settle(0);
@@ -196,8 +197,12 @@ export class Leap {
     this.since += dt;
     if (this.mode === 'called' && left === undefined) return this.land();
     const steady = this.mode === 'called' ? 0 : 1;
-    want.right = pilot.roll * steady; want.ahead = pilot.pitch * -steady; want.dive += ((this.mode === 'fall' ? pilot.tuck : 0) - want.dive) * (1 - Math.exp(-4 * dt));
+    // In a fall the mouse is a hand held into the wind, which comes back by itself
+    const { hand } = this, { look } = pilot, push = (now: number, by: number) => THREE.MathUtils.clamp(now * Math.exp(-1.1 * dt) + by * 1.6, -1, 1);
+    hand.x = push(hand.x, -(look?.x ?? 0)); hand.y = push(hand.y, look?.y ?? 0);
+    want.right = THREE.MathUtils.clamp(pilot.roll + hand.x, -1, 1) * steady; want.ahead = THREE.MathUtils.clamp(pilot.pitch + hand.y, -1, 1) * -steady; want.dive += ((this.mode === 'fall' ? pilot.tuck : 0) - want.dive) * (1 - Math.exp(-4 * dt));
     if (this.mode === 'glide') {
+      this.chase!.aim.steer(pilot, s, dt, GLIDER);
       this.left += dt;
       while (this.left >= STEP) {
         this.left -= STEP;

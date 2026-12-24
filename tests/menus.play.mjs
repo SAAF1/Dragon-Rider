@@ -62,7 +62,7 @@ const seen = (page) => page.evaluate(() => {
   const volume = () => page.evaluate(() => document.activeElement.value), before = await volume();
   await press('ArrowLeft', 'ArrowLeft');
   check(Math.abs(before - (await volume()) - 0.1) < 1e-6, `left turns the music down: ${before} to ${await volume()}`);
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
   check(await heading(page) === ui.controls.title, 'and on to the controls');
   await page.focus('[data-name="air.beat"]');
   await press('Enter', 'KeyX');
