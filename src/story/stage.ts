@@ -536,7 +536,7 @@ export class Stage {
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
     const { camera, picture } = this.parts;
-    this.troupe?.update(dt, time, camera, this.hud?.line);
+    this.troupe?.update(dt, time, this.hud?.line);
     if (this.troupe && hero.mode === 'walk' && !hero.away && hero.figure.object.visible) {
       hero.figure.object.updateMatrixWorld(true);
       this.troupe.kael.update(hero.heading, dt, time);
@@ -674,6 +674,7 @@ export class Stage {
     this.porch.update(this.time);
     for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
     this.drakes.update(this.raid, RAID_DECKS, camera, this.time, dt);
+    hero.figure.choose(camera);
     this.troupe?.draw(camera, this.time);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     let glow = this.glow;

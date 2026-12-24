@@ -17,7 +17,7 @@ export const HIGH_MOODS = {
   /** Out of it: the first morning above the world. */
   above: { ...MOODS.academy_gold, height: 11, haze: 2.6, cover: 0.3, low: 1.3, veil: 0.04, mist: 0.00009, key: 0 },
   /** Noon on the court. */
-  court: { ...MOODS.academy_gold, height: 17, haze: 2.4, cover: 0.34, low: 1.05, veil: 0.06, mist: 0.0001, key: 0.1 },
+  court: { ...MOODS.academy_gold, height: 32, haze: 2.2, cover: 0.34, low: 1.05, veil: 0.06, mist: 0.0001, key: 0.1 },
 } satisfies Record<string, Mood>;
 
 /** The amphitheatre's floor: z runs out to the edge that faces the rings, x to the east. */
@@ -172,7 +172,9 @@ const onCourt = (w: Stage) => {
   w.clear('world');
   w.egg.visible = false;
   w.glow = undefined;
-  w.set(HIGH_MOODS.court, -1.25, 'title');
+  // Three people whose faces fill the picture leave less for scales
+  w.crowded();
+  w.set(HIGH_MOODS.court, 1.55, 'title');
   audio.stage = 'scout';
   const { astrid, soren } = w.troupe;
   soren.put(SPOT.soren, 0.1, 'listen');
@@ -180,6 +182,12 @@ const onCourt = (w: Stage) => {
   w.troupe.stable(0, c(-7.6, 0, -3.6), 0.5);
   w.troupe.stable(1, c(15, 0, -13), -0.7);
   w.troupe.wings[2]!.launch(new THREE.Vector3(1420, 1790, -2000), 1.2);
+};
+/** Kael before Soren, with Vael looking over the shoulder. */
+const together = (w: Stage) => {
+  w.hero.put(SPOT.kael, NORTH);
+  w.hero.still = 'idle';
+  w.chick.put(SPOT.vael, NORTH + 0.12, 1);
 };
 /** One rides rounds before the rings, for whoever looks up. */
 const patrol = (w: Stage, time: number) => {
@@ -231,42 +239,42 @@ const a3_welcome: Scene<Stage> = {
       '03': (w) => closeUp(kaelFace(w), -0.55),
       '04': (w) => closeUp(w.troupe.astrid, 0.5),
     }, {
-      from: (w) => onCourt(w),
+      from(w) {
+        onCourt(w);
+        together(w);
+      },
       enter(w) {
-        w.hero.put(SPOT.kael, NORTH);
-        w.hero.still = 'idle';
-        w.chick.put(SPOT.vael, NORTH + 0.12, 1);
+        together(w);
         attend(w);
         w.troupe.astrid.gesture('wave');
       },
       update: attend,
     }),
     talk(['dialogue.a3_welcome.05_soren', 'dialogue.a3_welcome.06_soren'], {
-      '05': (w) => over(kaelFace(w), w.troupe.soren, 1, 34),
-      '06': (w) => {
-        const v = vaelFace(w), s = w.troupe.soren.face;
-        return { from: c(5.1, 1.75, 5.1), at: v.face.clone().lerp(s, 0.4).setY(COURT_AT.y + 1.75), fov: 32, hand: 0.6 };
-      },
+      // He steps past Kael, up to the dragon
+      '05': (w) => ({ from: c(-0.75, 1.72, 7.4), at: () => w.troupe.soren.face.add(new THREE.Vector3(0, -0.12, 0)), fov: 32, lag: 4, hand: 0.7 }),
+      '06': () => ({ from: (t: number) => c(6.6 - t * 0.05, 1.75, 5.6), at: c(2.3, 1.72, 5.75), fov: 33, hand: 0.6 }),
     }, {
       update(w, dt, t) {
         attend(w);
         const { soren } = w.troupe, v = vaelFace(w).face;
         soren.gaze.at = v;
+        if (t > 1.6 && t < 1.8) w.chick.goal = SPOT.vael.clone().add(new THREE.Vector3(-0.15, 0, -1.25));
         w.chick.watch = soren.face;
         if (t > 1.2 && !soren.goal && soren.at.distanceTo(c(2.2, 0, 4.75)) > 0.2) soren.goal = { to: c(2.2, 0, 4.75), facing: 0.1 };
         const second = w.hud.line?.includes('06') || t > 5;
         w.chick.wants.crouch = second ? 0.45 : 0.1;
         w.chick.wants.tilt = second ? 0.35 : 0;
-        soren.right.to = second ? v.clone().add(new THREE.Vector3(-0.1, -0.1, -0.95)) : undefined;
+        soren.right.to = second ? v.clone().add(new THREE.Vector3(-0.05, -0.22, -0.72)) : undefined;
         if (second && Math.random() < dt * 5) w.spark(v.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.2, (Math.random() - 0.5) * 0.6)), 7, 0.8);
       },
     }),
     talk(['dialogue.a3_welcome.07_soren', 'dialogue.a3_welcome.08_soren', 'dialogue.a3_welcome.09_astrid', 'dialogue.a3_welcome.10_soren', 'dialogue.a3_welcome.11_kael'], {
-      '07': (w) => closeUp(w.troupe.soren, 0.5, 2.3),
-      '08': (w) => over(w.troupe.soren, kaelFace(w), -1, 32),
+      '07': (w) => closeUp(w.troupe.soren, 0.5, 1.8),
+      '08': (w) => closeUp(kaelFace(w), -0.45, 1.7),
       '09': (w) => closeUp(w.troupe.astrid, 0.45),
-      '10': (w) => closeUp(w.troupe.soren, 0.62, 2.1),
-      '11': () => ({ from: (t: number) => c(2.8 + t * 0.12, 1.25, 1.2), at: c(0.3, 2.5, 6), fov: 44, hand: 0.6 }),
+      '10': (w) => closeUp(w.troupe.soren, 0.62),
+      '11': () => ({ from: (t: number) => c(-0.5 + t * 0.1, 1.15, 2.6), at: c(1.15, 1.95, 7.5), fov: 42, hand: 0.6 }),
     }, {
       enter(w) {
         w.troupe.soren.right.to = undefined;

@@ -263,7 +263,7 @@ export class Hero {
     const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
       : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
         : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
-    figure.show({ act, pace, armed: this.armed, swings: this.swings }, dt, this.view);
+    figure.show({ act, pace, armed: this.armed, swings: this.swings }, dt);
 
     const { object: body } = figure;
     glider.visible = !!this.flight;

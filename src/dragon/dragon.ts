@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { loadAsset, pickLod } from '../world/assets';
+import { inView, loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
 import { hideMaterial, membraneMaterial } from './hide';
@@ -50,6 +50,8 @@ export class Dragon implements WorldPart {
   private readonly tips: { vertex: number; at: THREE.Vector3 }[];
   private placement?: Placement;
   private moving = false;
+  private standing = false;
+  private shade?: THREE.Object3D;
   private body?: FlyingBody;
   /** How grown the dragon on the ground was last drawn. */
   private age = -1;
@@ -104,6 +106,7 @@ export class Dragon implements WorldPart {
     const stand = this.levels[2]!.clone();
     stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     this.levels[2]!.parent!.add(stand);
+    if (hero) this.sharp();
     let widest: THREE.SkinnedMesh | undefined, span = 0;
     this.levels[2]!.traverse((node) => {
       if (!(node instanceof THREE.SkinnedMesh)) return;
@@ -128,8 +131,7 @@ export class Dragon implements WorldPart {
       node.frustumCulled = false; // its bounds do not follow the wings
       // Nobody would miss the shadow of an eye
       node.receiveShadow = true;
-      node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
-      if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      node.castShadow = !node.layers.isEnabled(0) && !(node.material as THREE.Material).name.endsWith('_eye'); // only the stand-ins cast
       const source = node.material as THREE.MeshStandardMaterial;
       const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
       if (!make) return;
@@ -140,11 +142,17 @@ export class Dragon implements WorldPart {
 
   /** Cast a sharp shadow from now on, for a dragon that stands next to people. */
   sharp(): void {
-    this.levels[1]!.traverse((node) => {
-      if (!(node instanceof THREE.SkinnedMesh) || (node.material as THREE.Material).name.endsWith('_eye')) return;
+    if (this.shade) return;
+    // The middle level is fine enough for a shadow
+    this.shade = this.levels[1]!.clone();
+    this.shade.visible = true;
+    this.shade.traverse((node) => {
+      node.visible = !(node instanceof THREE.Mesh && (node.material as THREE.Material).name.endsWith('_eye'));
       node.castShadow = true;
-      node.layers.enable(HERO_LAYER);
+      node.frustumCulled = false;
+      node.layers.set(HERO_LAYER);
     });
+    this.levels[1]!.parent!.add(this.shade);
   }
 
   /** Hand gear and effects their attachment point, for example 'socket_saddle'. */
@@ -201,6 +209,7 @@ export class Dragon implements WorldPart {
   place(camera: THREE.Camera | undefined, placement: Placement | undefined, moving: boolean): void {
     this.placement = placement;
     this.body = undefined;
+    this.standing = false;
     this.moving = moving;
     this.object.visible = !!placement;
     if (!placement || !camera) return;
@@ -255,7 +264,7 @@ export class Dragon implements WorldPart {
   stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number, dt = 0): void {
     if (this.placement || this.body || !this.object.visible) {
       this.place(undefined, undefined, true);
-      this.object.visible = true;
+      this.object.visible = this.standing = true;
       this.age = -1;
       this.storm.value = 0;
       this.levels.forEach((node, i) => { node.visible = i === this.finest; });
@@ -269,7 +278,7 @@ export class Dragon implements WorldPart {
   }
 
   update(camera: THREE.Camera, time: number): void {
-    if (this.body) this.chooseLevel(camera);
+    if (this.body || this.standing) this.chooseLevel(camera);
     if (!this.placement) return;
     const beat = this.moving ? time * BEATS_PER_SECOND : this.placement.beat;
     this.pose(flightPose({ beat, effort: this.placement.effort, time }));
@@ -287,6 +296,7 @@ export class Dragon implements WorldPart {
 
   private chooseLevel(camera: THREE.Camera): void {
     const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x / (this.finest ? 0.8 : 1), LOD_AT));
-    this.levels.forEach((node, i) => { node.visible = i === level; });
+    const shown = inView(camera, this.object.position, 11 * this.object.scale.x);
+    this.levels.forEach((node, i) => { node.visible = shown && i === level; });
   }
 }

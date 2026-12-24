@@ -64,15 +64,17 @@ export class Troupe {
   }
 
   /** line: the key of the line being spoken. */
-  update(dt: number, time: number, camera: THREE.Camera, line: string | undefined): void {
+  update(dt: number, time: number, line: string | undefined): void {
     this.astrid.speaking = !!line?.endsWith('_astrid');
     this.soren.speaking = !!line?.endsWith('_soren');
-    for (const actor of this.actors) actor.update(dt, time, camera);
+    for (const actor of this.actors) actor.update(dt, time);
     for (const mount of this.mounts) mount.update(dt, time);
     this.wings.forEach((wing, i) => wing.update(this.courses[i], dt, time));
   }
 
   draw(camera: THREE.Camera, time: number): void {
+    for (const { figure } of this.actors) if (figure.object.visible) figure.choose(camera);
+    this.mounts.forEach((mount, i) => { if (!mount.shown) return; this.wings[i]!.dragon.update(camera, time); this.wings[i]!.rider?.update(camera); });
     for (const wing of this.wings) wing.draw(camera, time);
   }
 }

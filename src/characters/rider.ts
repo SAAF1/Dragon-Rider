@@ -114,9 +114,13 @@ export class Rider implements WorldPart {
         if (!(node instanceof THREE.Mesh)) return;
         node.receiveShadow = true;
         // The other pieces lie close against Vael, whose own shadow covers theirs
-        node.castShadow = kind === 'saddle' && node.name.endsWith('LOD0');
-        node.layers.enable(HERO_LAYER);
+        node.castShadow = false;
       });
+      if (kind === 'saddle') {
+        const shade = model.getObjectByName(`${file}_LOD1`)!.clone();
+        shade.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; });
+        model.getObjectByName(`${file}_LOD1`)!.parent!.add(shade);
+      }
       this.gear.set(kind, [0, 1].map((level) => model.getObjectByName(`${file}_LOD${level}`)!));
       model.name = kind;
     });

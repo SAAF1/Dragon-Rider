@@ -18,7 +18,12 @@ export class Person {
     return this.figure.socket(name) ?? this.figure.object;
   }
 
-  show({ act, pace, armed, swings }: Showing, dt: number, camera: THREE.Camera): void {
+  /** Level of detail, once the camera stands where the picture is taken from. */
+  choose(camera: THREE.Camera): void {
+    this.figure.choose(camera);
+  }
+
+  show({ act, pace, armed, swings }: Showing, dt: number): void {
     const { figure } = this;
     // Walking keeps its rate in step with the ground on every call; everything else starts once
     const id = act === 'swing' ? `swing${swings}` : act === 'idle' ? `idle${armed}` : act;
@@ -39,7 +44,7 @@ export class Person {
       }
     }
     this.act = id;
-    figure.update(dt, camera);
+    figure.step(dt);
   }
 }
 

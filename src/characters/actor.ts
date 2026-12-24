@@ -144,7 +144,7 @@ export class Actor {
     this.once = this.figure.clips[clip]!.seconds;
   }
 
-  update(dt: number, time: number, camera: THREE.Camera): void {
+  update(dt: number, time: number): void {
     const { figure, at, goal: way } = this;
     if (!figure.object.visible) return;
     this.once -= dt;
@@ -189,6 +189,5 @@ export class Actor {
     this.gaze.update(this.heading, dt, time);
     this.right.update(dt);
     this.left.update(dt);
-    figure.choose(camera);
   }
 }

@@ -27,7 +27,7 @@ class Mason {
   /** A stone between two radii and two angles, its top at height top, with worn edges. seen: of a floor only the tops show, of a wall only the outside. */
   wedge(r0: number, r1: number, a0: number, a1: number, top: number, thick: number, tint: number, brass = 0, joint = 0.022, seen: 'all' | 'floor' | 'wall' = 'all'): void {
     const at = (r: number, a: number, y: number) => new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-    const parts = Math.max(1, Math.round((a1 - a0) / 0.12)), worn = brass ? 0.012 : 0.045;
+    const parts = Math.max(1, Math.round((a1 - a0) / 0.12)), worn = brass ? 0.012 : seen === 'floor' ? 0.024 : 0.045;
     const [ro, ri] = [r1 - joint, r0 + joint], gap = joint / Math.max((r0 + r1) / 2, 0.5), rim = worn / Math.max((r0 + r1) / 2, 0.5);
     const [from, to] = [a0 + gap, a1 - gap];
     for (let i = 0; i < parts; i++) {
@@ -85,7 +85,7 @@ function layFloor(): THREE.BufferGeometry {
   ringAt(-3.3, 0, 4.7); ringAt(3.3, 0, 4.7); ringAt(0, 0, 3.9);
   // The wall below, course by course, each a hand's breadth further out
   for (let c = 0, y = -0.28; y > -deep; c++) {
-    const tall = c ? 1.35 + random() * 0.5 : 0.62, out = radius + 0.55 - (c ? 0.32 : 0) + c * 0.05, n = c ? 78 : 60, turn = random();
+    const tall = c ? 1.6 + random() * 0.6 : 0.62, out = radius + 0.55 - (c ? 0.32 : 0) + c * 0.05, n = c ? 52 : 60, turn = random();
     for (let i = 0; i < n; i++) m.wedge(out - 1.3, out + (random() - 0.5) * 0.07, turn + (i / n) * TAU, turn + ((i + 1) / n) * TAU, y + (c ? 0 : 0.3), tall, 0.42 + random() * 0.26, 0, 0.018, 'wall');
     y -= tall - (c ? 0 : 0.3);
   }
@@ -111,19 +111,19 @@ async function stone(): Promise<THREE.Material> {
   const shift = look.x.mul(vec2(37, 53)), p = positionWorld, crossed = fract(look.x.mul(91)).greaterThan(0.5);
   const top = crossed.select(p.zx, p.xz) as unknown as THREE.Node<'vec2'>;
   const lay = (map: THREE.Texture, metres: number) => texture(map, p.zy.div(metres).add(shift)).mul(w.x).add(texture(map, top.div(metres).add(shift)).mul(w.y)).add(texture(map, p.xy.div(metres).add(shift)).mul(w.z));
-  const broad = lay(colour, 5.5).rgb, lean = lay(relief, 5.5).xy.mul(2).sub(1), grain = lay(fine, 1.4);
+  const broad = lay(colour, 11).rgb, lean = lay(relief, 11).xy.mul(2).sub(1), grain = lay(fine, 1.4);
   const grey = broad.dot(vec3(0.2126, 0.7152, 0.0722)), wide = mx_noise_float(p.mul(0.21)), mid = mx_noise_float(p.mul(1.7));
   // The middle of the court has been walked pale and smooth
   const trodden = smoothstep(0.2, -0.5, wide).mul(smoothstep(0.7, 0.98, n.y));
-  const pale = mix(vec3(grey), broad, 0.55).mul(vec3(2.35, 2.2, 1.95)).mul(look.x.mul(0.9).add(0.55)).mul(grain.b.mul(0.55).add(0.7)).mul(trodden.mul(0.22).add(0.95));
+  const pale = mix(mix(vec3(grey), broad, 0.5), vec3(0.17, 0.165, 0.155), 0.62).mul(vec3(2.35, 2.2, 1.95)).mul(look.x.mul(0.9).add(0.55)).mul(grain.b.mul(0.55).add(0.7)).mul(trodden.mul(0.22).add(0.95));
   const green = smoothstep(0.52, 0.8, look.z.oneMinus().mul(0.85).add(wide.mul(0.45)).add(mid.mul(0.2)).add(0.1).add(grain.b.sub(0.5).mul(0.4))).mul(look.y.oneMinus());
   const wet = AIR.soaked(n.y as THREE.Node<'float'>, look.z as unknown as THREE.Node<'float'>).toVar();
   const material = new THREE.MeshStandardNodeMaterial();
   const rubbed = smoothstep(-0.2, 0.5, mid.add(grain.b.sub(0.5)));
-  const brass = mix(vec3(0.2, 0.17, 0.1), vec3(0.78, 0.55, 0.24), rubbed);
+  const brass = mix(vec3(0.24, 0.17, 0.07), vec3(0.95, 0.58, 0.16), rubbed);
   const mossy = texture(moss, p.xz.div(1.1)).rgb.mul(vec3(0.62, 0.68, 0.42));
   material.colorNode = mix(mix(pale, mossy, green.mul(0.9)), brass, look.y).mul(look.z.mul(0.5).add(0.5)).mul(wet.mul(0.42).oneMinus());
-  material.metalnessNode = look.y.mul(rubbed.mul(0.5).add(0.5));
+  material.metalnessNode = look.y.mul(0.45);
   material.roughnessNode = mix(mix(float(0.93).sub(grain.b.mul(0.2)).sub(trodden.mul(0.12)), float(0.97), green), float(0.55).sub(rubbed.mul(0.22)), look.y).mul(wet.mul(0.55).oneMinus());
   material.aoNode = look.z;
   // Relief fades where it would only flicker
