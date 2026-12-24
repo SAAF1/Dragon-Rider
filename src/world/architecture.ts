@@ -4,6 +4,7 @@ import {
   attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
   positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3,
 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
 import { SWELL } from '../rendering/sea';
@@ -513,11 +514,9 @@ export function fireMaterial(options: { low: number; high: number; blue: number;
   const ends = smoothstep(0, 0.05, h).mul(smoothstep(1, 0.35, h));
   const shape = mix(tongues.mul(body), strands.mul(0.9).add(0.16).mul(body), twist).mul(ends);
   const hot = mix(color(high), color(low), smoothstep(0.05, 0.75, shape));
-  const material = new THREE.MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-  });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const tint = mix(hot, color(blue), smoothstep(0.35, 0.75, h).mul(1 - twist));
-  material.colorNode = tint.mul(shape).mul(2.4);
+  shines(material, tint.mul(shape).mul(2.4) as unknown as THREE.Node<'vec3'>);
   return material;
 }
 

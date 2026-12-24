@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float, mix, mx_noise_float, smoothstep, uv, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { swatch } from '../rendering/looks';
 import { AIR } from '../light/worldField';
 import { rng } from '../world/noise';
@@ -73,10 +74,9 @@ export function buildNest(site: Site, at: { x: number; z: number }, radius: numb
 
 /** A ring of light to fly through, 1 m in radius until it is stretched, facing +z. */
 export function gateRing(): THREE.Mesh {
-  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const u = uv(), run = mx_noise_float(vec3(u.x.mul(24).sub(AIR.time.mul(0.7)), u.y.mul(3), AIR.time.mul(0.3))).mul(0.5).add(0.55);
-  material.colorNode = mix(vec3(0.15, 1, 0.85), vec3(1, 0.85, 0.5), run);
-  material.opacityNode = smoothstep(0, 0.5, u.y).mul(smoothstep(0, 0.5, float(1).sub(u.y))).mul(run).mul(0.7);
+  shines(material, mix(vec3(0.15, 1, 0.85), vec3(1, 0.85, 0.5), run).mul(smoothstep(0, 0.5, u.y)).mul(smoothstep(0, 0.5, float(1).sub(u.y))).mul(run).mul(0.7));
   // Thin bands, seen from the front and from the side
   const flat = new THREE.RingGeometry(1 - BAND, 1 + BAND, 96, 2), side = new THREE.CylinderGeometry(1, 1, 2.6, 96, 1, true).rotateX(Math.PI / 2);
   // A ring's own uv lies flat across it; this one runs round

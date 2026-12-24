@@ -584,7 +584,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3, settle: number): Promise<void> {
   atmosphere.update(camera, time, hero);
-  await atmosphere.light.ready;
+  await atmosphere.light.settled();
   for (const part of parts) part.update?.(camera, time);
   atmosphere.update(camera, time, hero); // the village has only now lit its lamps
   await renderer.compileAsync(scene, camera);
