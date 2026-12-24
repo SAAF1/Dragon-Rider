@@ -124,6 +124,8 @@ function decoded(source: THREE.Mesh): THREE.BufferGeometry {
   const p = new THREE.Vector3();
   for (let i = 0; i < packed.count; i++) p.fromBufferAttribute(packed, i).applyMatrix4(source.matrixWorld).toArray(plain, i * 3);
   geometry.setAttribute('position', new THREE.BufferAttribute(plain, 3));
+  // The box and sphere that came with the file are in packed units, and rays are tested against them first
+  geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
 }

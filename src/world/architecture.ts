@@ -174,58 +174,72 @@ function shadowOnly<T extends THREE.Object3D>(object: T): T {
 /** Pieces thinner than a pixel of the landscape's shadow map, which is about a metre. */
 const SLIGHT = new Set(['rail', 'lantern', 'bridge', 'rack', 'props', 'flagpole']);
 
+const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
+
 /**
- * All the buildings of a zone in one batch: a single draw call, in which each piece is culled and picks its level of
- * detail on its own. One simplified mesh casts the shadow of the whole group.
+ * All the buildings of a zone, one instanced mesh per model and level of detail. Each piece is culled and picks its
+ * level on its own. One simplified mesh casts the shadow of the whole group.
+ *
+ * Not a BatchedMesh: WebGPU has no multi-draw, so three.js would issue one draw call for every visible piece.
  */
 export class Buildings extends THREE.Group {
-  private readonly batch: THREE.BatchedMesh;
-  private readonly pieces: { id: number; centre: THREE.Vector3; radius: number; levels: number[]; level: number }[] = [];
+  private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number }[] = [];
+  private readonly drawn: THREE.InstancedMesh[] = [];
 
   /** switchAt: metres at which the next level starts. Pieces under a few pixels at hideAt times their size are skipped. */
   constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], private readonly hideAt = 260) {
     super();
     const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
-    const models = new Map<string, THREE.BufferGeometry[]>();
     const plan = items.map(({ piece, matrix }) => {
       // Mirrored pieces need their own copy with the faces turned round.
       const mirrored = matrix.determinant() < 0;
-      const key = piece + (mirrored ? '-' : '');
-      if (!models.has(key)) {
-        const self = { piece, matrix: mirrored ? MIRROR : new THREE.Matrix4() };
-        models.set(key, [...switchAt, 0].map((_, lod) => mergePieces(kit, [self], lod, new THREE.Vector3())));
-      }
-      return { key, matrix: mirrored ? matrix.clone().multiply(MIRROR) : matrix };
+      return { key: piece + (mirrored ? '-' : ''), piece, mirrored, matrix: mirrored ? matrix.clone().multiply(MIRROR) : matrix };
     });
-    const all = [...models.values()].flat();
-    const total = (count: (g: THREE.BufferGeometry) => number) => all.reduce((n, g) => n + count(g), 0);
-    this.batch = new THREE.BatchedMesh(items.length, total((g) => g.attributes.position!.count), total((g) => g.index!.count), kit.material);
-    this.batch.receiveShadow = true;
-    this.batch.sortObjects = false;
-    const ids = new Map([...models].map(([key, levels]) => [key, levels.map((g) => this.batch.addGeometry(g))]));
-    for (const { key, matrix } of plan) {
-      const levels = ids.get(key)!;
-      const id = this.batch.addInstance(levels.at(-1)!);
-      this.batch.setMatrixAt(id, matrix);
-      const bounds = models.get(key)![0]!.boundingSphere!.clone().applyMatrix4(matrix);
-      this.pieces.push({ id, centre: bounds.center, radius: bounds.radius, levels, level: levels.length - 1 });
+    const models = new Map<string, THREE.InstancedMesh[]>();
+    for (const { key, piece, mirrored, matrix } of plan) {
+      let model = models.get(key);
+      if (!model) {
+        const self = { piece, matrix: mirrored ? MIRROR : new THREE.Matrix4() };
+        const copies = plan.filter((p) => p.key === key).length;
+        model = [...switchAt, 0].map((_, lod) => {
+          const mesh = new THREE.InstancedMesh(mergePieces(kit, [self], lod, new THREE.Vector3()), kit.material, copies);
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false; // Culled per piece below.
+          mesh.count = 0;
+          mesh.visible = false;
+          return mesh;
+        });
+        models.set(key, model);
+        this.drawn.push(...model);
+      }
+      const bounds = model[0]!.geometry.boundingSphere!.clone().applyMatrix4(matrix);
+      this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1 });
     }
-    this.batch.computeBoundingSphere();
-    const middle = this.batch.boundingSphere!.center;
+    const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3());
     const caster = shadowOnly(new THREE.Mesh(mergePieces(kit, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
-    this.add(this.batch, caster);
-    all.forEach((g) => g.dispose());
+    this.add(...this.drawn, caster);
   }
 
   update(camera: THREE.Camera): void {
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let changed = false;
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
-      const level = distance > p.radius * this.hideAt ? -1 : pickLod(distance, this.switchAt);
-      if (level === p.level) continue;
-      if ((level < 0) !== (p.level < 0)) this.batch.setVisibleAt(p.id, level >= 0);
-      if (level >= 0) this.batch.setGeometryIdAt(p.id, p.levels[level]!);
+      const seen = distance <= p.radius * this.hideAt && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
+      const level = seen ? pickLod(distance, this.switchAt) : -1;
+      changed ||= level !== p.level;
       p.level = level;
+    }
+    if (!changed) return;
+    for (const mesh of this.drawn) mesh.count = 0;
+    for (const p of this.pieces) {
+      const mesh = p.model[p.level];
+      mesh?.setMatrixAt(mesh.count++, p.matrix);
+    }
+    for (const mesh of this.drawn) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     }
   }
 }
@@ -251,10 +265,7 @@ export class Surveyor {
   constructor(world: THREE.Object3D | null) {
     world?.traverse((o) => {
       if (!(o instanceof RockLods)) return;
-      const rock = o.solid();
-      // The box that came with the file is in packed units. Rays are tested against it first, so all would miss.
-      rock.geometry.computeBoundingBox();
-      this.rocks.push(rock);
+      this.rocks.push(o.solid());
     });
   }
 
