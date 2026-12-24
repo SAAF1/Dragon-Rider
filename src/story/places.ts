@@ -12,6 +12,11 @@ export const DECK = {
   heading: 0.5,
   /** The gap in the railing beside the crane. */
   rail: new THREE.Vector3(-1601.7, 284.6, 528.4),
+  /** Straight out through the gap, for whoever is about to jump. */
+  off: new THREE.Vector3(-1596.9, 284.6, 534.8),
+  /** Where the player starts when they are to take off: straight ahead leads through the gap. */
+  start: new THREE.Vector3(-1603.1, 283.4, 519),
+  ahead: 0.15,
   /** Where villagers work and talk, and the crane's wheel. */
   folk: [new THREE.Vector3(-1605.4, 283.4, 520.6), new THREE.Vector3(-1596.6, 283.4, 522.6)],
   wheel: new THREE.Vector3(-1604.6, 283.4, 524),

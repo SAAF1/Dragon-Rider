@@ -59,7 +59,7 @@ const a2_first_catch: Scene<Stage> = {
     w.timber = true;
     w.blowUp(WAY_HOME);
     w.shoal.begin(FISHING);
-    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
     w.hero.perch = PORCH.at(0, 1, 2);
     w.glow = undefined;
@@ -71,7 +71,7 @@ const a2_first_catch: Scene<Stage> = {
   steps: [
     {
       say: ['dialogue.a2_first_catch.01_kael', 'dialogue.a2_first_catch.02_kael'],
-      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : overWater),
+      goal: (w) => (!w.hero.walker.grounded ? overWater : w.near(DECK.rail, 3) ? DECK.off : DECK.rail),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
@@ -289,7 +289,7 @@ const a2_lanterns: Scene<Stage> = {
     w.timber = true;
     w.blowUp(WAY_HOME, false);
     w.rays.begin(RAY_WATERS);
-    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
     w.hero.perch = PORCH.at(0, 1, 2);
     w.glow = undefined;
@@ -303,7 +303,7 @@ const a2_lanterns: Scene<Stage> = {
   steps: [
     {
       say: ['dialogue.a2_lanterns.01_kael', 'dialogue.a2_lanterns.02_villager'],
-      goal: (w) => (w.hero.walker.grounded && !w.near(DECK.rail, 3) ? DECK.rail : RAY_WATERS),
+      goal: (w) => (!w.hero.walker.grounded ? RAY_WATERS : w.near(DECK.rail, 3) ? DECK.off : DECK.rail),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
