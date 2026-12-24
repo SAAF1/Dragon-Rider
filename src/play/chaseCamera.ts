@@ -38,6 +38,9 @@ export class ChaseCamera {
   interest?: { x: number; y: number; z: number } | undefined;
   /** Metres that the camera moves over to the right and half as much up, to see past the dragon's back. */
   aside = 0;
+  /** 0..1: how far it steps back, so that something huge beside the dragon looks its size. */
+  back = 0;
+  private far = 0;
   private beside = 0;
   /** 0..1: how far it has risen to see something straight ahead over the dragon's back. */
   private over = 0;
@@ -85,7 +88,8 @@ export class ChaseCamera {
     const level = Math.cos(pitch);
     back.set(-Math.sin(heading) * level, -Math.sin(pitch), -Math.cos(heading) * level);
     focus.set(at.x, at.y, at.z);
-    goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31));
+    this.far += (this.back - this.far) * follow(1.4);
+    goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31) * (1 + 0.75 * this.far));
     this.beside += (this.aside - this.beside) * follow(2.2);
     goal.x -= Math.cos(heading) * this.beside;
     goal.z += Math.sin(heading) * this.beside;

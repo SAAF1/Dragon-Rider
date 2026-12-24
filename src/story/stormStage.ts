@@ -30,6 +30,8 @@ export const STORM_STEPS: readonly Mood[] = [
   { height: 15, haze: 1.6, cover: 0.9, low: 0.98, veil: 0.85, storm: 0.82, mist: 0.00012, swell: 0.9, key: -1.1, tempest: 1 },
   { height: 12, haze: 1.2, cover: 0.97, low: 1, veil: 0.93, storm: 1, mist: 0.0001, swell: 1, key: -1.75, tempest: 1 },
 ];
+/** Where the eye goes in the battle with Ignis-Maw. */
+const REGARD = new THREE.Vector3();
 /** Metres round each beacon that it clears, and round the eye. */
 const RENT = 720, EYE_WIDE = 1500;
 /** Share of that which is clear round a dark one: room to fight, with walls of cloud about it. */
@@ -313,6 +315,8 @@ export class StormStage {
       if (tyrant && skirmish.fight!.rivals.includes(tyrant.who)) this.duel(tyrant, dt, time);
       skirmish.siphon = this.drinks || (stage.siphon && !this.shot);
       skirmish.play(stage.breathing && !this.shot, time, dt);
+      // Something so big wants room in the picture, and most of all when it is about to strike
+      if (tyrant && skirmish.fight!.target === tyrant.who) stage.ride.watch(REGARD, 0.4 + 0.6 * tyrant.regard(REGARD));
       if (skirmish.fight!.news.some((n) => n.kind === 'downed')) this.downs++;
       if (tyrant) for (const n of skirmish.fight!.news) if (n.who === tyrant.who && n.push) tyrant.shaken(n.push, n.strength ?? 0);
       this.throwAbout(dt);

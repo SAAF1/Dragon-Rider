@@ -669,7 +669,8 @@ function lightning(w: Stage, dt: number, every: number): void {
 }
 const tyrantHint = (w: Stage): Hint | undefined => {
   const { skirmish, tyrant } = act(w), { storm } = skirmish.fight!;
-  if (skirmish.notice.incoming) return GUST;
+  // Rolling cuts through its wind and under its tail as well
+  if (skirmish.notice.incoming || (tyrant!.threat > 0 && (tyrant!.move === 'gale' || tyrant!.move === 'lash'))) return GUST;
   if (storm.charge > 0.3 && tyrant!.spent) return BREATH;
   return storm.charge < 0.5 ? SIPHON : undefined;
 };

@@ -236,9 +236,10 @@ export class FlightSession {
     return this.flyer.guided;
   }
 
-  /** Keep something else in view as well. */
-  watch(at: Vec3 | undefined): void {
+  /** Keep something else in view as well. back: 0..1, how far to step back for it, for something huge. */
+  watch(at: Vec3 | undefined, back = 0): void {
     this.chase.interest = at;
+    this.chase.back = back;
   }
 
   /** Look past the dragon from so many metres to its right. */
