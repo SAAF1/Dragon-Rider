@@ -53,6 +53,7 @@ export function solidMesh(pieces: THREE.BufferGeometry[], side: THREE.Side = THR
 export async function loadGlider(): Promise<Figure> {
   const glider = await Figure.load('kael_glider');
   if (!glider) throw new Error('No model of the glider');
+  glider.detail = 0.4;
   return glider;
 }
 

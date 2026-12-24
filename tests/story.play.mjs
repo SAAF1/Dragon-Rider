@@ -6,13 +6,13 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -22,6 +22,8 @@ const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machi
 const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export { FROM, LEGS };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -336,7 +338,9 @@ const LEGS = {
 };
 const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
 
-const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+// pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+const server = await preview({ root: ROOT, build: { outDir: process.env.DIST ?? args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 
@@ -452,3 +456,4 @@ await browser.close();
 await server.close();
 console.log(problems.length ? `\nstory test failed:\n${problems.join('\n')}` : '\nstory test passed');
 process.exit(problems.length ? 1 : 0);
+}

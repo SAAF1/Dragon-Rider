@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
-import type { Dragon } from '../dragon/dragon';
+import { Dragon } from '../dragon/dragon';
 import type { Collider } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
@@ -10,6 +10,7 @@ import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
 import type { FlightEffects } from '../play/flightEffects';
+import { SUN } from '../rendering/sun';
 import { FIRES } from '../light/fires';
 import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
@@ -28,8 +29,8 @@ import { FIGHT, LynxFight } from './lynxFight';
 import { Flames } from '../combat/flames';
 import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
-import { GROTTO, LEDGE, NEST_AT, PORCH, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
-import { buildGrotto, buildLedge, buildPorch, gateRing, solidsIn, sowGrotto, sowLedge, Sparks, sunShaft, updraftColumns, type Set } from './sets';
+import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
+import { buildNest, gateRing, Sparks, sunShaft, updraftColumns, type Set } from './sets';
 
 export interface StageParts {
   scene: THREE.Scene;
@@ -99,14 +100,12 @@ export class Stage {
   private lickNew = true;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [folkA, folkB, halvard, kael, ledge, grotto, porch, glider, egg, pack, fish, shoal] = await Promise.all([
-      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), buildLedge(LEDGE), buildGrotto(GROTTO), buildPorch(PORCH), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
+    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Dragon.load('vael_hatchling'),
     ]);
     if (!kael) throw new Error('No model of Kael');
-    const solids = gatherSolids(parts.world, [...solidsIn(ledge), ...solidsIn(grotto), ...solidsIn(porch)]);
-    sowLedge(ledge, solids);
-    sowGrotto(grotto, solids);
-    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60)), egg, pack, fish, porch, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined));
+    const solids = gatherSolids(parts.world);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
   }
 
   private readonly gate = gateRing();
@@ -127,12 +126,12 @@ export class Stage {
   private constructor(
     private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[],
+    readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], young: Dragon,
   ) {
-    this.chick = new Hatchling(parts.vael);
+    this.chick = new Hatchling(parts.vael, young);
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), porch.object, shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -189,9 +188,7 @@ export class Stage {
   /** Clear the stage for a scene: nothing on it but Kael. */
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
-    this.parts.world.visible = this.ledge.object.visible = outside;
-    this.grotto.object.visible = !outside;
-    // At home in the grotto Kael puts the wings down
+    // At home in the glade Kael puts the wings down
     this.hero.glider.object.visible = outside;
     this.hero.glider.finest = 0;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
@@ -199,7 +196,6 @@ export class Stage {
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
-    this.porch.object.visible = outside;
     this.shoal.visible = this.gate.visible = false;
     this.gather();
     this.dim = this.caught = 0;
@@ -216,7 +212,7 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(3.6, 2.8, 4.6), colour: TEAL, strength: 15, size: 2 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(7.4, 1.7, 1.8), colour: TEAL, strength: 15, size: 2 };
     this.snap = true;
   }
 
@@ -337,14 +333,17 @@ export class Stage {
     this.hum.move(this.nest);
   }
 
-  /** One ray of sun through the cave's opening onto a place on the floor. */
+  /** One ray of sun through the cleft onto a place on the floor. */
   shaft(on: THREE.Vector3): void {
-    const top = GROTTO.at(-2.2, 5.6, -5);
     this.beam.visible = true;
-    this.beam.position.copy(top);
-    this.beam.lookAt(on);
-    this.beam.scale.set(1, 1, top.distanceTo(on));
-    this.glow = { at: on.clone().setY(on.y - 0.6), to: top, colour: GOLD, strength: 0.85, size: 1.7 };
+    this.shone.copy(on);
+  }
+  private readonly shone = new THREE.Vector3();
+
+  private aimShaft(): void {
+    this.beam.position.copy(this.shone).addScaledVector(SUN.direction.value, 11);
+    this.beam.lookAt(this.shone);
+    this.beam.scale.set(1, 1, 11);
   }
 
   /** Kael's open hand. */
@@ -578,11 +577,6 @@ export class Stage {
     return true;
   }
 
-  /** Out of the chasm, nobody sees the way in to the grotto any more. */
-  leaveChasm(): void {
-    this.porch.object.visible = false;
-  }
-
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */
   get routed(): number {
     return this.raid ? 2 - this.raid.left : 0;
@@ -652,8 +646,7 @@ export class Stage {
     this.drawnAt = this.time;
     atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
-    this.grotto.update(this.time);
-    this.porch.update(this.time);
+    if (this.beam.visible) this.aimShaft();
     for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     // The fight's own fires hold the light

@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, CHASM, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
+import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -14,6 +14,8 @@ const MOUNT: Hint = { text: 'hud.mount_prompt', keys: FOOT_KEYS.use };
 
 const overWater = FISHING.clone().setY(9);
 const door = PORCH.at(0, 3, 5);
+/** From the nest towards the pool. */
+const TO_WATER = GROTTO.turn + Math.PI;
 const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 
 /** Where Halvard stands to speak to the village. */
@@ -168,11 +170,11 @@ const a2_growing: Scene<Stage> = {
   begin(w) {
     w.clear('grotto');
     w.egg.visible = false;
-    w.hero.put(g(0.6, 0, 5.4), Math.PI);
-    w.chick.put(g(-0.4, 0.03, 0.8), 0, AGES[0]);
+    w.hero.put(g(0.6, 0, 5.4), TO_WATER);
+    w.chick.put(g(-0.4, 0.03, 0.8), GROTTO.turn, AGES[0]);
     // Warm afternoon through the falls
     w.shaft(g(0.2, 0, 1.6));
-    w.set(STORY_MOODS.hatched, Math.PI + 0.4, 'grotto');
+    w.set(STORY_MOODS.hatched, CLEFT, 'grotto');
     audio.stage = 'hatchling';
     audio.prepare('vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_scout_roar', 'vael_scout_joy');
   },
@@ -186,7 +188,7 @@ const a2_growing: Scene<Stage> = {
       enter(w) {
         w.chick.goal = g(0, 0.03, -1.6);
         w.hero.still = 'idle';
-        w.hero.walker.put(g(1.6, 0, 5.6), Math.PI + 0.2);
+        w.hero.walker.put(g(1.6, 0, 5.6), TO_WATER + 0.2);
         w.hero.camera.shot = { from: g(3.3, 1.7, 5.9), at: g(-0.5, 1.4, 0) };
       },
       update(w, dt, t) {
@@ -234,10 +236,10 @@ const a2_first_flight: Scene<Stage> = {
   begin(w) {
     w.clear('grotto');
     w.egg.visible = false;
-    w.hero.put(g(2.2, 0, 5.8), Math.PI + 0.3);
-    w.chick.put(g(-0.6, 0.03, -1.2), 0.25, 1);
+    w.hero.put(g(2.2, 0, 5.8), TO_WATER + 0.3);
+    w.chick.put(g(-0.6, 0.03, -1.2), GROTTO.turn + 0.25, 1);
     w.shaft(g(0.6, 0, 1.4));
-    w.set(STORY_MOODS.first_flight, Math.PI + 0.4, 'grotto');
+    w.set(STORY_MOODS.first_flight, CLEFT, 'grotto');
     audio.stage = 'scout';
     audio.prepare('calm_flight', 'wing_beat');
     w.callDrakes();
@@ -328,7 +330,6 @@ const a2_raid: Scene<Stage> = {
     },
     {
       say: ['dialogue.a2_raid.04_kael'],
-      enter: (w) => w.leaveChasm(),
       hint: (w) => (w.raid!.notice.incoming ? PARRY : w.worn < 0.2 ? SPIT : ARC),
       until: (w) => w.routed > 0,
     },
