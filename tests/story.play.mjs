@@ -253,6 +253,34 @@ const LEGS = {
     s = await watch(20, (n) => n.scene !== 'a2_lanterns', () => hold());
     check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
   },
+  // Holding the use key runs what can only be watched four times as fast, and nothing else
+  async hurry({ page, hold, watch, read, check }) {
+    const passes = async () => { // game seconds in a second of frames, or none if watching began or ended meanwhile
+      const from = await read();
+      let to = from;
+      for (let i = 0; i < 10; i++) { to = await page.evaluate(() => window.__ADVANCE__(2)); if (to.watching !== from.watching) return undefined; }
+      return to.clock - from.clock;
+    };
+    let s = await watch(5, (n) => n.phase === 'playing' && !n.watching);
+    check(!s.watching, 'Kael may walk');
+    const free = await passes();
+    await hold('KeyE');
+    await watch(0.5);
+    const same = await passes();
+    check(Math.abs(free - 1) < 0.06 && Math.abs(same - 1) < 0.06, `time runs as ever while there is something to do: ${free.toFixed(2)}, with the key held ${same?.toFixed(2)}`);
+    await hold();
+    await page.evaluate(() => window.__JUMP__(8));
+    s = await watch(10, (n) => n.watching);
+    const watched = await passes();
+    await hold('KeyE');
+    await watch(0.8);
+    const fast = await passes();
+    check(Math.abs(watched - 1) < 0.06 && Math.abs(fast - 4) < 0.15, `while Vael grows it runs at ${watched?.toFixed(2)}, with the key held at ${fast?.toFixed(2)}`);
+    await hold();
+    await watch(0.1);
+    const after = await passes();
+    check(after === undefined || Math.abs(after - 1) < 0.06, `and as ever once it is let go: ${after?.toFixed(2)}`);
+  },
   async growing({ page, hold, watch, check, picture }) {
     let s, before = 0;
     for (let n = 0; n < 4; n++) {
@@ -545,7 +573,7 @@ const STORM = { maelstrom: 1, beacon1: 1, beacon2: 1, beacon3: 1, apex: 1, ignis
 /** What has been won before a leg begins. */
 const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
 const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
-const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
+const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', hurry: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
