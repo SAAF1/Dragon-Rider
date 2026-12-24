@@ -160,6 +160,8 @@ export class Folk extends THREE.Group {
       herd.update(dt, camera);
     }
     this.hand(camera);
+    // The shadow of a bucket is not worth a draw call while faces fill the picture
+    for (const mesh of this.held.values()) mesh.castShadow = !HEED.talk;
   }
 
   private live(p: Person, dt: number, time: number): void {
