@@ -181,6 +181,8 @@ const STATIC = new THREE.Color(0.16, 0.5, 1);
 /** True in the one step that passes a moment. */
 const passes = (moment: number, t: number, dt: number) => t >= moment && t - dt < moment;
 const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
+/** What is left of the day, on the two of them. */
+const GLOW = () => ({ at: g(1.5, 1.5, 1.1), strength: 2.6 });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -353,6 +355,7 @@ const a1_hatch: Scene<Stage> = {
       // It lies down against Kael's knee as if it had always done so
       enter(w) {
         w.fishAt = undefined;
+        w.performance.film({ ...film(), light: GLOW });
         w.chick.goal = g(0.72, 0.03, 2.15);
         w.director.show({ from: (s) => g(2.0 - s * 0.04, 0.85, 0.95), at: g(0.4, 0.5, 2.5), fov: 40, hand: 0.6 });
       },
@@ -364,13 +367,13 @@ const a1_hatch: Scene<Stage> = {
       until: (w, t) => t > 3.4 && !w.chick.walking,
     },
     converse(lines('a1_hatch', 6), () => ({
-      ...film(), lamp: 0.7,
+      ...film(), light: GLOW,
       // Kael looks down at who lies there, and gives them a name
       shots: { '06': () => ({ from: (s) => g(0.95 - s * 0.02, 0.62, 0.75), at: g(0.32, 0.72, 2.6), fov: 36, hand: 0.6 }) },
     })),
     {
       // One last look at the two of them
-      enter: (w) => w.director.show({ from: (s) => g(3.1 + s * 0.1, 1.15 + s * 0.06, 0.2 - s * 0.05), at: g(0.3, 0.6, 2.4), fov: 42, hand: 0.4 }),
+      enter: (w) => w.director.show({ from: (s) => g(2.3 + s * 0.08, 0.95 + s * 0.05, 0.75 - s * 0.05), at: g(0.4, 0.62, 2.45), fov: 40, hand: 0.4 }),
       until: (_, t) => t > 3.2,
     },
   ],

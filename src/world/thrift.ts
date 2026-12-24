@@ -28,3 +28,6 @@ export const THRIFT = {
     } else if (triangles < ROOM) this.share = Math.min(1, this.share + GROWS * seconds);
   },
 };
+
+/** People talk and their faces fill the picture: what stands round them needs fewer shadows and less of the distance. Set once per picture. */
+export const FILM = { talk: false };

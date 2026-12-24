@@ -93,11 +93,19 @@ const picture = async (label, facts) => {
   const n = count++;
   if (n % workers !== mine) return;
   await pace(0, 1);
+  // Faces only move while they are drawn, so show them one picture and let them live for half a second
+  await draw(1);
+  await advance(8);
   await draw(Number(args.frames));
   await pace(0, 1e9);
   const png = await page.screenshot({ timeout: 60_000 });
   const { triangles, drawCalls } = await page.evaluate(() => window.__STORY__());
-  if (process.env.COST && triangles > Number(process.env.COST)) console.log(await page.evaluate(() => window.__COST__().slice(0, 24).map((c) => `${Math.round(c.triangles)} ${c.layers} ${c.name}`).join('\n')));
+  // COST=600000 lists what is drawn in every picture with more triangles than that, or with more than 150 draws, by the group it belongs to
+  if (process.env.COST && (triangles > Number(process.env.COST) || drawCalls > 150)) console.log(await page.evaluate(() => {
+    const groups = {};
+    for (const c of window.__COST__()) { const g = groups[c.name.split('<').slice(-2).join('<')] ??= { n: 0, triangles: 0, layers: {} }; g.n++; g.triangles += Math.round(c.triangles); g.layers[c.layers] = (g.layers[c.layers] ?? 0) + 1; }
+    return Object.entries(groups).sort((a, b) => b[1].n - a[1].n).slice(0, 26).map(([k, g]) => `${g.n} ${k} ${g.triangles} ${JSON.stringify(g.layers)}`).join('\n');
+  }));
   const file = join(out, scene, `${String(n).padStart(2, '0')}_${label}.jpg`);
   await sharp(png).jpeg({ quality: 88 }).toFile(file);
   const shot = { n, file, label, triangles, drawCalls, ...facts };

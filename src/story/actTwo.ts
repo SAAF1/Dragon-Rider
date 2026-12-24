@@ -46,7 +46,11 @@ const a2_tithe: Scene<Stage> = {
   steps: [
     converse(lines('a2_tithe', 1, 9), () => ({ from: new THREE.Vector3(-1597, 285, 516) })),
     // What Kael thinks of it is for nobody else
-    converse(lines('a2_tithe', 10), () => ({ from: new THREE.Vector3(-1597, 285, 516), opening: 'face' }), {
+    converse(lines('a2_tithe', 10), (w) => ({
+      from: new THREE.Vector3(-1597, 285, 516), opening: 'face',
+      // The eyes go after him
+      acts: { '10': () => w.performance.look('kael', () => w.people.get('halvard')!.face) },
+    }), {
       enter(w) {
         // Halvard has said what he came to say. The others stay, and go on worrying
         w.people.get('halvard')!.goal = { to: new THREE.Vector3(-1606.5, 283.4, 519.5) };

@@ -6,7 +6,7 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
-import { THRIFT } from './world/thrift';
+import { FILM, THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -495,6 +495,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
     HEED.raid = !!story && !!stage!.raid;
     HEED.talk = story ? stage!.performance.heard : undefined;
+    FILM.talk = !!HEED.talk;
     CLOSE.share = HEED.talk ? 0.35 : 1;
     CLOSE.reach.value = HEED.talk ? 55 : CLOSE_REACH;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
