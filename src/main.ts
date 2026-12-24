@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
-  const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
