@@ -9,7 +9,7 @@ import { fighter } from './fight';
 import type { Flames } from './flames';
 import { Mind, type Plan } from './mind';
 
-const { clamp, lerp } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const v = new THREE.Vector3(), w = new THREE.Vector3(), aim = new THREE.Vector3(), to = new THREE.Vector3();
 /** What Ignis-Maw does, and for how long. It never does two of the same after each other. */
 type Move = 'prowl' | 'plume' | 'charge' | 'gale' | 'spent' | 'reel' | 'run' | 'lash' | 'act';
@@ -233,9 +233,9 @@ export class Tyrant {
         p.update({ at: v.copy(p.at).add(w.set(Math.sin(since * 5) * 8, -16 + since * 9, Math.cos(since * 4) * 8)), going: going.multiplyScalar(0.7), fast: 34, grip: 16 }, time, dt);
         break;
       default:
-        // Out of breath: it wallows along ahead with its glowing side turned
+        // Out of breath: it sinks, all but hangs there on slack wings, and its glowing flank lies open
         this.mind.tell('cross', dt);
-        p.update({ at: spot(48, this.side * -20 + Math.sin(since * 1.1) * 10, 4 + Math.sin(since * 1.7) * 5), going, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
+        p.update({ at: spot(44, this.side * -14 + Math.sin(since * 1.1) * 6, 6 - 13 * smoothstep(since, 0, 1.6) + Math.sin(since * 1.7) * 3), going, face: Math.atan2(q.x - p.at.x, q.z - p.at.z) + this.side * 1.25, firm: true, fast: Math.max(speed, 40) + 60 * late, grip: 16 + 30 * late }, time, dt);
     }
     if (since < warns + lasts + (this.move === 'gale' ? (this.strokes - 1) * STROKES : 0)) return;
     this.begin(this.spent ? 'prowl' : 'spent');
@@ -331,8 +331,8 @@ export class Tyrant {
   /** Fire under the skin: it flares before a blow and while it is spent, and dies with the rage. */
   private stoke(dt: number): void {
     const { move, dragon, calm } = this, rage = 1 - calm;
-    const goal = (move === 'plume' ? 1 : move === 'charge' || move === 'gale' ? 0.8 : this.spent ? 0.62 : 0.42) * rage + 0.03 * calm;
-    this.heat += (goal - this.heat) * (1 - Math.exp(-dt * 3));
+    const goal = (move === 'plume' ? 1 : move === 'charge' || move === 'gale' ? 0.8 : this.spent ? 0.6 + 0.2 * Math.sin(this.since * 7) : 0.42) * rage + 0.03 * calm;
+    this.heat += (goal - this.heat) * (1 - Math.exp(-dt * (this.spent ? 8 : 3))); // spent, the fire comes and goes with its panting
     dragon.hearth.heat = this.heat;
     dragon.mood.calm = calm;
     dragon.mood.tired += ((this.spent ? 1 : 0) * rage - dragon.mood.tired) * (1 - Math.exp(-dt * 2));
