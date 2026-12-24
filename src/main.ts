@@ -47,7 +47,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[]; face?: string } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -472,7 +472,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture
-  const pace: { steps: number; turns: number; look?: number[] } = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
+  const pace: { steps: number; turns: number; look?: number[]; face?: string } = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
   let turn = 0;
   const counted = { triangles: 0, drawCalls: 0 };
   const draw = () => {
@@ -490,6 +490,15 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       weather.update(x, y, z, clock);
       atmosphere.follow(weather.now, weather.heading);
     }
+    // face: whose face a test wants to see large, from where the camera stands
+    const shot = { fov: camera.fov, turn: camera.quaternion.clone() }, head = pace.face && (pace.face === 'kael' ? stage?.hero.figure.object : scene.getObjectByName(pace.face))?.getObjectByName('head');
+    if (head) {
+      head.updateWorldMatrix(true, false);
+      camera.lookAt(head.getWorldPosition(target).setY(target.y + 0.07));
+      camera.fov = (Math.atan(0.17 / camera.position.distanceTo(target)) * 360) / Math.PI;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    }
     // What the villagers and gulls take notice of
     HEED.dragon = flight || (story && stage!.flying && !stage!.hero.flight) ? vael.object.position : undefined;
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
@@ -505,6 +514,11 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     THRIFT.spent(renderer.info.render.triangles, camera, Math.max(clock - drawn, 0));
     Object.assign(counted, { triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls });
     drawn = clock;
+    if (head) {
+      camera.fov = shot.fov;
+      camera.quaternion.copy(shot.turn);
+      camera.updateProjectionMatrix();
+    }
   };
   let drawn = 0;
   // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for

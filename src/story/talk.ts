@@ -2,6 +2,7 @@ import copy from '../../content/copy.json';
 import directions from '../../content/direction.json';
 import { PLACEHOLDER, type CopyKey } from '../core/copy';
 import type { Mood } from '../characters/expression';
+import { moodOf } from './moods';
 
 /**
  * Talks as data. content/copy.json says what is spoken and content/direction.json how; this file joins the two, fills in whatever
@@ -46,6 +47,8 @@ export interface Cue {
   to: string;
   look: string;
   mood: Mood;
+  /** 0 to 1: how much of the mood shows. */
+  strength: number;
   voice: Voice;
   gesture: Gesture;
   shot: ShotName;
@@ -118,7 +121,7 @@ const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0
 /** What hands and heads do by themselves with a mood. */
 const HABITS: Readonly<Record<Mood, readonly Gesture[]>> = {
   calm: ['none', 'nod', 'shrug', 'none'], warm: ['nod', 'hand_to_chest', 'none'], amused: ['shrug', 'shake_head', 'none'], awed: ['none', 'hand_to_chest'], proud: ['nod', 'hand_to_chest', 'none'],
-  afraid: ['shake_head', 'none', 'hand_to_chest'], angry: ['point', 'shake_head', 'step_in'], grieving: ['lower_head', 'none', 'hand_to_chest'], strained: ['none', 'shake_head'],
+  afraid: ['shake_head', 'none', 'hand_to_chest'], angry: ['point', 'shake_head', 'step_in'], grieving: ['lower_head', 'none', 'hand_to_chest'], strained: ['none', 'shake_head', 'none'],
 };
 
 /** Lines with all that is needed to play them. cast is who stands there; without it, whoever speaks does. */
@@ -142,7 +145,7 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const answer = who === 'vael' ? readAnswer(how.does ?? '') : undefined;
     const quiet = /^(\.\.\.|easy|shh)/i.test(text), loud = (text.match(/!/g)?.length ?? 0) > 0;
     const voice = how.voice ?? (quiet ? 'quiet' : loud ? 'call' : 'plain');
-    const mood = how.mood ?? 'calm';
+    const felt = moodOf(text, who), mood = how.mood ?? felt.mood, strength = how.mood ? 1 : felt.strength;
     const { seconds, spoken } = timing(text, voice);
     const habits = HABITS[mood], habit = habits[hash(key) % habits.length]!;
     const gesture = how.gesture ?? (!text || who === 'vael' || habit === last?.gesture ? 'none' : habit);
@@ -150,14 +153,14 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
 
     // The picture: first where everybody is, then whoever speaks, over the shoulder of whoever listens, and closer the longer it goes on
     const people = there.size > 1, asks = text.endsWith('?');
-    const hurts = (mood === 'angry' || mood === 'grieving') && there.has(to) && run > 0;
+    const hurts = (mood === 'angry' || mood === 'grieving') && there.has(to) && run > 0 && last?.on === who;
     let on = how.on ?? (hurts || (run >= 2 && run % 3 === 2 && there.has(to)) ? to : who), shot = how.shot;
     if (shot === 'vael') on = 'vael';
     if (!shot) {
       if (on === 'vael') shot = 'vael';
       else if (on !== who) shot = 'close';
       else if (!i && people) shot = 'two';
-      else if (voice === 'whisper' || mood === 'afraid' || mood === 'grieving') shot = 'face';
+      else if ((voice === 'whisper' || mood === 'afraid' || mood === 'grieving') && last?.shot !== 'face') shot = 'face';
       else if (run === 0 && there.has(to)) shot = 'over_shoulder';
       else shot = run === 1 || last?.shot === 'face' ? 'close' : 'face';
     }
@@ -169,7 +172,7 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const mentioned = named !== 'vael' && who !== 'vael' && to !== 'vael' && there.has('vael') && /\bVael\b|\b[Dd]ragon\b|\b[Bb]east\b/.test(text) && all[i + 1]?.at.who !== 'vael' && !cues.slice(-2).some((c) => c.answer);
     const reply = mentioned ? 'look' as const : asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
     cues.push({
-      key, id: short, who, text, seconds, spoken, to, mood, voice, gesture, shot, opening: !how.shot && !i, on, overlap, look: how.look ?? to,
+      key, id: short, who, text, seconds, spoken, to, mood, strength, voice, gesture, shot, opening: !how.shot && !i, on, overlap, look: how.look ?? to,
       before: how.before ?? pause,
       // Whoever was asked gets the time to answer, even without words
       after: how.after ?? (answer ? ANSWER_FOR[answer] : reply ? ANSWER_FOR[reply] : text ? 0 : 1.2), answer: answer ?? reply,

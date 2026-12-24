@@ -61,6 +61,8 @@ In the game, `src/characters/figure.ts` loads and plays them, and `src/character
 - `compress.mjs` works out how normals turn with each shape. Blender cannot do it with our own normals.
 - What a face costs: two draws more within 3.8 m (skin, eyes with teeth), a third within 3 m (the shadow under the lids) and a fourth for Soren's blind eye; one more beyond, where eyes and teeth sit in small pictures on the skin's texture. The sharp shadow of body and face together is one draw. A face out of view or beyond 15 m does not move.
 - Crowds (`src/world/herd.ts`) put the parts together again with `wholeLevel()`, and use `<name>_CROWD` of 2000 triangles from 5 m on.
+- `_FACE0` has a second UV layer, "Chart", with the features of every head in the same places. The game draws wrinkles there (`creases()` in `src/characters/skin.ts`), as deep as `Face.creases` says: forehead with the brows, between the brows, corners of the eyes, beside the mouth. A model exported before this layer existed simply has none.
+- Judge a face in motion, not only on sheets: `npm run -s talk -- --scene a2_tithe --only 03 --strip 2 --face halvard --size 400x400` films two seconds of a line, one picture every 0.1 s, large and from the camera of the shot.
 - The face replaces some paint as well: the shadow between closed lips, grey smears from the backdrop, and the lids.
 
 In the game, `src/characters/face.ts` belongs to a `Figure` and reads `figure.expression` (`src/characters/expression.ts`): mood and strength, speaking, the line with its time, what to look at, and blink. `src/characters/speech.ts` makes mouth shapes from letters. For a recorded voice, set `speaking` to its volume and leave `line` in place, so that the letters go on choosing the shapes.

@@ -125,7 +125,7 @@ export class Acting {
     const words = this.beat * (Math.sin(time * 4.7) * 1.5 + Math.sin(time * 2.9 + 1) * 1.4), breath = Math.sin(time * now.breath * Math.PI * 2);
     let nod = now.nod + words + breath * 0.4, turn = Math.sin(time * 0.61) * now.sway * 1.4 + this.beat * Math.sin(time * 1.9) * 2, tilt = now.tilt + Math.sin(time * 0.43 + 2) * now.sway * 1.1, lift = now.lift * 7, bow = now.bow + this.leaning.toward(this.lean, dt);
     if (gesture === 'nod') nod += live * 9 * Math.sin(Math.min(t / long, 1) * Math.PI * 4) ** 2;
-    if (gesture === 'shake_head') turn += live * 13 * Math.sin((t / long) * Math.PI * 5);
+    if (gesture === 'shake_head') turn += live * 7 * (1 - (0.55 * t) / long) * Math.sin((t / long) * Math.PI * 3.4); // once each way, and dying away
     if (gesture === 'lower_head') { nod += live * 19; bow += live * 8; }
     if (gesture === 'step_in') bow += live * 5;
     lift += this.shoulders.toward(gesture === 'shrug' ? live * 15 : 0, dt);

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import { Reach, type Actor } from '../characters/actor';
+import type { Mood } from '../characters/expression';
 import { Acting } from '../characters/acting';
 import type { Collider } from '../physics/collider';
 import { wrap } from '../physics/flightModel';
@@ -82,6 +83,11 @@ class VaelParty implements Party {
   get heading(): number { return this.chick.heading; }
   get face(): THREE.Vector3 { return this.chick.face(new THREE.Vector3()); }
 }
+
+/** The face of whoever listens, by the mood of the words. */
+const HEARS: Readonly<Record<Mood, readonly [Mood, number]>> = {
+  calm: ['calm', 0.5], warm: ['warm', 0.6], amused: ['amused', 0.5], awed: ['awed', 0.4], proud: ['warm', 0.4], afraid: ['strained', 0.5], angry: ['strained', 0.65], grieving: ['grieving', 0.45], strained: ['strained', 0.35],
+};
 
 /** Everybody on stage while lines are spoken: who looks where and when, what hands do, how Vael answers, and what the camera sees. */
 export class Performance {
@@ -315,7 +321,7 @@ export class Performance {
     if (!speaker) return;
     this.floor = speaker.face;
     this.eyes.set(speaker, this.place(cue.look, speaker));
-    if (speaker.acting) { speaker.acting.mood = cue.mood; speaker.acting.strength = 1; }
+    if (speaker.acting) { speaker.acting.mood = cue.mood; speaker.acting.strength = cue.strength; }
     // The others turn to whoever speaks a moment later, each in their own time
     let i = 0;
     for (const party of this.parties) {
@@ -324,10 +330,11 @@ export class Performance {
       this.turns.push({ party, at: this.t + late, to: () => speaker.face });
       if (!cue.text || !acting) continue;
       const hard = cue.mood === 'angry' || cue.mood === 'grieving';
-      acting.strength = 0.45;
-      acting.mood = hard ? 'strained' : cue.mood === 'warm' || cue.mood === 'amused' ? 'warm' : 'calm';
       // Something in the words lands: a look down or aside, a nod, and back
       const lands = this.t + cue.before + cue.spoken * (0.5 + Math.random() * 0.25), dice = Math.random();
+      // ... and only then the face answers. Whoever is spoken to feels it more
+      const count = this.seen, [mood, strength] = HEARS[cue.mood];
+      this.turns.push({ party, at: lands, to: () => speaker.face, then: () => { if (this.seen === count) { acting.mood = mood; acting.strength = strength * (spokenTo ? 1 : 0.7); } } });
       if (spokenTo && hard) this.turns.push({ party, at: lands, to: this.place('down', party) }, { party, at: lands + 1.1, to: () => speaker.face });
       else if (spokenTo && dice < 0.45) this.turns.push({ party, at: lands, to: this.eyes.get(party) ?? (() => speaker.face), then: () => acting.make('nod') });
       else if (!spokenTo && dice < 0.6) {

@@ -3,6 +3,12 @@
  *
  *   npx vite build && npm run -s talk -- --scene a2_horn [--step 2] [--every 1.8] [--only 03,04] [--size 1280x720 --quality balanced --frames 4]
  *
+ *   npx vite build && npm run -s talk -- --scene a2_tithe --only 03 --strip 2 [--after 0.5]
+ *
+ * --strip films each chosen line instead: so many seconds of it, one picture every 0.1 s of game time, cut to the face in the middle, laid
+ * out in rows of five as renders/talk/<scene>_<line>_strip.jpg. For judging motion, which no single picture shows. --face halvard makes that
+ * face fill the picture, from where the shot has its camera.
+ *
  * The defaults are for a quick look: without a GPU a large picture takes most of a minute. --workers 2 shares the work between two browsers of 5 to 7 GB each.
  * Writes renders/talk/<scene>.jpg, <scene>.json with the timing, and the single pictures.
  */
@@ -18,7 +24,7 @@ import { follow } from './pilot.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: {
   scene: { type: 'string' }, step: { type: 'string' }, every: { type: 'string', default: '1.8' }, only: { type: 'string' }, size: { type: 'string', default: '640x360' }, quality: { type: 'string', default: 'performance' }, workers: { type: 'string', default: '1' },
-  out: { type: 'string', default: 'renders/talk' }, dist: { type: 'string', default: 'dist' }, frames: { type: 'string', default: '2' }, longest: { type: 'string', default: '110' },
+  out: { type: 'string', default: 'renders/talk' }, dist: { type: 'string', default: 'dist' }, frames: { type: 'string', default: '2' }, longest: { type: 'string', default: '110' }, strip: { type: 'string' }, after: { type: 'string', default: '0' }, crop: { type: 'string', default: '1' }, offset: { type: 'string', default: '0' }, face: { type: 'string' },
 } });
 /** Where the talking begins, for scenes that open in the air. */
 const BEGINS = { a2_horn: 2 };
@@ -113,19 +119,53 @@ const picture = async (label, facts) => {
   await lay();
   console.log(Math.round(performance.now() / 1000), JSON.stringify({ ...shot, file: undefined }));
 };
+/** One picture every tenth of a second, from the beginning of the words. crop: how much of the picture's height each shows, offset: how far to the right, in its widths. */
+const strip = async (label) => {
+  const frames = Math.round(Number(args.strip) * 10) + 1, tile = 384, tall = Math.round(height * Number(args.crop)), tiles = [];
+  // The loop may only run while a picture is wanted: whatever else it draws piles up in memory
+  const show = async (n) => { await pace(0, 1); await draw(n); await pace(0, 1e9); };
+  if (args.face) await page.addStyleTag({ content: 'body *:not(canvas):not(:has(canvas)) { visibility: hidden !important }' }); // no words over the mouth
+  await page.evaluate((who) => { window.__PACE__.face = who; }, args.face);
+  await show(1);
+  for (let i = 0; i < Number(args.after) * 20; i++) { await advance(1); if (i % 4 === 0) await show(1); }
+  await show(1);
+  for (let i = 0; i < frames; i++) {
+    if (i) { await advance(2); await show(1); }
+    if (process.env.TRACE) console.log(Math.round(performance.now() / 1000), `picture ${i}`);
+    const png = await page.screenshot({ timeout: 60_000 });
+    const left = Math.max(0, Math.min(width - tall, Math.round((width - tall) / 2 + Number(args.offset) * width)));
+    const now = await page.evaluate(() => window.__STORY__());
+    const text = Buffer.from(`<svg width="${tile}" height="22"><rect width="100%" height="100%" fill="#181b1f"/><text x="6" y="16" font-family="sans-serif" font-size="13" fill="#e8dcc4">${(now.cue?.t ?? 0).toFixed(2)} s ${now.cue?.part ?? ''} ${now.cue?.mood ?? ''}</text></svg>`);
+    const x = (i % 5) * tile, y = Math.floor(i / 5) * (tile + 22);
+    tiles.push({ input: await sharp(png).extract({ left, top: Math.max(0, Math.round((height - tall) * 0.3)), width: tall, height: tall }).resize(tile, tile).toBuffer(), left: x, top: y }, { input: text, left: x, top: y + tile });
+    if (i % 5 === 4 || i === frames - 1) {
+      const file = join(out, `${scene}_${label}_strip.jpg`);
+      await sharp({ create: { width: tile * 5, height: (Math.floor(i / 5) + 1) * (tile + 22), channels: 3, background: '#0d0f11' } }).composite(tiles).jpeg({ quality: 86 }).toFile(file);
+      console.log(Math.round(performance.now() / 1000), `${i + 1} of ${frames}: ${file}`);
+    }
+  }
+  await page.evaluate(() => { delete window.__PACE__.face; });
+  await pace(0, 1e9);
+};
+const filmed = new Set();
 while (s && s.scene === scene && s.phase !== 'over' && s.clock - began < Number(args.longest)) {
   const { cue } = s, at = +(s.clock - began).toFixed(2);
   // Say so when the camera stands in rock or timber: once for each picture
   if (s.cameraClear < 0.15 && s.phase === 'playing' && at - blocked > 1) { blocked = at; console.log(`camera inside something at ${at} s, step ${s.step}, cue ${cue?.id ?? '-'}: ${s.cameraClear.toFixed(2)} m, at ${Object.values(s.eye).map((v) => v.toFixed(1))}`); }
   if (s.phase === 'playing' || s.phase === 'opening') {
-    if (cue && cue.count !== taken) {
+    if (args.strip && cue?.text && cue.part === 'line' && (!only || only.includes(cue.id)) && !filmed.has(cue.id)) {
+      filmed.add(cue.id);
+      console.log(Math.round(performance.now() / 1000), `films ${cue.id}`);
+      await strip(cue.id);
+      if (only && filmed.size === only.length) break;
+    } else if (!args.strip && cue && cue.count !== taken) {
       const now = cue.text ? cue.part === 'line' && cue.t > cue.seconds * 0.45 : cue.part === 'after' && cue.t > cue.after * 0.5;
       if (now) {
         taken = cue.count; last = s.clock;
         const { id, who, to, on, shot, mood, voice, gesture, before, seconds, after, answer, overlap } = cue;
         if (!only || only.includes(id)) await picture(id, { at, step: s.step, who, to, on, shot, mood, voice, gesture, before: +before.toFixed(2), seconds: +seconds.toFixed(2), after: +after.toFixed(2), ...(answer && { answer }), ...(overlap && { overlap }) });
       }
-    } else if (s.filmed && s.clock - last > every && (!cue || (cue.part === 'after' && cue.t > 0.5))) {
+    } else if (!args.strip && s.filmed && s.clock - last > every && (!cue || (cue.part === 'after' && cue.t > 0.5))) {
       last = s.clock;
       if (!only || only.includes('beat')) await picture('beat', { at, step: s.step });
     }
