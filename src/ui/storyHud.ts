@@ -40,6 +40,8 @@ export class StoryHud {
   private readonly charge = el('i');
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
+  /** Who says the line on screen, by the end of its key: kael. */
+  speaker?: string | undefined;
   private noticeLeft = 0;
   private cardLeft = 0;
   private hinted = '';
@@ -86,6 +88,7 @@ export class StoryHud {
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;
+    this.speaker = undefined;
     this.speech.hidden = true;
   }
 
@@ -99,6 +102,7 @@ export class StoryHud {
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
       this.speech.hidden = !next;
+      this.speaker = next?.slice(next.lastIndexOf('_') + 1);
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;

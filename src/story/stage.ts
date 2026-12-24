@@ -624,6 +624,28 @@ export class Stage {
     near.glow.value.copy(lit.colour);
   }
 
+  /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
+  cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
+    const heads = this.folk.filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const { x, y, z } = this.hero.position;
+    heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
+    if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    camera.updateMatrixWorld();
+    return heads.map(({ who, at }) => {
+      const p = at.clone().project(camera), eye = camera.position;
+      const inside = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      return { who, far: Math.hypot(at.x - x, at.y - y, at.z - z), seen: inside && this.solids.sweep(eye, at, 0.05) * eye.distanceTo(at) > eye.distanceTo(at) - 0.5 };
+    });
+  }
+
+  /** For tests: where the soles of Kael's feet are, to find out whether they slide. */
+  get soles(): number[][] {
+    return ['foot_L', 'foot_R', 'toe_L', 'toe_R'].flatMap((name) => {
+      const bone = this.hero.figure.object.getObjectByName(name);
+      return bone ? [bone.getWorldPosition(new THREE.Vector3()).toArray()] : [];
+    });
+  }
+
   /** What the sharp shadows and the eye should stay with. */
   get focus(): THREE.Vector3 {
     return this.ride ? this.parts.vael.object.position : this.hero.position;
