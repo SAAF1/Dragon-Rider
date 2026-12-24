@@ -314,7 +314,7 @@ def frame(kit, w, l, base, wall, roof, r, bays, front_door=True):
         if lod == 0:
             kit.beam((sx * (x + 0.08), -y, base + (wall - base) * 0.55), (sx * (x + 0.08), y, base + (wall - base) * 0.55), 0.12, 0.2, r)
     for sy in (-1, 1):
-        kit.beam((-x - 0.4, sy * (y + 0.1), wall), (x + 0.4, sy * (y + 0.1), wall), 0.44, 0.5, r, tint=0.6)
+        kit.beam((-x - 0.1, sy * (y + 0.1), wall), (x + 0.1, sy * (y + 0.1), wall), 0.44, 0.5, r, tint=0.6)  # no longer, or it comes out through the thatch
         for sx in (-1, 1):
             kit.post(sx * w * 0.27, sy * (y + 0.05), base, wall, 0.36, r, tint=0.58)
         kit.beam((-x, sy * y, base + 0.12), (x, sy * y, base + 0.12), 0.34, 0.3, r)
