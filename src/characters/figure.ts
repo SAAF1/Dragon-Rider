@@ -5,6 +5,9 @@ import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
 import { fur } from '../world/fur';
 import { COATS } from '../world/wildlife';
+import { calmly, type Expression } from './expression';
+import { humanEyeMaterial, lidShadeMaterial } from './eyes';
+import { Face } from './face';
 import { personMaterial } from './skin';
 
 /**
@@ -14,6 +17,7 @@ import { personMaterial } from './skin';
  *   scene.add(kael.object);                        // metres, feet at the origin, facing +z
  *   kael.play('walk');                             // blends over from whatever was playing
  *   kael.socket('hand_R')?.add(torch);             // +y runs out of the thumb side of the fist, +z along the fingers
+ *   kael.expression.mood = 'awed';                 // people only: also strength, speaking, line, look and blink
  *   kael.update(dt, camera);                       // every frame
  *
  * Clips play in place, so the game moves `object`. Feet do not slide if it moves at clips[name].speed metres per second;
@@ -48,7 +52,12 @@ export class Figure {
   readonly clips: Readonly<Record<string, ClipFacts>>;
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
+  /** What the face shows. Without a face in the model nothing happens. */
+  readonly expression: Expression = calmly();
+  readonly face?: Face;
   private readonly levels: THREE.Object3D[];
+  /** The parts of the two nearest levels that move with the face. */
+  private readonly faces: (THREE.Object3D | undefined)[];
   /** The fur that goes with each of the finer levels, for animals. */
   private readonly hair: THREE.SkinnedMesh[] = [];
   /** The finest level of detail to draw. */
@@ -82,6 +91,7 @@ export class Figure {
       this.actions.set(clip.name, action);
     }
     this.levels = [0, 1, 2].map((i) => body.getObjectByName(`${name}_LOD${i}`)).filter((o) => o !== undefined);
+    this.faces = [0, 1].map((i) => body.getObjectByName(`${name}_FACE${i}`));
     // The simplest level also stands in for the figure in the landscape's shadow map
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
@@ -93,12 +103,21 @@ export class Figure {
       node.castShadow = node.receiveShadow = true;
       if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
+      if (source.name.startsWith('face_')) {
+        const shade = source.name === 'face_shade';
+        if (!made.has(source)) made.set(source, shade ? lidShadeMaterial(source) : humanEyeMaterial(source));
+        node.material = made.get(source)!;
+        node.castShadow = false;
+        node.receiveShadow = !shade;
+        return;
+      }
       if (source.userData.metres === undefined) return; // only people carry it
       if (!made.has(source)) made.set(source, personMaterial(source));
       node.material = made.get(source)!;
     });
     const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
     if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 3 : 7)); node.parent!.add(this.hair[level]!); });
+    this.face = Face.of(body, name, this.expression);
     this.show(0);
   }
 
@@ -162,6 +181,7 @@ export class Figure {
   /** The two halves of update(), for whoever changes the pose in between. */
   step(dt: number): void {
     this.mixer.update(dt);
+    this.face?.update(dt);
   }
 
   /** Less than 1 for things that can do with a simpler model closer by. */
@@ -169,6 +189,7 @@ export class Figure {
 
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
+    if (this.face) this.face.distance = distance;
     this.show(Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)));
   }
 
@@ -176,5 +197,6 @@ export class Figure {
     const shown = Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
     this.hair.forEach((node, i) => { node.visible = i === shown; });
+    this.faces.forEach((node, i) => { if (node) node.visible = i === shown; });
   }
 }

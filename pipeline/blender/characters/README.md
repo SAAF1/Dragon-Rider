@@ -16,6 +16,8 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `photo.py` | Finds where the reference picture was taken from and lays its detail on the model |
 | `weights.py` | Skin weights measured through the inside of the body |
 | `hair.py` | Brows, lashes and stray hairs as strands, and irises, for Kael and Astrid; moist eyes for Soren and Halvard |
+| `faces.py`, `marks.py` | Cuts eyes and mouth open in a finished model, puts eyeballs, teeth and tongue in, and makes jaw, eye bones and 30 shapes. `marks.py` holds where the features of each head are, and draws the views that they are read from |
+| `face.mjs` | Sheets of a face in the game's light: `node .../face.mjs kael moods`, `speech`, `eyes`, `light`, or `shapes smile_L+cheek_L,jaw:9` |
 | `motion.py`, `kael_clips.py` | Poses from hand, foot and gaze targets; Kael's clips |
 | `people.py`, `people_clips.py` | Everybody else, on Kael's skeleton. `photo.fitted()` finds the camera of a new picture by itself |
 | `animal_clips.py` | Clips of the lynx and ram, on top of `../creatures/gaits.py` |
@@ -29,6 +31,24 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 Soren has no use for `soren_head_base` (its beard is open underneath) and Halvard's never came out of the generator. Both get their portrait laid straight onto the body sculpt's own head.
 
 In the game, `src/characters/figure.ts` loads and plays them, and `src/characters/skin.ts` holds the skin and leather shader. `src/characters/rider.ts` puts Kael and the gear on Vael.
+
+## Faces
+
+`kael.py` and `people.py` call `faces.open_up()` last, on the model kept in `.cache/characters`, so a change to a face takes no new `--model`. To work on one:
+
+```bash
+.venv/bin/python pipeline/blender/characters/marks.py soren 1530 1690        # painted, clay and side view with a grid in mm; add a middle x for a close view
+.venv/bin/python pipeline/blender/characters/faces.py soren --poses '[{},{"jaw":9},{"blink_L":1}]'   # quick sheet, under a minute; --again skips the building
+.venv/bin/python pipeline/blender/characters/people.py soren && node pipeline/blender/characters/face.mjs soren moods
+```
+
+- A shape is a rule for how far any point in space moves (`Shapes.all`), so skin, lids, lashes, brows and both levels of detail use the same ones.
+- Lids turn round the middle of the eyeball. A morph target moves in a straight line and would pass through the ball, so `blink_mid_*` puts back what is missing halfway: its share is 4b(1-b).
+- The part that moves is an object of its own, `<name>_FACE0` and `_FACE1`. Only that one carries shapes, which keeps them small.
+- `compress.mjs` works out how normals turn with each shape. Blender cannot do it with our own normals.
+- The face replaces some paint as well: the shadow between closed lips, grey smears from the backdrop, and the lids.
+
+In the game, `src/characters/face.ts` belongs to a `Figure` and reads `figure.expression` (`src/characters/expression.ts`): mood and strength, speaking, the line with its time, what to look at, and blink. `src/characters/speech.ts` makes mouth shapes from letters. For a recorded voice, set `speaking` to its volume and leave `line` in place, so that the letters go on choosing the shapes.
 
 ## Sources
 

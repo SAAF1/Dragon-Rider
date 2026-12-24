@@ -14,6 +14,7 @@ from scipy.spatial import cKDTree
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import build_dragon as build
 import common
+import faces
 import finish
 import hair
 import sculpt
@@ -307,7 +308,7 @@ def animate(only=None, looks=()):
         "hand_R": grip("R"), "hand_L": grip("L"), "back": ("spine_03", (0, 0.165, 1.29), (0, 0, 1), (0, -1, 0)), "belt": ("hips", (-0.19, 0.03, 1.0), (0, 0, 1), (0, -1, 0)),
     })
     finish.tell(rig, CLIPS)
-    common.export([rig, *(bpy.data.objects[f"kael_LOD{i}"] for i in range(3)), *sockets], "kael", animations=True)
+    common.export([rig, *faces.open_up("kael"), *(bpy.data.objects[f"kael_LOD{i}"] for i in range(3)), *sockets], "kael", animations=True)
 
 
 if __name__ == "__main__":
