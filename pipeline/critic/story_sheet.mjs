@@ -3,7 +3,7 @@
  * 'balanced'. The keys come from the legs of tests/story.play.mjs, so a scene added there is played here too; SHOTS below says when
  * to photograph it and from where. For the eye of an art director: it judges nothing itself.
  *
- *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--sheets docs/audit]
+ *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--names sneeze,split] [--sheets docs/audit]
  *
  * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
  * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
@@ -25,7 +25,7 @@ import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
+  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -236,7 +236,7 @@ async function story(leg) {
     if (!args.checks) { await pace(1); await settle(1); await pace(1e9); }
     loaded();
     const read = () => page.evaluate(() => window.__STORY__?.());
-    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).map((s) => ({ ...s }));
+    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).filter((s) => !args.names || args.names.split(',').some((n) => s.name.includes(n))).map((s) => ({ ...s }));
     const first = await read(), scene = first.scene, begun = first.clock;
     let step = -1, since = 0, looks = 0;
     /** Take every picture that is due. */

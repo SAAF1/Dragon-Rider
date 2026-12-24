@@ -103,7 +103,6 @@ const a3_ascent: Scene<Stage> = {
       say: ['dialogue.a3_ascent.04_cadet', 'dialogue.a3_ascent.05_kael'],
       enter(w) {
         w.director.release(2.6);
-        audio.mood('title', 4);
       },
       update: (w, dt, t) => escort(w, dt, t + 7),
       goal: () => EYE,

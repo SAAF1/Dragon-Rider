@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, mx_noise_float, positionGeometry, smoothstep, vec3 } from 'three/tsl';
 import { AIR } from '../light/worldField';
@@ -58,11 +59,14 @@ export class Gates {
     this.flash.fill(0);
     this.object.visible = gates.length > 0;
     this.place();
+    if (gates[0]) audio.play('gate_stone', gates[0], { delay: 0.4 });
   }
 
   /** One was flown through, or missed. */
   pass(next: number, hit: boolean): void {
     if (hit && next > 0) this.flash[next - 1] = 1;
+    const gate = this.gates[Math.max(next - 1, 0)];
+    if (gate) audio.play(hit ? 'gate_pass' : 'gate_miss', gate);
     this.next = next;
   }
 

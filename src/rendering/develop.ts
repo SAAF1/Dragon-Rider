@@ -7,6 +7,8 @@ type Vec3 = THREE.Node<'vec3'>;
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** The brightness that the eye brings the middle of a picture to, in stops: 2 ** -2.6 is a middle grey. */
 const MIDDLE = -2.35;
+/** White, to a camera that is set for lamplight. */
+const LAMPLIT = vec3(1.14, 1, 0.87);
 /** The local picture is this many times smaller than the screen. */
 const SMALL = 4;
 
@@ -175,10 +177,12 @@ export class Develop {
       const seen = vec3(mix(whole.sample(here).rgb, spilt, 0.028)).toVar();
       seen.addAssign(max(spilt.sub(seen), 0).mul(vec3(0.05, 0.016, 0.004)));
       const exposure = this.stops().toVar();
-      const neutral = mix(vec3(1), light.tone, 0.52).toVar();
+      // After sunset a film camera is set for the lamps: skin beside them stays skin, and the sky behind goes deep blue
+      const late = smoothstep(0.03, -0.06, light.sun.y).toVar();
+      const neutral = mix(mix(vec3(1), light.tone, 0.52), LAMPLIT, late).toVar();
       // In blue shade the eye, and whoever sets a film camera, lean the other way. Gold and red are left as they are: that warmth is the point of them
       const cast = this.eyeNow.sample(vec2(0.5)).yz.sub(vec2(log2(neutral.x.div(neutral.y)), log2(neutral.z.div(neutral.y)))).toVar();
-      const cold = clamp(cast.y.sub(cast.x), 0, 1.6).mul(0.62).toVar();
+      const cold = clamp(cast.y.sub(cast.x), 0, 1.6).mul(0.62).mul(late.oneMinus()).toVar();
       neutral.mulAssign(vec3(exp2(cold.negate()), 1, exp2(cold)));
       seen.divAssign(neutral.div(dot(neutral, LUMA)));
 

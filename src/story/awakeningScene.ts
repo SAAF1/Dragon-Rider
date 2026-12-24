@@ -79,7 +79,7 @@ export const a3_awakening: Scene<Stage> = {
   place: 'hud.altitude_academy', objective: 'story.objectives.a3_awakening', next: 'a4_maelstrom',
   begin(w) {
     inStorm(w);
-    audio.prepare('thunder', 'tempest', 'vael_grown_roar', 'vael_grown_worry', 'last_fight', 'egg_crack');
+    audio.prepare('thunder', 'thunder_far', 'storm_bolt', 'tempest', 'static', 'ice_groan', 'ice_shatter', 'vael_grown_roar', 'vael_grown_worry', 'last_fight', 'awakening');
   },
   failed: () => lost,
   update(w, dt) {
@@ -108,7 +108,7 @@ export const a3_awakening: Scene<Stage> = {
         const past = (at: number) => t >= at && t - dt < at;
         if (past(0.9)) {
           w.lightning.strike(RING.clone().add(v(-120, 640, -40)), RING, { ...SKY_BOLT, width: 2.4, life: 1.1, arms: 10 });
-          audio.play('thunder', RING, { gain: 1.4 });
+          audio.bolt(RING.clone().add(v(-120, 640, -40)), RING, 2.4);
           audio.vael('worry', hers(w).state!.position);
           w.sparks.throw(150, RING, v(0, -14, 8), 34, new THREE.Color(4, 4.6, 6), 1.8, 0.75);
         }
@@ -139,7 +139,7 @@ export const a3_awakening: Scene<Stage> = {
         if (Math.floor(t / 2.6) !== Math.floor((t - dt) / 2.6)) {
           const a = t * 3.7, foot = v(FALTERS.x + Math.sin(a) * 420, 1500, FALTERS.z + Math.cos(a) * 420);
           w.lightning.strike(foot.clone().add(v(60, 1000, 40)), foot);
-          audio.play('thunder', foot, { speed: 1.15, gain: 0.8 });
+          audio.bolt(foot.clone().add(v(60, 1000, 40)), foot, 1.5);
         }
         lost = t > LIMIT.dive;
       },
@@ -165,6 +165,7 @@ export const a3_awakening: Scene<Stage> = {
         flash(w, up, 700 * Math.min(t / 2, 1.4) * (0.6 + 0.4 * Math.sin(t * 23)), 26);
         if (Math.random() < dt * 9) {
           const a = Math.random() * 6.3, r = 30 + Math.random() * 60;
+          audio.crackle(up, 2.5);
           w.lightning.strike(up.clone().add(v(Math.sin(a) * r, 40, Math.cos(a) * r)), up.clone().add(v(Math.sin(a + 1) * r * 0.5, 20, Math.cos(a + 1) * r * 0.5)), { width: 0.09, life: 0.3, arms: 3, rough: 0.16, bright: 12, loose: true });
         }
         if (Math.floor(t / 1.5) !== Math.floor((t - dt) / 1.5)) sheet(w, 260, -900);
@@ -182,7 +183,8 @@ export const a3_awakening: Scene<Stage> = {
         w.ride!.follow(hover(w, 6.5));
         const sky = spot(s).add(v(-70, 560, -40));
         w.lightning.strike(sky, spot(s).add(v(0, 1.2, 0)), { width: 0.17, life: 1.7, arms: 12, rough: 0.075, bright: 30 });
-        audio.play('thunder', s.position, { gain: 1.8, speed: 0.9 });
+        audio.play('storm_bolt', s.position);
+        audio.play('thunder', s.position, { gain: 1.6, speed: 0.85, delay: 0.12 });
         w.director.show({ from: (t) => beside(spot(s), s.heading, 8.5 - t * 1.5, -2.2 + t * 0.35, 12.5 - t * 0.9), at: () => spot(s).add(v(0, 0.9, 0)), fov: (t) => 50 - t * 1.6, hand: 2.2 });
         drunk = 0;
       },
@@ -220,7 +222,7 @@ export const a3_awakening: Scene<Stage> = {
         const s = w.flying!, h = hers(w).state!;
         const at = beside(spot(s), s.heading, 0, 46, 112);
         w.ice.drop(at, v(0, -4.2, 0));
-        audio.play('egg_crack', at, { speed: 0.3, gain: 8 });
+        audio.play('ice_groan', at);
         // She hangs beneath it
         hers(w).launch(v(at.x + 12, at.y - 62, at.z + 6), h.heading, 18);
         w.ride!.follow(hover(w, 2.3));
@@ -268,7 +270,7 @@ export const a3_awakening: Scene<Stage> = {
         ice.shatter();
         w.tempest.burst(ice.at, { x: 0, y: 0, z: 0 }, 2.4);
         flash(w, ice.at.clone(), 26000, 16);
-        audio.play('thunder', ice.at, { speed: 1.5 });
+        audio.play('ice_shatter', ice.at);
         w.tempo = 0.4;
         w.ride!.watch(undefined);
         away = s.heading;

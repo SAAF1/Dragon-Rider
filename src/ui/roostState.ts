@@ -1,9 +1,11 @@
 import type { Gear } from '../characters/rider';
 import type { CopyKey } from '../core/copy';
+import { PRICES } from '../play/gear';
+import { marksOf, type Progress } from '../story/save';
 
 /**
- * What the roost screens show, and what they ask for. The rules live elsewhere (Act III's armory): whoever keeps them hands over one RoostState,
- * changes it when fit() is called, and the screen draws itself again from what fit() returns.
+ * What the roost screens show, and what they ask for. The rules are in play/gear.ts and story/save.ts: roostOf() reads them, and the screen draws
+ * itself again from what fit() returns.
  */
 export interface GearState {
   /** Price in Wind-Marks. */
@@ -29,9 +31,6 @@ export interface RoostHost {
   preview(gear: Gear | undefined): void;
 }
 
-/** Prices from docs/STORY_SCRIPT.md. */
-export const COSTS: Record<Gear, number> = { saddle: 2, fin: 3, winch: 4 };
-
 /** All scenes in the order they are played, as in docs/STORY_SCRIPT.md, and what the player meets in each. */
 const MET = {
   a1_hum: ['kael'], a1_nest: ['lumen_arches'], a1_defend: ['crag_lynx'], a1_hatch: [],
@@ -50,14 +49,15 @@ export const hasRoost = (scene: string | undefined): boolean => sceneIndex(scene
 export const journalText = (id: JournalId): CopyKey =>
   (id === 'vael_lineage' || id === 'skarhold_tithe' || id === 'aether_ring_creed' ? `codex.${id}` : `codex.entries.${id}`);
 
-/** How things stand from the saved scene alone. Marks and gear come from Act III's own save once it exists. */
-export function roostOf(scene: string | undefined): RoostState {
-  const at = sceneIndex(scene), past = (id: keyof typeof MET) => at >= ORDER.indexOf(id);
-  const locked = (gear: Gear): GearState => ({ cost: COSTS[gear], state: past('a3_welcome') ? 'costly' : 'locked' });
+/** How things stand by the save. The armory opens when Soren has shown the trials. */
+export function roostOf(save: Progress | undefined): RoostState {
+  const at = sceneIndex(save?.scene), past = (id: keyof typeof MET) => at >= ORDER.indexOf(id), worn = save?.gear ?? [], marks = save ? marksOf(save) : 0;
+  const gear = (piece: Gear): GearState => ({ cost: PRICES[piece], state: worn.includes(piece) ? 'fitted' : !past('a3_trials') ? 'locked' : marks >= PRICES[piece] ? 'open' : 'costly' });
   return {
-    marks: 0,
-    gear: { saddle: locked('saddle'), fin: locked('fin'), winch: locked('winch') },
-    tier: past('a4_ignis') ? 3 : past('a3_spar') ? 2 : past('a2_first_flight') ? 1 : 0,
+    marks,
+    gear: { saddle: gear('saddle'), fin: gear('fin'), winch: gear('winch') },
+    // The first piece of gear marks the growth into a Thermal Soarer
+    tier: past('a4_ignis') ? 3 : worn.length ? 2 : past('a2_first_flight') ? 1 : 0,
     journal: ORDER.slice(0, at + 1).flatMap((id) => MET[id] as readonly JournalId[]),
   };
 }

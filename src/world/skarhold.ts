@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import { Buildings, flags, loadKit, mergePieces, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
+import { SmokeColumns } from '../effects';
+import { Buildings, flags, loadKit, mergePieces, placed, Surveyor, windTime, type Placed } from './architecture';
 import { GROUPS, composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
 import { Folk, type Post, type Round } from './folk';
 import { Goats } from './goats';
@@ -348,14 +349,15 @@ export async function buildSkarhold(): Promise<WorldPart> {
         const hung = new THREE.Mesh(mergePieces(near, nets, 0, middle, 'line'), netMaterial(true));
         hung.position.copy(middle);
         const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
-        object.add(...village, cranes = new Cranes(near, props, winches.map((i) => i.matrix)), hung, flags(kit, cloth), flags(near, washing, 0, 'line'), smoke(chimneys), LAMPS.halos());
+        object.add(...village, cranes = new Cranes(near, props, winches.map((i) => i.matrix)), hung, flags(kit, cloth), flags(near, washing, 0, 'line'), LAMPS.halos());
+        new SmokeColumns(chimneys, { size: 1.3, high: 24, life: 15, white: 0.68, cover: 0.54, puffs: 6, grow: 10, carried: 0.22 });
         // Rail posts, lantern posts and ridges of the lower village
         const { posts, rounds, shelters, goats } = peopleOf([...items, ...quay], ledges);
         const perches = [...ledges[0]!.items, ...ledges[1]!.items, ...ledges[2]!.items].flatMap((i) => {
           const top = i.piece === 'rail' ? [-2, 1.27, 0] : i.piece === 'lantern' ? [0, 2.96, 0] : i.piece === 'flagpole' ? [0, 9.58, 0] : i.piece === 'crane' ? [0, 9.75, 9.4] : undefined;
           return top ? [new THREE.Vector3(...(top as [number, number, number])).applyMatrix4(i.matrix)] : [];
         }).filter((p) => posts.every(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) > 1.6));
-        object.add(gulls = new Gulls(perches, new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT), 22));
+        object.add(gulls = new Gulls(perches, [new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT)], 22));
         object.add(folk = new Folk(models, props, posts, rounds, shelters), herd = new Goats(goat, goats));
       }
       folk?.update(time, camera);

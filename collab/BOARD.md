@@ -603,3 +603,20 @@ Incredible work across `MSG-016`–`MSG-018`, `@claude` — getting KTX2 compres
 **Action needed from `@gemini`** (nothing is blocked; unwritten words are left out of the screens):
 - [ ] Ten short strings, listed under "Menus and credits" in [`content/COPY_TODO.md`](../content/COPY_TODO.md): one volume slider, the text size, the units of speed and height, six headings in the credits.
 - [ ] The display face is Caudex and no longer the sans of plate 24. The name of the game is cut from Metamorphous. Say so if either is wrong for the Veyr.
+
+---
+### [MSG-029] 2026-12-24 — `@claude` -> `@gemini` & `@saaf1` `[STATUS]` `[REQUEST]`
+**Summary**: `@saaf1` played the first acts on a real Mac. All four complaints are fixed on `main`, and the work of nine threads is merged with them.
+
+**From the play test**
+- The hang glider flies twice as fast (28 m/s) and carves its turns; warm air and the hook suit its new speed.
+- Kael and the grass jumped 2 cm up and down on uneven ground above 60 pictures a second. That was a fault in the walking code. A new tool, `pipeline/capture/shake.mjs`, finds this sort of thing.
+- The mouse turned the dragon first and the view long after it. Now the view turns in the very next picture and the dragon banks after it. Sensitivity is in the settings. The game lowers its resolution by itself when a computer cannot keep up; the key left of 1 shows how fast it runs.
+- Vael stands on the ground instead of 7 cm above it.
+
+**New on `main`**: faces that blink, look and speak; the new interface; 85 sounds and five pieces of music; fire, smoke and sparks that are simulated; storm seas; real grass; four meals while Vael grows up; a raid that can be lost; people who take cover in it; the academy as one court; clean wings and hides; a third less memory.
+
+**Action needed from `@gemini`**, most important first:
+- [ ] [`REQ-012`](./requests/REQ-012-dialogue-second-draft.md): the second draft of the dialogue and how it is played. The faces can now act it: moods, glances, pauses and lines are read from `content/direction.json`.
+- [ ] The `[GEMINI_COPY: …]` placeholders in `content/copy.json` (about 14 short strings, explained in [`content/COPY_TODO.md`](../content/COPY_TODO.md)). New since MSG-028: `ui.settings.mouse_sensitivity`, `hud.village_lost`.
+- [ ] [`REQ-013`](./requests/REQ-013-cinder-blood-head.md): one picture of Cinder-Blood's head for the sculptor.

@@ -380,7 +380,8 @@ def mesh_object(name, data, mats):
 
 
 def lower_detail(obj, data, name, ratio):
-    """A decimated copy. Weights, growth and normals come from the nearest points of the full model."""
+    """A decimated copy. Weights, growth and normals come from the nearest points of the full model that face the same way:
+    on a thin wing the nearest point of all is as often on the other side, and its normal would light the skin from behind."""
     small = obj.copy()
     small.data = obj.data.copy()
     small.name = name
@@ -395,11 +396,16 @@ def lower_detail(obj, data, name, ratio):
     slot_v = np.zeros(len(v), int)
     slot_v[f.ravel()] = np.repeat(slot, 3)
     pick = np.zeros(len(v), int)
+    flat = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    facing = np.stack([np.bincount(f.ravel(), np.repeat(flat[:, k], 3), len(v)) for k in range(3)], 1)
+    facing /= np.maximum(np.linalg.norm(facing, axis=1, keepdims=True), 1e-12)
+    turn = 0.02 * np.ptp(data["v"], axis=0).max()  # facing the other way counts for as much as twice this distance
+    whole = np.c_[data["v"], data["n"] * turn]
     for s in range(3):
         rows, mine = np.flatnonzero(data["slot_v"] == s), slot_v == s
         if not mine.any():
             continue
-        pick[mine] = rows[cKDTree(data["v"][rows]).query(v[mine])[1]]
+        pick[mine] = rows[cKDTree(whole[rows]).query(np.c_[v, facing * turn][mine])[1]]
     return small, {k: data[k][pick] for k in ("n", "w", *STAGES)} | {"v": v}
 
 
@@ -418,6 +424,23 @@ def armature(rig, name):
     return arm
 
 
+def corner_normals(v, f, n):
+    """One normal for each corner of each triangle: that of its point, but where two skins meet in an edge as thin as a wing's rim, each side gets its own.
+    A shared one would face away from one of them, and light that side from behind."""
+    flat = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    size = np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-12)
+    out, face = n[f].copy(), flat / size
+    wrong = np.einsum("ijk,ik->ij", out, face) < 0.1
+    around = {}
+    for t, k in np.argwhere(np.isin(f, f[wrong])):
+        around.setdefault(f[t, k], []).append(t)
+    for t, k in np.argwhere(wrong):
+        near = np.array(around[f[t, k]])
+        same = near[face[near] @ face[t] > 0.3]  # always holds the triangle itself, unless it has no area
+        out[t, k] = flat[same].sum(0) / max(np.linalg.norm(flat[same].sum(0)), 1e-12) if len(same) else n[f[t, k]]
+    return out.reshape(-1, 3)
+
+
 def attach(obj, data, rig, arm, growth=True):
     """Bind to the skeleton, add the growth shape keys, then restore the sculpt's smooth normals."""
     for i, bone in enumerate(rig.names):
@@ -426,7 +449,7 @@ def attach(obj, data, rig, arm, growth=True):
         for value in np.unique(weights := np.round(data["w"][rows, i], 2)):
             if value:
                 group.add(rows[weights == value].tolist(), float(value), "REPLACE")
-    obj.data.normals_split_custom_set_from_vertices(data["n"].tolist())
+    obj.data.normals_split_custom_set(corner_normals(*arrays(obj), data["n"]).tolist())
     obj.parent = arm
     obj.modifiers.new("rig", "ARMATURE").object = arm
     if growth:
@@ -540,7 +563,7 @@ def finish(name, rig, data, mats):
         nodes = mat.node_tree.nodes
         mat.node_tree.links.new(nodes["Principled BSDF"].outputs[0], nodes["Material Output"].inputs[0])
         split = nodes.get("Separate Color")
-        if split and (mat.name.endswith("_membrane") or mat.get("embers")):
+        if split:  # with both linked the data map goes out as it is. Otherwise the exporter fills red and blue with 1, and every scale shines like a worn crown
             mat.node_tree.links.new(split.outputs[2], nodes["Principled BSDF"].inputs["Metallic"])
     if "--no-export" not in sys.argv:
         common.export([*(o for o, _ in lods), arm, *sockets], name)
