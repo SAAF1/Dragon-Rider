@@ -55,6 +55,11 @@ const SCENES = {
     begin: ({ Blaze }) => { window.fx = new Blaze([0, 1, 2, 3, 4].map((i) => ({ x: -1598.2 + i * 0.8, y: 283.45, z: 525 + Math.sin(i * 2) * 0.5 })), 2.4); },
     step: (dt) => window.fx.burn(dt, 1), draw: () => window.fx.shine(),
   },
+  pyre: {
+    eye: [-1604, 287, 512, -1597, 286, 524], mood: RAID, aside: 60, lead: 12, frames: 6, every: 2,
+    begin: ({ Blaze }) => { window.fx = new Blaze(Array.from({ length: 9 }, (_, i) => ({ x: -1596.5 + Math.sin(i * 2.4) * 0.95 * Math.sqrt(i), y: 283.45, z: 524.5 + Math.cos(i * 2.4) * 0.95 * Math.sqrt(i) })), 3.4); },
+    step: (dt) => window.fx.burn(dt, 1), draw: () => window.fx.shine(),
+  },
   smoke: {
     eye: [150, 16, 420, -1500, 330, 480], mood: { ...RAID, height: 3.5 }, aside: 50, lead: 2, frames: 2, every: 23,
     begin: ({ SmokeColumns, FIRES_AFAR, PALL }) => { window.fx = new SmokeColumns(FIRES_AFAR, PALL); }, step: () => undefined,

@@ -73,8 +73,9 @@ export class Pool {
   private next = 0;
   /** One more than the highest place that is taken by something that stays. */
   private highest = 0;
-  /** When the last thing that comes and goes will be gone. */
-  private until = -1;
+  /** When each of the things that come and go will be gone, and how many places they take up just now. */
+  private readonly ends = new Float64Array(PASS);
+  private wide = 0;
   /** Fewer things in the air for slow machines. */
   share = 1;
 
@@ -108,7 +109,8 @@ export class Pool {
     // A clock that went back means another game: nothing of the old one is left
     if (time < this.time.value - 1) this.clear();
     this.time.value = time;
-    this.shape.instanceCount = time < this.until ? ROOM : this.highest;
+    while (this.wide && this.ends[this.wide - 1]! < time) this.wide--;
+    this.shape.instanceCount = this.wide ? STAY + this.wide : this.highest;
     this.object.visible = this.shape.instanceCount > 0;
   }
 
@@ -119,7 +121,8 @@ export class Pool {
       group.clearUpdateRanges();
       group.needsUpdate = true;
     }
-    this.until = -1;
+    this.ends.fill(0);
+    this.wide = 0;
   }
 
   // ---- Letting things loose
@@ -168,10 +171,14 @@ export class Pool {
   }
 
   private pass(life: number): number {
-    this.until = Math.max(this.until, this.now + life);
     this.object.visible = true;
-    this.shape.instanceCount = ROOM;
-    return STAY + (this.next = (this.next + 1) % PASS);
+    // The first place that is free, so that few things take up few places. When all are taken, one after another has to go
+    const free = this.ends.findIndex((end) => end <= this.now);
+    this.next = free < 0 ? (this.next + 1) % PASS : free;
+    this.ends[this.next] = this.now + life;
+    this.wide = Math.max(this.wide, this.next + 1);
+    this.shape.instanceCount = STAY + this.wide;
+    return STAY + this.next;
   }
 
   private write(slot: number, numbers: number[]): void {
@@ -216,7 +223,7 @@ export class Pool {
         const flies = own.w.greaterThan(0.5).toVar(), swells = share.mul(1.5).add(0.45).toVar();
         // One that was blown out lies along its way, slows down and is borne up by its heat
         const forth = lean.mul(speed.w).mul(swells).toVar();
-        spot.addAssign(select(flies, more.xyz.mul(slowed).add(vec3(0, age.mul(age).mul(2.2), 0)).add(forth.mul(up.sub(0.5))), rises.mul(up.sub(0.06)).add(lean.mul(up.mul(up)))));
+        spot.addAssign(select(flies, more.xyz.mul(slowed).add(vec3(0, age.mul(age).mul(2.2), 0)).add(forth.mul(up.sub(0.12))), rises.mul(up.sub(0.06)).add(lean.mul(up.mul(up)))));
         const along = select(flies, forth, rises.add(lean.mul(up.mul(2))));
         const side = normalize(cross(along, toEye).add(right.mul(1e-3)));
         // Seen from the front its length shrinks to nothing, but it is still a ball of fire
@@ -300,7 +307,9 @@ export class Pool {
         const other = select(fract(seed.mul(3.7)).greaterThan(0.5), cell.x.oneMinus(), cell.x);
         const read = film(flames, at.z as Float, vec2(other, cell.y) as unknown as V2, level).toVar();
         const gone = share.mul(select(share.greaterThan(0.001), float(1), float(0)));
-        const thick = max(read.x.mul(read.x).sub(gone.mul(0.5)), 0).mul(gone.oneMinus()).toVar(), hot = clamp(read.y.sub(gone.mul(0.35)), 0, 1).toVar();
+        // The round foot of a flame that stands would show as a ball on one that flies
+        const foot = select(share.greaterThan(0.001), smoothstep(0.04, 0.42, at.y), float(1));
+        const thick = max(read.x.mul(read.x).sub(gone.mul(0.5)), 0).mul(gone.oneMinus()).mul(foot).toVar(), hot = clamp(read.y.sub(gone.mul(0.35)), 0, 1).toVar();
         // Colours of glowing soot: dull red where it cools, gold where it is hottest, and never white
         const red = vec3(1, 0.12, 0.01), orange = vec3(1, 0.29, 0.035), gold = vec3(1, 0.47, 0.11);
         const colour = mix(mix(red, orange, smoothstep(0.2, 0.62, hot)), gold, smoothstep(0.6, 1, hot).mul(smoothstep(0.05, 0.6, thick)));

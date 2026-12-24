@@ -122,8 +122,8 @@ async function main(): Promise<void> {
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
-    // ?duel=vael,2: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
-    const [whose, times = 1, side = 1] = params.get('duel')?.split(',') ?? [];
+    // ?duel=vael,2,1,9: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
+    const [whose, times = 1, side = 1, near = 0] = params.get('duel')?.split(',') ?? [];
     if (whose) {
       const rocks = gatherSolids(world.object), effects = new FlightEffects();
       const session = new FlightSession(camera, vael, rider, rocks, effects, true), skirmish = await Skirmish.load(vael, 3), wishes = idlePilot();
@@ -150,6 +150,12 @@ async function main(): Promise<void> {
       const [dx, dz] = [rival.x - p.x, rival.z - p.z], far = Math.max(Math.hypot(dx, dz), 1), back = (0.62 * far + 11) * Number(side);
       camera.position.set((p.x + rival.x) / 2 - (dz / far) * back, (p.y + rival.y) / 2 + 3, (p.z + rival.z) / 2 + (dx / far) * back);
       camera.lookAt(target.set((p.x + rival.x) / 2, (p.y + rival.y) / 2 + 1.5, (p.z + rival.z) / 2));
+      if (Number(near)) {
+        // A fourth number: so many metres from the middle of whoever breathes fire
+        const who = whose === 'vael' ? { ...p } : { ...rival }, on = whose === 'vael' ? 1 : -1;
+        camera.position.set(who.x + (dx / far) * on * Number(near) * 0.55 - (dz / far) * Number(near) * Number(side), who.y + 1.5, who.z + (dz / far) * on * Number(near) * 0.55 + (dx / far) * Number(near) * Number(side));
+        camera.lookAt(target.set(who.x + (dx / far) * on * 5, who.y + 0.5, who.z + (dz / far) * on * 5));
+      }
       camera.fov = 58;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
