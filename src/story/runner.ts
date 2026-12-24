@@ -114,6 +114,17 @@ export class Runner<W> {
     });
   }
 
+  /** Straight to a step of this scene, for tests and for looking at pictures. */
+  jump(step: number): void {
+    this.close(() => {
+      const { world } = this.host;
+      this.scene.begin(world);
+      this.scene.steps.slice(0, step + 1).findLast((s) => s.from)?.from!(world);
+      this.reveal();
+      this.enter(step);
+    });
+  }
+
   private open(id: string): void {
     this.id = id;
     this.failures = this.marked = 0;

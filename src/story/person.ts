@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Expression } from '../characters/expression';
 import type { Figure } from '../characters/figure';
 
 export type Act = 'idle' | 'walk' | 'run' | 'rise' | 'fall' | 'land' | 'glide' | 'hook' | 'swing' | 'kneel' | 'offer' | 'stagger' | 'ride';
@@ -9,6 +10,10 @@ export class Person {
   private act = '';
 
   constructor(private readonly figure: Figure) {}
+
+  get expression(): Expression {
+    return this.figure.expression;
+  }
 
   get object(): THREE.Object3D {
     return this.figure.object;

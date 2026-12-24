@@ -18,6 +18,7 @@
     "capture": "node pipeline/capture/capture.mjs",
     "fly": "node tests/flight.play.mjs",
     "story": "node tests/story.play.mjs",
+    "talk": "node tests/talk.sheet.mjs",
     "hear": "node tests/audio.play.mjs",
     "critic": "node pipeline/critic/run_critic.mjs",
     "critic:asset": "node pipeline/critic/run_asset_critic.mjs",

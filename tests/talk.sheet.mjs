@@ -1,0 +1,132 @@
+/**
+ * Plays one talk and writes a contact sheet: a picture in the middle of every line and every silence, with who, how and how long.
+ *
+ *   npx vite build && npm run -s talk -- --scene a2_horn [--step 2] [--every 1.4] [--only 03,04] [--size 1280x720 --quality balanced --frames 4]
+ *
+ * The defaults are for a quick look: without a GPU a large picture takes most of a minute. --workers 2 shares the work between two browsers of 5 to 7 GB each.
+ * Writes renders/talk/<scene>.jpg, <scene>.json with the timing, and the single pictures.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { preview } from 'vite';
+import { follow } from './pilot.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const { values: args } = parseArgs({ options: {
+  scene: { type: 'string' }, step: { type: 'string' }, every: { type: 'string', default: '1.4' }, only: { type: 'string' }, size: { type: 'string', default: '640x360' }, quality: { type: 'string', default: 'performance' }, workers: { type: 'string', default: '1' },
+  out: { type: 'string', default: 'renders/talk' }, dist: { type: 'string', default: 'dist' }, frames: { type: 'string', default: '2' }, longest: { type: 'string', default: '110' },
+} });
+/** Where the talking begins, for scenes that open in the air. */
+const BEGINS = { a2_horn: 2 };
+const { scene } = args, step = Number(args.step ?? BEGINS[scene] ?? 0), every = Number(args.every), only = args.only?.split(',');
+const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Number), copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
+mkdirSync(join(out, scene), { recursive: true });
+const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const workers = Number(args.workers), shots = [];
+let failed = false;
+
+/** The sheet: three in a row, each with its facts underneath. Written anew after every picture. */
+async function lay() {
+shots.sort((a, b) => a.n - b.n);
+const W = 640, H = Math.round((W * height) / width), FOOT = 44, COLUMNS = 3, rows = Math.ceil(shots.length / COLUMNS);
+const escape = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const tiles = await Promise.all(shots.map(async (shot, i) => {
+  const words = shot.who ? [`${shot.label} ${shot.who} to ${shot.to} | ${shot.shot} of ${shot.on} | ${shot.mood}, ${shot.voice}, ${shot.gesture}`, `at ${shot.at} s: ${shot.before} + ${shot.seconds} + ${shot.after} s${shot.answer ? ` | Vael: ${shot.answer}` : ''}`] : ['no words', `at ${shot.at} s`];
+  const foot = Buffer.from(`<svg width="${W}" height="${FOOT}"><rect width="100%" height="100%" fill="#181b1f"/>${words.map((w, k) => `<text x="8" y="${17 + k * 18}" font-family="sans-serif" font-size="14" fill="#e8dcc4">${escape(w)}</text>`).join('')}</svg>`);
+  const x = (i % COLUMNS) * W, y = Math.floor(i / COLUMNS) * (H + FOOT);
+  return [{ input: await sharp(shot.file).resize(W, H).toBuffer(), left: x, top: y }, { input: foot, left: x, top: y + H }];
+}));
+if (shots.length) await sharp({ create: { width: W * COLUMNS, height: rows * (H + FOOT), channels: 3, background: '#0d0f11' } }).composite(tiles.flat()).jpeg({ quality: 86 }).toFile(join(out, `${scene}.jpg`));
+writeFileSync(join(out, `${scene}.json`), JSON.stringify(shots.map(({ file, ...facts }) => (void file, facts)), null, 1));
+}
+
+async function work(mine) {
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 128, height: 72 } });
+page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(m.text()); } });
+page.on('pageerror', (e) => { failed = true; console.error(e); });
+// The software renderer falls behind without a word and hoards what it still has to draw. Wait for it on every frame
+await page.addInitScript(() => {
+  const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
+  window.requestAnimationFrame = (call) => later((t) => {
+    call(t);
+    const gl = window.__STORY__ && document.querySelector('canvas')?.getContext('webgl2');
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  });
+});
+await page.addInitScript(([scene, quality]) => {
+  localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
+  localStorage.setItem('dragonsky.story', JSON.stringify({ scene }));
+}, [scene, args.quality]);
+await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+await page.waitForSelector('main.title', { timeout: 150_000 });
+const pace = (steps, turns) => page.evaluate(([s, t]) => Object.assign(window.__PACE__, { steps: s, turns: t }), [steps, turns]);
+await page.waitForTimeout(600); // buildings are placed on the first drawn frame
+await pace(0, 1e9);
+await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), copy.ui.title_screen.cta_continue);
+await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
+const draw = (n) => page.evaluate(async (count) => {
+  const gl = document.querySelector('canvas').getContext('webgl2');
+  for (let i = 0; i < count; i++) { await new Promise(requestAnimationFrame); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+}, n);
+const advance = (n = 1) => page.evaluate((k) => window.__ADVANCE__(k), n);
+let s = await advance();
+if (step) {
+  while (s.phase !== 'playing') s = await advance();
+  await page.evaluate((n) => window.__JUMP__(n), step);
+  while (s.step !== step) s = await advance();
+}
+// Once: every change of size makes the software renderer hoard memory
+await page.setViewportSize({ width, height });
+console.log(`begins after ${Math.round(performance.now() / 1000)} s`);
+const began = s.clock, held = new Set();
+/** Moments so far. Each worker takes every so manyth. */
+let count = 0;
+/** The last picture: which cue, and when. */
+let taken = -1, last = -9;
+const picture = async (label, facts) => {
+  const n = count++;
+  if (n % workers !== mine) return;
+  await pace(0, 1);
+  await draw(Number(args.frames));
+  await pace(0, 1e9);
+  const png = await page.screenshot({ timeout: 60_000 });
+  const { triangles, drawCalls } = await page.evaluate(() => window.__STORY__());
+  const file = join(out, scene, `${String(n).padStart(2, '0')}_${label}.jpg`);
+  await sharp(png).jpeg({ quality: 88 }).toFile(file);
+  const shot = { n, file, label, triangles, drawCalls, ...facts };
+  shots.push(shot);
+  await lay();
+  console.log(Math.round(performance.now() / 1000), JSON.stringify({ ...shot, file: undefined }));
+};
+while (s && s.scene === scene && s.phase !== 'over' && s.clock - began < Number(args.longest)) {
+  const { cue } = s, at = +(s.clock - began).toFixed(2);
+  if (s.phase === 'playing' || s.phase === 'opening') {
+    if (cue && cue.count !== taken) {
+      const now = cue.text ? cue.part === 'line' && cue.t > cue.seconds * 0.45 : cue.part === 'after' && cue.t > cue.after * 0.5;
+      if (now) {
+        taken = cue.count; last = s.clock;
+        const { id, who, to, on, shot, mood, voice, gesture, before, seconds, after, answer, overlap } = cue;
+        if (!only || only.includes(id)) await picture(id, { at, step: s.step, who, to, on, shot, mood, voice, gesture, before: +before.toFixed(2), seconds: +seconds.toFixed(2), after: +after.toFixed(2), ...(answer && { answer }), ...(overlap && { overlap }) });
+      }
+    } else if (s.filmed && s.clock - last > every && (!cue || cue.part !== 'line')) {
+      last = s.clock;
+      if (!only || only.includes('beat')) await picture('beat', { at, step: s.step });
+    }
+  }
+  const keys = follow(s);
+  for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
+  for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
+  s = await advance();
+}
+await browser.close();
+}
+await Promise.all(Array.from({ length: workers }, (_, i) => work(i)));
+await server.close();
+
+console.log(`${shots.length} pictures in ${args.out}/${scene}.jpg`);
+process.exit(failed ? 1 : 0);

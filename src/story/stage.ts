@@ -22,6 +22,10 @@ import { Person } from './person';
 import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
+import { Horn } from './horn';
+import { Actor } from '../characters/actor';
+import { Director } from '../play/director';
+import { Performance } from './performance';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
@@ -105,6 +109,13 @@ export class Stage {
     return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
   }
 
+  /** Films a scene when asked to, and then gives the camera back. */
+  readonly director = new Director();
+  /** Whoever is on stage, while lines are spoken. */
+  readonly performance: Performance;
+  /** The people of the village, by the names of their models. */
+  readonly people: ReadonlyMap<string, Actor>;
+
   private readonly gate = gateRing();
   /** Vael in the air with Kael on their back. */
   ride?: FlightSession;
@@ -119,18 +130,21 @@ export class Stage {
 
   readonly torch = new Torch();
   readonly bundle = riggingPack();
+  readonly horn = new Horn();
 
   private constructor(
     private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], young: Dragon,
+    readonly shoal: Shoal, private readonly calm: boolean, folk: readonly Figure[], young: Dragon,
   ) {
     this.chick = new Hatchling(parts.vael, young);
+    this.people = new Map(folk.map((figure) => [figure.object.name, new Actor(figure, (p) => this.ground(p).y)]));
+    this.performance = new Performance(hero, this.chick, this.director, solids, egg);
     this.gate.visible = false;
     this.trail = swingTrail();
     this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam, young.object,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.sparks, this.columns.object, this.trail, this.beam, young.object,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -153,6 +167,8 @@ export class Stage {
     FIRES.near.glow.value.setRGB(0, 0, 0);
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
+    this.performance.stop();
+    this.director.drop();
     this.dismount();
     this.parts.rider?.wear({ saddle: true, fin: true, winch: true });
     audio.flight(null);
@@ -190,8 +206,9 @@ export class Stage {
     // At home in the glade Kael puts the wings down
     this.hero.glider.object.visible = outside;
     this.hero.glider.finest = 0;
-    this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
+    this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = this.horn.object.visible = false;
     this.fight = undefined;
+    this.director.drop();
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
@@ -308,14 +325,13 @@ export class Stage {
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
   gather(...places: readonly { who: string; at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
-    this.folk.forEach((figure) => {
-      const place = places.find((p) => p.who === figure.object.name);
-      figure.object.visible = !!place;
-      if (!place) return;
-      figure.object.position.copy(this.ground(place.at));
-      figure.object.rotation.y = Math.atan2(place.facing.x - place.at.x, place.facing.z - place.at.z);
-      figure.play(place.clip, { fade: 0 });
-    });
+    for (const actor of this.people.values()) actor.hide();
+    this.performance.bring(places.flatMap(({ who, at, facing, clip }) => {
+      const actor = this.people.get(who);
+      actor?.put(this.ground(at), Math.atan2(facing.x - at.x, facing.z - at.z), clip);
+      // villager_a and villager_b both speak as villager
+      return actor ? [{ name: who.replace(/_[a-z]$/, ''), actor }] : [];
+    }));
   }
 
   /** The updrafts and boards of the first scene. */
@@ -390,7 +406,7 @@ export class Stage {
   }
 
   say(lines: readonly CopyKey[] = NO_LINES): void {
-    this.hud.say(lines);
+    this.hud.say(lines, this.ride ? undefined : this.performance.cast);
   }
 
   near(p: Vec3, reach: number): boolean {
@@ -434,7 +450,7 @@ export class Stage {
 
   /** Somebody who is on stage starts something else. */
   has(who: string, clip: string): void {
-    this.folk.find((f) => f.object.name === who)?.play(clip);
+    this.people.get(who)?.gesture(clip);
   }
 
   private cuts = 0;
@@ -454,7 +470,10 @@ export class Stage {
       const { x, y, z } = this.ride.state.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
-    } else hero.update(dt, time, feet, pilot);
+    } else {
+      this.performance.before();
+      hero.update(dt, time, feet, pilot);
+    }
     // After a cut the old view must not melt into the new one
     if (this.cuts !== hero.camera.cuts) this.parts.picture.restart();
     this.cuts = hero.camera.cuts;
@@ -488,9 +507,15 @@ export class Stage {
     this.purr?.move(this.chick.at);
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
+    this.performance.update(this.hud.talk, dt, time);
+    for (const actor of this.people.values()) actor.update(dt, time);
     this.sparks.update(dt);
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
+    if (this.horn.object.visible) this.horn.hold(this.people.get('halvard')!);
+    if (this.director.update(this.parts.camera, dt, this.calm)) this.parts.picture.restart();
+    // The walker's own camera may stand close by, but it is not the one that looks
+    if (this.director.showing) hero.figure.object.visible = true;
   }
 
   /** The wild dragons of free flight, once they are here. */
@@ -592,7 +617,7 @@ export class Stage {
     atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
     if (this.beam.visible) this.aimShaft();
-    for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
+    for (const { figure } of this.people.values()) if (figure.object.visible) figure.choose(camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     if (!hero.armed) this.trail.visible = false;
     // The fight's own fires hold the light

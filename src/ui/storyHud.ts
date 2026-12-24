@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
+import { stage, Talk } from '../story/talk';
 import { el } from './dom';
 import { caps, gauge } from './flightScreens';
 
@@ -14,13 +15,15 @@ export interface HudState {
   curtain: number;
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
+  /** Somebody has not finished an answer without words. */
+  wait?: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number };
 }
 
 const NOTICE_FOR = 3.2;
-/** Reading time for a line of speech, in seconds. */
-export const lineSeconds = (text: string): number => 1.6 + text.length * 0.052;
+/** Seconds that a message waits for people to finish, and that a key to press waits for a line. */
+const PATIENCE = 3, HINT_AFTER = 6;
 
 const point = new THREE.Vector3();
 
@@ -38,9 +41,14 @@ export class StoryHud {
   private readonly height = gauge('hud.altitude_label');
   private readonly gauges = el('div', 'gauges', undefined, this.speed.node, this.height.node);
   private readonly charge = el('i');
-  private readonly queue: CopyKey[] = [];
-  private lineLeft = 0;
+  /** What is being said, and when. */
+  readonly talk = new Talk();
+  /** The line that is being spoken. Its end says by whom. */
+  line?: CopyKey | undefined;
   private noticeLeft = 0;
+  private waiting?: { key: CopyKey; left: number } | undefined;
+  private spoke = '';
+  private hinting = 0;
   private cardLeft = 0;
   private hinted = '';
   private tallied = '';
@@ -66,51 +74,68 @@ export class StoryHud {
     this.cardLeft = seconds;
   }
 
+  /** A message of the game. While people speak it waits for a moment, and is dropped if they go on. */
   tell(key: CopyKey): void {
-    this.notice.replaceChildren(el('span', '', key));
-    this.noticeLeft = NOTICE_FOR;
+    this.waiting = { key, left: PATIENCE };
   }
 
-  /** Lines wait for each other. */
-  say(lines: readonly CopyKey[]): void {
+  /** Lines wait for each other. cast: who is there to hear them. */
+  say(lines: readonly CopyKey[], cast?: ReadonlySet<string>): void {
     // What the last step still had to say is out of date by now
-    if (lines.length) this.queue.length = 0;
-    this.queue.push(...lines);
+    if (lines.length) this.talk.play(stage(lines, cast));
   }
 
   /** On to the next line. */
   next(): void {
-    this.lineLeft = Math.min(this.lineLeft, 0);
+    this.talk.next();
   }
 
   hush(): void {
-    this.queue.length = 0;
-    this.lineLeft = 0;
+    this.talk.hush();
     this.speech.hidden = true;
+    this.line = undefined;
   }
 
   /** True while someone speaks or is about to. */
   get speaking(): boolean {
-    return this.lineLeft > 0 || this.queue.length > 0;
+    return this.talk.speaking;
+  }
+
+  /** Lines still to be heard, with the one being spoken. */
+  get left(): number {
+    return this.talk.left;
   }
 
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
-    this.lineLeft -= dt;
-    if (this.lineLeft <= 0) {
-      const next = this.queue.shift();
-      this.speech.hidden = !next;
-      if (next) {
-        // The end of a line's key says who speaks: 01_kael
-        const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
-        this.speech.replaceChildren(el('b', '', who), el('span', '', next));
-        this.lineLeft = lineSeconds(t(next));
+    // One thing to read at a time: first the title, then what people say, then messages and keys
+    if (this.cardLeft <= 0 && state.curtain < 0.7) this.talk.update(dt, state.wait);
+    const { line, speaking } = this.talk;
+    if (!speaking) this.spoke = '';
+    if (line?.key !== this.line) {
+      this.line = line?.key as CopyKey | undefined;
+      this.speech.hidden = !line;
+      if (line) {
+        this.speech.className = `speech is-${line.voice}`;
+        // The name stands there when somebody else begins
+        this.speech.replaceChildren(...(line.who === this.spoke ? [] : [el('b', '', `names.${line.who}` as CopyKey)]), el('span', '', this.line));
+        this.spoke = line.who;
       }
     }
-    if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
+    if (this.waiting && !speaking && !state.quiet && this.cardLeft <= 0) {
+      this.notice.replaceChildren(el('span', '', this.waiting.key));
+      this.noticeLeft = NOTICE_FOR;
+      this.waiting = undefined;
+    } else if (this.waiting && (this.waiting.left -= dt) <= 0) this.waiting = undefined;
+    if (this.noticeLeft > 0 && ((this.noticeLeft -= dt) <= 0 || state.quiet || line)) {
+      this.noticeLeft = 0;
+      this.notice.replaceChildren();
+    }
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.card.hidden = true;
-    this.goal.classList.toggle('away', state.quiet);
+    this.goal.classList.toggle('away', state.quiet || this.cardLeft > 0);
     this.curtain.style.opacity = state.curtain.toFixed(2);
-    this.showHint(state.curtain > 0.5 ? undefined : state.hint);
+    this.hinting = state.hint && speaking && !state.tally ? this.hinting + dt : 0;
+    const later = this.hinting > 0 && (state.quiet || this.hinting < HINT_AFTER);
+    this.showHint(state.curtain > 0.5 || later ? undefined : state.hint);
     this.showTally(state.tally);
     this.gauges.hidden = !state.flying;
     if (state.flying) {

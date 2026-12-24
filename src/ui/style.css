@@ -53,6 +53,9 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .story .notice { position: absolute; top: 21vh; left: 0; right: 0; text-align: center; }
 .low { position: absolute; left: 0; right: 0; bottom: 5vh; display: flex; flex-direction: column; align-items: center; gap: .9rem; padding: 0 1.5rem; text-align: center; }
 .story .speech { max-width: 46rem; padding: .3rem 1rem; font-size: 1.22rem; text-shadow: 0 1px 3px #000, 0 0 12px #000c; background: #14181c73; border-radius: 4px; }
+.speech.is-whisper span, .speech.is-quiet span { opacity: .86; font-size: .94em; }
+.speech.is-whisper span { font-style: italic; }
+.speech.is-shout span { font-weight: 600; letter-spacing: .02em; }
 .speech b { margin-right: .7rem; font-weight: 600; color: var(--brass); }
 .story .key { padding: .55rem 1.2rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; font-size: 1.05rem; }
 .story kbd { display: inline-block; min-width: 1.7rem; margin: 0 .3rem; padding: .05rem .5rem; font: inherit; font-size: .95rem; font-weight: 600; text-align: center; color: #fff; background: #0006; border: 1px solid #f7efe0a6; border-radius: 4px; }
