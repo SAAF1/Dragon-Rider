@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, float, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, float, length, max, min, mix, normalWorldGeometry, normalize, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
@@ -102,7 +102,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   // higher in its own texture breaks through first, which leaves ragged edges.
   const range = length(positionWorld.sub(cameraPosition));
   const hold = sodHold(positionWorld, shape.y as unknown as THREE.Node<'float'>, drift, grain, inFragment).sub(sprayed.mul(2))
-    .sub(float(0.66).sub(normalize(normalWorldGeometry).y).max(0).mul(3.5));
+    .sub(float(0.66).sub(min(smooth.y, face.mul(sign(dot(face, smooth))).y)).max(0).mul(3.5));
   const mossy = triplanar(sod.moss, 3.1, weight).value;
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
