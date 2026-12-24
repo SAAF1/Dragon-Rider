@@ -65,8 +65,8 @@ export async function buildTerrain(): Promise<WorldPart> {
     return lods;
   });
   const shore = findShore(rocks.map((r) => r.solid()));
-  setShore(shore);
   const water = buildFalls(falls), surf = buildSurf(shore);
+  setShore(shore, water.feet);
   object.add(plants, water.object, surf.object);
 
   return {

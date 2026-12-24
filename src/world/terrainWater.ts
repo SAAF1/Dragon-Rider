@@ -31,9 +31,9 @@ export interface Water {
   update(time: number): void;
 }
 
-const COLUMNS = 4;
+const COLUMNS = 3;
 const LAYERS = 2;
-const ROWS = 30;
+const ROWS = 24;
 /** What the loose water of a fall does: clumps ride down beside the sheets, spray bursts from ledges and foot, mist hangs and drifts. */
 const CLUMP = 0, BURST = 1, MIST = 2;
 
