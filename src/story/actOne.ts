@@ -79,7 +79,7 @@ const a1_nest: Scene<Stage> = {
   steps: [
     {
       say: ['dialogue.a1_nest.01_kael'],
-      goal: (w) => (w.hero.canHook ? hold.at : edge),
+      goal: (w) => (w.hero.mode === 'hook' ? undefined : w.hero.canHook ? hold.at : edge),
       hint: (w) => (w.hero.canHook ? HOOK : undefined),
       until: (w) => w.hero.mode === 'walk' && w.hero.walker.grounded && local(w).x > GAP.to,
     },
