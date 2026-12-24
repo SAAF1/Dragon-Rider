@@ -341,7 +341,7 @@ export function updraftColumns(): { object: THREE.Object3D; show(thermals: reado
   const show = (thermals: readonly Thermal[], jets: readonly Jet[] = []) => {
     const columns = [
       ...thermals.map(({ x, z, radius, low, high }) => ({ from: [x, low, z], to: [x, high, z], radius })),
-      ...jets.map(({ from, to, radius }) => ({ from, to, radius: radius * 0.8 })),
+      ...jets.map(({ from, to, radius }) => ({ from, to, radius: radius * 0.4 })),
     ].slice(0, 4);
     object.visible = columns.length > 0;
     object.count = columns.length;

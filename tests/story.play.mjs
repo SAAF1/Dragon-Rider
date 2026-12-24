@@ -165,7 +165,7 @@ const LEGS = {
     check(s.scene === 'a2_first_catch', `goes on to ${s.scene}`);
   },
   async catch({ page, hold, watch, check, picture }) {
-    let s = await watch(20, (n) => flat(n.at, n.goal) < 3.2 || !n.grounded, (n) => hold(...towards(n, n.goal)));
+    let s = await watch(20, (n) => flat(n.at, n.goal) < 5 || !n.grounded, (n) => hold(...towards(n, n.goal)));
     s = await watch(6, (n) => !n.grounded && n.at.y < 282, () => hold('KeyW', 'ShiftLeft'));
     await page.keyboard.press('Space');
     s = await watch(2, (n) => n.mode === 'glide');
@@ -173,12 +173,14 @@ const LEGS = {
     const fly = (n, to, height) => {
       const off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading), above = n.at.y - height;
       const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
-      if (above > 9) keys.push('KeyS');
-      if (above < 4) keys.push('KeyW');
+      // Sink steadily and start to level out early: it takes a while
+      if (above > 14 + n.flight.speed * 0.7 && n.flight.pitch > -0.42) keys.push('KeyS');
+      if (above < 6) keys.push('KeyW');
       return keys;
     };
     let skimmed = false;
     s = await watch(120, (n) => n.caught > 0 || n.failures > 0, async (n) => {
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), n.mode, n.step, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight?.speed.toFixed(0), n.flight?.pitch.toFixed(2), n.phase);
       if (n.mode !== 'glide') return hold();
       if (n.prey) await page.keyboard.press('KeyF');
       const d = flat(n.at, n.goal);

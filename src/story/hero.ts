@@ -14,6 +14,8 @@ import type { Act, Person } from './person';
 const PILOT = 0.8, HANG = 0.75;
 /** Slowest the glider leaves a deck. */
 const LAUNCH = 11;
+/** Metres of open air needed below to open the glider. */
+const ROOM = 3.5;
 const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
 
@@ -127,11 +129,11 @@ export class Hero {
     wish.x = free ? (sin * feet.y - cos * feet.x) * slow : 0;
     wish.z = free ? (cos * feet.y + sin * feet.x) * slow : 0;
     wish.run = feet.run;
-    wish.jump = free && feet.jump && !(this.mayGlide && walker.airborne > WALK.grace);
+    wish.jump = free && feet.jump && !(this.mayGlide && walker.airborne > WALK.grace && this.clearBelow());
     const aim = walker.heading;
     walker.update(wish, dt);
     if (this.swinging < SWING || this.still) walker.heading = aim;
-    if (free && feet.jump && this.mayGlide && !walker.grounded && walker.airborne > WALK.grace + 0.02) return this.open(time);
+    if (free && feet.jump && this.mayGlide && !walker.grounded && walker.airborne > WALK.grace + 0.02 && this.clearBelow()) return this.open(time);
     if (free && feet.tool && this.canHook) return this.throwHook();
     const { velocity: v } = walker;
     const pace = Math.hypot(v.x, v.z);
@@ -150,6 +152,12 @@ export class Hero {
     this.heading = walker.heading;
     this.position.set(walker.position.x, walker.position.y, walker.position.z);
     camera.update(this.position, this.heading, Math.min(pace / WALK.run, 1), feet.turn, feet.tilt, dt);
+  }
+
+  /** Enough air under the feet for the wings to catch. A hop on the deck is not. */
+  private clearBelow(): boolean {
+    const { x, y, z } = this.walker.position;
+    return this.solids.sweep({ x, y: y + 0.4, z }, { x, y: y - ROOM, z }, 0.3) >= 1;
   }
 
   /** Snap the glider open in mid-air. */

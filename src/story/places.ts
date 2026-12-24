@@ -45,5 +45,5 @@ export const ARCHES = [
   { at: new THREE.Vector3(670, 1165, -900), heading: -0.35 + Math.PI, radius: 48 },
 ] as const;
 /** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
-export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 95, speed: 34 };
+export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 34 };
 export const SKIM = new THREE.Vector3(150, 12, 420);
