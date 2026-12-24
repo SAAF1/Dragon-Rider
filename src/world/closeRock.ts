@@ -25,7 +25,7 @@ const STRIDE = 18;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
 const PATIENCE = 2.5;
 
-interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array; /** Metres that the surface should be rounder at each corner than the coarse face it lies in. */ swell: Float32Array }
+export interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array; /** Metres that the surface should be rounder at each corner than the coarse face it lies in. */ swell: Float32Array }
 /** Coarse triangles with longer edges than this are cut up before they are sorted into cells. A cliff has some of thirty metres. */
 const PIECE = 6;
 interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing }
