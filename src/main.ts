@@ -12,6 +12,7 @@ import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
 import { RisingAir, Shaft } from './effects/air';
+import { dustRing } from './effects/wash';
 import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -86,6 +87,7 @@ async function main(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
+  EFFECTS.cloudAt = (p) => clouds.thicknessAt(p);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object, small);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
@@ -208,7 +210,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
     return;
   }
 
@@ -467,6 +469,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   veil.open();
 
   if (params.has('probe') || params.has('film')) {
+    window.__EFFECTS__ = { EFFECTS, flight: () => flight }; // for the staged shots of pipeline/capture/film.mjs
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.

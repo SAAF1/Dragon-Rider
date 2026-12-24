@@ -35,6 +35,10 @@ const SCENES = {
     begin: ({ Torchlight }) => { window.fx = new Torchlight(); },
     step: (dt, t) => { const a = Math.min(Math.max((t - 0.62) / 0.24, 0), 1) * 2.6 - 1.3; window.fx.burn({ x: -1601 - Math.sin(a) * 1.1, y: 284.7 - Math.cos(a) * 0.25, z: 519.8 + Math.cos(a) * 1.1 }, dt, 1.5); },
   },
+  landing: {
+    eye: near(-1.5, 2.6, -3.4, 0.6, 0.6, 4.4), mood: DAY, aside: 100, lead: 0.06, frames: 8, every: 2,
+    begin: ({ dustRing }) => dustRing({ x: -1600.2, y: 283.42, z: 522.6 }, 1), step: () => undefined,
+  },
   static: {
     eye: near(0.7, 1, 0.9, 0, 0.35, 2.2), mood: DUSK, aside: 110, lead: 0.1, frames: 8,
     begin: () => undefined,
@@ -93,6 +97,8 @@ page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.e
 page.on('pageerror', (e) => { failed = true; console.error(e); });
 await page.goto(`${server.resolvedUrls.local[0]}?shot=eye&eye=${chosen[0][1].eye}&settle=0&renderer=${args.renderer}`);
 await page.waitForFunction(() => window.__EFFECTS__ || window.__DRAGONSKY__?.ready === false);
+// A worker is still measuring where the sun reaches while the first pictures are taken, so they do not count
+for (let i = 0; i < 2; i++) { await page.evaluate((eye) => window.__LOOK__({ eye, time: 99, settle: 1 }), chosen[0][1].eye); await page.waitForTimeout(1500); }
 let clock = 100;
 for (const [name, { eye: placed, glade, mood, aside: turned, lead, begin, step, draw, every = 0, ...rest }] of chosen) {
   const frames = Number(args.frames ?? rest.frames), pictures = [], from = clock;

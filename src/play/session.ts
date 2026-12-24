@@ -13,6 +13,7 @@ import { RockLods } from '../world/terrainRocks';
 import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
 import type { FlightEffects } from './flightEffects';
+import { WASH_REACH, WingWash } from '../effects/wash';
 import { Flyer } from './flyer';
 import type { Grapple } from './grapple';
 import type { Leap } from './leap';
@@ -101,6 +102,7 @@ export class FlightSession {
   private readonly wish = idlePilot();
   private gusting = false;
   private sore = 0;
+  private readonly wash: WingWash;
   private crashed = -Infinity;
   private impact = 0;
   /** Collisions harder than 3 m/s so far, with rock and with water, for tests. */
@@ -119,6 +121,8 @@ export class FlightSession {
     this.thermals = [...THERMALS, ...(from?.thermals ?? [])];
     this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning ?? RIDDEN);
     this.state = this.flyer.state;
+    // Only rock and boards give dust and straw. What the sea gives is in flightEffects.ts
+    this.wash = new WingWash((p) => { const share = rocks.sweep(p, { x: p.x, y: p.y - WASH_REACH, z: p.z }, 0.05); return share < 1 ? p.y - share * WASH_REACH : undefined; });
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
 
@@ -169,7 +173,9 @@ export class FlightSession {
     else this.chase.update(drawn, s, this.impact, water, time, passed);
     this.impact = 0;
     const sea = swellHeight(drawn.x, drawn.z, time);
-    this.effects.update(s, this.dragon.wingtips(), drawn.y - sea, sea, this.camera.position, time, passed);
+    const tips = this.dragon.wingtips();
+    this.effects.update(s, tips, drawn.y - sea, sea, this.camera.position, time, passed);
+    this.wash.update(s, drawn, tips, passed);
   }
 
   private accompany(leap: Leap, pilot: Pilot, water: (x: number, z: number) => number, time: number, passed: number): void {

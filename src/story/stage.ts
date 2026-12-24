@@ -50,6 +50,7 @@ import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
 import { Blaze, EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
 import { RisingAir, Shaft } from '../effects/air';
+import { dustRing } from '../effects/wash';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
@@ -355,6 +356,7 @@ export class Stage {
   /** From the air onto the ground in one movement, with Kael still in the saddle. */
   alight(at: THREE.Vector3, heading: number, age = this.winnings.gear.length ? 2 : 1): void {
     this.parts.vael.ease(0.7);
+    dustRing(at, 1);
     this.ride = undefined;
     this.parts.effects.clear();
     audio.flight(null);
