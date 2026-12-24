@@ -28,7 +28,7 @@ import head_graft
 import import_sculpt as importer
 import sculpt
 from creatures.paint import Canvas, smooth
-from maw import Maw, eye_parts, marked_eye
+from maw import Maw, dress_lids, eye_parts, marked_eye
 from photo import Camera, Projection, canvas_blur, matched
 
 SIZE = 4096  # of the raw sculpt's texture once the picture is on it
@@ -402,7 +402,14 @@ def tears(uv, v, f, thick, size):
         a, b = d[..., 0] * np.cos(turn) + d[..., 1] * np.sin(turn), d[..., 1] * np.cos(turn) - d[..., 0] * np.sin(turn)
         gone = np.maximum(gone, r * (1 + 1.3 * (jag - 0.5)) - np.hypot(a / long, b))
     gone = np.minimum(gone, clear - 0.05)
-    gone[~inside] = -1
+    # Claws are slim, so they vanish when the outline is opened. Torn through, their tips would hang in the air
+    ball = np.hypot(*np.mgrid[-7:8, -7:8]) <= 7
+    claw = ndimage.binary_dilation(inside & ~ndimage.binary_opening(inside, ball), iterations=5)
+    gone[claw] = -1
+    # No crumbs: what hangs on nothing goes, and the outermost rim goes with the skin behind it
+    part, _ = ndimage.label(inside & (gone <= 0))
+    gone[(part > 0) & (np.bincount(part.ravel())[part] * step ** 2 < 0.15)] = 0.05
+    gone = gone[tuple(ndimage.distance_transform_edt(~ndimage.binary_erosion(inside, iterations=2), return_distances=False, return_indices=True))]
     where = ((p - low) / step - 0.5).T
     value = ndimage.map_coordinates(gone, where, order=1)
     whole, rim = np.ones((size, size), np.float32), np.zeros((size, size), np.float32)
@@ -587,6 +594,7 @@ def make(name):
     importer.UNWRAP = {"method": "MINIMUM_STRETCH", "iterations": 25} if name in HEAD else {"method": "ANGLE_BASED"}
     importer.unwrap = lambda v, f: kept(f"{name}_uv", digest(v, f), lambda: unwrap(v, f))
     importer.bake, importer.reduced = baked, lighter
+    importer.LID_GRAIN = 0.008
     body, head = common.RAW / f"{name}_base.glb", common.RAW / f"{name}_head_base.marks.json"
     alone = not head.exists()
     if alone:
@@ -598,6 +606,7 @@ def make(name):
     build.material = lambda label, *a: marked(material(label, *a), name in EMBERS and label.endswith("_skin"), name in RAGGED and label.endswith("_membrane"))
 
     def finished(label, rig, out, mats):
+        dress_lids(out, common.ROOT / ".cache" / f"{name}_sculpt" / "skin_colour.png", importer.LID_GRAIN)
         if name in BROKEN:
             global HEAD_BONE
             HEAD_BONE = rig.names.index("head")
@@ -612,6 +621,7 @@ def make(name):
 
 
 if __name__ == "__main__":
+    import rivals  # by its own name, so that what it keeps in .cache can be read by vael.py as well
     for name in sys.argv[1:]:
         if name in LOOK:
-            make(name)
+            rivals.make(name)

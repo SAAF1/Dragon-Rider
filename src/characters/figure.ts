@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { loadAsset, pickLod } from '../world/assets';
+import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { inView, loadAsset, pickLod } from '../world/assets';
 import { fur } from '../world/fur';
 import { COATS } from '../world/wildlife';
 import { calmly, type Expression } from './expression';
@@ -43,6 +43,8 @@ export interface PlayOptions {
 
 /** Distances in metres where lower levels of detail take over. */
 const LOD_AT = [4.6, 24] as const;
+/** Metres up to which the soft shadow under a person's lids is drawn. */
+const LID_SHADES = 3;
 /** What `playing` says while mix() is in charge. */
 const MIXED = 'mix';
 
@@ -60,6 +62,41 @@ function ownShapes(geometry: THREE.BufferGeometry): void {
     });
   }
 }
+const merged = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const SHADOW = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); // collars are open and show their inside
+/** One mesh, and so one draw, for the shadow of a body and its face, which are several each with several materials. */
+function oneShadow(...levels: THREE.Object3D[]): THREE.SkinnedMesh {
+  const parts: THREE.SkinnedMesh[] = [];
+  for (const level of levels) level.traverse((node) => { if (node instanceof THREE.SkinnedMesh) parts.push(node); });
+  const first = parts[0]!, { skeleton } = first;
+  let geometry = merged.get(first.geometry);
+  if (!geometry) {
+    const at: number[] = [], bones: number[] = [], weights: number[] = [], index: number[] = [];
+    const p = new THREE.Vector3(), into = new THREE.Matrix4();
+    for (const { geometry: { attributes, index: triangles }, skeleton: own } of parts) {
+      const [position, joint, weight] = [attributes.position!, attributes.skinIndex!, attributes.skinWeight!];
+      // Each part is packed into units of its own, which its bones undo. Undo them here, into the units of the first
+      const place = own.bones.map((bone) => skeleton.bones.findIndex((b) => b.name === bone.name));
+      into.copy(skeleton.boneInverses[place[0]!]!).invert().multiply(own.boneInverses[0]!);
+      const start = at.length / 3;
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position as THREE.BufferAttribute, i).applyMatrix4(into);
+        at.push(p.x, p.y, p.z);
+        for (let k = 0; k < 4; k++) { bones.push(place[joint.getComponent(i, k)]!); weights.push(weight.getComponent(i, k)); }
+      }
+      for (let i = 0; i < triangles!.count; i++) index.push(start + triangles!.getX(i));
+    }
+    geometry = new THREE.BufferGeometry().setIndex(index)
+      .setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+      .setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4))
+      .setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    geometry.computeVertexNormals();
+    merged.set(first.geometry, geometry);
+  }
+  const mesh = new THREE.SkinnedMesh(geometry, SHADOW);
+  mesh.bind(skeleton, first.bindMatrix);
+  return mesh;
+}
 /** How many figures of each model there are. The strengths of the shapes belong to the shader too, so each needs its own. */
 const copies = new Map<string, number>();
 
@@ -75,6 +112,7 @@ export class Figure {
   private readonly levels: THREE.Object3D[];
   /** The parts of the two nearest levels that move with the face. */
   private readonly faces: (THREE.Object3D | undefined)[];
+  private readonly lidShades: THREE.Object3D[] = [];
   /** The fur that goes with each of the finer levels, for animals. */
   private readonly hair: THREE.SkinnedMesh[] = [];
   /** The finest level of detail to draw. */
@@ -82,6 +120,7 @@ export class Figure {
   private current?: THREE.AnimationAction;
   private name = '';
   private readonly here = new THREE.Vector3();
+  private readonly shade?: THREE.Object3D;
 
   /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
   static async load(name: string): Promise<Figure | undefined> {
@@ -113,19 +152,20 @@ export class Figure {
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     if (stand) this.levels.at(-1)!.parent!.add(stand);
-    // And the middle one casts the sharp shadow, whichever level is drawn: nobody tells it from that of the finest, at a quarter of the cost
-    for (const part of [this.levels[1] ?? this.levels[0], this.faces[1]]) {
-      const cast = part?.clone();
-      cast?.traverse((node) => node.layers.set(HERO_LAYER));
-      if (cast) part!.parent!.add(cast);
-    }
+    // The middle level casts the sharp shadow: nobody can count buttons in a shadow, and the finest would cost as much again
+    const face = body.getObjectByName(`${name}_FACE1`);
+    const shade = face ? oneShadow(this.levels[1]!, face) : this.levels[1]?.clone();
+    shade?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
+    if (shade) this.levels[1]!.parent!.add(this.shade = shade);
     const made = new Map<THREE.Material, THREE.Material>();
     const copy = this.faces[0] ? (copies.get(name) ?? 0) : 0;
     if (this.faces[0]) copies.set(name, copy + 1);
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
-      node.castShadow = node.receiveShadow = true;
+      node.receiveShadow = true;
+      node.castShadow = !node.layers.isEnabled(0) || !this.shade; // only the stand-ins cast
+      if (node.layers.isEnabled(0) && !this.shade) node.layers.enable(HERO_LAYER);
       if (node.morphTargetInfluences) ownShapes(node.geometry);
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.name.startsWith('face_')) {
@@ -134,6 +174,7 @@ export class Figure {
         node.material = made.get(source)!;
         node.castShadow = false;
         node.receiveShadow = !shade;
+        if (shade) this.lidShades.push(node);
         return;
       }
       if (source.userData.metres === undefined) return; // only people carry it
@@ -218,12 +259,15 @@ export class Figure {
 
   choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
-    if (this.face) this.face.distance = distance;
-    this.show(Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)));
+    const seen = inView(camera, this.here, 2.6);
+    if (this.face) this.face.distance = seen ? distance : Infinity; // a face that nobody sees need not move
+    this.show(seen ? Math.max(this.finest, pickLod(distance / this.detail, LOD_AT)) : Infinity);
+    for (const node of this.lidShades) node.visible = distance < LID_SHADES;
+    if (this.shade) this.shade.visible = castsSharply(this.here, 1.5);
   }
 
   private show(level: number): void {
-    const shown = Math.min(level, this.levels.length - 1);
+    const shown = level === Infinity ? -1 : Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
     this.hair.forEach((node, i) => { node.visible = i === shown; });
     this.faces.forEach((node, i) => { if (node) node.visible = i === shown; });

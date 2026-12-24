@@ -25,9 +25,8 @@ from creatures.paint import Canvas, Noise, save, smooth
 from marks import MARKS, Marks
 
 MM = 0.001
-FINE = (1.3, 4.4)  # length of edges in mm along lids and lips, and over the rest of the face, at the closest level
-COARSE = (3.0, 9.0)
-FACE1 = 3400  # triangles that the second level's face region is cut down to before the openings are made
+FINE = (1.4, 5.0)  # length of edges in mm along lids and lips, and over the rest of the face, at the closest level
+COARSE = (3.4, 11.0)
 
 
 # --- Meshes as arrays ---------------------------------------------------------------------------------------------
@@ -715,6 +714,47 @@ def colour_image(material):
     return next((n.image for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and any(l.to_socket.name == "Base Color" for l in n.outputs["Color"].links)), None)
 
 
+def eye_patch(material, skin, slot, pictures, largest=200):
+    """Further off, eyes and mouth are drawn with the skin. Their pictures go small into free places on its texture: [(u, v, width)]."""
+    from scipy import ndimage
+    from PIL import Image as Picture
+    tree = material.node_tree
+    orm = next(n for n in tree.nodes if n.type == "SEPARATE_COLOR").inputs[0].links[0].from_node.image
+    bumps = next(n for n in tree.nodes if n.type == "NORMAL_MAP").inputs["Color"].links[0].from_node.image
+    maps = {}
+    for label, image in (("face", colour_image(material)), ("thin", orm), ("flat", bumps)):
+        size = image.size[0]
+        pixels = np.empty(size * size * 4, np.float32)
+        image.pixels.foreach_get(pixels)
+        maps[label] = image, pixels.reshape(size, size, 4)[::-1].copy()
+    size = len(maps["face"][1])
+    mine = skin.m == slot
+    used = Canvas(size, skin.v, skin.n, skin.f[mine], skin.uv[mine]).mask
+    out = []
+    for picture in pictures:
+        used[[0, -1]] = True
+        used[:, [0, -1]] = True
+        room = ndimage.distance_transform_cdt(~used, metric="chessboard")
+        y, x = np.unravel_index(room.argmax(), room.shape)
+        half = min(int(room[y, x]) - 5, largest // 2)
+        assert half >= 16, f"{material.name}: only {half} pixels are free for the eyes"
+        wide = 2 * half
+        small = np.array(Picture.fromarray((np.clip(picture, 0, 1) * 255).astype(np.uint8)).resize((wide, wide), Picture.LANCZOS), np.float32) / 255
+        up = 1 - (np.arange(wide) + 0.5) / wide
+        strip = up < 0.09
+        small[strip] *= np.clip((up[strip] - 0.008) / 0.066, 0, 1)[:, None, None]
+        there = slice(y - half, y + half), slice(x - half, x + half)
+        maps["face"][1][there] = np.dstack([small, np.full((wide, wide), 0.5)])
+        maps["thin"][1][there] = np.where(strip[:, None, None], (1, 0.55, 0, 1), (1, 0.18, 0, 1))
+        maps["flat"][1][there] = (0.5, 0.5, 1, 1)
+        used[y - half - 4:y + half + 4, x - half - 4:x + half + 4] = True
+        out.append(((x - half) / size, 1 - (y + half) / size, wide / size))
+        print(f"{material.name}: eyes in {wide} pixels")
+    for label, (image, pixels) in maps.items():
+        replace_image(material, image, pixels, f"{material.name}_{label}")
+    return out
+
+
 def skin_share(skin, materials):
     """How much of each point is skin, from the transparency of the colour texture."""
     out = np.zeros(len(skin.v))
@@ -945,7 +985,7 @@ def to_head(v, w, marks, bones):
     return w * (1 - own) + np.eye(len(bones))[bones.index("head")] * own
 
 
-def assemble(name, level, source, marks, rig, bones, materials, eyes_material, shade_material, hair_slot, fine, blind_material=None):
+def assemble(name, level, source, marks, rig, bones, materials, eyes_material, shade_material, hair_slot, fine, blind_material=None, patches=()):
     """Replace one level's object by a body and a face that carries the shapes."""
     whole = read(source, bones)
     whole.w = to_head(whole.v, whole.w, marks, bones)
@@ -1021,6 +1061,10 @@ def assemble(name, level, source, marks, rig, bones, materials, eyes_material, s
         parts.append((v, n, f, uv, np.full(len(f), shade_slot + 1 if e.side == marks.blind else eye_slot), solid(len(v), **{f"eye_{e.side}": 1.0}), none(len(v))))
     for v, n, f, uv, jaw_share in mouth_parts(marks, shapes, fine):
         parts.append((v, n, f, uv, np.full(len(f), eye_slot), solid(len(v), head=1 - jaw_share, jaw=jaw_share), none(len(v))))
+    if not fine:  # drawn together with the skin
+        for k, part in enumerate(parts[1:], 1):
+            u, w, wide = patches[1 if part[4][0] == shade_slot + 1 else 0]
+            parts[k] = (*part[:3], part[3] * wide + (u, w), np.zeros(len(part[2]), int), *part[5:])
     for v, n, f, uv, side in shade:
         parts.append((v, n, f, uv, np.full(len(f), shade_slot), solid(len(v), head=1.0), shapes.all(v, side, 0)))
     start = np.cumsum([0, *(len(q[0]) for q in parts)])
@@ -1123,7 +1167,7 @@ def open_up(name):
     middle = rigging.make_mesh("middle", bare.v, bare.f, bare.uv, bare.n, material_ids=bare.m, materials=[m for m in materials if m.name != "hair"])
     ahead = lambda v: smooth(marks.front + 60, marks.front + 40, v[:, 1] / MM) * smooth(marks.chin - 12, marks.chin, v[:, 2] / MM) * smooth(marks.brow_top + 12, marks.brow_top, v[:, 2] / MM) * (np.abs(v[:, 0]) < 0.075)
     old = bpy.data.objects[f"{name}_LOD1"]
-    target = common.triangles(old) + 1800
+    target = common.triangles(old) + 900
     bpy.data.objects.remove(old)
     rigging.reduce(middle, target, keep=0.85 * ahead(bare.v))
     v, f, _ = rigging.read_mesh(middle)
@@ -1150,9 +1194,11 @@ def open_up(name):
         e.deep = (marks.front + 45) * MM
     repaint(materials[0], bare, shapes, brow, marks, 0)
     thin_places(materials[0], bare, marks, 0)
+    pictures = [paint] + ([eye_picture(marks, brow[0], blind=True)] if marks.blind else [])
+    patches = eye_patch(materials[0], bare, 0, pictures)
     made = []
     for level, fine in ((0, True), (1, False)):
-        obj, eyes, _ = assemble(name, level, bpy.data.objects[f"{name}_LOD{level}"], marks, rig, bones, materials, eyes_material, shade_material, hair_slot, fine, blind_material)
+        obj, eyes, _ = assemble(name, level, bpy.data.objects[f"{name}_LOD{level}"], marks, rig, bones, materials, eyes_material, shade_material, hair_slot, fine, blind_material, patches)
         made.append(obj)
         if level == 0:
             add_bones(rig, marks, eyes)
