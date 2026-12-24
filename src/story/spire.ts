@@ -69,7 +69,7 @@ export class Spire {
 
   /** Kael steps back to where the fire can be watched from. */
   stand(): void {
-    const { floor, open, size } = this.beacon, a = open + 0.98, r = 11.4 * size;
+    const { floor, open, size } = this.beacon, a = open - 0.98, r = 11.4 * size; // on the other side the floor has broken away
     const at = this.stage.ground(new THREE.Vector3(floor.x + Math.sin(a) * r, floor.y + 1, floor.z + Math.cos(a) * r));
     this.stage.hero.put(at, Math.atan2(floor.x + Math.sin(open) * 9 - at.x, floor.z + Math.cos(open) * 9 - at.z));
     this.stage.putTorch();
@@ -156,8 +156,9 @@ export class Spire {
 
   /** Vael before the open side, wings beating, throat over the hearth. */
   hover(time: number): Cue {
-    const { mouth, size, open } = this.beacon, r = 25 * size + 5;
-    return { at: new THREE.Vector3(mouth.x + Math.sin(open) * r, mouth.y + 6 + Math.sin(time * 2.1) * 0.7, mouth.z + Math.cos(open) * r), face: open + Math.PI, fast: 26, grip: 26 };
+    // To the side of the opening's middle, where Kael can see all of them past the pillar
+    const { mouth, size, open } = this.beacon, r = 25 * size + 5, a = open + 0.42;
+    return { at: new THREE.Vector3(mouth.x + Math.sin(a) * r, mouth.y + 5 + Math.sin(time * 2.1) * 0.7, mouth.z + Math.cos(a) * r), face: a + Math.PI, fast: 26, grip: 26 };
   }
 
   dispose(): void {

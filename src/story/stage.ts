@@ -509,6 +509,12 @@ export class Stage {
     this.parts.vael.finest = this.hero.glider.finest = 1;
   }
 
+  /** Whoever was brought on is there only while the camera can see them, from so many metres. */
+  crowdSeen(camera: THREE.Camera, reach: number): void {
+    camera.getWorldDirection(way);
+    for (const { object } of this.folk) object.visible = v.subVectors(object.position, camera.position).length() < reach && v.dot(way) > 0;
+  }
+
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
   gather(...places: readonly { who: string; at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
     this.folk.forEach((figure) => {

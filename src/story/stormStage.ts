@@ -121,8 +121,10 @@ export class StormStage {
     });
   }
 
+  private welcomes = false;
   /** Halvard and the village at the rail, waving. */
   welcome(on: boolean): void {
+    this.welcomes = on;
     const { stage } = this;
     const out = new THREE.Vector3(-1500, 284, 700);
     if (on) stage.gather({ who: 'villager_a', at: new THREE.Vector3(-1603.6, 283.6, 526.5), facing: out, clip: 'cheer' }, { who: 'villager_b', at: new THREE.Vector3(-1597.4, 283.6, 526.2), facing: out, clip: 'wave' }, { who: 'halvard', at: new THREE.Vector3(-1600.6, 284, 526), facing: out, clip: 'wave' });
@@ -397,6 +399,8 @@ export class StormStage {
 
   /** The picture's part: film shots go over whatever camera the game has set. */
   draw(camera: THREE.PerspectiveCamera, time: number, dt: number): void {
+    // Nobody waves when nobody sees it: their shadows would be drawn all the same
+    if (this.welcomes) this.stage.crowdSeen(camera, 150);
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i]!;
       if ((b.in -= dt) > 0) continue;
