@@ -16,13 +16,15 @@ type Float = THREE.Node<'float'>;
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
 export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
-  const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
+  const data = texture(source.roughnessMap!), horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722)).toVar();
+  // Files whose blue is full have lost red on export. There a point counts as open when it is lighter than the scales round it
+  const round = dot(texture(source.map!).level(float(6)).rgb, vec3(0.2126, 0.7152, 0.0722));
+  const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
-  const horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722));
   // Charcoal: the colours that it seems to have are those of the light
   material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, 0.45).mul(mix(float(0.5), float(1.75), worn)).mul(wet.mul(0.35).oneMinus());
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
