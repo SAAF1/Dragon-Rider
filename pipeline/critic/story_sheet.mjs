@@ -6,7 +6,7 @@
  *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--names sneeze,split] [--sheets docs/audit]
  *
  * --tour needs no list of moments, so it also suits scenes that cut by themselves: a picture of every spoken line, of every stretch of 7 s without
- * one, and a strip of 8 pictures 0.1 s apart, at half size, where STRIPS says. At most --most pictures a scene.
+ * one, and a strip of 8 pictures 0.1 s apart, at half size, where STRIPS says. At most --most pictures a scene, and --each without words in one step, and none before step --from.
  * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
  * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
  * --checks plays without pictures, which is quick, and fails if somebody speaks who is not on stage or two panels cover each other.
@@ -27,7 +27,7 @@ import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, most: { type: 'string', default: '10' } },
+  options: { from: { type: 'string', default: '0' }, each: { type: 'string', default: '99' }, only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, most: { type: 'string', default: '10' } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -182,6 +182,15 @@ async function open(leg, scene) {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await (await browser.newContext({ viewport: SIZE, ...(args.checks && { deviceScaleFactor: 0.25 }) })).newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
+  // The software renderer falls behind without a word and hoards what it still has to draw, up to 9 GB: let it finish after every turn of the loop
+  await page.addInitScript(() => {
+    const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
+    window.requestAnimationFrame = (turn) => later((time) => {
+      turn(time);
+      const gl = window.__STORY__ && document.querySelector('canvas')?.getContext('webgl2');
+      gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    });
+  });
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   page.on('crash', () => problems.push(`${leg}: the page crashed, most likely for lack of memory`));
   await page.addInitScript(([quality, saved, won]) => {
@@ -250,6 +259,7 @@ async function story(leg) {
     const first = await read(), scene = first.scene, begun = first.clock;
     let step = -1, since = 0, looks = 0;
     let line = '', heard = 0, last = -9, taken = 0, strip = !STRIPS[leg];
+    const quiet = new Map();
     /** A tour's pictures, see --tour. */
     const tour = async (s) => {
       if (!s || s.phase !== 'playing' || s.scene !== scene) return;
@@ -264,8 +274,9 @@ async function story(leg) {
         await page.setViewportSize(SIZE);
       }
       const spoken = line && line !== tour.said && s.clock - heard >= 1.5;
-      if (taken < Number(args.most) && s.dim < 0.3 && s.clock - last > 2 && (spoken || s.clock - last > QUIET)) {
-        if (spoken) tour.said = line;
+      const still = quiet.get(step) ?? 0, fresh = !still && step > 0;
+      if (taken < Number(args.most) && s.step >= Number(args.from) && s.dim < 0.3 && s.clock - last > 2 && (spoken || (fresh && s.clock - since > 1) || (s.clock - last > QUIET && still < Number(args.each)))) {
+        if (spoken) tour.said = line; else quiet.set(step, still + 1);
         last = s.clock;
         taken++;
         await shoot(spoken ? line.slice(line.lastIndexOf('.') + 1) : `quiet_step${s.step}`, { facts: facts() });
@@ -303,7 +314,7 @@ async function story(leg) {
       }
       return s;
     };
-    const picture = async (name) => { if (args.tour) { if (last < (await read())?.clock - 2 && taken < Number(args.most)) { const s = await read(); last = s.clock; taken++; await shoot(name, { facts: { scene, step: s.step, clock: +(s.clock - begun).toFixed(1) } }); } return; }
+    const picture = async (name) => { if (args.tour) { if (((await read())?.step ?? 0) >= Number(args.from) && last < (await read())?.clock - 2 && taken < Number(args.most)) { const s = await read(); last = s.clock; taken++; await shoot(name, { facts: { scene, step: s.step, clock: +(s.clock - begun).toFixed(1) } }); } return; }
       if (args.checks || args.motion || (!ACTION.includes(leg) && SHOTS[leg])) return; const s = await read(); await shoot(`${name}_test_game`, { facts: { scene: s?.scene, step: s?.step, clock: s && +(s.clock - begun).toFixed(1) } }); };
     const check = (ok, what) => { if (!ok) problems.push(`${leg}: ${what}`); console.log(`${ok ? 'ok     ' : 'FAILED '} ${leg}: ${what}`); };
     await watch(1);
