@@ -282,6 +282,8 @@ async function captureFrame({ renderer, scene, camera, atmosphere, parts, pictur
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };
   for (let i = 0; i < 2; i++) {
+    // A few updates later, as in play, whatever turned out to be empty has gone
+    if (i) for (let k = 0; k < 4; k++) for (const part of parts) part.update?.(camera, time);
     renderer.info.reset();
     picture.restart();
     picture.render(scene, camera, 0, i ? 12 : 1);

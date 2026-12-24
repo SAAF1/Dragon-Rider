@@ -88,7 +88,9 @@ export class Dragon implements WorldPart {
       }
       if (!(node instanceof THREE.SkinnedMesh)) return;
       node.frustumCulled = false; // its bounds do not follow the wings
-      node.castShadow = node.receiveShadow = true;
+      // Nobody would miss the shadow of an eye
+      node.receiveShadow = true;
+      node.castShadow = !(node.material as THREE.Material).name.endsWith('_eye');
       if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
