@@ -8,6 +8,7 @@ import type { Collider, Contact } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
+import { asDrawn } from '../play/flyer';
 import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
@@ -747,7 +748,8 @@ export class Stage {
     const { camera, picture } = this.parts;
     this.troupe?.update(dt, time, this.hud?.line);
     if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
-    if (this.director.update(camera, dt, this.calm)) picture.restart();
+    const flyers = [this.ride?.flyer, ...(this.troupe?.wings.map((wing) => wing.flyer) ?? []), ...(this.skirmish?.flyers ?? [])];
+    if (asDrawn(flyers, () => this.director.update(camera, dt, this.calm))) picture.restart();
   }
 
   /** The wild dragons of free flight, once they are here. */

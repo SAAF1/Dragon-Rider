@@ -184,7 +184,7 @@ export class Hatchling {
       set(`leg_rear_hock_${side}`, -liftR * 24 - down * 48, 0, 0);
       set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
     }
-    const drop = down * 0.65 * size - Math.abs(Math.sin((this.stride / step) * Math.PI * 2)) * 0.13 * size * this.gait;
+    const drop = down * 0.65 * size - Math.sin((this.stride / step) * Math.PI * 2) ** 2 * 0.13 * size * this.gait;
     this.dragon.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, this.grown, size, dt);
   }
 

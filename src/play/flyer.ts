@@ -139,3 +139,17 @@ export class Flyer {
     this.spun = s.spin;
   }
 }
+
+/**
+ * Do something while the state of these flyers says where they are drawn. Physics moves in steps of a fixed length, so a camera that
+ * followed the state itself would stand still for a frame now and then, and in every other one when time runs slowly.
+ */
+export function asDrawn<T>(flyers: readonly (Flyer | undefined)[], look: () => T): T {
+  const kept = flyers.map((f) => f && { s: f.state, x: f.state.position.x, y: f.state.position.y, z: f.state.position.z, heading: f.state.heading, drawn: f.drawn });
+  for (const k of kept) if (k) { Object.assign(k.s.position, { x: k.drawn.x, y: k.drawn.y, z: k.drawn.z }); k.s.heading = k.drawn.heading; }
+  try {
+    return look();
+  } finally {
+    for (const k of kept) if (k) { Object.assign(k.s.position, { x: k.x, y: k.y, z: k.z }); k.s.heading = k.heading; }
+  }
+}
