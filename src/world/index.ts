@@ -3,6 +3,7 @@ import { buildAcademy } from './academy';
 import { buildCrown } from './crown';
 import { buildTerrain } from './terrain';
 import { buildSkarhold } from './skarhold';
+import { buildWildlife } from './wildlife';
 
 /** One part of the world. update runs every frame, before drawing. */
 export interface WorldPart {
@@ -16,6 +17,7 @@ const PARTS: (() => Promise<WorldPart>)[] = [
   buildSkarhold,
   buildAcademy,
   () => buildCrown(),
+  buildWildlife,
 ];
 
 export async function buildWorld(): Promise<WorldPart> {
