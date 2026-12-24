@@ -27,7 +27,9 @@ export function closeUp(who: Face, side = 0.6, distance = 1.55, { fov = 28, low 
   let last = 0;
   const along = (t: number) => {
     now.copy(who.face).sub(face);
-    if (now.distanceTo(gone) > 0.12) gone.lerp(now, 1 - Math.exp(-4 * Math.max(t - last, 0)));
+    // Only what goes beyond a hand's breadth counts, and no more of it than that: a sway at the limit must not twitch
+    now.multiplyScalar(Math.max(now.length() - 0.12, 0) / Math.max(now.length(), 1e-6));
+    gone.lerp(now, 1 - Math.exp(-4 * Math.max(t - last, 0)));
     last = t;
     return gone;
   };

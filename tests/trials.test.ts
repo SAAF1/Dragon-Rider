@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GLIDER, idlePilot, RIDDEN, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot, type Vec3 } from '../src/physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt } from '../src/physics/wind';
 import { curve, motionOn } from '../src/play/rail';
+import { Flyer } from '../src/play/flyer';
+import type { Collider } from '../src/physics/collider';
 import { fallStep } from '../src/play/leap';
 import { COURSES, MISSED, Run, TRIALS, type Gate, type TrialId } from '../src/play/trials';
 import { swing } from '../src/play/grapple';
@@ -157,5 +159,26 @@ describe('what has been won', () => {
     expect(w.buy('saddle')).toBe(false);
     expect(w.marks).toBe(3 - PRICES.saddle);
     expect(marksOf({ medals: { rings: 3, dive: 3, thermal: 3, catch: 3 }, gear: ['saddle', 'fin', 'winch'] })).toBe(3);
+  });
+});
+
+describe('rails', () => {
+  const open = { sweep: () => 1, nearest: () => false } as unknown as Collider;
+  it.each([2.66, 0.5, -1.2])('a dragon that drifts backwards on a short rail keeps facing where it should (%s)', (heading) => {
+    const f = new Flyer(open, { x: 0, y: 1700, z: 0 }, heading, 30), s = f.state, p = s.position, on = { x: Math.sin(heading) * 3.2, z: Math.cos(heading) * 3.2 };
+    f.follow(curve(p, s.air, { x: p.x + on.x * 2.3, y: p.y + 2.53, z: p.z + on.z * 2.3 }, { x: on.x, y: 1.1, z: on.z }, 2.3, { facing: heading }));
+    let most = 0;
+    for (let i = 0; i < 270; i++) {
+      f.begin(1 / 120);
+      f.glide(1 / 120);
+      most = Math.max(most, Math.abs(wrap(s.heading - heading)));
+    }
+    expect(most).toBeLessThan(0.12);
+  });
+  it('turns to fly the way it goes, even when it starts out the wrong way', () => {
+    const f = new Flyer(open, { x: 0, y: 1700, z: 0 }, 0, 25), s = f.state;
+    f.follow(curve(s.position, { x: 0, y: 0, z: 25 }, { x: 80, y: 1700, z: -60 }, { x: 0, y: 0, z: -2 }, 8, { facing: Math.PI }));
+    for (let i = 0; i < 950; i++) { f.begin(1 / 120); f.glide(1 / 120); }
+    expect(Math.abs(wrap(s.heading - Math.PI))).toBeLessThan(0.25);
   });
 });

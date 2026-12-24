@@ -355,5 +355,7 @@ export const a3_awakening: Scene<Stage> = {
 /** Hang in the air with wings spread, rising a little on the storm. */
 const hover = (w: Stage, seconds: number) => {
   const s = w.flying!, p = { ...s.position }, on = { x: Math.sin(s.heading) * 3.2, z: Math.cos(s.heading) * 3.2 };
-  return curve(p, { x: s.air.x, y: s.air.y, z: s.air.z }, { x: p.x + on.x * seconds, y: p.y + 1.1 * seconds, z: p.z + on.z * seconds }, { x: on.x, y: 1.1, z: on.z }, seconds, { flare: () => 0.8, effort: () => 0.55, facing: s.heading });
+  // Room to brake in, or those who come in fast would shoot past the end and drift back
+  const far = Math.max(3.2, Math.hypot(s.air.x, s.air.z) * 0.42) * seconds / 3.2;
+  return curve(p, { x: s.air.x, y: s.air.y, z: s.air.z }, { x: p.x + on.x * far, y: p.y + 1.1 * seconds, z: p.z + on.z * far }, { x: on.x, y: 1.1, z: on.z }, seconds, { flare: () => 0.8, effort: () => 0.55, facing: s.heading });
 };
