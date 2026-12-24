@@ -16,14 +16,23 @@ export interface Face { face: THREE.Vector3; heading: number }
 
 /**
  * Head and shoulders on a long lens. side: 1 puts the camera to the right of where they look, -1 to the left, and more of it
- * shows more of the profile. The face sits a little off the middle, with room in front of the eyes.
+ * shows more of the profile. If who is an Actor, the camera goes along when they walk. The face sits a little off the middle, with room in front of the eyes.
  */
-export function closeUp({ face, heading }: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.12 } = {}): Shot {
-  const from = beside(face, heading, distance * Math.sin(side), low, distance * Math.cos(side));
+export function closeUp(who: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.12 } = {}): Shot {
+  const { face, heading } = who, from = beside(face, heading, distance * Math.sin(side), low, distance * Math.cos(side));
   const way = face.clone().sub(from).normalize(), across = way.clone().cross(UP).normalize();
   const at = face.clone().addScaledVector(across, Math.sign(side) * -room * distance * 0.5).setY(face.y - 0.13 * distance * 0.5);
+  // A nod or a breath does not move the camera, a step does
+  const gone = new THREE.Vector3(), now = new THREE.Vector3();
+  let last = 0;
+  const along = (t: number) => {
+    now.copy(who.face).sub(face);
+    if (now.distanceTo(gone) > 0.12) gone.lerp(now, 1 - Math.exp(-4 * Math.max(t - last, 0)));
+    last = t;
+    return gone;
+  };
   // It creeps in while they speak
-  return { from: (t) => from.clone().addScaledVector(way, Math.min(t * 0.018, 0.16)), at, fov, hand: 0.7 };
+  return { from: (t) => from.clone().addScaledVector(way, Math.min(t * 0.018, 0.16)).add(along(t)), at: () => at.clone().add(gone), fov, hand: 0.7 };
 }
 
 /** Over someone's shoulder at whom they talk to. side: which shoulder, 1 is the right one. */
