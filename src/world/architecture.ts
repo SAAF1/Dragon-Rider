@@ -221,6 +221,11 @@ export class Buildings extends THREE.Group {
     this.add(...this.drawn, caster);
   }
 
+  /** Every piece at its simplest, for collisions. */
+  solids(): { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] {
+    return this.pieces.map(({ model, matrix }) => ({ geometry: model.at(-1)!.geometry, matrix }));
+  }
+
   update(camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;

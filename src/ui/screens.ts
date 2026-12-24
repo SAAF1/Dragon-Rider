@@ -46,13 +46,13 @@ function settingsDialog(settings: Settings, onChange: (s: Settings) => void): HT
 
 export function titleScreen(
   root: HTMLElement, settings: Settings, zone: ZoneId,
-  on: { zone: (zone: ZoneId) => void; settings: (s: Settings) => void },
+  on: { zone: (zone: ZoneId) => void; settings: (s: Settings) => void; fly: () => void },
 ): void {
   const dialog = settingsDialog(settings, on.settings);
-  // Flight arrives in Milestone 3 and the story in Milestone 5, so those buttons stay disabled until then.
+  // The story arrives in Milestone 5, so its button stays disabled until then.
   const menu = el('nav', 'menu', undefined,
     button('ui.title_screen.cta_start'),
-    button('ui.title_screen.cta_free_flight'),
+    button('ui.title_screen.cta_free_flight', on.fly),
     el('p', '', 'ui.title_screen.story_locked'),
     button('ui.title_screen.cta_settings', () => dialog.showModal()),
   );

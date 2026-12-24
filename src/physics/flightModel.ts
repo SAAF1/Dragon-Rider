@@ -1,0 +1,188 @@
+/**
+ * How the dragon flies. Pure numbers in metres and seconds: no rendering, no clock, no input devices.
+ *
+ * The pilot asks for a flight path (climb angle) and a bank. The wings then make whatever lift gets there, but never
+ * more than the airspeed, air density and wing shape allow, so weight, stalls, dives and pull-outs all follow from
+ * lift, drag, thrust and gravity. Forces are per kilogram, so they are accelerations.
+ */
+export interface Vec3 { x: number; y: number; z: number }
+
+export interface Pilot {
+  /** -1 dives, 1 climbs. */
+  pitch: number;
+  /** -1 banks left, 1 right. */
+  roll: number;
+  /** 0..1: beat the wings hard. */
+  beat: number;
+  /** 0..1: fold the wings and drop. */
+  tuck: number;
+  /** 0..1: spread everything against the air to slow down. */
+  flare: number;
+}
+export const idlePilot = (): Pilot => ({ pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 });
+
+export interface FlightState {
+  position: Vec3;
+  /** Velocity through the air. The wind carries the dragon on top of this. */
+  air: Vec3;
+  /** The wind as the dragon feels it: it follows the real wind with a delay. */
+  wind: Vec3;
+  /** Radians. Direction of the nose about the vertical: 0 is +z, and right turns make it smaller. */
+  heading: number;
+  /** Radians. Nose above the horizon, and right wing down. */
+  pitch: number;
+  bank: number;
+  bankRate: number;
+  /** The climb angle that the pilot's hand asks for right now, in radians. */
+  aim: number;
+  /** Wingbeats since the start; the fraction is the place in the beat, as in dragon/flight.ts. */
+  beat: number;
+  /** 0 glides, 1 beats at full strength. */
+  effort: number;
+  /** Eased versions of what the pilot holds. */
+  tuck: number;
+  flare: number;
+  /** 0 flying to 1 fully stalled. */
+  stall: number;
+  /** Lift in multiples of the dragon's weight. */
+  load: number;
+  airspeed: number;
+}
+
+export const STEP = 1 / 120;
+const G = 9.81;
+const DEG = Math.PI / 180;
+export const TUNING = {
+  /** Lift at full angle of attack is this times airspeed squared, so weight is carried from about 11 m/s. */
+  lift: 0.081,
+  maxLoad: 3.4,
+  drag: 0.00088,
+  /** Drag that comes with making lift. */
+  induced: 3.4,
+  /** Thrust of a full beat at rest, and the airspeed where the wings can no longer push. */
+  thrust: 9.5,
+  thrustEnds: 56,
+  /** Airspeed that the dragon holds by itself with light beats. */
+  cruise: 26,
+  climb: 52 * DEG,
+  dive: 62 * DEG,
+  bank: 64 * DEG,
+  /** Above this the air is too thin to climb further. */
+  ceiling: 3300,
+} as const;
+
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+/** Share of the way to a target covered in one step at a rate per second. */
+const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+
+export function startFlight(position: Vec3, heading: number, airspeed: number): FlightState {
+  return {
+    position: { ...position }, air: { x: Math.sin(heading) * airspeed, y: 0, z: Math.cos(heading) * airspeed }, wind: { x: 0, y: 0, z: 0 },
+    heading, pitch: 0, bank: 0, bankRate: 0, aim: 0, beat: 0, effort: 1, tuck: 0, flare: 0, stall: 0, load: 1, airspeed,
+  };
+}
+
+/** 1 at sea level, thinner with height. */
+export const airDensity = (altitude: number) => Math.exp(-Math.max(altitude, 0) / 14000);
+
+/** The steepest dive, as a negative angle, that can still be pulled out of above a surface. */
+export function steepestDive(height: number, airspeed: number): number {
+  const radius = (airspeed * airspeed) / (G * 1.5);
+  return -Math.acos(clamp(1 - Math.max(height, 0) / Math.max(radius, 1), -1, 1));
+}
+
+/** Advance by exactly one STEP. wind is the wind here, and clearance the height over water. Changes state in place. */
+export function stepFlight(s: FlightState, pilot: Pilot, wind: Vec3, clearance: number): void {
+  const dt = STEP, T = TUNING;
+  const air = s.air;
+  const speed = Math.max(Math.hypot(air.x, air.y, air.z), 0.5);
+  const density = airDensity(s.position.y);
+  s.tuck += (pilot.tuck * (1 - pilot.flare) - s.tuck) * ease(5, dt);
+  s.flare += (pilot.flare - s.flare) * ease(6, dt);
+
+  // Directions: along the path, to its right, and up across it.
+  const fx = air.x / speed, fy = air.y / speed, fz = air.z / speed;
+  const flat = Math.hypot(fx, fz);
+  const course = flat > 0.2 ? Math.atan2(fx, fz) : s.heading;
+  const rx = -Math.cos(course), rz = Math.sin(course);
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const path = Math.asin(clamp(fy, -1, 1));
+
+  // How much the wings can lift now
+  const grip = T.lift * density * speed * speed * (1 - 0.6 * s.tuck) * (1 + 0.25 * s.flare);
+  // Slow beats push air down and hold up part of the weight, so a stalled dragon sinks instead of dropping like a stone.
+  const pawing = s.effort * density * G * 0.85 * clamp(1 - speed / 20, 0, 1);
+  const most = Math.min(grip + pawing, T.maxLoad * G);
+
+  // Bank, never steeper than the wings can carry unless they are folded
+  const carry = Math.acos(clamp(G / Math.max(most * 0.92, G), 0, 1));
+  const bankGoal = clamp(pilot.roll, -1, 1) * Math.min(T.bank, Math.max(carry, 14 * DEG));
+  const spring = 15;
+  s.bankRate += ((bankGoal - s.bank) * spring - s.bankRate * 2 * Math.sqrt(spring) * 0.95) * dt;
+  s.bank += s.bankRate * dt;
+
+  // The climb angle asked for. Folding the wings alone tips into a dive; a stall drops the nose.
+  const stick = clamp(pilot.pitch, -1, 1);
+  // A slow dragon noses over a little instead of hanging from its wings
+  let goal = stick > 0 ? stick * T.climb * clamp((speed - 9) / 10, 0.35, 1) : stick * T.dive;
+  goal += Math.min(-48 * DEG - Math.min(goal, 0), 0) * s.tuck * (1 - Math.max(stick, 0));
+  goal = Math.min(goal, T.climb * clamp((T.ceiling - s.position.y) / 250, -0.15, 1));
+  goal = Math.max(goal, -T.dive - 8 * DEG, steepestDive(clearance - 3 + Math.min(air.y, 0) * 0.6, speed));
+  goal += (-32 * DEG - goal) * s.stall * clamp(clearance / 30, 0, 1);
+  s.aim += clamp((goal - s.aim) * 5, -1.7, 1.7) * dt;
+
+  // Lift that carries the weight and bends the path towards the aim
+  const cosBank = Math.cos(s.bank);
+  const wanted = (G * Math.cos(path) + speed * 2.4 * (s.aim - path)) / Math.max(cosBank, 0.35);
+  const lift = clamp(wanted, -0.8 * G * Math.min(1, most / G), most);
+  s.load = lift / G;
+  // Stalled when the wings cannot carry the weight, flying again once there is speed to spare
+  const short = most < G * 0.97 && speed < 16 ? 1 : 0;
+  const saved = grip > G * 1.45 ? 1 : 0;
+  s.stall += short ? ease(1.6, dt) * (1 - s.stall) : saved ? -s.stall * ease(4, dt) : -s.stall * ease(0.5, dt);
+
+  // Beating: as asked, or just enough to hold cruising speed when not gliding down, or to keep out of a stall
+  const holding = Math.max(s.aim > -5 * DEG ? clamp((T.cruise - speed) / 5, 0, 1) * 0.6 : 0, clamp((16 - speed) / 4, 0, 1) * 0.6);
+  const backing = s.flare * clamp((15 - speed) / 5, 0, 1) * 0.8;
+  const effort = Math.max(clamp(pilot.beat, 0, 1), holding * (1 - s.flare), backing) * (1 - 0.9 * s.tuck);
+  s.effort += (effort - s.effort) * ease(effort > s.effort ? 5 : 2.2, dt);
+  s.beat += (0.5 + 0.55 * s.effort + 0.25 * clamp((18 - speed) / 12, 0, 1) * s.effort) * dt;
+  const phase = s.beat - Math.floor(s.beat);
+  // The downstroke, 55% of the beat, does the pushing. Averages 1 over a beat.
+  const push = phase < 0.55 ? 0.35 + (0.65 / 0.275) * Math.sin((phase / 0.55) * Math.PI) ** 2 : 0.35;
+  const thrust = T.thrust * density * s.effort * push * clamp(1 - speed / T.thrustEnds, 0, 1) * (1 - 0.8 * s.flare);
+
+  const fast = speed / 72;
+  const drag = T.drag * density * speed * speed * (1 - 0.45 * s.tuck) * (1 + fast ** 4)
+    + (T.induced * lift * lift) / Math.max(speed * speed, 60)
+    + s.flare * 0.0075 * density * speed * speed + s.stall * 0.9;
+
+  const lx = ux * cosBank + rx * Math.sin(s.bank), ly = uy * cosBank, lz = uz * cosBank + rz * Math.sin(s.bank);
+  air.x += (fx * (thrust - drag) + lx * lift) * dt;
+  air.y += (fy * (thrust - drag) + ly * lift - G) * dt;
+  air.z += (fz * (thrust - drag) + lz * lift) * dt;
+
+  const breeze = ease(0.7, dt);
+  s.wind.x += (wind.x - s.wind.x) * breeze;
+  s.wind.y += (wind.y - s.wind.y) * breeze;
+  s.wind.z += (wind.z - s.wind.z) * breeze;
+  s.position.x += (air.x + s.wind.x) * dt;
+  s.position.y += (air.y + s.wind.y) * dt;
+  s.position.z += (air.z + s.wind.z) * dt;
+  s.airspeed = Math.hypot(air.x, air.y, air.z);
+
+  // The body follows the path, with the nose above it by the angle of attack
+  const attack = clamp(lift / Math.max(grip, G * 0.5), -0.5, 1) * 13 * DEG * (1 - 0.7 * s.tuck) + s.flare * 24 * DEG;
+  s.pitch += clamp((path + attack - s.pitch) * 6, -2.6, 2.6) * dt;
+  if (flat > 0.2) s.heading += clamp(wrap(Math.atan2(air.x, air.z) - s.heading) * 9, -3.4, 3.4) * dt;
+}
+
+/** An angle brought into -pi..pi. */
+export const wrap = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
+
+/** Give the dragon a new velocity over the ground, for example after touching something. */
+export function setGroundVelocity(s: FlightState, x: number, y: number, z: number): void {
+  s.air.x = x - s.wind.x;
+  s.air.y = y - s.wind.y;
+  s.air.z = z - s.wind.z;
+}

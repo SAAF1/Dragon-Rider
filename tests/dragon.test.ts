@@ -2,7 +2,7 @@ import { NodeIO, type Document, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { flightPose } from '../src/dragon/flight';
+import { flightPose, FlyingBody } from '../src/dragon/flight';
 
 const STAGES = ['stage_0_hatchling', 'tier_1_scout', 'tier_2_soarer', 'tier_3_storm_apex'];
 const sides = (names: string[]) => names.flatMap((n) => [`${n}_L`, `${n}_R`]);
@@ -67,6 +67,31 @@ describe('Vael', () => {
       expect(left).toBeGreaterThan(0);
       expect(right / left).toBeCloseTo(1, level ? 0 : 1);
     }
+  });
+});
+
+describe('free flight', () => {
+  const level = { beat: 0.3, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, roll: 0, turnRate: 0, climbRate: 0 };
+  const side = (turns: Record<string, number[]>, name: string) => turns[name]![1]!;
+  it('is the plain flight pose when nothing special happens', () => {
+    const plain = flightPose(level);
+    for (const [name, turn] of Object.entries(new FlyingBody().update(level, 0.01))) {
+      turn.forEach((v, i) => expect(v, name).toBeCloseTo(plain[name]![i]!, 9));
+    }
+  });
+  it('leads a turn with the head and lets the tail follow bone by bone', () => {
+    const body = new FlyingBody(), rest = flightPose(level);
+    const turned = body.update({ ...level, turnRate: 50 }, 0.1);
+    expect(side(turned, 'head')).toBeLessThan(side(rest, 'head'));
+    const bend = [1, 4, 8].map((i) => side(turned, `tail_0${i}`) - side(rest, `tail_0${i}`));
+    expect(bend[0]).toBeGreaterThan(bend[1]!);
+    expect(bend[1]).toBeGreaterThan(bend[2]!);
+    expect(bend[2]).toBeGreaterThan(0);
+  });
+  it('folds both wings the same way in a dive', () => {
+    const { wing_wrist_L: left, wing_wrist_R: right } = new FlyingBody().update({ ...level, tuck: 1 }, 0.01);
+    expect(left![1]).toBeGreaterThan(60);
+    expect(right![1]).toBeCloseTo(-left![1]);
   });
 });
 

@@ -27,6 +27,18 @@
       "invert_pitch": "Invert Flight Pitch",
       "close": "Close"
     },
+    "pause": {
+      "heading": "[GEMINI_COPY: pause menu heading; max 24 chars]",
+      "resume": "[GEMINI_COPY: button that returns to the flight; max 24 chars]",
+      "to_title": "[GEMINI_COPY: button that ends the flight and opens the title screen; max 28 chars]"
+    },
+    "controls": {
+      "steer": "[GEMINI_COPY: WASD, arrow keys or mouse: climb, dive, bank left and right; max 60 chars]",
+      "beat": "[GEMINI_COPY: Space or left mouse button: beat the wings; max 60 chars]",
+      "tuck": "[GEMINI_COPY: Shift or right mouse button: fold the wings and dive; max 60 chars]",
+      "flare": "[GEMINI_COPY: E: spread the wings to brake; max 60 chars]",
+      "gamepad": "[GEMINI_COPY: gamepad: left stick steers, RT beat, LT dive, RB brake, Start pause; max 90 chars]"
+    },
     "roost": {
       "sanctuary_title": "The Under-Fall Grotto",
       "academy_armory_title": "Aether Ring Armory",
@@ -44,6 +56,7 @@
     }
   },
   "hud": {
+    "controls_hint": "[GEMINI_COPY: controls at the start of a flight: steer, beat, dive, brake, pause; max 110 chars]",
     "thermal_detected": "THERMAL UPDRAFT",
     "jetstream_entered": "JETSTREAM LOCKED",
     "stall_warning": "AIRSPEED LOW — DIVE",
