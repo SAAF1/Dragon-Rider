@@ -79,7 +79,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const smooth = normalize(close ? varying(attribute<'vec3'>('lay', 'vec3')) as unknown as typeof normalWorldGeometry : normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
   // The skin of fine blocks near the camera is all small facets. If each chose its own way to lay the picture, rock would look like crumpled paper.
   // Only the sides of the blocks, which stand well away from the rest, choose for themselves: laid like the rest, the picture would run down them in streaks.
-  const agree = dot(face, smooth).abs(), say = close ? smoothstep(0.78, 0.45, agree).mul(3).add(0.12) : float(1.6);
+  const agree = dot(face, smooth).abs(), say = close ? smoothstep(0.62, 0.3, agree).mul(2.4).add(0.12) : float(1.6);
   const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(say))).abs(), vec3(close ? 7 : 5));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
@@ -88,6 +88,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Within a stone's throw the same scan comes back at its true size, block by block as closeRock.ts shapes it
   const reach = length(positionWorld.sub(cameraPosition));
   const beside = smoothstep(260, 90, reach).toVar(), touching = smoothstep(75, 22, reach).toVar();
+  // An arm's length away the scans have run out of detail, and the grain takes over again
+  const arm = close ? smoothstep(9, 2, reach).toVar() : float(0);
   // From far off the eye reads great blocks and the clefts between them, and the small stones melt into one tone: the same scan, five times as large
   const afar = smoothstep(140, 1100, reach).toVar();
   const massif = triplanar(grain.normal, 331, weight), cleft = smoothstep(0.03, 0.34, massif.value.a).toVar();
@@ -96,8 +98,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Within reach of a hand the big blocks break up into stones. Every distance has detail of its own size, and the pictures made for further off step back
   const chips = close ? triplanar(grain.normal, CLOSE_TILE / CHIP, weight) : undefined, grit = close ? triplanar(grain.colour, CLOSE_TILE / CHIP, weight).value.rgb.div(vec3(0.122, 0.1143, 0.1001)) : undefined;
   const hand = close ? smoothstep(70, 9, reach).toVar() : float(0);
-  // Grain that is always a few pixels wide, however far the rock: two sizes at a time, each twice the other, sliding into the next
-  const away = max(log2(length(positionWorld.sub(cameraPosition)).div(38)), 0).toVar(), size = exp2(floor(away)).mul(7).toVar(), slide = fract(away);
+  // Grain that is always a few pixels wide, however far the rock, and within a stone's throw however near: two sizes at a time, each twice the other, sliding into the next
+  const away = max(log2(length(positionWorld.sub(cameraPosition)).div(38)), close ? -4 : 0).toVar(), size = exp2(floor(away)).mul(7).toVar(), slide = fract(away);
   const nearer = triplanar(grain.fine, size, weight), wider = triplanar(grain.fine, size.mul(2), weight);
   const fine = { value: mix(nearer.value, wider.value, slide), push: mix(nearer.push, wider.push, slide) };
   // Little light finds its way down a crack
@@ -117,7 +119,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const beds = mix(vec3(0.84, 0.87, 0.92), vec3(1.26, 1.2, 1.1), smoothstep(0.38, 0.62, band));
 
   // Up close the scan brings its own detail, and the grain only has to roughen it
-  const speckle = mix(mix(float(0.74), float(1.26), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(0.97), max(touching.mul(0.55), afar.mul(0.72)));
+  const speckle = mix(mix(float(0.74), float(1.26), fine.value.b).mul(mix(float(0.66), float(1), smoothstep(0.24, 0.42, fine.value.b))), float(0.97), max(touching.mul(0.55).mul(arm.oneMinus()), afar.mul(0.72)));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
   // Photographs of rock are flat. Worn edges are pale and cracks are dark
   const crisp = broad.value.rgb.mul(clamp(pow(dot(broad.value.rgb, vec3(0.2126, 0.7152, 0.0722)).div(0.115), 0.4), 0.45, 1.5));
@@ -173,7 +175,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   material.aoNode = occlusion;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
-  const push = massif.push.mul(afar.mul(0.7).add(0.42)).add(broadNormal.push.mul(mix(mix(float(0.85), float(0.45), max(beside, afar)), float(0.16), hand))).add(chunks.push.add(chips ? chips.push.mul(hand).mul(0.9) : vec3(0)).mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.3), max(touching, afar)))).mul(mix(float(1), float(0.3), cover))
+  const push = massif.push.mul(afar.mul(0.7).add(0.42)).add(broadNormal.push.mul(mix(mix(float(0.85), float(0.45), max(beside, afar)), float(0.16), hand))).add(chunks.push.add(chips ? chips.push.mul(hand).mul(0.9) : vec3(0)).mul(beside).mul(1.1)).add(fine.push.mul(mix(float(0.66), float(0.3), max(touching.mul(arm.oneMinus()), afar)))).mul(mix(float(1), float(0.3), cover))
     .add(lying(texture(sod.normal, positionWorld.zx.div(14)).yx).mul(vec3(-1, 0, -1)).mul(turfShare).mul(canopy.mul(1.2).add(0.3)))
     .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.7));
   // The bake is too coarse to be seen from close by, and stretched in places. By then the scans have taken over
