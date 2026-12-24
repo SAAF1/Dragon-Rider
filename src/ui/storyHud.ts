@@ -3,7 +3,7 @@ import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
 import { el, svg, words } from './dom';
-import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, StormGauge, type Seen } from './hudParts';
+import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
 import { icon } from './icons';
 import { caps, perDevicePrompt, Prompt } from './prompts';
 
@@ -18,12 +18,7 @@ export interface HudState {
   quiet: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number };
-  /** Who is in a fight, and how much each has left, 0..1. */
-  bars?: readonly Bar[];
-  /** Vael's storm charge, 0..1, from Act III on. */
-  storm?: number;
 }
-export interface Bar { name: CopyKey; left: number; foe: boolean }
 
 const NOTICE_FOR = 3.2;
 /** How long the mission stays in the corner before it steps back, in seconds. */
@@ -84,13 +79,6 @@ export class StoryHud {
   private readonly charge = new Meter('charge', 'hud.stamina_label', 'flame');
   private readonly counts = el('div', 'counts');
   private readonly spark = el('div', 'spark');
-  private readonly foes = el('div', 'foes');
-  private readonly foesFade: Fade;
-  private readonly foeBars: Meter[] = [];
-  private readonly vitals = el('div', 'vitals');
-  private readonly vitalsFade: Fade;
-  private readonly storm = new StormGauge();
-  private readonly health = new Meter('health', 'hud.health_label', 'heart');
   private readonly instruments = new Instruments();
   private readonly curtain = el('div', 'curtain');
   private readonly card = el('h2', 'card');
@@ -101,7 +89,6 @@ export class StoryHud {
   private lineLeft = 0;
   private cardLeft = 0;
   private tallied = '';
-  private foeNames = '';
   private readonly stopSpark: () => void;
 
   /** misty: the story comes out of the same mist that the title went into, and not out of darkness. */
@@ -109,14 +96,11 @@ export class StoryHud {
     this.speech.setAttribute('role', 'status');
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
-    this.vitals.append(this.storm.node, this.health.node);
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.foes, this.notices.node, this.vitals, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.notices.node, low, side, this.curtain, this.card));
     this.missionFade = new Fade(this.mission);
     this.speechFade = new Fade(this.speech);
     this.tallyFade = new Fade(this.tally);
-    this.foesFade = new Fade(this.foes);
-    this.vitalsFade = new Fade(this.vitals);
     this.cardFade = new Fade(this.card);
     this.curtain.style.opacity = '1';
     this.curtain.classList.toggle('misty', misty);
@@ -205,7 +189,6 @@ export class StoryHud {
     this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
     this.prompt.tick(dt);
     this.showTally(quiet ? undefined : state.tally);
-    this.showBars(quiet ? [] : state.bars ?? [], state.storm);
     this.instruments.show(quiet || covered ? undefined : state.flying, dt);
     this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
   }
@@ -220,23 +203,6 @@ export class StoryHud {
     this.tallied = id;
     const row = (name: 'lynx' | 'egg', n: number, off: number) => el('span', name, undefined, ...Array.from({ length: n }, (_, i) => icon(name, i < off ? 'off' : '') as Element as HTMLElement));
     this.counts.replaceChildren(row('lynx', tally.of, tally.gone), row('egg', tally.lives, tally.jostles));
-  }
-
-  private showBars(bars: readonly Bar[], storm: number | undefined): void {
-    const foes = bars.filter((b) => b.foe), own = bars.find((b) => !b.foe);
-    this.foesFade.set(foes.length > 0);
-    const names = foes.map((b) => b.name).join();
-    if (names && names !== this.foeNames) {
-      this.foeNames = names;
-      this.foeBars.length = 0;
-      this.foeBars.push(...foes.map((b) => new Meter('foe', b.name)));
-      this.foes.replaceChildren(...[...new Set(foes.map((b) => b.name))].map((name) => el('p', '', name)), el('div', '', undefined, ...this.foeBars.map((m) => m.node)));
-    }
-    foes.forEach(({ left }, i) => this.foeBars[i]!.set(left));
-    this.vitalsFade.set(!!own || storm !== undefined);
-    if (own) this.health.set(own.left, 0.35);
-    this.storm.node.style.opacity = storm === undefined ? '0' : '1';
-    if (storm !== undefined) this.storm.set(storm);
   }
 
   private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {

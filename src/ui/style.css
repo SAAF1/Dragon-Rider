@@ -225,10 +225,10 @@ dialog.covered::backdrop { display: none; }
 .hud, .story, .fight { transition: opacity .25s; }
 :is(.hud, .story, .fight):has(~ dialog) { opacity: 0 !important; }
 .hud *, .story *, .fight * { pointer-events: none; }
-.notice, .place, .mission, .speech, .prompt, .instruments, .vitals, .foes, .tally, .corner, .side { transition: opacity .55s; }
+.notice, .place, .mission, .speech, .prompt, .instruments, .vitals, .tally, .corner, .side { transition: opacity .55s; }
 .icon, .mark svg, .rival svg, .chevrons { overflow: visible; }
 
-.story .notice { top: 13vh; }
+.story ~ .fight .notice { top: 13vh; }
 .notice { position: absolute; left: 0; right: 0; top: 7vh; display: flex; justify-content: center; align-items: center; gap: .9rem; padding: 0 var(--spine); font: 1.22rem/1.3 Carved, serif; color: #f6e3b4; text-align: center; }
 .notice.danger { color: #ffc9b4; }
 .notice.danger span { padding: .15rem 1.5rem .2rem; background: linear-gradient(90deg, transparent, #7e1f10d9 16%, #7e1f10d9 84%, transparent); }
@@ -272,11 +272,6 @@ dialog.covered::backdrop { display: none; }
 .storm .ring { stroke: #f0d49a; stroke-width: 1.4; }
 .storm .half { position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; }
 .storm .half svg { width: 200%; stroke: var(--storm); stroke-width: 6; filter: drop-shadow(0 0 4px #4fb0ff); transform-origin: 50% 50%; }
-
-/* Rivals in the story: one thin line each at the top */
-.foes { position: absolute; left: 0; right: 0; top: var(--edge); text-align: center; font: 1.05rem/1.3 Carved, serif; color: #f6e3b4; }
-.foes > div { display: flex; justify-content: center; gap: 1rem; margin-top: .3rem; }
-.foes .bar { width: min(13rem, 15vw); height: .55rem; }
 
 .tally { position: absolute; right: var(--spine); top: var(--edge); display: grid; gap: .6rem; justify-items: end; color: #f6e3b4; }
 .counts { display: flex; gap: 1.3rem; }

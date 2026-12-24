@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, cameraPosition, clamp, dot, exp, float, max, min, mix, mx_noise_float, normalize, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionWorld,
-  pow, sin, smoothstep, texture, uniform, vec2, vec3,
+  abs, atan, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, mx_noise_float, normalize, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionView, positionWorld,
+  pow, select, sign, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { fireOn } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
@@ -14,8 +14,7 @@ type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
-/** tint makes a drake of another colour out of the same hide. */
-export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Color): THREE.Material {
+export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
@@ -25,7 +24,6 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Co
   const horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722));
   // Charcoal: the colours that it seems to have are those of the light
   material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, 0.45).mul(mix(float(0.5), float(1.75), worn)).mul(wet.mul(0.35).oneMinus());
-  if (tint) material.colorNode = (material.colorNode as Vec3).mul(uniform(tint) as unknown as Vec3);
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
   material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.74), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
   // Little of the sky finds its way down between the scales
@@ -37,27 +35,49 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Co
   return material;
 }
 
+/** What the wing skin feels: seconds, airspeed as a share of 30 m/s, and how far the left and right wing are folded, 0 to 1. */
+export interface WingAir { time: number; speed: number; foldLeft: number; foldRight: number }
+/** Kept in userData.rest of each wing mesh: what turns its packed positions into metres in the rest pose, and where the left wrist is there. */
+export interface WingRest { scale: THREE.Vector3; offset: THREE.Vector3; wrist: THREE.Vector3 }
+const ofMesh = (what: keyof WingRest) => uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => (object!.userData.rest as WingRest)[what]) as unknown as Vec3;
+
 /** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
-export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: { time: number; speed: number }, tint?: THREE.Color): THREE.Material {
+export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
-  const material = new THREE.MeshStandardNodeMaterial({ map: source.map, normalMap: source.normalMap, normalScale: source.normalScale, metalness: 0 });
-  if (tint) material.color.copy(tint);
+  const material = new THREE.MeshStandardNodeMaterial({ map: source.map, metalness: 0 });
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());
+
+  // Skin hangs in soft folds that run out from the wrist like the pleats of a fan. The more the wing closes, the deeper they get
+  const thin = texture(source.roughnessMap!).bias(float(1.5)).b.oneMinus().pow(1.9).toVar();
+  const rest = positionGeometry.mul(ofMesh('scale')).add(ofMesh('offset')).toVarying() as Vec3;
+  const wrist = ofMesh('wrist');
+  const out = vec2(abs(rest.x).sub(wrist.x), rest.z.sub(wrist.z)).toVar(), far = length(out).toVar();
+  const turnOf = atan(out.y, out.x) as unknown as Float;
+  const closed = select(rest.x.greaterThan(0), uniform(0).onRenderUpdate(() => air.foldLeft), uniform(0).onRenderUpdate(() => air.foldRight)).toVar();
+  const pleat = sin(turnOf.mul(21).add(mx_noise_float(rest.mul(1.3)).mul(2.6))).add(sin(turnOf.mul(47).add(far.mul(1.1)).add(mx_noise_float(rest.mul(2.1)).mul(3))).mul(0.32)).toVar();
+  const slack = thin.mul(smoothstep(0.25, 0.9, far)).toVar();
+  const height = pleat.mul(slack).mul(far).mul(mix(float(0.0065), float(0.034), closed)).toVar();
+  const smoothSkin = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y)) as unknown as Vec3;
+  const [alongX, alongY] = [dFdx(positionView), dFdy(positionView)];
+  const [rx, ry] = [cross(alongY, smoothSkin), cross(smoothSkin, alongX)];
+  const area = dot(alongX, rx).toVar();
+  material.normalNode = normalize(smoothSkin.mul(abs(area)).sub(rx.mul(dFdx(height)).add(ry.mul(dFdy(height))).mul(sign(area))));
+  const valley = clamp(pleat.mul(-0.5).add(0.5), 0, 1).mul(slack).mul(mix(float(0.12), float(0.6), closed)).toVar();
+  material.aoNode = valley.mul(0.8).oneMinus();
 
   const toCamera = normalize(cameraPosition.sub(positionWorld));
   const behind = max(dot(normalWorld, SUN.direction).negate(), 0);
   const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
   // Skin passes light on mostly the way it was going, and thick or folded skin passes little
-  const thin = texture(source.roughnessMap!).bias(float(1.5)).b.oneMinus().pow(1.9).toVar();
   // It is nowhere equally thick: old, tough patches lie beside new skin, and it grows stout towards the arm. Seen aslant, light has further to go through it
-  const place = positionGeometry, patches = mx_noise_float(place.mul(vec3(1.1, 1.1, 1.7))).add(mx_noise_float(place.mul(vec3(3.7, 3.7, 4.6))).mul(0.5)) as Float;
-  const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(1.05).add(0.6), 0.12, 1.7)).add(vein.mul(0.9)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
+  const place = rest.div(6), patches = mx_noise_float(place.mul(vec3(1.1, 1.1, 1.7))).add(mx_noise_float(place.mul(vec3(3.7, 3.7, 4.6))).mul(0.5)) as Float;
+  const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(1.05).add(0.6), 0.12, 1.7)).add(vein.mul(0.9)).add(valley.mul(1.6)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(LIGHT.sunShare(positionWorld));
   // Light that has been through the skin comes out redder, and the more so the darker the skin. Blood in the veins lets only deep red past
   const dye = mix(texture(source.map!).rgb, texture(source.map!).bias(float(3)).rgb, 0.6);
-  const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).mul(tint ? (uniform(tint) as unknown as Vec3) : vec3(1)).toVar();
+  const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
@@ -65,9 +85,10 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   material.emissiveNode = skin.mul(thin).mul((SUN.colour as unknown as Vec3).mul(through).add(soft)).add(storms);
 
   // The skin trembles in the wind, more towards the tips. Everything at one place moves alike, so the wing's two sides never part.
+  // The arm and the claw on the wrist, which are partly of the other material, stay still
   const time = uniform(0).onRenderUpdate(() => air.time), speed = uniform(0).onRenderUpdate(() => air.speed);
-  const at = positionGeometry;
+  const at = positionGeometry.mul(ofMesh('scale')).add(ofMesh('offset')) as Vec3;
   const wave = sin(at.x.mul(4.2).add(at.z.mul(3)).add(time.mul(17))).add(sin(at.z.mul(8).sub(at.x.mul(2)).add(time.mul(29))).mul(0.5));
-  material.positionNode = positionLocal.add(vec3(0, wave.mul(smoothstep(0.8, 4, at.x.abs())).mul(speed).mul(0.016), 0));
+  material.positionNode = positionLocal.add(vec3(0, wave.mul(smoothstep(0.5, 2.6, length(vec2(at.x.abs().sub(wrist.x), at.z.sub(wrist.z))))).mul(smoothstep(0.6, 2.2, at.x.abs())).mul(speed).mul(0.016), 0));
   return material;
 }

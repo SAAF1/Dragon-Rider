@@ -10,6 +10,8 @@ import { Prompt } from './prompts';
 const NOTICES: [keyof FightNotice, CopyKey, 'news' | 'danger'][] = [
   ['downed', 'combat.defeat_hint', 'news'], ['incoming', 'combat.incoming', 'danger'], ['staggered', 'combat.staggered', 'news'], ['cleared', 'combat.victory', 'news'],
 ];
+/** What is shown of a skirmish. Without a fight there is nothing to show. */
+export type Brawl = Pick<Skirmish, 'hunted' | 'notice'> & { fight?: Skirmish['fight'] };
 const point = new THREE.Vector3();
 
 /** What goes on a rival: a small diamond, brackets and its strength on the one Vael aims at, an arrow at the edge for those out of sight. */
@@ -42,7 +44,7 @@ class RivalMark {
     this.dot.set(!seen.outside && !target);
     this.aim.set(!seen.outside && target);
     this.lock.set(!seen.outside && target && locked);
-    this.angry.set(plan === 'warn' || plan === 'breathe');
+    this.angry.set(plan === 'warn' || plan === 'breathe' || plan === 'raze');
     this.strength.set(rival.vigour);
   }
 }
@@ -63,7 +65,8 @@ export class FightHud {
   /** Things about fighting that the player has done, so they need no prompt. */
   private readonly known = { breath: false, gust: false };
 
-  constructor(root: HTMLElement) {
+  /** teaches: asks for the keys of a fight until they have been used. The story has lessons of its own. */
+  constructor(root: HTMLElement, private readonly teaches = true) {
     this.storm.node.style.opacity = '0';
     root.append(this.node);
   }
@@ -74,7 +77,7 @@ export class FightHud {
   }
 
   /** storm: 0..1 once Vael can hold a charge. */
-  show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera, dt = 1 / 60, storm?: number): void {
+  show({ fight, hunted, notice }: Brawl, camera: THREE.PerspectiveCamera, dt = 1 / 60, storm?: number): void {
     const on = !!fight && (hunted || notice.cleared || notice.downed);
     this.whole.set(on);
     if (!on) return;
@@ -88,7 +91,7 @@ export class FightHud {
     this.notices.show(next?.[1], next?.[2]);
     this.known.breath ||= vael.breath < 0.8;
     this.known.gust ||= vael.state.spinSide !== 0;
-    if (!hunted) this.prompt.show();
+    if (!hunted || !this.teaches) this.prompt.show();
     else if (notice.incoming && !this.known.gust) this.prompt.show('tutorial.gust', KEYS.gust);
     else if (!this.known.breath && fight.target) this.prompt.show('tutorial.breath', KEYS.breath);
     else this.prompt.show();

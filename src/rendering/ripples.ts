@@ -98,28 +98,48 @@ export function rippleTexture(n = 512): THREE.DataTexture {
   return texture;
 }
 
-/** Foam gathers along the edges between bubbles of clear water: bright along the net, dark inside each cell. */
+/**
+ * Foam gathers along the edges between bubbles of clear water, in large meshes with smaller ones inside them. Bright along the net, dark inside each cell:
+ * a high threshold leaves torn threads, a low one a white sheet with holes in it.
+ */
 function foamNet(n: number, random: () => number): Float32Array {
   const out = new Float32Array(n * n);
-  for (const [cells, share, width] of [[9, 0.55, 0.3], [23, 0.45, 0.42]] as const) {
-    const seeds = Float32Array.from({ length: cells * cells * 2 }, random);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        // A little wobble keeps the edges from looking ruled.
-        const u = (c / n) * cells + Math.sin((r / n) * Math.PI * 2 * 5 + Math.sin((c / n) * Math.PI * 2 * 3) * 2) * 0.14;
-        const v = (r / n) * cells + Math.sin((c / n) * Math.PI * 2 * 4 + Math.sin((r / n) * Math.PI * 2 * 7) * 2) * 0.14;
-        const iu = Math.floor(u), iv = Math.floor(v);
-        let first = 9, second = 9;
-        for (let dv = -1; dv <= 1; dv++) {
-          for (let du = -1; du <= 1; du++) {
-            const at = ((((iv + dv) % cells) + cells) % cells) * cells + ((((iu + du) % cells) + cells) % cells);
-            const d = Math.hypot(iu + du + seeds[at * 2]! - u, iv + dv + seeds[at * 2 + 1]! - v);
-            if (d < first) { second = first; first = d; } else if (d < second) second = d;
-          }
-        }
-        out[r * n + c] = out[r * n + c]! + share * Math.max(0, 1 - (second - first) / width);
+  // Slow bends that repeat with the square, so no cell is a neat polygon
+  const bends = Array.from({ length: 14 }, (_, i) => {
+    const size = 1 + (i % 7), turn = random() * Math.PI * 2;
+    return { u: Math.round(Math.cos(turn) * size), v: Math.round(Math.sin(turn) * size), phase: random() * 7, push: 0.034 / (0.6 + size * 0.62), way: random() * Math.PI * 2 };
+  });
+  const patch = new Float32Array(n * n), du = new Float32Array(n * n), dv = new Float32Array(n * n);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const i = r * n + c;
+      for (const b of bends) {
+        const wave = Math.sin(2 * Math.PI * ((b.u * c + b.v * r) / n) + b.phase);
+        du[i]! += wave * b.push * Math.cos(b.way);
+        dv[i]! += wave * b.push * Math.sin(b.way);
+        patch[i]! += wave / bends.length;
       }
     }
   }
-  return out;
+  for (const [cells, share, width] of [[7, 0.46, 0.34], [19, 0.34, 0.5], [47, 0.2, 0.75]] as const) {
+    const seeds = Float32Array.from({ length: cells * cells * 3 }, random);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const i = r * n + c, u = (c / n + du[i]!) * cells, v = (r / n + dv[i]!) * cells;
+        const iu = Math.floor(u), iv = Math.floor(v);
+        let first = 9, second = 9, full = 0;
+        for (let q = -1; q <= 1; q++) {
+          for (let p = -1; p <= 1; p++) {
+            const at = ((((iv + q) % cells) + cells) % cells) * cells + ((((iu + p) % cells) + cells) % cells);
+            const d = Math.hypot(iu + p + seeds[at * 3]! - u, iv + q + seeds[at * 3 + 1]! - v);
+            if (d < first) { second = first; first = d; full = seeds[at * 3 + 2]!; } else if (d < second) second = d;
+          }
+        }
+        // Some cells are still full of small bubbles
+        const edge = Math.max(0, 1 - (second - first) / width);
+        out[i]! += share * Math.max(edge * edge * (3 - 2 * edge), full > 0.72 ? 0.62 : 0);
+      }
+    }
+  }
+  return out.map((v, i) => v * (0.86 + patch[i]! * 0.9));
 }

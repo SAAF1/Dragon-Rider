@@ -40,8 +40,8 @@ function fly(notice: Partial<typeof none>, seconds: number, state: Partial<Fligh
   for (let t = 0; t < seconds; t += 0.1) hud.show(flight(state), { ...none, ...notice }, 0.1);
   return hud;
 }
-function fight(notice: object, vigour: number, locked: boolean, storm?: number): void {
-  const hud = new FightHud(ui), rival = (x: number, y: number, far: number, plan: string, left: number) => ({ state: { position: at(x, y, far) }, vigour: left, mind: { plan } });
+function fight(notice: object, vigour: number, locked: boolean, storm?: number, teaches = true): void {
+  const hud = new FightHud(ui, teaches), rival = (x: number, y: number, far: number, plan: string, left: number) => ({ state: { position: at(x, y, far) }, vigour: left, mind: { plan } });
   const rivals = [rival(0.42, 0.34, 90, 'breathe', 0.6), rival(-0.5, 0.42, 200, 'chase', 1), rival(-1.7, 0.1, 160, 'chase', 1)];
   const skirmish = { hunted: true, notice: { downed: false, incoming: false, staggered: false, cleared: false, ...notice }, fight: { rivals, target: rivals[0], locked, vael: { vigour, breath: 0.72, state: { spinSide: 0 } } } } as unknown as Skirmish;
   for (let i = 0; i < 3; i++) hud.show(skirmish, camera, 1 / 60, storm);
@@ -75,7 +75,7 @@ const STATES: Record<string, () => void> = {
   story_talk: () => story({ hint: { text: 'tutorial.feed', keys: FOOT_KEYS.use } }, (hud) => hud.say([speech])),
   story_pad: () => { used('pad'); story({ marks: [goal], hint: { text: 'tutorial.dive', keys: [KEYS.tuck[0]] }, flying: { speed: 38, height: 268 } }); },
   story_lynx: () => story({ marks: [{ at: at(-0.3, -0.1, 6), kind: 'danger' }], tally: { gone: 1, of: 3, jostles: 1, lives: 3, charge: 1 }, hint: { text: 'tutorial.torch', keys: FOOT_KEYS.tool } }),
-  story_raid: () => story({ marks: [{ at: at(0.3, 0.3, 90), kind: 'danger' }, { at: at(-0.4, 0.2, 60), kind: 'goal' }], flying: { speed: 27, height: 330 }, bars: [{ name: 'combat.enemy_crimson_drake', left: 0.7, foe: true }, { name: 'combat.enemy_crimson_drake', left: 0.3, foe: true }, { name: 'names.vael', left: 0.55, foe: false }] }, (hud) => hud.tell('combat.incoming')),
+  story_raid: () => { story({ marks: [{ at: at(0.3, 0.3, 90), kind: 'danger' }, { at: at(-0.4, 0.2, 60), kind: 'goal' }], flying: { speed: 27, height: 330 } }), fight({ incoming: true }, 0.55, true, undefined, false); },
   story_card: () => story({}, (hud) => hud.title('story.act_2_title', 5)),
   story_mist: () => { story({ curtain: 1 }, (hud) => hud.title('story.act_1_title', 5)); document.querySelector('.curtain')!.classList.add('misty'); document.querySelector('.card')!.classList.add('dark'); },
   /** Everything of the game at once and in motion, for tests/menus.play.mjs. */
@@ -92,7 +92,7 @@ const STATES: Record<string, () => void> = {
       air.show(flight({ airspeed: speed, position: { x: 0, y: 300 + 80 * swing, z: 1600 } }), none, 1 / 60);
       goal.at.copy(at(swing * 1.4, 0.3 * swing, 100));
       danger.at.copy(at(-swing, 0.2, 60));
-      tale.update({ ...calm, marks: [goal, danger], flying: { speed, height: 300 + 80 * swing }, bars: [{ name: 'names.vael', left: 0.5 + 0.4 * swing, foe: false }] }, camera, 1 / 60);
+      tale.update({ ...calm, marks: [goal, danger], flying: { speed, height: 300 + 80 * swing } }, camera, 1 / 60);
       rival.state.position.copy(at(swing * 1.3, 0.3, 90));
       vael.vigour = 0.6 + 0.3 * swing;
       vael.breath = 0.5 - 0.4 * swing;
