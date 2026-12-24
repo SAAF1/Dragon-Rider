@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { t, written, type CopyKey } from '../core/copy';
-import { FOOT_KEYS } from '../play/controls';
+import { FOOT_KEYS, STEER_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
 import { el, named, svg, words } from './dom';
 import { floor } from './floor';
 import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
 import { icon } from './icons';
+import { knows, learn } from './lessons';
 import { caps, perDevicePrompt, Prompt } from './prompts';
 
 export interface Mark { at: THREE.Vector3; kind: 'goal' | 'danger' }
@@ -21,6 +22,8 @@ export interface HudState {
   flying?: { speed: number; height: number } | false | undefined;
   /** Where rivals are on the screen, from FightHud. */
   rivals?: readonly Seen[];
+  /** What the player does with hands and mouse on foot, so that what has been done need not be explained. */
+  does?: { walk: boolean; look: boolean } | undefined;
   /** Who is ahead in a friendly bout, and how much each has left, 0..1. */
   bars?: readonly Bar[];
   /** On the sly: whether light is about, and how sure the watch is, 0..1. */
@@ -82,6 +85,9 @@ export class StoryHud {
   private readonly speech = el('p', 'speech');
   private readonly speechFade: Fade;
   private readonly prompt = new Prompt();
+  private readonly lesson = new Prompt('lesson');
+  /** The title of the act kept the last lines waiting, so they are still to be heard. */
+  private held = false;
   private readonly field = el('div', 'marks');
   private readonly marks: WorldMark[] = [];
   private readonly tally = el('div', 'tally');
@@ -120,7 +126,7 @@ export class StoryHud {
     this.speech.setAttribute('role', 'status');
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
-    const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
+    const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.lesson.node, this.prompt.node);
     root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bout, this.notices.node, low, side, this.curtain, this.card));
     this.eye.setAttribute('role', 'img');
     this.eyeFade = new Fade(this.eye);
@@ -139,6 +145,7 @@ export class StoryHud {
     floor.clear();
     this.stopSpark();
     this.prompt.dispose();
+    this.lesson.dispose();
     this.shy.dispose();
   }
 
@@ -169,7 +176,8 @@ export class StoryHud {
   /** Lines wait for each other. */
   say(lines: readonly CopyKey[]): void {
     // What the last step still had to say is out of date by now
-    if (lines.length) this.queue.length = 0;
+    if (lines.length && !this.held) this.queue.length = 0;
+    this.held = lines.length > 0 && this.cardLeft > 0;
     this.queue.push(...lines);
   }
 
@@ -236,7 +244,15 @@ export class StoryHud {
     if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
     const { hint } = state;
     this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
-    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted));
+    // The very first steps: how to walk, and then how to look around
+    const { does } = state;
+    if (does?.walk) learn('walk');
+    if (does?.look) learn('look');
+    const teach = !does || covered || quiet || this.cardLeft > 0 ? undefined : !knows('walk') ? 'walk' : !knows('look') ? 'look' : undefined;
+    if (teach) this.lesson.show(teach === 'walk' ? 'ui.controls.move' : 'ui.controls.look', teach === 'walk' ? STEER_KEYS : ['MouseMove'], 'foot');
+    else this.lesson.show();
+    this.lesson.tick(dt, floor.ask('lesson', this.lesson.wanted), floor.talking);
+    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted), floor.talking && !this.lesson.wanted);
     floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.showBout(quiet ? undefined : state.bars);

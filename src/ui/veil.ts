@@ -7,7 +7,9 @@ import { el, words } from './dom';
  */
 export class Veil {
   private readonly text = words('p', '', '');
-  private readonly node = el('div', 'veil', undefined, el('i'), el('i'), this.text);
+  private readonly line = el('b');
+  private far = 0;
+  private readonly node = el('div', 'veil', undefined, el('i'), el('i'), this.text, el('span', 'path', undefined, this.line));
   private waiting = 0;
 
   /** It covers the page from the start, until open() is called. */
@@ -16,6 +18,13 @@ export class Veil {
     this.text.textContent = t(tip);
     this.node.classList.add('closed', 'at-once');
     host.append(this.node);
+  }
+
+  /** How much has been fetched, 0..1. The line never runs back, although new things are found on the way. */
+  progress(share: number): void {
+    if (share <= this.far) return;
+    this.far = share;
+    this.line.style.transform = `scaleX(${share})`;
   }
 
   /** Cover the picture from one moment to the next, where it is bright mist or darkness already. */

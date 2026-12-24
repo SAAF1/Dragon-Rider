@@ -16,7 +16,7 @@ import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { idlePilot } from './physics/flightModel';
-import { bindKeys, Controls, setSensitivity } from './play/controls';
+import { bindKeys, Controls, holdMouse, setSensitivity } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
 import { Leap } from './play/leap';
@@ -32,6 +32,7 @@ import { Roost } from './ui/roost';
 import { openRoost } from './ui/roostScreen';
 import { hasRoost, roostOf } from './ui/roostState';
 import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
+import { MouseSign } from './ui/mouseSign';
 import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
@@ -67,6 +68,8 @@ async function main(): Promise<void> {
   const eye = params.get('eye')?.split(',').map(Number);
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   const veil = shotId || stray || eye ? undefined : new Veil(document.body, 'ui.boot.loading');
+  // Everything is fetched at once, and the line on the mist says how far it has come
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => veil?.progress(done / all);
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
@@ -246,6 +249,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     quieten();
   };
   const canvas = renderer.domElement;
+  const mouseSign = new MouseSign(document.body);
   /** The reach that the player looks at from the title, or none: then it is Vael on the roost ledge. */
   let zone: ZoneId | undefined;
   let view = viewById(ZONES.arches.view)!;
@@ -284,6 +288,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   };
   /** The title fades and takes no more orders. */
   const leave = () => {
+    holdMouse(canvas);
     const screen = document.querySelector<HTMLElement>('main.title');
     screen?.classList.add('leaving');
     if (screen) screen.inert = true;
@@ -460,6 +465,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let clock = 0;
   /** Move the game on, without drawing. */
   const advance = (dt: number) => {
+    mouseSign.show(!!game && !game.pause && game.controls.mouseless, dt);
     if (game?.pause) game.controls.poll();
     else if (game) game.step(dt);
     else if (roost.active) {

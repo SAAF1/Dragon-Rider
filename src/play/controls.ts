@@ -95,6 +95,16 @@ export function stickAxis(raw: number): number {
   return Math.sign(raw) * Math.min(1, (size - DEAD) / (1 - DEAD)) ** 1.5;
 }
 
+/** Ask the browser for the mouse. It only agrees shortly after a click or a key, so ask then and not after loading. */
+export function holdMouse(surface: HTMLElement, refused?: () => void): void {
+  if (document.pointerLockElement === surface) return;
+  try {
+    void Promise.resolve(surface.requestPointerLock()).catch(() => refused?.());
+  } catch {
+    // No pointer lock here: keyboard and gamepad still work.
+  }
+}
+
 /** Keyboard, mouse and gamepad in one place. read() gives what the pilot wants now. */
 export class Controls {
   private readonly held = new Set<string>();
@@ -180,12 +190,17 @@ export class Controls {
 
   /** The mouse only steers while the page holds it. Browsers may refuse, and then the next click asks again. */
   private lock(): void {
-    if (document.pointerLockElement === this.surface) return;
-    try {
-      void Promise.resolve(this.surface.requestPointerLock()).catch(() => undefined);
-    } catch {
-      // No pointer lock here: keyboard and gamepad still work.
-    }
+    clearTimeout(this.again);
+    holdMouse(this.surface, () => {
+      // Browsers refuse for a second or so after Escape. The click that led back into the game still counts a little later
+      this.again = window.setTimeout(() => { if (this.active) holdMouse(this.surface); }, 1350);
+    });
+  }
+  private again = 0;
+
+  /** The mouse should turn the view, but the browser has not handed it over. The next click on the picture asks again. */
+  get mouseless(): boolean {
+    return this.active && document.pointerLockElement !== this.surface;
   }
 
   private press(code: string, repeat: boolean): void {
