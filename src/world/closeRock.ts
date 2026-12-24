@@ -40,6 +40,23 @@ export function heightAt(map: Uint8Array, x: number, y: number, z: number, nx: n
   return sum / all / 255;
 }
 
+/** Rock with a normal that points higher than this is left to the grass. */
+export const CLOSE_ROCK_BELOW = 0.78;
+const SKIN = 0.03;
+
+/** How far blocks may stand out of a rock of this size. */
+export const reliefOf = (matrix: THREE.Matrix4): number => Math.min(matrix.getMaxScaleOnAxis() * 3.5, 1);
+
+/** How far the finished surface stands above the coarse one, for whatever has to stand on it. */
+export function closeRise(map: Uint8Array, x: number, y: number, z: number, nx: number, ny: number, nz: number, relief: number, prints: readonly Footprint[]): number {
+  let rise = heightAt(map, x, y, z, nx, ny, nz) * DEPTH * relief * smooth(CLOSE_ROCK_BELOW, 0.5, ny);
+  for (const { inverse, low, high } of prints) {
+    q.set(x, y, z).applyMatrix4(inverse);
+    rise *= smooth(0.3, 2.8, Math.hypot(Math.max(low.x - q.x, 0, q.x - high.x), Math.max(low.y - q.y, 0, q.y - high.y), Math.max(low.z - q.z, 0, q.z - high.z)));
+  }
+  return rise + SKIN;
+}
+
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
@@ -177,6 +194,7 @@ export class CloseRock extends THREE.Group {
     const { points, normals, uv, colour, index } = cell.rock.shell!, { turn } = cell.rock.instance;
     const out = this.buffer.array as Float32Array, faces: number[] = [];
     cell.prints ??= this.prints.filter((p) => p.centre.distanceTo(cell.centre) < p.radius + cell.radius + 3);
+    const prints = cell.prints.map((p) => p.print);
     let used = 0, corners = 0;
     const span = (i: number, j: number) => Math.hypot(points[i * 3]! - points[j * 3]!, points[i * 3 + 1]! - points[j * 3 + 1]!, points[i * 3 + 2]! - points[j * 3 + 2]!);
     // Edges are cut into halves, quarters and so on by their length alone, so neighbours always agree along the one they share
@@ -218,11 +236,7 @@ export class CloseRock extends THREE.Group {
           for (let m = 0; m < 3; m++) out[k + 8 + m] = mix(colour, 3, m);
           out[k + 11] = turn[0]; out[k + 12] = turn[1]; out[k + 13] = turn[2];
           // Level ground belongs to the grass, and nothing may grow through a floor or a wall
-          let rise = heightAt(this.heights, x, y, z, nx, ny, nz) * DEPTH * cell.rock.relief * smooth(0.78, 0.5, ny);
-          for (const { print: { inverse, low, high } } of cell.prints) {
-            q.set(x, y, z).applyMatrix4(inverse);
-            rise *= smooth(0.3, 2.8, Math.hypot(Math.max(low.x - q.x, 0, q.x - high.x), Math.max(low.y - q.y, 0, q.y - high.y), Math.max(low.z - q.z, 0, q.z - high.z)));
-          }
+          const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints) - SKIN;
           out[k + 14] = rise;
         }
       }
@@ -285,7 +299,7 @@ export class Space {
 function cut(rock: Rock): void {
   const { source } = rock.formation, { matrix } = rock.instance;
   const position = source.getAttribute('position'), normal = source.getAttribute('normal'), map = source.getAttribute('uv'), tint = source.getAttribute('color'), index = source.getIndex()!;
-  rock.relief = Math.min(matrix.getMaxScaleOnAxis() * 3.5, 1);
+  rock.relief = reliefOf(matrix);
   const count = position.count, turned = new THREE.Matrix3().getNormalMatrix(matrix);
   const shell: Shell = { points: new Float32Array(count * 3), normals: new Float32Array(count * 3), uv: new Float32Array(count * 2), colour: new Float32Array(count * 3), index: Uint32Array.from(index.array) };
   for (let i = 0; i < count; i++) {
@@ -297,7 +311,7 @@ function cut(rock: Rock): void {
   const bins = new Map<string, number[]>();
   for (let t = 0; t < shell.index.length; t += 3) {
     const [a, b, c] = [shell.index[t]!, shell.index[t + 1]!, shell.index[t + 2]!];
-    if (Math.min(shell.normals[a * 3 + 1]!, shell.normals[b * 3 + 1]!, shell.normals[c * 3 + 1]!) > 0.78) continue;
+    if (Math.min(shell.normals[a * 3 + 1]!, shell.normals[b * 3 + 1]!, shell.normals[c * 3 + 1]!) > CLOSE_ROCK_BELOW) continue;
     const middle = (k: number) => Math.floor((shell.points[a * 3 + k]! + shell.points[b * 3 + k]! + shell.points[c * 3 + k]!) / 3 / CELL);
     if (middle(1) < -1) continue; // under the sea
     const key = `${middle(0)},${middle(1)},${middle(2)}`, bin = bins.get(key);

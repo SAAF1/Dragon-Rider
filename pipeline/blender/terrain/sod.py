@@ -34,8 +34,32 @@ def _even(a, radius=110):
     return a / (ndimage.gaussian_filter(a, blur, mode="wrap") + 1e-4)
 
 
+def pile(rng):
+    """Eight strips of moss, in the same four channels as the grass: feathery shoots crowded together, twice as wide as tall."""
+    w, h, over = 128, 256, 2
+    y, x = np.mgrid[0:h * over, 0:w * over]
+    x, y = x / (w * over), 0.5 - y / (h * over) * 0.5
+    out = []
+    for _ in range(8):
+        best, tone, across, up = np.full(x.shape, -9.0), np.zeros(x.shape), np.full(x.shape, 0.5), np.zeros(x.shape)
+        for k in range(17):
+            base, tall, lean = 0.07 + 0.86 * (k + rng.random()) / 17, rng.uniform(0.2, 0.48), rng.uniform(-0.1, 0.1)
+            t = np.clip(y / tall, 0, 1)
+            middle = np.clip(base + lean * t * t, 0.05, 0.95)
+            # Little leaves stand out all the way up, each row a notch in the outline.
+            teeth = 0.45 + 0.55 * np.abs(np.sin(t * tall * 95 + rng.uniform(0, 3) + np.sign(x - middle) * 0.8))
+            half = rng.uniform(0.036, 0.05) * np.clip(1.05 - t, 0, 1) ** 0.42 * teeth
+            distance = np.where(y > tall, -np.hypot(x - middle, y - tall), half - np.abs(x - middle))
+            hit = distance > best
+            best[hit], tone[hit], up[hit] = distance[hit], rng.uniform(0.15, 0.8), t[hit]
+            across[hit] = np.clip(0.5 + (x - middle) / (2 * half + 1e-4), 0, 1)[hit]
+        strip = np.dstack([tone, across, up, np.clip(0.5 + best * w / 10, 0, 1)])
+        out.append(strip.reshape(h, over, w, over, 4).mean((1, 3)))
+    return np.concatenate(out, 1)
+
+
 def blades(seed=12):
-    """Eight strips of grass side by side, each a handful of blades, for the ribbons the game bends.
+    """Eight strips of grass side by side, each a handful of blades, for the ribbons the game bends. Moss lies in a row below.
 
     Red: tone of the blade. Green: across it, from edge to edge. Blue: how far up it. Alpha: distance to its edge, 0.5 on it.
     """
@@ -74,8 +98,9 @@ def blades(seed=12):
                 add(0.012 - np.hypot(u, v * 0.4), 1.0, np.full(x.shape, 0.5), np.ones(x.shape))
         strip_map = np.dstack([tone, across, up, np.clip(0.5 + best * w / 12, 0, 1)])
         out.append(strip_map.reshape(h, over, w, over, 4).mean((1, 3)))
-    sheet = np.concatenate(out, 1)
-    sheet[:1, :, 3] = 0  # Nothing may wrap round from the roots to the tips.
+    sheet = np.concatenate([np.concatenate(out, 1), pile(rng)], 0)
+    for row in (0, h):
+        sheet[row:row + 1, :, 3] = 0  # Nothing may wrap round from the roots to the tips.
     textures.save("terrain_blades", sheet)
 
 
