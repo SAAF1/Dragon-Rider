@@ -88,10 +88,12 @@ export class StorySession {
       this.marks.push(this.mark);
     }
     const { fight, flying: state } = stage;
+    const filmed = !!stage.hero.camera.shot || stage.director.showing;
     hud.update({
-      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot,
+      hint: runner.phase === 'closing' || stage.director.showing ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: filmed,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
-      flying: state && { speed: state.airspeed, height: state.position.y },
+      watch: stage.watch && { near: stage.watch.near, seen: stage.watch.seen },
+      flying: !stage.director.showing && state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
     this.fightHud.show(stage.raid ?? NOBODY, this.camera);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
@@ -105,7 +107,7 @@ export class StorySession {
     const site = LEDGE.local(hero.position);
     const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
     return {
-      caught: stage.caught, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
+      caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
       flight: stage.flying && { speed: stage.flying.airspeed, pitch: stage.flying.pitch, heading: stage.flying.heading, lift: hero.lift },

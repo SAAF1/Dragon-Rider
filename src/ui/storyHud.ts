@@ -15,7 +15,9 @@ export interface HudState {
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
   tally?: Tally;
-  flying?: { speed: number; height: number };
+  flying?: { speed: number; height: number } | false | undefined;
+  /** On the sly: whether light is about, and how sure the watch is, 0..1. */
+  watch?: { near: boolean; seen: number };
 }
 
 const NOTICE_FOR = 3.2;
@@ -42,14 +44,16 @@ export class StoryHud {
   private lineLeft = 0;
   private noticeLeft = 0;
   private cardLeft = 0;
+  private readonly wary = el('i');
+  private readonly eye = el('div', 'eye', undefined, el('span', 'calm', 'hud.hidden'), el('span', 'alert', 'hud.stealth_alert'), el('b', '', undefined, this.wary));
   private hinted = '';
   private tallied = '';
 
   constructor(root: HTMLElement) {
     this.speech.setAttribute('role', 'status');
     this.notice.setAttribute('role', 'status');
-    this.gauges.hidden = this.tally.hidden = this.card.hidden = this.key.hidden = this.speech.hidden = true;
-    root.replaceChildren(el('div', 'story', undefined, this.marks, this.goal, this.tally, this.notice, el('div', 'low', undefined, this.speech, this.key), this.gauges, this.curtain, this.card));
+    this.eye.hidden = this.gauges.hidden = this.tally.hidden = this.card.hidden = this.key.hidden = this.speech.hidden = true;
+    root.replaceChildren(el('div', 'story', undefined, this.marks, this.goal, this.tally, this.eye, this.notice, el('div', 'low', undefined, this.speech, this.key), this.gauges, this.curtain, this.card));
   }
 
   scene(place: CopyKey, objective: CopyKey): void {
@@ -122,6 +126,11 @@ export class StoryHud {
     this.curtain.style.opacity = state.curtain.toFixed(2);
     this.showHint(state.curtain > 0.5 ? undefined : state.hint);
     this.showTally(state.tally);
+    this.eye.hidden = !state.watch;
+    if (state.watch) {
+      this.eye.classList.toggle('near', state.watch.near || state.watch.seen > 0);
+      this.wary.style.width = `${Math.round(state.watch.seen * 100)}%`;
+    }
     this.gauges.hidden = !state.flying;
     this.tally.style.opacity = state.quiet ? '0' : '';
     if (state.flying) {

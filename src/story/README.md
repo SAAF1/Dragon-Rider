@@ -1,11 +1,13 @@
 # The story (`/src/story/`)
 
 * `runner.ts`: plays scenes. Knows nothing about the game, so it is unit tested with a toy world.
-* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II is complete but for the night hunt past the watchtowers (`a2_lanterns`).
+* `actOne.ts`, `actTwo.ts`: the scenes, each a list of steps. Act II is complete.
 * `places.ts`: coordinates. `sets.ts`: the nest ledge, the Under-Fall Grotto and its porch, updrafts, arches of light, sparks.
 * `stage.ts`: everything a scene can use (`w` in the scenes): Kael, the egg, the torch, young Vael, the shoal, light, sound.
 * `hero.ts`: Kael walking, gliding and on the hook. `person.ts`: which clip shows what Kael does. `hatchling.ts`: Vael on the ground, from hatchling to scout.
 * `lynxFight.ts`: rules of the lynx fight. `lynxPack.ts`: draws it. `shoal.ts`: leaping fish.
+* `watch.ts`: rules of the lantern watch: beams that sweep the bay, and how sure they are of Kael. `rays.ts`: Glimmer-Rays.
+* Take-offs and landings run on `src/play/rail.ts`, filmed by `src/play/director.ts` (`w.ride.follow()`, `w.director.show()`).
 * The raid is flown with `src/combat`: drakes that wait for their turn dive on the village (`prey` in `Skirmish.raise`).
 * `figures.ts`: egg, glider and torch.
 * `session.ts`: joins runner, stage, controls and screen. `save.ts`: progress in `localStorage`.

@@ -66,6 +66,11 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .mark small { position: absolute; top: .8rem; width: 6rem; margin-left: -3rem; text-align: center; font-weight: 600; color: #ffe9bd; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; }
 .mark.is-danger i { width: 1.5rem; height: 1.5rem; margin: -.75rem; border-color: #fff; background: #e2452b; animation: alarm .32s infinite alternate; }
 @keyframes alarm { to { scale: 1.4; box-shadow: 0 0 22px #ff5a35; } }
+.eye { position: absolute; top: 4vh; left: 50%; width: 15rem; translate: -50% 0; text-align: center; font-size: .78rem; letter-spacing: .1em; text-shadow: 0 1px 4px #000; color: #9fc7d8; }
+.eye .alert, .eye.near .calm { display: none; }
+.eye.near .alert { display: inline; color: #ffcf7a; }
+.eye b { display: block; height: 4px; margin-top: .25rem; background: #0007; border-radius: 2px; overflow: hidden; }
+.eye i { display: block; height: 100%; background: linear-gradient(90deg, #ffcf7a, #ff5a35); }
 .tally { position: absolute; top: 4vh; right: 3vw; display: grid; gap: .4rem; justify-items: end; padding: .3rem .5rem; opacity: .9; }
 .tally > span { display: flex; align-items: center; gap: .5rem; }
 .lynxes i { width: 1.15rem; height: 1rem; background: #f0c25a; clip-path: polygon(0 0, 28% 34%, 72% 34%, 100% 0, 92% 68%, 50% 100%, 8% 68%); }
