@@ -95,7 +95,8 @@ export class ChaseCamera {
     goal.z += Math.sin(heading) * this.beside;
     goal.y += shape.height + Math.abs(this.beside) * 0.5;
     rise.set(-Math.sin(heading) * Math.sin(pitch), level, -Math.cos(heading) * Math.sin(pitch)).multiplyScalar(this.over);
-    goal.addScaledVector(rise, 2.6);
+    // Only where it stands: were it to look elsewhere as well, the mouse would feel late
+    goal.addScaledVector(rise, 3.4);
     goal.y = Math.max(goal.y, water(goal.x, goal.z) + shape.radius + 0.4);
 
     // Pull in at once when rock is in the way, and ease back out
@@ -106,7 +107,6 @@ export class ChaseCamera {
 
     // Look past the dragon, so it sits a little below the middle of the picture
     goal.copy(focus).addScaledVector(back, -14).y += 1.6;
-    goal.addScaledVector(rise, 2.9);
     goal.x -= Math.cos(heading) * this.beside * 0.35;
     goal.z += Math.sin(heading) * this.beside * 0.35;
     facing.setFromRotationMatrix(matrix.lookAt(eye, goal, THREE.Object3D.DEFAULT_UP));
