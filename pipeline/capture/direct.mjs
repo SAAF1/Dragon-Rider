@@ -58,7 +58,11 @@ const play = async (seconds, done = () => false, steer) => {
   while (s && s.clock - from < seconds && !done(s)) { await steer?.(s); s = await step(2); }
   return s;
 };
-const big = async (look, settle) => { await page.setViewportSize({ width, height }); await pace(0, 1, look); await frames(settle); await pace(0, 1e9, look); };
+const big = async (look, settle) => { await page.setViewportSize({ width, height });
+  // The game's own step puts the marks where they belong on the larger page
+  await page.evaluate(() => { window.__ADVANCE__?.(1); });
+  await pace(0, 1, look); await frames(settle); await pace(0, 1e9, look);
+};
 const small = async () => { await page.setViewportSize(SMALL); await pace(0, 1e9, null); };
 const shot = async (name, look, settle = 4) => {
   await big(look, settle);

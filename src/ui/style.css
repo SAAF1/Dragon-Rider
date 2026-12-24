@@ -228,7 +228,7 @@ dialog.covered::backdrop { display: none; }
 .notice, .place, .mission, .speech, .prompt, .instruments, .vitals, .tally, .corner, .side { transition: opacity .55s; }
 .icon, .mark svg, .rival svg, .chevrons { overflow: visible; }
 
-.story ~ .fight .notice { top: 13vh; }
+.story .notice, .story ~ .fight .notice { top: 15.5vh; }
 .notice { position: absolute; left: 0; right: 0; top: 7vh; display: flex; justify-content: center; align-items: center; gap: .9rem; padding: 0 var(--spine); font: 1.22rem/1.3 Carved, serif; color: #f6e3b4; text-align: center; }
 .notice.danger { color: #ffc9b4; }
 .notice.danger span { padding: .15rem 1.5rem .2rem; background: linear-gradient(90deg, transparent, #7e1f10d9 16%, #7e1f10d9 84%, transparent); }

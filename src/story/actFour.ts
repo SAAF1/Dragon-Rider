@@ -614,8 +614,18 @@ const THROUGH_ARCHES = curve([[773, 1195, -1182], [670, 1165, -900], [585, 1140,
 const OVER_SEA = curve([[0, 22, 2350], [28, 20, 2100], [-26, 20, 1850], [24, 20, 1600], [-24, 20, 1350], [14, 20, 1100], [0, 22, 820], [-60, 26, 560], [-420, 30, 420], [-760, 30, 700], [-760, 28, 1300], [-740, 28, 1900], [-480, 28, 2450], [-160, 26, 2560]]);
 /** Shares of each way where it has run into something and must catch itself: after each arch, and in the canyon and after it. */
 const ARCH_TIRES = [0.085, 0.36, 0.7], SEA_TIRES = [0.2, 0.42, 0.75];
-const ARCH_STORM = { height: 11, haze: 2, cover: 0.9, low: 0.85, veil: 0.66, storm: 0.86, mist: 0.0002, swell: 0.9, key: -0.85, tempest: 1 };
+const ARCH_STORM = { height: 11, haze: 2, cover: 0.8, low: 0, veil: 0.42, storm: 0.8, mist: 0.0002, swell: 0.9, key: -0.55, tempest: 1 };
 const SEA_STORM = { height: 6, haze: 2.4, cover: 0.86, low: 0.8, veil: 0.55, storm: 0.9, mist: 0.0002, swell: 1, key: -0.8, tempest: 1 };
+
+/** The tyrant flees along a way that is clear of rock, and Vael is right behind it. */
+function follow(w: Stage, course: readonly THREE.Vector3[], from: number, tires: readonly number[]): void {
+  const s = act(w), tyrant = s.tyrant!;
+  tyrant.flee(course, from, tires);
+  const it = tyrant.ahead(0), behind = tyrant.ahead(-72), h = heading(behind, it);
+  tyrant.put(it, h, 50);
+  tyrant.flee(course, from, tires);
+  s.ride(behind.setY(behind.y + 9), h, [], 0.8);
+}
 
 /** Vael and the tyrant face each other for a phase of the battle. */
 function battle(w: Stage, phase: 1 | 2 | 3): void {
@@ -633,19 +643,13 @@ function battle(w: Stage, phase: 1 | 2 | 3): void {
     s.gale = 0.6;
     tyrant.put(new THREE.Vector3(EYE.x + 10, EYE.y + 14, EYE.z - 80), 0);
   } else if (phase === 2) {
-    const at = new THREE.Vector3(1010, 1300, -1450);
     w.set(ARCH_STORM, 2.4, 'last_fight');
-    s.ride(at, heading(at, THROUGH_ARCHES[0]!), [], 0.8);
+    follow(w, THROUGH_ARCHES, 0.985, ARCH_TIRES);
     s.gale = 0.3;
-    tyrant.put(new THREE.Vector3(880, 1240, -1300), heading(at, THROUGH_ARCHES[0]!), 50);
-    tyrant.flee(THROUGH_ARCHES, 0.985, ARCH_TIRES);
   } else {
-    const at = new THREE.Vector3(-10, 46, 2520);
     w.set(SEA_STORM, 2.7, 'last_fight');
-    s.ride(at, Math.PI, [], 0.8);
+    follow(w, OVER_SEA, 0.995, SEA_TIRES);
     s.gale = 0.25;
-    tyrant.put(new THREE.Vector3(0, 26, 2400), Math.PI, 50);
-    tyrant.flee(OVER_SEA, 0.995, SEA_TIRES);
   }
   const fight = s.skirmish.fight!;
   tyrant.enter(fight, [1, 0.66, 0.33][phase - 1]!);
