@@ -122,6 +122,15 @@ async function run(leg) {
   try {
     await page.addInitScript(() => localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' })));
     await page.addInitScript(SETUP[leg]);
+    // The software renderer falls behind without a word and hoards what it still has to draw, gigabytes of it. Wait for it on every frame
+    await page.addInitScript(() => {
+      const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
+      window.requestAnimationFrame = (call) => later((t) => {
+        call(t);
+        const gl = window.__STORY__ && document.querySelector('canvas')?.getContext('webgl2');
+        gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      });
+    });
     if (leg === 'broken') await page.route('**/*.ogg', (r) => r.fulfill({ body: 'not a sound', contentType: 'audio/ogg' }));
     page.setDefaultTimeout(150_000);
     await page.goto(`${server.resolvedUrls.local[0]}?probe&renderer=webgl`);
