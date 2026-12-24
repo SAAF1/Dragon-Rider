@@ -116,6 +116,8 @@ const JOINTS = [
 /** Degrees that each part of the neck, base first and the head last, bends when it is drawn back and when it is thrown forwards. */
 const DRAWN = [-20, -14, 12, 18, 8] as const;
 const THROWN = [-9, -7, -3, 4, 12] as const;
+/** The same for turning to one side: most of it at the top. */
+const SWEPT = [6, 9, 12, 13, 15] as const;
 /** Seconds that a struck wing stays crumpled before it opens again. */
 const CRUMPLED = 0.16;
 
@@ -129,12 +131,33 @@ class Wing {
   hurtFor = 0;
 }
 
+/** How a body carries itself. */
+export interface Build {
+  /** How much slower than Vael it answers to anything. The head still leads. */
+  weight: number;
+  /** Degrees that the jaw drops when the mouth is wide open. */
+  gape: number;
+  /** Degrees that the jaw hangs open at rest, on top of what Vael's does. */
+  hang?: number;
+}
+/** What a dragon feels, 0..1 each. */
+export interface Mood {
+  /** Too worn out to beat its wings: it hangs from them, head and tail low, mouth open for air. */
+  tired: number;
+  /** The rage has gone: slow, wide, even beats and a bowed head. */
+  calm: number;
+}
+/** Panting, in breaths per second. */
+const PANT = 0.75;
+
 /**
  * The pose in free flight. Everything that can change passes through a spring, so any move runs into any other without
  * a jerk. In a turn the eyes go first, then the wings twist, the body rolls, and each tail bone follows the one before it.
  */
 export class FlyingBody {
   readonly turns: Turns = {};
+  /** Set these at any time: the body takes a while to follow. */
+  readonly mood: Mood = { tired: 0, calm: 0 };
   /** How the whole body is thrown about on top of its path, in degrees about its own axes. */
   readonly lean = { x: 0, y: 0, z: 0 };
   private readonly acting = new Acting();
@@ -160,7 +183,16 @@ export class FlyingBody {
   private readonly dipped = Array.from({ length: TAIL }, () => new Spring(15, 0.75));
   private readonly twisted = Array.from({ length: TAIL }, () => new Spring(15, 0.75));
   private readonly beating: FlightPose = { beat: 0, effort: 0, time: 0 };
+  private readonly tiring = new Spring(2.2);
+  private readonly calming = new Spring(1.6);
   private started = false;
+
+  constructor(private readonly build: Build = { weight: 1, gape: 27 }) {}
+
+  /** Whether a move is under way. */
+  get busy(): boolean {
+    return this.acting.busy;
+  }
 
   /** Begin a move. It takes over from whatever the body is doing. */
   act(act: Act): void {
@@ -210,8 +242,10 @@ export class FlyingBody {
     }
   }
 
-  update(motion: FlightMotion, dt: number): Turns {
-    const { turns, beating } = this;
+  update(motion: FlightMotion, passed: number): Turns {
+    const { turns, beating, build: { weight, gape, hang = 0 } } = this;
+    // A heavy body is the same body with slower time: every spring in it, and every move
+    const dt = passed / weight;
     const { bank, roll } = motion;
     if (!this.started) {
       this.started = true;
@@ -223,9 +257,10 @@ export class FlyingBody {
     }
     this.absorb(1 - Math.exp(-24 * dt));
     const limbs = this.acting.update(dt);
+    const tired = this.tiring.toward(this.mood.tired, passed), calm = this.calming.toward(this.mood.calm, passed);
     beating.beat = motion.beat;
-    beating.time = motion.time;
-    beating.effort = this.effort.toward(motion.effort, dt) * (1 - 0.7 * limbs.fold) * (1 - 0.45 * Math.min(Math.abs(limbs.raise), 1));
+    beating.time = motion.time / weight;
+    beating.effort = this.effort.toward(motion.effort * (1 - 0.6 * tired) * (1 - 0.35 * calm), dt) * (1 - 0.7 * limbs.fold) * (1 - 0.45 * Math.min(Math.abs(limbs.raise), 1));
     flightPose(beating, turns);
 
     const flare = this.brake.toward(motion.flare, dt), legs = this.legs.toward(motion.flare, dt);
@@ -267,8 +302,10 @@ export class FlyingBody {
     // Turning right is towards -x, which is a negative turn about the vertical; looking up is one about x
     this.daze *= Math.exp(-3 * dt);
     const awake = 1 - this.daze;
-    const look = this.look.toward(limit(motion.turnRate + motion.wishRoll * 28, 68) * awake, dt);
-    const nod = this.nod.toward(limit(motion.climbRate + motion.wishPitch * 18, 58) * awake, dt);
+    // The head of a heavy dragon still turns first, long before the rest of it can
+    const quick = passed / Math.sqrt(weight), lead = Math.sqrt(weight);
+    const look = this.look.toward(limit((motion.turnRate + motion.wishRoll * 28) * lead, 68) * awake, quick);
+    const nod = this.nod.toward(limit((motion.climbRate + motion.wishPitch * 18) * lead, 58) * awake, quick);
     // The head stays closer to level than the body does, as a bird's
     const level = limit(bank, 70) * -0.1;
     for (let i = 0; i < 5; i++) {
@@ -276,10 +313,11 @@ export class FlyingBody {
       const [x, y] = [-up.toward(0, dt), side.toward(0, dt)];
       // Drawing back bends the base of the neck up and the top down; a lunge straightens it
       const curl = onlyUp(limbs.coil) * DRAWN[i]! + onlyUp(-limbs.coil) * THROWN[i]!;
-      if (i < 4) add(turns, `neck_0${i + 1}`, -nod * 0.09 + flare * 5 - motion.tuck * 2.5 + curl + x, -look * 0.13 + y, level);
-      else add(turns, 'head', -nod * 0.08 + flare * 6 + motion.tuck * 7 + curl + x, -look * 0.14 + y, level * 1.5);
+      if (i < 4) add(turns, `neck_0${i + 1}`, -nod * 0.09 + flare * 5 - motion.tuck * 2.5 + curl + x, -look * 0.13 + y + limbs.sweep * SWEPT[i]!, level);
+      else add(turns, 'head', -nod * 0.08 + flare * 6 + motion.tuck * 7 + curl + x, -look * 0.14 + y + limbs.sweep * SWEPT[i]!, level * 1.5);
     }
-    add(turns, 'jaw', limbs.jaw * 27 + onlyUp(this.cry.toward(0, dt) / 20) * 20, 0, 0);
+    add(turns, 'jaw', hang + limbs.jaw * gape + onlyUp(this.cry.toward(0, dt) / 20) * 20, 0, 0);
+    if (tired > 1e-3 || calm > 1e-3) this.carry(motion.time, tired, calm);
 
     let [sway, dip, spin] = [limit(motion.turnRate, 70), limit(motion.climbRate, 60), limit(roll, 300)];
     for (let i = 0; i < TAIL; i++) {
@@ -290,9 +328,28 @@ export class FlyingBody {
       add(turns, TAIL_BONES[i]!, dip * 0.075 + flare * -2 + motion.tuck * 1.5, sway * 0.1, spin * -0.02);
     }
 
-    this.lean.x = this.jolt.x.toward(0, dt) + limbs.tip;
+    this.lean.x = this.jolt.x.toward(0, dt) + limbs.tip - 2.5 * calm;
     this.lean.y = this.jolt.y.toward(0, dt);
     this.lean.z = this.jolt.z.toward(0, dt);
     return turns;
+  }
+
+  /** What the mood does to the whole body. */
+  private carry(time: number, tired: number, calm: number): void {
+    const { turns } = this, pant = Math.sin(time * PANT * TAU), sigh = Math.sin(time * 0.16 * TAU);
+    // The neck sinks from its base and the head hangs from it, but it does not look at its own feet
+    for (let i = 1; i <= 4; i++) add(turns, `neck_0${i}`, tired * (8 - i * 0.8 + pant * 0.8) + calm * (5.5 - i * 2.2 + sigh * 0.7), 0, 0);
+    add(turns, 'head', tired * (3 + pant * 2.2) + calm * (9 + sigh * 1.2), 0, 0);
+    add(turns, 'jaw', tired * (11 + pant * 4), 0, 0);
+    for (let i = 0; i < TAIL; i++) add(turns, TAIL_BONES[i]!, tired * -(5 - i * 0.35) - calm * (2 - i * 0.4), 0, 0);
+    for (const [side, sign] of SIDES) {
+      // Hung from the shoulders, the hands sag; a calm dragon spreads them flat and wide
+      add(turns, `wing_shoulder${side}`, 0, 0, sign * (tired * 9 + calm * 4));
+      add(turns, `wing_elbow${side}`, 0, sign * tired * -6, sign * tired * -7);
+      add(turns, `wing_wrist${side}`, 0, sign * tired * 10, sign * tired * -10);
+      add(turns, `leg_front${side}`, -20 * tired - 8 * calm, 0, 0);
+      add(turns, `leg_front_lower${side}`, 18 * tired, 0, 0);
+      add(turns, `leg_rear${side}`, -26 * tired - 6 * calm, 0, 0);
+    }
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Dragon } from '../../../src/dragon/dragon';
+import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { Figure } from '../../../src/characters/figure';
 import { Rider } from '../../../src/characters/rider';
@@ -11,7 +12,7 @@ import { Picture } from '../../../src/rendering/picture';
 /** One picture: which clip and moment, from where, looking at what (metres), and how wide the lens is (degrees). */
 export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number; /** Another figure on its back: its name, clip and moment. */ wear?: [string, string, number] }
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
-export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean }
+export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 declare global {
   interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
@@ -118,7 +119,7 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
   ahead.lookAt(0, 0, -1);
   let lit = '';
-  for (const [i, { motion = {}, pitch = 0, before = {}, after = 0, from, at = [0, 0.5, 0.4], lens = 30, light = 'noon', still = false }] of rides.entries()) {
+  for (const [i, { motion = {}, pitch = 0, before = {}, after = 0, from, at = [0, 0.5, 0.4], lens = 30, light = 'noon', still = false, act, since = 0, heat, tired = 0, calm = 0, lids = 0, pupil, metres }] of rides.entries()) {
     if (light !== lit) {
       const { aside, ...mood } = LIGHTS[light];
       atmosphere.apply('arches_golden', ahead, aside, mood);
@@ -131,13 +132,28 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
       vael.object.updateMatrixWorld(true);
       rider?.fly(where, m, step);
     };
+    Object.assign(vael.mood, { tired, calm });
+    if (heat !== undefined) vael.hearth.heat = heat;
+    vael.gaze.light = light === 'storm' ? 0.25 : light === 'overcast' ? 0.5 : 0.85;
+    vael.gaze.droop = lids;
     for (let n = 0; n < 90; n++) fly(all);
     const then = { ...all, ...motion };
     for (let n = 0; n < (after || 3) * 30; n++) fly(then);
+    if (act) {
+      vael.act(act);
+      for (let n = 0; n < since * 30; n++) {
+        const beat = then.beat, m = { ...then, time: n / 30, beat: beat + (motion.effort ? (n / 30) * 0.45 : 0) };
+        if (act === 'blow') vael.act(act);
+        fly(m);
+      }
+    }
+    vael.gaze.lids = lids;
+    if (pupil !== undefined) vael.gaze.sight.pupil = pupil;
     vael.object.updateMatrixWorld(true);
     target.set(...at);
     camera.position.set(...from);
     if (still) { target.add(PLACE); camera.position.add(PLACE); } else { vael.object.localToWorld(target.add(new THREE.Vector3(0, 1.45, 0))); vael.object.localToWorld(camera.position.add(new THREE.Vector3(0, 1.45, 0))); }
+    if (metres) camera.position.sub(target).setLength(metres).add(target);
     camera.up.set(0, 1, 0);
     camera.fov = lens;
     camera.lookAt(target);

@@ -8,7 +8,8 @@ import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { dedup, getTextureColorSpace, listTextureSlots, meshopt, prune } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { statSync } from 'node:fs';
-import { toKtx2 } from './ktx2.mjs';
+import { availableParallelism } from 'node:os';
+import { toKtx2Aside } from './ktx2.mjs';
 
 /** Creatures that are never seen close up need no large textures; nor does roughness, except on the dragon. */
 const largest = (name, slots) => (/crag_|glimmer|silverfin/.test(name) || (!/^(skin|membrane)/.test(name) && slots.every((s) => !/baseColor|normal/.test(s))) ? 1024 : 2048);
@@ -30,10 +31,14 @@ await doc.transform(
 );
 doc.createExtension(KHRTextureBasisu).setRequired(true);
 for (const extension of doc.getRoot().listExtensionsUsed()) if (extension.extensionName === 'EXT_texture_webp') extension.dispose();
-for (const map of doc.getRoot().listTextures()) {
-  if (map.getMimeType() === 'image/ktx2') continue;
-  map.setImage(await toKtx2(map.getImage(), { colour: getTextureColorSpace(map) === 'srgb', largest: largest(map.getName(), listTextureSlots(map)) })).setMimeType('image/ktx2');
-}
+const plain = doc.getRoot().listTextures().filter((map) => map.getMimeType() !== 'image/ktx2');
+const next = async () => {
+  const map = plain.shift();
+  if (!map) return;
+  map.setImage(await toKtx2Aside(map.getImage(), { colour: getTextureColorSpace(map) === 'srgb', largest: largest(map.getName(), listTextureSlots(map)) })).setMimeType('image/ktx2');
+  await next();
+};
+await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, next));
 await io.write(output, doc);
 
 let tris = 0;
