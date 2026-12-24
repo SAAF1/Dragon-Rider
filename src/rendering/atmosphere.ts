@@ -17,6 +17,13 @@ export const HERO_LAYER = 2;
 /** Half the width in metres of the landscape's shadow map, and of the sharp one that follows the dragon. */
 const SHADOW_RANGE = 1100;
 const HERO_RANGE = 14;
+/** What the sharp shadow map follows. */
+const middle = new THREE.Vector3(), off = new THREE.Vector3();
+/** Whether something this big can throw a sharp shadow, wherever it stands along the light. The rest need not be drawn for it. */
+export function castsSharply(at: THREE.Vector3, radius: number): boolean {
+  off.copy(at).sub(middle);
+  return off.addScaledVector(SUN.direction.value, -off.dot(SUN.direction.value)).length() < HERO_RANGE * Math.SQRT2 + radius;
+}
 
 function aim(shadow: THREE.DirectionalLightShadow, range: number, ...layers: number[]): void {
   const cam = shadow.camera;
@@ -121,6 +128,7 @@ export class Atmosphere {
     const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
     this.sun.target.position.copy(ahead.divideScalar(20).round().multiplyScalar(20));
     this.hero.target.position.copy(hero);
+    middle.copy(hero);
     for (const light of [this.sun, this.hero]) {
       light.position.copy(light.target.position).addScaledVector(SUN.direction.value, 3000);
       light.updateMatrixWorld();
