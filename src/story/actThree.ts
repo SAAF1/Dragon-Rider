@@ -178,7 +178,7 @@ const a3_welcome: Scene<Stage> = {
     talk(['dialogue.a3_welcome.02_astrid', 'dialogue.a3_welcome.03_kael', 'dialogue.a3_welcome.04_astrid'], {
       '02': (w) => over(kaelFace(w), w.troupe.astrid, 1, 34),
       '03': (w) => closeUp(kaelFace(w), -0.55),
-      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24 }),
+      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
     }, {
       from(w) {
         onCourt(w);
@@ -212,7 +212,7 @@ const a3_welcome: Scene<Stage> = {
     }),
     talk(['dialogue.a3_welcome.07_soren', 'dialogue.a3_welcome.08_soren', 'dialogue.a3_welcome.09_astrid', 'dialogue.a3_welcome.10_soren', 'dialogue.a3_welcome.11_kael'], {
       '07': (w) => closeUp(w.troupe.soren, 0.5, 1.8),
-      '08': (w) => closeUp(kaelFace(w), -0.42, 1.45, { fov: 24 }),
+      '08': (w) => closeUp(kaelFace(w), -0.42, 1.45, { fov: 24, drop: 0.18 }),
       '09': (w) => closeUp(w.troupe.astrid, 0.45),
       '10': (w) => closeUp(w.troupe.soren, 0.62),
       '11': () => ({ from: (t: number) => c(-0.5 + t * 0.1, 1.15, 2.6), at: c(1.15, 1.95, 7.5), fov: 42, hand: 0.6 }),

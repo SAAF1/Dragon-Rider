@@ -16,12 +16,12 @@ export interface Face { face: THREE.Vector3; heading: number }
 
 /**
  * Head and shoulders on a long lens. side: 1 puts the camera to the right of where they look, -1 to the left, and more of it
- * shows more of the profile. The face sits a little off the middle, with room in front of the eyes.
+ * shows more of the profile. The face sits a little off the middle, with room in front of the eyes, and drop higher than it.
  */
-export function closeUp({ face, heading }: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.12 } = {}): Shot {
+export function closeUp({ face, heading }: Face, side = 0.6, distance = 1.55, { fov = 28, low = 0, room = 0.16, drop = 0.13 } = {}): Shot {
   const from = beside(face, heading, distance * Math.sin(side), low, distance * Math.cos(side));
   const way = face.clone().sub(from).normalize(), across = way.clone().cross(UP).normalize();
-  const at = face.clone().addScaledVector(across, Math.sign(side) * -room * distance * 0.5).setY(face.y - 0.13 * distance * 0.5);
+  const at = face.clone().addScaledVector(across, Math.sign(side) * room * distance * 0.5).setY(face.y - drop * distance * 0.5);
   // It creeps in while they speak
   return { from: (t) => from.clone().addScaledVector(way, Math.min(t * 0.018, 0.16)), at, fov, hand: 0.7 };
 }
