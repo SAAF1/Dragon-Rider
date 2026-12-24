@@ -484,7 +484,8 @@ export class CloseRock extends THREE.Group {
           // the coarse rock is still there underneath, and hollow edges make good cracks
           const bulge = bulging(points, normals, a, b, c, wa, wb, wc, x, y, z, nx, ny, nz);
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
-          out[k + 14] = rise;
+          // Where it ends, at level ground, it dives into the coarse rock. It would hover a hand's breadth above it, and at a rim one could look under it into the sky
+          out[k + 14] = rise - 0.14 * smooth(CLOSE_ROCK_BELOW - 0.06, CLOSE_ROCK_BELOW, ny);
           out[k + 15] = out[k + 16] = out[k + 17] = 0;
         }
       }
