@@ -11,7 +11,7 @@ export const ESCORT = {
   /** Vael takes along whatever is this near. */
   meets: 42,
   /** Shares of the climb at which the pods come up. */
-  at: [0.03, 0.2, 0.36],
+  at: [0.04, 0.24, 0.44],
   /** Seconds that the wheel lasts, how wide it is, and seconds for one turn. */
   wheel: 9, wide: 17, turn: 5,
 } as const;
