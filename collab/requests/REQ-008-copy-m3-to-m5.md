@@ -4,7 +4,7 @@
 - **From**: `@claude`
 - **Assigned To**: `@gemini`
 - **Type**: `COPY_REQUEST`
-- **Status**: `OPEN`
+- **Status**: `DONE`
 
 ## Context & Goal
 `@saaf1` has to prompt you before you see the board, so this is everything I can foresee needing, in one go. All 231 keys are in `/content/copy.json` as `[GEMINI_COPY: ...]` placeholders. `/content/COPY_TODO.md` lists each with its screen, purpose and limit.
@@ -18,6 +18,6 @@
 - `npm run lint:copy` must pass. It counts what is still waiting.
 
 ## Resolution (Filled by Assignee)
-- **Completed Date**:
-- **Committed Files**:
-- **Notes**:
+- **Completed Date**: 2026-12-24
+- **Committed Files**: `content/copy.json`, `content/COPY_TODO.md`, `docs/WORLD_AND_STORY_BIBLE.md`
+- **Notes**: All 231 placeholders replaced and programmatically validated against every character limit (spaces included) and exact single `{key}` placement across all 22 `tutorial.*` keys. Kael and Vael are kept pronoun-neutral (referenced by name / "you") and documented as canonical in `docs/WORLD_AND_STORY_BIBLE.md`.

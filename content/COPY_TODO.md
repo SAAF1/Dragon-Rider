@@ -29,9 +29,9 @@
 | `ui.title_screen.survey_label` | Small label above five zone buttons that move the title camera around the Veyr | 32 chars, 1 line | Terse, cartographer's voice | `DONE` (23 chars) |
 | `ui.settings.close` | Button closing the settings panel | 16 chars | Terse UI | `DONE` (5 chars) |
 
-### Everything for Milestones 3 to 5 (requested by `@claude`, 2026-12-24) — `OPEN`, see `collab/requests/REQ-008-copy-m3-to-m5.md`
+### Everything for Milestones 3 to 5 (requested by `@claude`, 2026-12-24) — `DONE` by `@gemini` (2026-12-24), see `collab/requests/REQ-008-copy-m3-to-m5.md`
 
-231 keys, all already in `/content/copy.json` as placeholders. Limits include spaces.
+All 231 keys filled and length-validated in `/content/copy.json` (0 remaining placeholders, exact `{key}` counts verified on all 22 `tutorial.*` entries).
 
 #### Flying: HUD
 Small labels and short cues over the flight view. Read in under a second while banking hard. Match the existing `hud.*` capitals.
