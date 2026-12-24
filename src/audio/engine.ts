@@ -2,13 +2,15 @@ import { DEFAULTS, type Volumes } from '../core/settings';
 import { echoOf } from './echo';
 import { SOUNDS, TAKES, track, type Call, type LoopName, type Mood, type OnceName, type Stage } from './bank';
 import {
-  busGains, canvasFor, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
+  busGains, canvasFor, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, overWind, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
   type Bus, type Ear, type Fall, type Motion, type Place, type Playing, type Space,
 } from './mixer';
 
 /** Most one-off sounds at once, and most placed loops at once. */
 export const VOICES = 24;
 const PLACED_LOOPS = 8;
+/** Seconds between two starts of the same small sound. */
+const BETWEEN = 0.14;
 /** Brings a scene up to about -18 LUFS; found with `npm run story -- --record` and pipeline/audio/check_mix.py. */
 const LOUDER = 1;
 /** A sound that has to be fetched first is still worth playing this many seconds late, by priority: the story's own rather late than never. */
@@ -16,7 +18,7 @@ const LATE = { 1: 0.15, 2: 0.3, 3: 1.5 } as const;
 
 interface Voice extends Playing { source: AudioBufferSourceNode; gain: GainNode; starts: number }
 
-export interface Once { gain?: number; speed?: number; /** Seconds from now, for example until the sound gets here. */ delay?: number }
+export interface Once { gain?: number; speed?: number; /** Seconds from now, for example until the sound gets here. */ delay?: number; /** However far away, it is never quieter than this share, as long as it can be heard at all. */ least?: number }
 export interface Change { /** Seconds that it takes. */ fade?: number; /** Start here in the piece, in seconds. */ from?: number; /** Do not wait for the bar to end. */ now?: boolean }
 
 /** A lasting sound with a place. It may be started before the player's first key press, and is heard from then on. */
@@ -95,6 +97,8 @@ export class AudioEngine {
   private cloud = 0;
   private veil?: BiquadFilterNode;
   private crackled = 0;
+  /** When each small sound last began. */
+  private readonly begun = new Map<string, number>();
   /** Sounds that were out of earshot a moment ago. */
   private unheard: { name: OnceName; position: Place; options: Once; until: number }[] = [];
   /** How often each sound was heard, for tests. */
@@ -155,14 +159,19 @@ export class AudioEngine {
     const { ctx } = this;
     const sound = SOUNDS[name], takes = TAKES.get(name);
     if (!ctx || ctx.state !== 'running' || this.paused || !takes || this.volumes[sound.bus] === 0) return;
-    const level = (options.gain ?? 1) * (position ? falloff(distanceTo(this.ear, position), sound.near, sound.far) : 1);
+    const level = (options.gain ?? 1) * (position ? this.reach(distanceTo(this.ear, position), sound, options.least) : 1);
     if (level < 0.003) {
       // A scene that has just begun elsewhere speaks before the camera has followed: ask again in a moment
       if (position && this.unheard.length < 32) this.unheard.push({ name, position: { x: position.x, y: position.y, z: position.z }, options, until: ctx.currentTime + 0.5 });
       return;
     }
-    this.note(name);
     const delay = options.delay ?? 0;
+    // Many feet or fins at once become a rattle, so one of a kind has to be over the threshold before the next
+    if (sound.priority === 1 && !delay) {
+      if (ctx.currentTime - (this.begun.get(name) ?? -1) < BETWEEN) return;
+      this.begun.set(name, ctx.currentTime);
+    }
+    this.note(name);
     if (sound.hush && level > 0.1) this.hushed = Math.max(this.hushed, ctx.currentTime + delay + sound.hush);
     const take = pickTake(takes.length, this.lastTake.get(name) ?? -1, Math.random());
     this.lastTake.set(name, take);
@@ -178,7 +187,7 @@ export class AudioEngine {
 
   /** Vael says something in the voice of his age; see stage. */
   vael(call: Call, position?: Place): void {
-    this.play(`vael_${this.stage}_${call}`, position, { speed: this.tone });
+    this.play(`vael_${this.stage}_${call}`, position, { speed: this.tone, gain: overWind(this.motion?.airspeed ?? 0), least: 0.45 });
   }
 
   /**
@@ -354,13 +363,18 @@ export class AudioEngine {
     this.setWind(now);
     this.setBeds(now);
     this.setStrands(now, dt);
-    const spoken = now < this.speaks, quiet = now < this.hushed ? 0.12 : spoken ? 0.55 : 1;
-    this.stand!.gain.setTargetAtTime(this.tune * quiet, now, quiet < 1 ? 0.12 : 0.7);
-    this.shade!.gain.setTargetAtTime(spoken ? 0.6 : 1, now, spoken ? 0.12 : 0.6);
+    const spoken = now < this.speaks, quiet = now < this.hushed ? 0.12 : spoken ? 0.5 : 1;
+    this.stand!.gain.setTargetAtTime(this.tune * quiet, now, quiet < 1 ? 0.07 : 0.7);
+    this.shade!.gain.setTargetAtTime(spoken ? 0.4 : 1, now, spoken ? 0.05 : 0.6);
   }
 
   private note(name: string): void {
     this.log.set(name, (this.log.get(name) ?? 0) + 1);
+  }
+
+  private reach(distance: number, { near, far }: { near: number; far: number }, least = 0): number {
+    const share = falloff(distance, near, far);
+    return share > 0.002 ? Math.max(share, least) : share;
   }
 
   /** For tests: what is going on, and how loud the result is. */
@@ -376,7 +390,7 @@ export class AudioEngine {
   /** Until when Vael speaks. Music and wind give way. */
   private speaks = 0;
   /** For tests: when each sound began, and where. Filled once it is there. */
-  private trace?: { name: string; time: number; pan: number; level: number }[];
+  private trace?: { name: string; time: number; pan: number; level: number; speed: number }[];
 
   /** For tests: the parts of the mix, to be recorded one by one. From now on every start is written down in report().trace. */
   tap(): Record<string, AudioNode> | undefined {
@@ -486,7 +500,7 @@ export class AudioEngine {
     const pan = at ? panOf(this.ear, at) : 0, spoken = name.startsWith('vael_');
     source.connect(gain).connect(new StereoPannerNode(ctx, { pan })).connect(spoken ? this.speech! : this.buses![bus]);
     if (spoken && level > 0.05) this.speaks = Math.max(this.speaks, next.ends);
-    this.trace?.push({ name, time: begins, pan, level });
+    this.trace?.push({ name, time: begins, pan, level, speed });
     const voice: Voice = { ...next, source, gain, starts: begins };
     this.voices[place] = voice;
     source.onended = () => void (this.voices = this.voices.filter((v) => v !== voice));

@@ -50,7 +50,7 @@ def scene(path: Path) -> list[str]:
     voice, under = power(ear(vael, rate), n), power(ear(music, rate) + ear(around, rate), n)
     stands = []
     for t in trace:
-        if not t['name'].startswith('vael_') or 'purr' in t['name'] or 'sigh' in t['name'] or 'sulk' in t['name'] or t['level'] < 0.08:
+        if not t['name'].startswith('vael_') or 'purr' in t['name'] or 'sigh' in t['name'] or 'sulk' in t['name'] or t['level'] < 0.08 or t['speed'] < 0.8:  # slowed down, it is a rival's
             continue
         i = int((t['time'] - zero) * 5)
         if i + 8 >= len(voice):
@@ -59,12 +59,12 @@ def scene(path: Path) -> list[str]:
         stands.append((10 * np.log10(voice[k] / under[k]), t['name'], t['time'] - zero))
     stands.sort()
 
-    # A click is a step in the waveform far beyond its surroundings, in the continuous parts where none belongs
+    # A click is a step in the waveform far beyond its surroundings, in the continuous parts where none belongs. A plucked string reaches about 18
     clicks = 0
     for part in (music, around):
         bend = np.abs(np.diff(part, 2))
         usual = np.sqrt(signal.fftconvolve(bend ** 2, np.ones(1024) / 1024, 'same').clip(1e-14))
-        far = np.flatnonzero((bend > 14 * usual) & (bend > 0.02))
+        far = np.flatnonzero((bend > 22 * usual) & (bend > 0.02))
         clicks += len(np.flatnonzero(np.diff(far, prepend=-rate) > rate // 50))
 
     starts = defaultdict(list)

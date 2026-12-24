@@ -33,6 +33,9 @@ export function falloff(distance: number, near: number, far: number): number {
   return (near / distance) * (1 - smooth(0.6 * far, far, distance));
 }
 
+/** Vael calls louder against the wind, by up to 5 dB. */
+export const overWind = (airspeed: number) => 1 + 0.8 * smooth(20, 60, airspeed);
+
 /** Where the listener is and which way their right ear points. */
 export interface Ear extends Place { right: Place }
 
@@ -93,8 +96,8 @@ export function windFor(airspeed: number, tuck = 0, flare = 0, carve = 0): Wind 
   const dive = tuck * smooth(24, 58, airspeed);
   const brake = flare * smooth(6, 30, airspeed);
   return {
-    body: (0.09 + 1.1 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
-    rush: 0.05 + 0.95 * fast ** 2.1 + 0.7 * dive + 0.16 * clamp01(carve) * smooth(10, 30, airspeed), rushAt: 520 + 1500 * fast + 700 * dive,
+    body: (0.09 + 0.95 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
+    rush: 0.05 + 0.8 * fast ** 2.1 + 0.6 * dive + 0.16 * clamp01(carve) * smooth(10, 30, airspeed), rushAt: 520 + 1500 * fast + 700 * dive,
     whistle: 0.45 * dive ** 1.5, whistleAt: 900 + 26 * airspeed,
     gusts: clamp01(0.28 + 0.5 * brake - 0.18 * dive),
   };
