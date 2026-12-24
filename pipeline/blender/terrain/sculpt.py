@@ -185,11 +185,17 @@ def bake(sculpt, obj, size):
     p, n = pos[hit].astype(np.float64), nor[hit].astype(np.float64)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
     on, normal = rock.settle(p, n, sculpt.rows, sculpt.beds, sculpt.seed, 3.5)
-    ao = sculpt.occlusion(on, normal)
+    # A crack much narrower than the mesh is a line on its surface, not a hole. Read from its floor, its shade and
+    # its tilt would smear into a black blot, so the bake eases back to the mesh wherever the floor lies deep below.
+    depth = -((on - p) * n).sum(1, keepdims=True)
+    deep = np.clip((depth - 0.8) / 1.8, 0, 1)
+    normal = normal * (1 - 0.8 * deep) + n * 0.8 * deep
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True) + 1e-9
+    ao = sculpt.occlusion(np.where(depth > 0, p, on), n)
     # Blender (x, y, z) is glTF (x, z, -y).
     game = np.stack([normal[:, 0], normal[:, 2], -normal[:, 1]], 1)
     image = np.zeros((size, size, 4), np.float32)
-    image[hit] = np.concatenate([game * 0.5 + 0.5, np.clip(ao, 0.03, 1)[:, None]], 1)
+    image[hit] = np.concatenate([game * 0.5 + 0.5, np.clip(ao, 0.12, 1)[:, None]], 1)
     # Grow every island outwards, so mipmaps never blend in empty texels.
     nearest = ndimage.distance_transform_edt(~hit, return_distances=False, return_indices=True)
     image = image[tuple(nearest)]
