@@ -19,7 +19,7 @@ import { Picture } from '../../../src/rendering/picture';
 /** One picture: which clip and moment, from where, looking at what (metres), and how wide the lens is (degrees). */
 export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number; /** Another figure on its back: its name, clip and moment. */ wear?: [string, string, number] }
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
-export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; /** How grown it is. */ stage?: Stage; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
+export interface Ride { /** The makeshift harness instead of the saddle. */ harness?: boolean; motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; /** How grown it is. */ stage?: Stage; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 /** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
 export interface Chick { wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 /** A person's face some seconds into an expression. look, from and at are metres from the feet; shapes are laid on top. */
@@ -128,6 +128,7 @@ window.drawViews = async (name, views, columns, width, height) => {
 window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const vael = await Dragon.load(name);
   const rider = name === 'crimson_drake' ? undefined : await (name === 'vael' ? Rider.load(vael) : Rider.load(vael, 'astrid', ['saddle']));
+  if (rides[0]!.harness) rider?.wear({ saddle: false, harness: true, fin: false, winch: false });
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');
