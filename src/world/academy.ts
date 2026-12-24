@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { Buildings, fireMaterial, flags, loadKit, placed, Surveyor, windTime, type Placed } from './architecture';
 import { loadAsset } from './assets';
+import { Spectators } from './spectators';
 import { Stabled, type Bed } from './stabled';
 import { buildCourt, COURT as ARENA } from './court';
 import { swaying } from './dressing';
@@ -205,7 +206,7 @@ export async function buildAcademy(): Promise<WorldPart> {
   const stabled = new Stabled(court.beds);
   object.add(rings, tack, arena.object, stabled);
   LAMPS.add(court.lights);
-  let parts: Buildings[] = [], folk: Folk;
+  let parts: Buildings[] = [], folk: Folk, crowd: Spectators | undefined;
   return {
     object,
     update(camera, time) {
@@ -218,12 +219,15 @@ export async function buildAcademy(): Promise<WorldPart> {
         ];
         folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS);
         object.add(...parts, flags(kit, cloth), flags(close, court.cloth, 0, 'line'), flames([...fires, ...court.fires]), folk);
+        const benches = items.find((i) => i.piece === 'amphitheatre');
+        if (benches) object.add(crowd = new Spectators(new THREE.Vector3().setFromMatrixPosition(benches.matrix)));
         object.parent?.traverse((node) => { if (node instanceof PlantCards) node.weed(COURT_AT, ARENA.radius + 15, 30); });
       }
       for (const part of parts) part.update(camera);
       rings.update(camera);
       folk.update(time, camera);
       stabled.update(camera, time);
+      crowd?.update(time, camera);
       tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
       arena.choose(camera);
     },
