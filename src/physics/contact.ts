@@ -17,32 +17,35 @@ export class Bumper {
   impact = 0;
   /** True while the body touches the water. */
   wet = false;
+  /** How level the steepest-facing surface touched in the last step was: 1 is flat ground, 0 a wall or nothing. */
+  floor = 0;
   private readonly free: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly watched: Vec3 = { x: 0, y: 0, z: 0 };
   private since = 0;
   private touching = 0;
   private clear = 0;
 
-  constructor(private readonly rocks: Collider, start: Vec3) {
+  constructor(private readonly rocks: Collider, start: Vec3, private readonly radius = BODY_RADIUS) {
     Object.assign(this.free, start);
     Object.assign(this.watched, start);
   }
 
   /** Call after each flight step. water is the height of the sea under the dragon. */
   resolve(s: FlightState, water: number): void {
-    this.impact = 0;
+    this.impact = this.floor = 0;
     const p = s.position;
     let touched = false;
     for (let pass = 0; pass < 4; pass++) {
-      if (!this.rocks.nearest(p, BODY_RADIUS, contact)) break;
-      const out = BODY_RADIUS - contact.distance + 0.001;
+      if (!this.rocks.nearest(p, this.radius, contact)) break;
+      const out = this.radius - contact.distance + 0.001;
       p.x += contact.x * out; p.y += contact.y * out; p.z += contact.z * out;
       this.deflect(s, contact.x, contact.y, contact.z);
+      this.floor = Math.max(this.floor, contact.y);
       touched = true;
     }
-    this.wet = p.y < water + BODY_RADIUS * 0.6;
+    this.wet = p.y < water + this.radius * 0.6;
     if (this.wet) {
-      p.y = water + BODY_RADIUS * 0.6;
+      p.y = water + this.radius * 0.6;
       this.deflect(s, 0, 1, 0);
     }
     this.watch(s, touched);

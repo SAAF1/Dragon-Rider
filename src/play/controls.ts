@@ -12,7 +12,22 @@ export const KEYS = {
   pause: ['Escape', 'KeyP'],
 } as const;
 type Action = keyof typeof KEYS;
-const ACTIONS = new Map<string, Action>(Object.entries(KEYS).flatMap(([action, codes]) => codes.map((code) => [code, action as Action] as const)));
+/** The same keys on foot. Mouse0 and Mouse2 are the left and right mouse buttons. */
+export const FOOT_KEYS = {
+  up: KEYS.up, down: KEYS.down, left: KEYS.left, right: KEYS.right,
+  run: ['ShiftLeft', 'ShiftRight'],
+  jump: ['Space'],
+  use: ['KeyE'],
+  tool: ['KeyF', 'Mouse0'],
+  burst: ['KeyR', 'Mouse2'],
+} as const;
+type FootAction = keyof typeof FOOT_KEYS;
+const KNOWN = new Set<string>([...Object.values(KEYS), ...Object.values(FOOT_KEYS)].flat());
+const PAUSE: readonly string[] = KEYS.pause;
+
+/** What the player wants while walking. x is right and y forwards, as seen by the camera. Turns of the view in radians. */
+export interface FootWish { x: number; y: number; run: boolean; jump: boolean; use: boolean; tool: boolean; burst: boolean; turn: number; tilt: number }
+export const idleFeet = (): FootWish => ({ x: 0, y: 0, run: false, jump: false, use: false, tool: false, burst: false, turn: 0, tilt: 0 });
 
 const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192' };
 /** What is printed on a key, from its code: KeyW is W, ShiftLeft is Shift. */
@@ -20,6 +35,9 @@ export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^K
 
 /** Standard gamepad layout. */
 const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], pause: 9 } as const;
+const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
+/** Radians per pixel of mouse travel, and per second with the stick held over. */
+const LOOK = { mouse: 0.0024, stick: 2.8 };
 const DEAD = 0.14;
 /** Mouse travel in pixels from the middle to the edge of the unseen stick, and how fast that stick drifts back per second. */
 const MOUSE_TRAVEL = 260;
@@ -34,7 +52,12 @@ export function stickAxis(raw: number): number {
 
 /** Keyboard, mouse and gamepad in one place. read() gives what the pilot wants now. */
 export class Controls {
-  private readonly held = new Set<Action>();
+  private readonly held = new Set<string>();
+  /** Keys that went down since the last read, so that a quick tap is never lost. */
+  private readonly tapped = new Set<string>();
+  private readonly feet = idleFeet();
+  private readonly look = { x: 0, y: 0 };
+  private readonly padHeld = new Set<string>();
   private readonly pilot = idlePilot();
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
@@ -47,28 +70,28 @@ export class Controls {
   constructor(private readonly surface: HTMLElement, private readonly onPause: () => void) {
     const { signal } = this.stop;
     addEventListener('keydown', (e) => {
-      const action = ACTIONS.get(e.code);
-      if (!action || !this.active || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!KNOWN.has(e.code) || !this.active || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
-      if (action !== 'pause') this.held.add(action);
+      if (!PAUSE.includes(e.code)) this.press(e.code, e.repeat);
       else if (!e.repeat) this.onPause();
     }, { signal });
-    addEventListener('keyup', (e) => {
-      const action = ACTIONS.get(e.code);
-      if (action) this.held.delete(action);
-    }, { signal });
+    addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
     surface.addEventListener('mousemove', (e) => {
       if (!this.active || document.pointerLockElement !== surface) return;
+      this.look.x += e.movementX;
+      this.look.y += e.movementY;
       this.mouse.x = Math.max(-1, Math.min(1, this.mouse.x + e.movementX / MOUSE_TRAVEL));
       this.mouse.y = Math.max(-1, Math.min(1, this.mouse.y - e.movementY / MOUSE_TRAVEL));
     }, { signal });
     surface.addEventListener('mousedown', (e) => {
       if (!this.active) return;
       this.lock();
+      this.press(`Mouse${e.button}`, false);
       if (e.button === 0) this.mouse.beat = true;
       if (e.button === 2) this.mouse.tuck = true;
     }, { signal });
     addEventListener('mouseup', (e) => {
+      this.held.delete(`Mouse${e.button}`);
       if (e.button === 0) this.mouse.beat = false;
       if (e.button === 2) this.mouse.tuck = false;
     }, { signal });
@@ -85,6 +108,8 @@ export class Controls {
   setActive(active: boolean): void {
     this.active = active;
     this.held.clear();
+    this.tapped.clear();
+    this.look.x = this.look.y = 0;
     Object.assign(this.mouse, { x: 0, y: 0, beat: false, tuck: false });
     this.keys.x = this.keys.y = 0;
     if (active) this.lock();
@@ -106,14 +131,52 @@ export class Controls {
     }
   }
 
-  read(dt: number, invertPitch: boolean): Pilot {
-    const { pilot, held, mouse, keys } = this;
+  private press(code: string, repeat: boolean): void {
+    this.held.add(code);
+    if (!repeat) this.tapped.add(code);
+  }
+
+  /** The gamepad, after acting on its start button and on being unplugged. */
+  private poll(): Gamepad | undefined {
     const pad = this.pad();
     const start = !!pad?.buttons[PAD.pause]?.pressed;
     if (start && !this.pausePressed) this.onPause();
     this.pausePressed = start;
     if (this.padSeen && !pad && this.active) this.onPause(); // unplugged in the air
     this.padSeen = !!pad;
+    return pad;
+  }
+
+  /** What the walker wants now. */
+  readFeet(dt: number): FootWish {
+    const { feet, held, tapped, look, padHeld } = this;
+    const pad = this.poll();
+    if (!this.active) return Object.assign(feet, idleFeet());
+    const down = (action: FootAction) => FOOT_KEYS[action].some((code) => held.has(code) || tapped.has(code));
+    const limit = (v: number) => Math.max(-1, Math.min(1, v));
+    feet.x = limit(+down('right') - +down('left') + stickAxis(pad?.axes[0] ?? 0));
+    feet.y = limit(+down('up') - +down('down') - stickAxis(pad?.axes[1] ?? 0));
+    for (const action of ['run', 'jump', 'use', 'tool', 'burst'] as const) {
+      const onPad = FOOT_PAD[action].some((i) => pad?.buttons[i]?.pressed);
+      if (action === 'run') feet.run = down('run') || onPad;
+      else feet[action] = FOOT_KEYS[action].some((code) => tapped.has(code)) || (onPad && !padHeld.has(action));
+      if (onPad) padHeld.add(action);
+      else padHeld.delete(action);
+    }
+    feet.turn = -look.x * LOOK.mouse - stickAxis(pad?.axes[2] ?? 0) * LOOK.stick * dt;
+    feet.tilt = -look.y * LOOK.mouse - stickAxis(pad?.axes[3] ?? 0) * LOOK.stick * 0.7 * dt;
+    look.x = look.y = 0;
+    tapped.clear();
+    return feet;
+  }
+
+  /** What the pilot wants now. */
+  read(dt: number, invertPitch: boolean): Pilot {
+    const { pilot, mouse, keys } = this;
+    const held = { has: (action: Action) => KEYS[action].some((code) => this.held.has(code)) };
+    const pad = this.poll();
+    this.tapped.clear();
+    this.look.x = this.look.y = 0;
     if (!this.active) return Object.assign(pilot, { pitch: 0, roll: 0, beat: 0, tuck: 0, flare: 0 });
 
     const axis = (now: number, goal: number) => now + Math.max(-dt * 5, Math.min(dt * 5, goal - now));

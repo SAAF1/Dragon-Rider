@@ -34,18 +34,18 @@ const smooth = (edge0: number, edge1: number, v: number) => {
 export interface Air { wind: Vec3; /** 0..1: how deep inside a thermal or a jet. */ thermal: number; jet: number }
 export const stillAir = (): Air => ({ wind: { x: 0, y: 0, z: 0 }, thermal: 0, jet: 0 });
 
-/** The wind at a point, written into out. */
-export function windAt(p: Vec3, out: Air): Air {
+/** The wind at a point, written into out. Scenes may bring their own air. */
+export function windAt(p: Vec3, out: Air, thermals: readonly Thermal[] = THERMALS, jets: readonly Jet[] = JETS): Air {
   const { wind } = out;
   wind.x = wind.y = wind.z = out.thermal = out.jet = 0;
-  for (const t of THERMALS) {
+  for (const t of thermals) {
     const away = ((p.x - t.x) ** 2 + (p.z - t.z) ** 2) / t.radius ** 2;
     if (away > 4) continue;
     const share = Math.exp(-away * 1.4) * smooth(t.low - 60, t.low + 40, p.y) * (1 - smooth(t.high - 200, t.high, p.y));
     wind.y += t.lift * share;
     out.thermal = Math.max(out.thermal, share);
   }
-  for (const j of JETS) {
+  for (const j of jets) {
     const dx = j.to[0] - j.from[0], dy = j.to[1] - j.from[1], dz = j.to[2] - j.from[2];
     const length = Math.hypot(dx, dy, dz);
     const along = ((p.x - j.from[0]) * dx + (p.y - j.from[1]) * dy + (p.z - j.from[2]) * dz) / length;
