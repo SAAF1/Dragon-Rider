@@ -124,6 +124,68 @@ function thinned(skin: THREE.SkinnedMesh, share: number): THREE.SkinnedMesh {
   return new THREE.SkinnedMesh(fewer, skin.material);
 }
 
+/** Posing every clip takes a moment, so herds of the same model share the outcome. */
+interface Posed { clips: Map<string, Clip>; points: Map<string, Float32Array>; map: THREE.DataTexture; skins: THREE.SkinnedMesh[] }
+const POSED = new Map<string, Posed>();
+
+function posed(name: string, model: GLTF, extras: Record<string, Extra>, points: readonly string[]): Posed {
+  const known = POSED.get(name);
+  if (known) return known;
+  const clips = new Map<string, Clip>(), marks = new Map<string, Float32Array>();
+  const body = clone(model.scene);
+  body.updateMatrixWorld(true);
+  const facts = JSON.parse((body.getObjectByName(`${name}_rig`)?.userData.clips as string | undefined) ?? '{}') as Record<string, { seconds: number; loop: boolean; speed?: number }>;
+  const skins = [0, 1, 2].map((i) => {
+    const node = body.getObjectByName(`${name}_LOD${i}`)!;
+    let found: THREE.SkinnedMesh | undefined;
+    node.traverse((n) => { if (n instanceof THREE.SkinnedMesh) found = n; });
+    return found!;
+  });
+  const { skeleton } = skins[0]!, count = skeleton.bones.length;
+
+  // Pose every clip at every moment and note where the bones are
+  const wanted = new Map<string, Extra>([...Object.keys(facts).map((clip): [string, Extra] => [clip, { from: clip }]), ...Object.entries(extras)]);
+  let height = 0;
+  for (const [clip, { from, seconds = facts[from]!.seconds }] of wanted) {
+    const frames = Math.max(2, Math.round(seconds * RATE) + 1);
+    clips.set(clip, { row: height, frames, seconds, loop: facts[from]!.loop, speed: facts[from]!.speed ?? 1 });
+    height += frames;
+  }
+  const data = new Float32Array(count * 3 * height * 4), mixer = new THREE.AnimationMixer(body), bones = new Bones(body), m = new THREE.Matrix4();
+  const rest = skeleton.bones.map((b) => ({ b, p: b.position.clone(), r: b.quaternion.clone() }));
+  for (const point of points) marks.set(point, new Float32Array(height * 16));
+  for (const [clip, { from, bend }] of wanted) {
+    const { row, frames } = clips.get(clip)!;
+    mixer.stopAllAction();
+    for (const { b, p, r } of rest) { b.position.copy(p); b.quaternion.copy(r); }
+    const action = mixer.clipAction(THREE.AnimationClip.findByName(model.animations, from)!).reset().play();
+    const long = action.getClip().duration;
+    for (let f = 0; f < frames; f++) {
+      const t = f / (frames - 1);
+      action.time = Math.min(t * long, long - 1e-4);
+      mixer.update(0);
+      bend?.(bones, t);
+      body.updateMatrixWorld(true);
+      skeleton.bones.forEach((bone, i) => {
+        const e = m.multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[i]!).elements;
+        for (let k = 0; k < 3; k++) data.set([e[k]!, e[k + 4]!, e[k + 8]!, e[k + 12]!], ((row + f) * count * 3 + i * 3 + k) * 4);
+      });
+      for (const [point, all] of marks) all.set(bones.get(point).matrixWorld.elements, (row + f) * 16);
+      // Bent bones would be bent again: the mixer only writes what has changed
+      for (const { b, p, r } of rest) { b.position.copy(p); b.quaternion.copy(r); }
+      mixer.stopAllAction();
+      action.reset().play();
+    }
+  }
+  const map = new THREE.DataTexture(data, count * 3, height, THREE.RGBAFormat, THREE.FloatType);
+  map.needsUpdate = true;
+  // Between the textured models and the one for afar, one with a fifth of the triangles: it shares the corners of the second
+  skins.splice(2, 0, thinned(skins[1]!, 0.22));
+  const made = { clips, points: marks, map, skins };
+  POSED.set(name, made);
+  return made;
+}
+
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), ball = new THREE.Sphere(), rows = new THREE.Vector4(), here = new THREE.Vector3();
 
 /**
@@ -132,14 +194,14 @@ const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), ball = ne
  */
 export class Herd extends THREE.Group {
   readonly members: One[] = [];
-  readonly clips = new Map<string, Clip>();
+  readonly clips: ReadonlyMap<string, Clip>;
   private readonly levels: THREE.Mesh[] = [];
   private readonly caster: THREE.Mesh;
   private readonly place: THREE.InstancedBufferAttribute[] = [];
   private readonly pose: THREE.InstancedBufferAttribute[] = [];
   private readonly tints: THREE.InstancedBufferAttribute[] = [];
   /** Where a hand is, or any other point of the skeleton, in every row: for things that are carried. */
-  private readonly points = new Map<string, Float32Array>();
+  private readonly points: ReadonlyMap<string, Float32Array>;
 
   /** switchAt: metres where simpler models take over. look turns the model's own material into the one to draw with, given the tint. */
   constructor(name: string, model: GLTF, private readonly most: number, private readonly options: {
@@ -147,53 +209,9 @@ export class Herd extends THREE.Group {
     look?: (source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>) => THREE.Material;
   } = {}) {
     super();
-    const body = clone(model.scene);
-    body.updateMatrixWorld(true);
-    const facts = JSON.parse((body.getObjectByName(`${name}_rig`)?.userData.clips as string | undefined) ?? '{}') as Record<string, { seconds: number; loop: boolean; speed?: number }>;
-    const skins = [0, 1, 2].map((i) => {
-      const node = body.getObjectByName(`${name}_LOD${i}`)!;
-      let found: THREE.SkinnedMesh | undefined;
-      node.traverse((n) => { if (n instanceof THREE.SkinnedMesh) found = n; });
-      return found!;
-    });
-    const { skeleton } = skins[0]!, count = skeleton.bones.length;
-
-    // Pose every clip at every moment and note where the bones are
-    const wanted = new Map<string, Extra>([...Object.keys(facts).map((clip): [string, Extra] => [clip, { from: clip }]), ...Object.entries(options.extras ?? {})]);
-    let height = 0;
-    for (const [clip, { from, seconds = facts[from]!.seconds }] of wanted) {
-      const frames = Math.max(2, Math.round(seconds * RATE) + 1);
-      this.clips.set(clip, { row: height, frames, seconds, loop: facts[from]!.loop, speed: facts[from]!.speed ?? 1 });
-      height += frames;
-    }
-    const data = new Float32Array(count * 3 * height * 4), mixer = new THREE.AnimationMixer(body), bones = new Bones(body), m = new THREE.Matrix4();
-    const rest = skeleton.bones.map((b) => ({ b, p: b.position.clone(), r: b.quaternion.clone() }));
-    for (const point of options.points ?? []) this.points.set(point, new Float32Array(height * 16));
-    for (const [clip, { from, bend }] of wanted) {
-      const { row, frames } = this.clips.get(clip)!;
-      mixer.stopAllAction();
-      for (const { b, p, r } of rest) { b.position.copy(p); b.quaternion.copy(r); }
-      const action = mixer.clipAction(THREE.AnimationClip.findByName(model.animations, from)!).reset().play();
-      const long = action.getClip().duration;
-      for (let f = 0; f < frames; f++) {
-        const t = f / (frames - 1);
-        action.time = Math.min(t * long, long - 1e-4);
-        mixer.update(0);
-        bend?.(bones, t);
-        body.updateMatrixWorld(true);
-        skeleton.bones.forEach((bone, i) => {
-          const e = m.multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[i]!).elements;
-          for (let k = 0; k < 3; k++) data.set([e[k]!, e[k + 4]!, e[k + 8]!, e[k + 12]!], ((row + f) * count * 3 + i * 3 + k) * 4);
-        });
-        for (const [point, all] of this.points) all.set(bones.get(point).matrixWorld.elements, (row + f) * 16);
-        // Bent bones would be bent again: the mixer only writes what has changed
-        for (const { b, p, r } of rest) { b.position.copy(p); b.quaternion.copy(r); }
-        mixer.stopAllAction();
-        action.reset().play();
-      }
-    }
-    const map = new THREE.DataTexture(data, count * 3, height, THREE.RGBAFormat, THREE.FloatType);
-    map.needsUpdate = true;
+    const { clips, points, map, skins } = posed(name, model, options.extras ?? {}, options.points ?? []);
+    this.clips = clips;
+    this.points = points;
 
     const place = attribute<'vec4'>('place', 'vec4'), pose = attribute<'vec4'>('pose', 'vec4'), tint = attribute<'vec3'>('tint', 'vec3') as unknown as THREE.Node<'vec3'>;
     const moved = (scale: number) => Fn(() => {
@@ -236,8 +254,6 @@ export class Herd extends THREE.Group {
       return mesh;
     };
     const known = new Map<THREE.Material, THREE.Material>();
-    // Between the textured models and the one for afar, one with a third of the triangles: it shares the corners of the second
-    skins.splice(2, 0, thinned(skins[1]!, 0.34));
     for (const skin of skins) {
       const source = skin.material as THREE.MeshStandardMaterial;
       let material = known.get(source);
@@ -277,7 +293,7 @@ export class Herd extends THREE.Group {
 
   update(dt: number, camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const { switchAt = [2.6, 6.5, 24], until = 320 } = this.options, count = [0, 0, 0, 0, 0];
+    const { switchAt = [1.7, 5, 20], until = 320 } = this.options, count = [0, 0, 0, 0, 0];
     for (const one of this.members) {
       one.step(dt);
       if (one.hidden) continue;
@@ -286,7 +302,7 @@ export class Herd extends THREE.Group {
       // Just behind the camera they may still throw a shadow into the picture
       if (far > 14 && !frustum.intersectsSphere(ball.set(here.copy(one.position).setY(one.position.y + 0.9), 1.3))) continue;
       one.rows(rows);
-      for (const level of far < 13 ? [pickLod(far * this.spare, switchAt), 4] : [pickLod(far * this.spare, switchAt)]) {
+      for (const level of far < 9 ? [pickLod(far * this.spare, switchAt), 4] : [pickLod(far * this.spare, switchAt)]) {
         const k = count[level]!++;
         this.place[level]!.setXYZW(k, one.position.x, one.position.y, one.position.z, one.heading);
         this.pose[level]!.setXYZW(k, rows.x, rows.y, rows.z, rows.w);

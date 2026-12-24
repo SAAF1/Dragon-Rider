@@ -10,7 +10,7 @@ import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
-const THROW: Hint = { text: 'hud.grapple_prompt', keys: [FOOT_KEYS.tool[0]] };
+const THROW: Hint = { text: 'hud.grapple_prompt', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 const MOUNT: Hint = { text: 'hud.mount_prompt', keys: FOOT_KEYS.use };
 
@@ -44,18 +44,20 @@ const a2_tithe: Scene<Stage> = {
   failed: (w) => w.hero.position.y < DECK.spawn.y - 25,
   steps: [
     converse(lines('a2_tithe', 1, 9), () => ({ from: new THREE.Vector3(-1597, 285, 516) })),
-    {
-      say: lines('a2_tithe', 10),
+    // What Kael thinks of it is for nobody else
+    converse(lines('a2_tithe', 10), () => ({ from: new THREE.Vector3(-1597, 285, 516), opening: 'face' }), {
       enter(w) {
-        w.hero.glider.object.visible = true;
         // Halvard has said what he came to say. The others stay, and go on worrying
         w.people.get('halvard')!.goal = { to: new THREE.Vector3(-1606.5, 283.4, 519.5) };
         const [a, b] = [w.people.get('villager_a')!, w.people.get('villager_b')!];
         a.gaze.at = undefined;
         b.goal = { to: new THREE.Vector3(-1601.6, 283.4, 522), facing: facing(CROWD[1], a.at) };
       },
+    }),
+    {
+      enter(w) { w.hero.glider.object.visible = true; },
       goal: () => DECK.rail,
-      until: (w, t) => t > 1 && !w.hud.speaking && w.near(DECK.rail, 4),
+      until: (w, t) => t > 1 && w.near(DECK.rail, 4),
     },
   ],
 };
@@ -317,7 +319,7 @@ const a2_first_flight: Scene<Stage> = {
 };
 
 const SPIT: Hint = { text: 'tutorial.breath', keys: KEYS.breath }, ARC: Hint = { text: 'tutorial.breath_charge', keys: KEYS.breath }, LOCK: Hint = { text: 'tutorial.lock_on', keys: KEYS.lock };
-const PARRY: Hint = { text: 'tutorial.gust', keys: [KEYS.gust[0]] };
+const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
 
 const a2_raid: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_raid', next: 'a2_horn',

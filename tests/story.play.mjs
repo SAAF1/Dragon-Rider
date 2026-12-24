@@ -23,7 +23,7 @@ const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export { FROM, LEGS };
+export { FROM, LEGS, towards };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -172,8 +172,8 @@ const LEGS = {
   async tithe({ page, hold, watch, check, picture }) {
     await picture('tithe_evening');
     for (const name of ['villager', 'halvard']) { await watch(8, (n) => n.speaker === name); await watch(0.8); await picture(`tithe_${name}`); }
-    let s = await watch(90, (n) => n.step === 1, () => page.keyboard.press('KeyE'));
-    check(s.step === 1, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
+    let s = await watch(90, (n) => n.step === 2, () => page.keyboard.press('KeyE'));
+    check(s.step === 2, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
     s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
     check(s.scene === 'a2_first_catch', `goes on to ${s.scene}`);
   },
@@ -386,6 +386,8 @@ async function play(leg) {
         await pace(0, 1e9);
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
+        // Over the limit, the report says what the dearest picture was made of
+        if (triangles > budgets.triangles && triangles > worst.triangles) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 60));
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
@@ -443,6 +445,7 @@ async function play(leg) {
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
+    for (const { name, layers, triangles } of worst.cost ?? []) console.log(`        ${Math.round(triangles).toString().padStart(7)} layers ${layers} ${name}`);
   } catch (e) {
     console.log(`FAILED  ${leg}: ${e}`);
     problems.push(`${leg}: ${e}`);

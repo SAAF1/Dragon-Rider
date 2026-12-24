@@ -39,7 +39,7 @@ export interface PlayOptions {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [5, 28] as const;
+const LOD_AT = [4.6, 24] as const;
 /** What `playing` says while mix() is in charge. */
 const MIXED = 'mix';
 

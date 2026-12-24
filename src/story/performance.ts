@@ -94,6 +94,8 @@ export class Performance {
   /** The talk has not shown a picture yet. */
   private first = true;
   private last?: ShotName;
+  /** The lines that come next are to be filmed. */
+  private asked = false;
   private cutIn = Infinity;
   private quiet = 0;
   /** When each of the others turns to whoever speaks, and what they do meanwhile. */
@@ -137,8 +139,15 @@ export class Performance {
     // A film that goes on keeps its side of the people, and has shown them already
     if (!this.filming) { this.flanked = false; this.first = true; }
     this.filming = filming;
+    this.asked = true;
     this.quiet = 0;
     this.kael.hero.still ??= 'idle';
+  }
+
+  /** New lines begin. Unless they are to be filmed as well, the player gets the camera back. */
+  begins(): void {
+    if (!this.asked && !this.filming?.hold) this.release();
+    this.asked = false;
   }
 
   /** Give the camera back, over some seconds. */

@@ -176,6 +176,110 @@ def egg():
         made.append(rigging.make_mesh(f"storm_egg_LOD{level}", points, f, uv, n / np.linalg.norm(n, axis=1, keepdims=True), materials=[material]))
         print(f"storm_egg_LOD{level}", len(f))
     common.export(made, "storm_egg")
+    shell(turn, far, middle, height, gap, colour, normal, orm, material)
+
+
+def shell(turn, far, middle, height, gap, colour, normal, orm, material):
+    """The hatched egg, broken along the seams between its own plates: the cup that stays in the nest, and pieces of the upper half.
+
+    Every part has its origin in its own middle and stands where it was in the whole egg."""
+    from skimage.segmentation import watershed
+    size = height.shape[0]
+    # The plates: basins of the seams. The picture goes round twice, so work on two of them side by side, with a margin
+    deep = ndimage.gaussian_filter(np.tile(gap, (1, 4)), 3)
+    seeds = ndimage.label(ndimage.gaussian_filter(np.tile(gap, (1, 4)), 11) < 0.10)[0]
+    plate = watershed(deep, seeds)[:, size:3 * size]
+    around, tall = 128, 60
+    a, t = np.linspace(-np.pi, np.pi, around + 1)[:-1], np.linspace(0.02, np.pi - 0.02, tall + 1)
+    row = lambda tt: np.clip((1 - tt / np.pi) * size - 0.5, 0, size - 1)
+    col = lambda aa: (aa + np.pi) / np.pi * size - 0.5
+    mid_a, mid_t = a + np.pi / around, (t[:-1] + t[1:]) / 2
+    cell = plate[row(mid_t).round().astype(int)[:, None], (col(mid_a).round().astype(int) % (2 * size))[None]]  # [ring, column]
+    beside = lambda k: np.concatenate([cell[1:][cell[:-1] == k], cell[:-1][cell[1:] == k], np.roll(cell, 1, 1)[cell == k], np.roll(cell, -1, 1)[cell == k]])
+    ring = np.repeat(mid_t[:, None], around, 1)
+    ground = lambda k: np.sin(ring[cell == k]).sum()
+    for k in sorted(np.unique(cell), key=ground):  # crumbs join the plate they touch most
+        if ground(k) < 45:
+            near = beside(k)
+            near = near[near != k]
+            cell[cell == k] = np.bincount(near).argmax()
+    names = np.unique(cell)
+    way = np.stack([np.sin(mid_a)[None] * np.sin(ring), -np.cos(mid_a)[None] * np.sin(ring), -np.cos(ring)], -1)
+    centre = {k: (way[cell == k] * np.sin(ring[cell == k])[:, None]).mean(0) for k in names}
+    centre = {k: c / np.linalg.norm(c) for k, c in centre.items()}
+    rng = np.random.default_rng(4)
+    # The cup keeps every plate whose middle lies low, and a few that stand up from the rim
+    cup = {k for k in names if centre[k][2] < -0.05 or (centre[k][2] < 0.25 and rng.random() < 0.4)}
+    loose = [k for k in names if k not in cup]
+    seeds = [max(loose, key=lambda k: centre[k][2])]
+    while len(seeds) < min(6, len(loose)):
+        seeds.append(min((k for k in loose if k not in seeds), key=lambda k: max(centre[k] @ centre[x] for x in seeds)))
+    pieces = [{k for k in loose if max(seeds, key=lambda x: centre[k] @ centre[x]) == s} for s in seeds]
+    folder = rigging.WORK
+    inner_paths = {"colour": save(folder / "egg_inner_colour.png", np.clip(colour * 0.50 * (1 - 0.4 * gap[..., None]) * np.array([1.05, 1.0, 0.95]), 0, 1)),
+                   "normal": save(folder / "egg_inner_normal.png", normal * 0.5 + 0.5),
+                   "orm": save(folder / "egg_inner_orm.png", np.dstack([orm[..., 0], np.full_like(gap, 0.92), np.zeros_like(gap)]))}
+    inside = rigging.material("storm_egg_inner", inner_paths)
+    thick = 0.015
+    made = []
+    for name, keep in (("storm_egg_cup", cup), *((f"storm_egg_piece_{i + 1}", p) for i, p in enumerate(pieces))):
+        on = np.isin(cell, list(keep))
+        if name.endswith("cup"):
+            on[:3] = True
+        parts, _ = ndimage.label(np.tile(on, (1, 2)))  # only what hangs together; crumbs would float
+        whole = parts == np.bincount(parts[parts > 0]).argmax()
+        on = whole[:, :around] | whole[:, around:]
+        rings, columns = np.nonzero(on)
+        corner = lambda i, j: i * around + j % around
+        quads = np.stack([corner(rings, columns), corner(rings, columns + 1), corner(rings + 1, columns + 1), corner(rings + 1, columns)], 1)
+        used, index = np.unique(quads, return_inverse=True)
+        index = index.reshape(-1, 4)
+        at = np.stack([used % around, used // around], 1).astype(float)
+        # Round off the stairs that the grid leaves along the break
+        edge = np.stack([index, np.roll(index, -1, 1)], 2).reshape(-1, 2)
+        key = np.sort(edge, 1) @ [len(used), 1]
+        _, first, count = np.unique(key, return_index=True, return_counts=True)
+        rim = edge[first[count == 1]]
+        for _ in range(3):
+            pull, many = np.zeros_like(at), np.zeros(len(at))
+            for x, y in (rim.T, rim.T[::-1]):
+                gone = at[y] - at[x]
+                gone[:, 0] = (gone[:, 0] + around / 2) % around - around / 2
+                np.add.at(pull, x, gone)
+                np.add.at(many, x, 1)
+            at += 0.5 * pull / np.maximum(many, 1)[:, None]
+        aa, tt = at[:, 0] / around * 2 * np.pi - np.pi, 0.02 + at[:, 1] / tall * (np.pi - 0.04)
+        lift = ndimage.map_coordinates(height, [row(tt), col(aa) % size], order=1, mode="grid-wrap") - height.mean()
+        r = np.interp(tt, turn, far) + lift * smooth(0.0, 0.2, np.sin(tt))
+        place = lambda r: np.stack([np.sin(aa) * np.sin(tt) * r, -np.cos(aa) * np.sin(tt) * r, middle - np.cos(tt) * r], 1)
+        uneven = Noise(3)(place(r), 0.02, 2)
+        out, back = place(r), place(r - thick * (1 + 0.35 * uneven))
+        if name.endswith("cup"):  # closed at the very bottom
+            pole = tt < 0.03
+            out[pole, :2] *= 0.02
+            back[pole, :2] *= 0.02
+        n = len(out)
+        faces = np.concatenate([index[:, [0, 1, 2]], index[:, [0, 2, 3]]])
+        u = np.stack([(aa + np.pi) / np.pi, tt / np.pi], 1)
+        face_uv = u[faces]
+        wide = np.ptp(face_uv[..., 0], axis=1) > 1
+        face_uv[wide, :, 0] += np.where(face_uv[wide, :, 0] < 1, 2, 0)
+        x, y = rim.T
+        walls = np.concatenate([np.stack([y, x, x + n], 1), np.stack([y, x + n, y + n], 1)])
+        points = np.concatenate([out, back, out, back])  # the last two are the broken edge, which has sharp corners
+        walls = walls + 2 * n
+        ru = np.stack([(aa * 3) % 2, tt * 2], 1)
+        wall_uv = np.concatenate([np.stack([ru[y], ru[x], ru[x] + [0.03, 0.03]], 1), np.stack([ru[y], ru[x] + [0.03, 0.03], ru[y] + [0.03, 0.03]], 1)])
+        faces = np.concatenate([faces, faces[:, ::-1] + n, walls])
+        uv = np.concatenate([face_uv, face_uv[:, ::-1] * [1, 1], wall_uv])
+        slot = np.r_[np.zeros(len(index) * 2, int), np.ones(len(index) * 2 + len(walls), int)]
+        origin = (out.min(0) + out.max(0)) / 2 if not name.endswith("cup") else np.zeros(3)
+        obj = rigging.make_mesh(name, points - origin, faces, uv, sculpt.normals(points, faces), material_ids=slot, materials=[material, inside])
+        rigging.reduce(obj, 9000 if name.endswith("cup") else max(500, len(faces) // 3))
+        obj.location = origin
+        made.append(obj)
+        print(name, common.triangles(obj), np.ptp(out, axis=0).round(2))
+    common.export(made, "storm_egg_shell")
 
 
 # The glider in the sculpt's own measures

@@ -61,6 +61,8 @@ const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
 
+/** Middle of the fish from the middle of the palm, in metres: away from the palm, towards the thumb, towards the fingertips. */
+const FISH_IN_HAND = { x: 0.034, y: 0, z: 0.075 };
 /** Metres that the hook flies from the glider to a fish. */
 const REACH = 17;
 
@@ -368,6 +370,14 @@ export class Stage {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
   }
 
+  /** Lay the fish across Kael's palm, its head past the fingertips. */
+  offerFish(): void {
+    const hand = this.hero.figure.socket('hand_R');
+    hand.getWorldQuaternion(this.fish.quaternion);
+    this.fish.rotateZ(-0.7); // propped up by the thumb, so that its flank shows
+    this.fishAt = hand.localToWorld((this.fishAt ?? new THREE.Vector3()).set(FISH_IN_HAND.x, FISH_IN_HAND.y, FISH_IN_HAND.z));
+  }
+
   /** The egg is an egg no longer. */
   hushEgg(): void {
     this.hum?.stop(0.3);
@@ -408,6 +418,7 @@ export class Stage {
   }
 
   say(lines: readonly CopyKey[] = NO_LINES): void {
+    if (lines.length) this.performance.begins();
     this.hud.say(lines, this.ride ? undefined : this.performance.cast);
   }
 
@@ -474,29 +485,6 @@ export class Stage {
   }
 
   private cuts = 0;
-
-  private filmed = '';
-  /** The lamp that lights the face in a film shot. */
-  private key?: Glow | undefined;
-
-  /**
-   * A shot of a film. subject is what it is about, turn the side to look from (a heading, from the subject to the camera), up and far in metres, fov the lens.
-   * Asking again with the same name changes nothing, so scenes may ask on every step. It cuts, unless glide is set.
-   */
-  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0, lamp = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number; /** Strength of a warm light on the subject, from beside the camera. */ lamp?: number }): void {
-    const { camera } = this.hero;
-    if (this.filmed === name && camera.shot) return;
-    this.filmed = name;
-    const at = subject.clone().add(new THREE.Vector3(Math.cos(turn) * aside, 0, -Math.sin(turn) * aside));
-    const from = subject.clone().add(new THREE.Vector3(Math.sin(turn) * far, up, Math.cos(turn) * far));
-    // Rock is in the way: stand closer
-    const share = this.solids.sweep(subject, from, 0.3);
-    if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.3));
-    camera.shot = { from, at, fov, push, cut: !glide };
-    const side = turn + (aside > 0 ? -0.95 : 0.95);
-    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.02 } : undefined;
-    this.snap ||= !glide;
-  }
 
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
@@ -566,7 +554,10 @@ export class Stage {
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
     if (this.horn.object.visible) this.horn.hold(this.people.get('halvard')!);
-    if (this.director.update(this.parts.camera, dt, this.calm)) this.parts.picture.restart();
+    if (this.director.update(this.parts.camera, dt, this.calm)) {
+      this.parts.picture.restart();
+      this.snap = true;
+    }
     // The walker's own camera may stand close by, but it is not the one that looks
     if (this.director.showing) hero.figure.object.visible = true;
   }
@@ -671,12 +662,12 @@ export class Stage {
       return void (this.snap = true);
     }
     const { key } = this.performance;
-    let glow = this.director.showing && key ? { colour: LAMP, size: 0.7, haze: 0.02, ...key } : this.hero.camera.shot && this.key ? this.key : this.glow;
+    let glow = this.director.showing && key ? { colour: LAMP, size: 0.7, haze: 0.02, ...key } : this.glow;
     near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
       glow = { at: torch.tip(v).setY(v.y + 0.12), colour: FLAME, strength: 6.5 * flicker + this.flare * 12, size: 0.5 };
-      near.haze.value = 0.045;
+      near.haze.value = 0.38;
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
@@ -687,6 +678,28 @@ export class Stage {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     near.glow.value.copy(lit.colour);
+  }
+
+  /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
+  cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
+    const heads = [...this.people.values()].map(({ figure }) => figure).filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const { x, y, z } = this.hero.position;
+    heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
+    if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    camera.updateMatrixWorld();
+    return heads.map(({ who, at }) => {
+      const p = at.clone().project(camera), eye = camera.position;
+      const inside = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      return { who, far: Math.hypot(at.x - x, at.y - y, at.z - z), seen: inside && this.solids.sweep(eye, at, 0.05) * eye.distanceTo(at) > eye.distanceTo(at) - 0.5 };
+    });
+  }
+
+  /** For tests: where the soles of Kael's feet are, to find out whether they slide. */
+  get soles(): number[][] {
+    return ['foot_L', 'foot_R', 'toe_L', 'toe_R'].flatMap((name) => {
+      const bone = this.hero.figure.object.getObjectByName(name);
+      return bone ? [bone.getWorldPosition(new THREE.Vector3()).toArray()] : [];
+    });
   }
 
   /** What the sharp shadows and the eye should stay with. */
