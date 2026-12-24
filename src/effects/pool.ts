@@ -350,7 +350,7 @@ export class Pool {
 
     const sight = normalize(positionWorld.sub(cameraPosition)) as unknown as V3;
     /** The colours that the sun throws back out of drops, 42 degrees round the shadow of one's own head. */
-    const bow = v3(vec3(0.7385, 0.7475, 0.7585).sub(sight.dot(LIGHT.sun).negate()).div(0.0075).pow(2).negate().exp().mul(vec3(0.17, 0.12, 0.17)).mul(v3(LIGHT.sunlight)));
+    const apart = vec3(0.7385, 0.7475, 0.7585).add(sight.dot(LIGHT.sun)).div(0.0075), bow = v3(apart.mul(apart).negate().exp().mul(vec3(0.17, 0.12, 0.17)).mul(v3(LIGHT.sunlight)));
 
     const picture = Fn(() => {
       const kind = what.x, share = what.y, seed = what.z, light = vec4(0).toVar();
@@ -393,7 +393,7 @@ export class Pool {
         const lane = floor(at.x), lot = fract(sin(lane.mul(12.99).add(seed.mul(78.2))).mul(437.5)).toVar(), high = at.y.add(lot.mul(7)).add(share.mul(lot.sub(0.5)).mul(5)), n = floor(high);
         const luck = fract(sin(lane.mul(39.3).add(n.mul(11.1)).add(seed.mul(27.7))).mul(917.3)).toVar(), x = fract(at.x).sub(luck.mul(0.6).add(0.2)), y = fract(high).sub(0.5).mul(2);
         const thin = luck.mul(luck).mul(0.16).add(0.07).toVar(), seenAs = max(thin, at.w).toVar();
-        const streak = exp(x.mul(x).div(seenAs.mul(seenAs)).negate()).mul(thin.div(seenAs)).mul(pow(y.mul(y).oneMinus(), 2)).mul(smoothstep(0.25, 0.6, fract(luck.mul(7.7))));
+        const streak = exp(x.mul(x).div(seenAs.mul(seenAs)).negate()).mul(thin.div(seenAs)).mul(pow(y.mul(y).oneMinus().max(0), 2)).mul(smoothstep(0.25, 0.6, fract(luck.mul(7.7))));
         const cover = clamp(streak.mul(what.w).mul(smoothstep(1, 0.35, length(way.xy))).mul(softly(0.4)), 0, 1).toVar();
         light.assign(vec4(above.add(bow.mul(at.z).mul(1.5)).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
       });
