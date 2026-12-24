@@ -127,12 +127,14 @@ export class Flames {
     return whole;
   }
 
-  /** A stream of flame for one frame, from a mouth that moves with `carried`. lit: metres of it that give light, so that it never shines from inside whoever it hits. */
-  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1, lit = 40): void {
+  /** A stream of flame for one frame, from a mouth that moves with `carried`. lit: metres of it that give light, so that it never shines from inside whoever it hits. stop: metres until something holds it up. */
+  jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number, big = 1, lit = 40, stop = Infinity): void {
+    // Held up on its way, it burns out where it is stopped
+    const range = (118 * Math.sqrt(big) * (1 - Math.exp(-JET.drag * JET.life))) / JET.drag, held = Math.min(1, Math.max(stop / range, 0.1));
     const reach = Math.min(Math.max(lit, 6), 40);
     const n = this.due(who, (this.storm ? 190 : 95) * Math.sqrt(big), dt);
     for (let k = 0; k < n; k++) {
-      const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = (spark ? 95 : 118 * (0.8 + Math.random() * 0.4)) * Math.sqrt(big), spread = (spark ? 14 : 6.5) * big;
+      const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = (spark ? 95 : 118 * (0.8 + Math.random() * 0.4)) * Math.sqrt(big) * held, spread = (spark ? 14 : 6.5) * big * Math.sqrt(held);
       w.set(carried.x + aim.x * pace + off() * spread, carried.y + aim.y * pace + off() * spread, carried.z + aim.z * pace + off() * spread);
       v.set(mouth.x - carried.x * before, mouth.y - carried.y * before, mouth.z - carried.z * before);
       this.puff(v, w, spark ? SPARK : JET, before, big);
@@ -177,6 +179,15 @@ export class Flames {
   /** Spray and torn air that a great body leaves behind it. */
   wake(at: Vec3, going: Vec3, n: number): void {
     for (let k = 0; k < n; k++) this.puff(at, w.set(going.x + off() * 6, going.y + off() * 5, going.z + off() * 6), VAPOUR, 0, 1.6);
+  }
+
+  /** Two fires that press against each other, one frame of it. */
+  crush(at: Vec3, fierce: number, dt: number): void {
+    for (let k = this.due(this.look, 70 + 50 * fierce, dt); k > 0; k--) {
+      const spark = Math.random() < 0.4, blue = Math.random() < 0.5;
+      w.set(off(), off(), off()).normalize().multiplyScalar((spark ? 52 : 15) * (0.5 + Math.random() * 0.8));
+      this.puff(at, w, spark ? (blue ? BOLT_SPARK : SPARK) : blue ? SEAR : BLAST, 0, spark ? 2 : 1.3 + 0.5 * fierce);
+    }
   }
 
   /** A ring of air made visible, square to the way `going`. */
