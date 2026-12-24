@@ -1,7 +1,7 @@
 /**
  * Films the real game flying, one picture per step of game time, so motion can be judged on a machine without a GPU.
  *
- *   npx vite build && node pipeline/capture/film.mjs [--shot skim|turn|climb] [--seconds 3] [--fps 24] [--out renders/film] [--dist a copy of dist, to go on building meanwhile]
+ *   npx vite build && node pipeline/capture/film.mjs [--shot skim|fast|carve|turn|climb] [--seconds 3] [--fps 24] [--out renders/film] [--dist a copy of dist, to go on building meanwhile]
  *
  * Writes <out>/<shot>.mp4 and <shot>_strip.jpg, twelve pictures spread over the clip.
  */
@@ -24,6 +24,8 @@ const { values: args } = parseArgs({
 const SHOTS = {
   climb: { before: [[[], 1]], during: ['KeyW', 'Space'] },
   turn: { before: [[['KeyD'], 0.6]], during: ['KeyD', 'Space'] },
+  carve: { before: [[['ShiftLeft', 'KeyS'], 30, 7], [['KeyS'], 1.5], [['KeyD'], 1.4]], during: ['KeyD'] },
+  fast: { before: [[['ShiftLeft', 'KeyS'], 30, 9], [['ShiftLeft', 'KeyS'], 0.4], [['KeyS'], 0.9]], during: ['ShiftLeft'] },
   skim: { before: [[['ShiftLeft', 'KeyS'], 30, 7], [['KeyS'], 2.5]], during: ['KeyS', 'Space'] },
 };
 const shot = SHOTS[args.shot];
@@ -63,7 +65,7 @@ await page.setViewportSize({ width, height });
 await step(1 / fps, 6); // the clouds and shadows settle at the new size
 const count = Math.round(Number(args.seconds) * fps);
 for (let i = 0; i < count; i++) {
-  await step(1 / fps);
+  state = await step(1 / fps);
   await page.screenshot({ path: join(frames, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: 180_000 });
 }
 await browser.close();
@@ -71,5 +73,5 @@ await server.close();
 const ffmpeg = (...rest) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', `${fps}`, '-i', join(frames, '%04d.jpg'), ...rest]);
 ffmpeg('-pix_fmt', 'yuv420p', '-crf', '18', join(out, `${args.shot}.mp4`));
 ffmpeg('-vf', `select='not(mod(n,${Math.max(1, Math.floor(count / 12))}))',scale=640:-2,tile=3x4`, '-frames:v', '1', '-fps_mode', 'passthrough', join(out, `${args.shot}_strip.jpg`));
-console.log(`${args.shot}: ${count} pictures, ended at height ${state.position.y.toFixed(0)}`);
+console.log(`${args.shot}: ${count} pictures, ended at height ${state.position.y.toFixed(0)}, ${state.airspeed.toFixed(0)} m/s`);
 process.exit(failed ? 1 : 0);

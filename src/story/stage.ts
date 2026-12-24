@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { length, normalView, positionLocal, positionView, smoothstep, vec3 } from 'three/tsl';
+import { length, mx_noise_float, normalView, positionLocal, positionView, smoothstep, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { Dragon } from '../dragon/dragon';
@@ -568,6 +569,9 @@ export class Stage {
     this.beam.place(free ?? on);
   }
 
+  /** Somebody else is speaking. */
+  private heard = false;
+
   /** Kael's open hand. */
   palm(): THREE.Vector3 {
     return this.hero.figure.socket('hand_R').getWorldPosition(new THREE.Vector3());
@@ -687,9 +691,8 @@ export class Stage {
 
   /** Vael sneezes a whole storm, for so small a storm. */
   sneeze(): void {
-    const { heading, size, at } = this.chick;
-    EFFECTS.sneeze(this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.12, Math.cos(heading)), 0.25 + size * 1.1, at.y);
-    this.bristle(3, 1.3);
+    const { heading, size } = this.chick;
+    EFFECTS.sneeze(() => this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.42, Math.cos(heading)), 0.25 + size * 1.1);
   }
 
   /**
@@ -835,7 +838,12 @@ export class Stage {
     this.ray.visible = !!this.fishAt && this.rays.visible;
     this.ray.rotation.set(0.15, hero.heading, 0.1 * Math.sin(time * 2));
     const { camera, picture } = this.parts;
-    this.troupe?.update(dt, time, this.hud?.line);
+    const line = this.hud?.line;
+    hero.talking = !!line?.endsWith('_kael');
+    // A nod to what somebody else has said, unless the answer comes at once
+    if (this.heard && !line) hero.nods++;
+    this.heard = !!line && !hero.talking;
+    this.troupe?.update(dt, time, line);
     if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
     if (this.director.update(camera, dt, this.calm)) picture.restart();
   }
@@ -1001,6 +1009,12 @@ export class Stage {
     const { x, y, z } = this.hero.position;
     heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
     if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    if (this.troupe) {
+      const { astrid, soren, wings } = this.troupe;
+      for (const [who, actor] of [['astrid', astrid], ['soren', soren]] as const) if (actor.figure.object.visible) heads.push({ who, at: actor.face });
+      // The first wing carries Astrid, the others cadets
+      wings.forEach(({ rider, dragon }, i) => { if (rider?.object.visible && dragon.object.visible) heads.push({ who: i ? 'cadet' : 'astrid', at: rider.object.getWorldPosition(new THREE.Vector3()) }); });
+    }
     camera.updateMatrixWorld();
     return heads.map(({ who, at }) => {
       const p = at.clone().project(camera), eye = camera.position;
@@ -1044,9 +1058,9 @@ export class Stage {
 
 /** The beam of a lantern in misty air: bright near the lamp, soft at its edge. It lies along +z. */
 function lampBeam(): THREE.Mesh {
-  const long = WATCH.reach, material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const long = WATCH.reach, material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const along = positionLocal.z.div(long), edge = normalView.z.abs().pow(2.6), away = length(positionView);
-  material.colorNode = vec3(1, 0.62, 0.24).mul(edge).mul(along.oneMinus().pow(1.3).mul(0.3).add(0.035)).mul(smoothstep(12, 90, away).mul(0.93).add(0.07)).mul(smoothstep(0.0, 0.02, along)).mul(smoothstep(1, 0.8, along));
+  shines(material, vec3(1, 0.62, 0.24).mul(edge).mul(along.oneMinus().pow(1.6).mul(0.007).add(0.0006)).mul(mx_noise_float(vec3(positionLocal.x.mul(0.09), positionLocal.y.mul(0.09), positionLocal.z.mul(0.035).sub(AIR.time.mul(0.5)))).mul(0.45).add(0.8)).mul(smoothstep(12, 90, away).mul(0.93).add(0.07)).mul(smoothstep(0.0, 0.02, along)).mul(smoothstep(1, 0.8, along)));
   const shape = new THREE.ConeGeometry(Math.tan(WATCH.wide) * long, long, 40, 12, true).translate(0, -long / 2, 0).rotateX(-Math.PI / 2);
   const beam = new THREE.Mesh(shape, material);
   beam.visible = beam.frustumCulled = false;

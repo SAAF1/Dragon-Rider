@@ -45,7 +45,6 @@ function enterStorm(w: Stage, lit: number, tune: 'fight' | 'last_fight' | 'calm_
   s.skirmish.ember = 0.12;
   w.set(STORM_STEPS[lit]!, 2.4, tune);
   audio.stage = 'grown';
-  audio.prepare('fight', 'last_fight', 'vael_grown_roar', 'vael_grown_anger', 'vael_grown_worry', 'vael_grown_joy', 'thunder', 'thunder_far', 'storm_bolt', 'tempest_start', 'tempest_beam', 'storm_drink', 'fire_breath', 'ignis_roar');
   w.dim = 1;
   return s;
 }
@@ -771,7 +770,6 @@ const a4_ignis: Scene<Stage> = {
         s.gale = 0;
         // The sun stands low between the two of them
         w.set({ ...SEA_STORM, key: -0.9 }, Math.atan2(way.z, -way.x) + 0.06, 'last_fight');
-        audio.mood('calm_flight', 7);
         w.shift({ ...SEA_STORM, veil: 0.28, storm: 0.25, cover: 0.55, height: 5, key: -0.4, swell: 0.45, mist: 0.0002, tempest: 0 }, 9);
         s.closeNight();
         audio.play('ignis_pain', t.puppet.at);

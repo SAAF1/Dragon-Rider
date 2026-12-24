@@ -4,6 +4,7 @@ import {
   cameraPosition, clamp, color, dot, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { shines } from '../rendering/behind';
 import { beaconFire, Buildings, fireMaterial, type Kit, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
 import { rng } from './noise';
@@ -66,11 +67,11 @@ export function crystals(count = 74, seed = 41): THREE.BufferGeometry {
 
 /** The round glow at the mouth of the pillar. A sprite, so it faces the camera from every side. */
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
-  const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const material = new THREE.SpriteNodeMaterial();
   const d = length(uv().sub(vec2(0.5))).mul(2);
   // Glare thins out with distance squared and has no edge
   const glare = max(float(0.012).div(d.mul(d).add(0.012)).sub(0.0119), 0).mul(smoothstep(1, 0.5, d));
-  material.colorNode = color(0xffd3a0).mul(glare).mul(0.4).mul(strength);
+  shines(material, color(0xffd3a0).mul(glare).mul(0.4).mul(strength) as unknown as THREE.Node<'vec3'>, false);
   const sprite = new THREE.Sprite(material);
   sprite.scale.setScalar(620);
   return sprite;
@@ -114,12 +115,12 @@ function braid(height: number): THREE.BufferGeometry {
 
 /** Soft at the edges, brightest in the core, with pulses that run upwards. */
 function braidMaterial(strength: ReturnType<typeof dial>): THREE.MeshBasicNodeMaterial {
-  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const material = new THREE.MeshBasicNodeMaterial();
   const view = normalize(cameraPosition.sub(positionWorld));
   const core = clamp(dot(normalWorldGeometry, view), 0, 1);
   const pulse = mx_noise_float(vec3(uv().x.floor().mul(7.3), uv().y.mul(26).sub(windTime.mul(1.7)), 0)).mul(0.6).add(0.75);
   const ends = smoothstep(0, 0.01, uv().y).mul(smoothstep(1, 0.45, uv().y));
-  material.colorNode = mix(color(0xff9a35), color(0xfff0cc), core.pow(3)).mul(core.pow(1.5)).mul(pulse).mul(ends).mul(strength).mul(1.5);
+  shines(material, mix(color(0xff9a35), color(0xfff0cc), core.pow(3)).mul(core.pow(1.5)).mul(pulse).mul(ends).mul(strength).mul(1.5) as unknown as THREE.Node<'vec3'>, false);
   return material;
 }
 

@@ -22,7 +22,7 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   const open = mix(data.r, smoothstep(0, 1.35, grey.div(round.add(0.004))), smoothstep(0.9, 0.98, data.b)).toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
-  const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
+  const wet = max(AIR.soaked(normalWorldGeometry.y as Float, open), AIR.drenched(positionWorld as Vec3)).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
   // Charcoal with a breath of indigo. The crowns are only a little paler: in bare sun anything more turns to silver
@@ -51,7 +51,7 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   material.userData.hero = true;
   material.userData.edge = 0.2; // seen at a flat angle a whole wing is edge, and would look like plastic
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
-  const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
+  const wet = max(AIR.soaked(normalWorldGeometry.y as Float, float(0.8)), AIR.drenched(positionWorld as Vec3).mul(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());
   // The arm and the fingers are hide over bone, as dark as the body's. Alpha stays: torn wings keep their holes in it
   const bony = mix(float(1), float(0.5), smoothstep(0.5, 0.9, data.b));

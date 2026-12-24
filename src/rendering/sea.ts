@@ -341,7 +341,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Great fires stand in the water as long broken streaks
   const burning = [FIRES.beacon, FIRES.lightning].map((fire) => {
     const middle = fire.from.add(fire.to).mul(0.5), off = float(1).sub(dot(normalize(middle.sub(positionWorld)), mirrorWay)), spread = rough.mul(rough).mul(1.4).add(0.004);
-    return fire.on(positionWorld as Vec3).mul(exp(off.div(spread).negate())).div(spread.mul(4.5 * Math.PI));
+    return fire.on(positionWorld as Vec3).mul(fire === FIRES.beacon ? 2 : 1).mul(exp(off.div(spread).negate())).div(spread.mul(4.5 * Math.PI));
   }).reduce((a, b) => a.add(b) as Vec3);
   material.emissiveNode = mirrored.add(burning).mul(fresnel).add(under.add(glow).mul(fresnel.oneMinus())).mul(foam.oneMinus());
   // Light wanders about in water before it comes out again, so shadows on it have no hard edges

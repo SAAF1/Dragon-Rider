@@ -94,7 +94,15 @@ export class Surroundings {
   private askedSun = new THREE.Vector3();
   private asking = false;
   /** Resolves when the map of open sky has been measured. */
-  ready: Promise<void> = Promise.resolve();
+  private ready: Promise<void> = Promise.resolve();
+  private answered = () => {};
+
+  /** Wait until the maps of open sky and of sunlight belong to the sun as it stands now. */
+  async settled(): Promise<void> {
+    await this.ready;
+    this.update();
+    while (this.asking) await new Promise<void>((resolve) => { this.answered = resolve; });
+  }
 
   constructor() {
     this.picture.wrapS = this.picture.wrapT = THREE.ClampToEdgeWrapping;
@@ -279,6 +287,7 @@ export class Surroundings {
           fill(this.sunlit, data.sunlit);
           this.asking = false;
           resolve();
+          this.answered();
         }
       };
     });

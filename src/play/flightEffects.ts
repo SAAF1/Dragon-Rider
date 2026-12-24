@@ -5,8 +5,9 @@ import {
 } from 'three/tsl';
 import type { FlightState } from '../physics/flightModel';
 import { fireOn } from '../light/fires';
-import { AIR } from '../light/worldField';
 import { LIGHT } from '../light/surroundings';
+import { AIR } from '../light/worldField';
+import { underFall } from '../world/terrainWater';
 import { overSolid, softly } from '../rendering/behind';
 import { tornWater, vapour } from '../rendering/froth';
 import { WAKE } from '../rendering/wake';
@@ -23,6 +24,9 @@ const RAIN = 1100, RAIN_BOX = 44;
 const FALL = 13;
 
 const world = new THREE.Vector3(), next = new THREE.Vector3(), across = new THREE.Vector3(), toEye = new THREE.Vector3();
+
+/** How hard the air under a flying dragon strikes the water, 0..1: height in metres above it, pace in metres per second. */
+export const washOn = (height: number, pace: number): number => (1 - THREE.MathUtils.smoothstep(height, 2.5, 9)) * THREE.MathUtils.smoothstep(pace, 9, 26);
 
 /** One wingtip's trail: where it was, and how strongly it pressed on the air there. */
 interface Trail { points: THREE.Vector3[]; strength: number[] }
@@ -73,7 +77,7 @@ export class FlightEffects {
     this.rush.value = THREE.MathUtils.smoothstep(pace, 20, 62);
 
     // Spray: the wash of the wings lifts it from a few metres up, and a tip or claw that touches throws much more
-    const wash = THREE.MathUtils.smoothstep(height, 9, 2.5) * THREE.MathUtils.smoothstep(pace, 9, 26);
+    const wash = washOn(height, pace);
     let stirred = wash * (0.45 + 0.45 * THREE.MathUtils.smoothstep(pace, 20, 60));
     this.owed = Math.min(this.owed + dt * wash * 130, 40);
     for (; this.owed >= 1; this.owed--) this.splash(s.position.x, water, s.position.z, 2.6, 2 + wash * 3, 1);
@@ -98,6 +102,7 @@ export class FlightEffects {
     this.touching = touching;
     this.sank = Math.max(this.sank * Math.exp(-dt * 4), -this.velocity.value.y);
     WAKE.stir(s.position.x, s.position.z, stirred, time);
+    AIR.drip(s.position, Math.max(touching ? 1 : stirred >= 1 ? 0.75 : wash * 0.45, underFall(s.position)), dt);
 
     // Rain runs back along the wings and streams off their ends
     this.wetOwed = Math.min(this.wetOwed + dt * AIR.rain.value * 70, 12);
@@ -151,9 +156,9 @@ export class FlightEffects {
     const disc = smoothstep(1, 0.1, length(place));
     // Drops and threads at first, which the air grinds to mist
     const drops = texture(torn, place.mul(0.21).add(vec2(seed, seed.mul(1.7)))), haze = texture(mist, place.mul(0.2).add(vec2(seed.mul(1.3), seed.mul(0.7))));
-    const veil = disc.mul(disc).mul(haze.x.mul(0.8).add(0.2)), wet = smoothstep(0.7, 1.7, drops.x.mul(0.5).add(drops.y).add(disc.mul(0.9)).sub(old.mul(0.5))).mul(0.8).add(veil.mul(0.4));
+    const veil = disc.mul(smoothstep(disc.mul(-0.45).add(0.62), disc.mul(-0.45).add(1.1), haze.x.mul(0.75).add(haze.y.mul(0.35)))), wet = smoothstep(0.7, 1.7, drops.x.mul(0.5).add(drops.y).add(disc.mul(0.9)).sub(old.mul(0.5))).mul(0.8).add(veil.mul(0.4));
     material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.2);
-    material.opacityNode = mix(wet, veil.mul(0.75), smoothstep(0.02, 0.4, old)).mul(varying(pow(share.oneMinus(), 1.3).mul(smoothstep(0, 0.05, share)))).mul(softly(0.6)).mul(0.66);
+    material.opacityNode = mix(wet, veil.mul(0.75), smoothstep(0.02, 0.4, old)).mul(varying(pow(share.oneMinus(), 1.3).mul(smoothstep(0, 0.05, share)))).mul(softly(0.6)).mul(0.62);
     const spray = new THREE.Sprite(material);
     spray.count = DROPS;
     spray.renderOrder = 4;

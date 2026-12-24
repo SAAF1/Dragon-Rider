@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, max, pow, smoothstep, vec3 } from 'three/tsl';
+import { attribute, max, pow, smoothstep, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 
 type Float = THREE.Node<'float'>;
@@ -41,14 +42,11 @@ export class Arcs {
     shape.setAttribute('look', this.look);
     for (let i = 0; i < PIECES; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
     shape.setIndex(index);
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    // Adds its light and marks the pixel as shining, like the flames
-    Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const look = attribute<'vec3'>('look', 'vec3'), across = look.x.abs(), light = look.y as Float, heat = look.z;
     const core = smoothstep(2.1 / GLOW, 0.5 / GLOW, across), round = pow(max(across.oneMinus(), 0), 2.6);
     const tint = vec3(0.36, 0.3, 1).mul(heat.oneMinus()).add(vec3(0.16, 0.46, 1).mul(heat));
-    material.colorNode = tint.mul(round).mul(2.2).add(vec3(0.58, 0.8, 1).mul(core).mul(7)).mul(light);
-    material.opacityNode = max(core, round.mul(0.35)).mul(light).min(1).mul(float(0.6));
+    shines(material, tint.mul(round).mul(2.2).add(vec3(0.58, 0.8, 1).mul(core).mul(7)).mul(light) as unknown as THREE.Node<'vec3'>, false);
     this.object = new THREE.Mesh(shape, material);
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;

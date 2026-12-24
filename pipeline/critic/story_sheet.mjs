@@ -5,6 +5,8 @@
  *
  *   npx vite build && node pipeline/critic/story_sheet.mjs [--only hatch,raid,menus] [--out renders/audit] [--jobs 1] [--names sneeze,split] [--sheets docs/audit]
  *
+ * --tour needs no list of moments, so it also suits scenes that cut by themselves: a picture of every spoken line, of every stretch of 7 s without
+ * one, and a strip of 8 pictures 0.1 s apart, at half size, where STRIPS says. At most --most pictures a scene.
  * --motion films short bursts of 10 pictures a second instead, and lays each out as a strip: motion_<scene>_<name>.jpg. In a strip marked
  * "still" the camera stands still, so a planted foot must stay in its place from one picture to the next.
  * --checks plays without pictures, which is quick, and fails if somebody speaks who is not on stage or two panels cover each other.
@@ -25,7 +27,7 @@ import { StageChecks } from './stage_checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
-  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false } },
+  options: { only: { type: 'string' }, names: { type: 'string' }, out: { type: 'string', default: 'renders/audit' }, jobs: { type: 'string', default: '1' }, settle: { type: 'string', default: '3' }, dist: { type: 'string', default: 'dist' }, sheets: { type: 'string' }, quality: { type: 'string', default: 'balanced' }, checks: { type: 'boolean', default: false }, motion: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, most: { type: 'string', default: '10' } },
 });
 const out = join(ROOT, args.out), sheets = args.sheets ? join(ROOT, args.sheets) : out;
 for (const dir of [out, sheets]) mkdirSync(dir, { recursive: true });
@@ -146,6 +148,14 @@ const MOTIONS = {
   horn: [film(4, 0.1, 'horn_game', undefined, 8), film(4, 2.1, 'roar_game', undefined, 8)],
 };
 
+/** The one strip of a tour: step, seconds into it, or when something happens. */
+const STRIPS = {
+  hum: [1, 1], nest: [2, 0.1], defend: [1, 0, prey('lunge')], hatch: [5, 0], tithe: [3, 1], catch: [2, 0], growing: [1, 0.3], lanterns: [2, 1], flight: [2, 1.4], raid: [1, 5], horn: [1, 1.6],
+  ascent: [1, 2.2], welcome: [1, 2.5], trial_rings: [2, 6], trial_dive: [3, 9], trial_thermal: [4, 8], trial_catch: [5, 0, (s) => s.leap === 'fall'], armory: [0, 2], spar: [2, 4], awakening: [3, 1],
+};
+/** Seconds of game without a picture after which one is taken. */
+const QUIET = 7;
+
 /** Legs whose own pictures are kept as well: they catch the middle of a fight, which has no fixed time. */
 const ACTION = ['defend', 'raid'];
 
@@ -170,7 +180,7 @@ async function open(leg, scene) {
   const free = setTimeout(ready, 240_000);
   const loaded = () => { clearTimeout(free); ready(); };
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const page = await (await browser.newContext({ viewport: SIZE })).newPage();
+  const page = await (await browser.newContext({ viewport: SIZE, ...(args.checks && { deviceScaleFactor: 0.25 }) })).newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   page.on('crash', () => problems.push(`${leg}: the page crashed, most likely for lack of memory`));
@@ -214,7 +224,7 @@ async function open(leg, scene) {
   await page.goto(`${base}?probe=1&renderer=webgl`);
   await page.waitForSelector('main.title', { timeout: 300_000 });
   await page.waitForTimeout(1500);
-  const press = (text) => page.evaluate((t) => { const b = [...document.querySelectorAll('button')].find((n) => n.textContent === t); if (!b) throw new Error(`No button "${t}"`); b.click(); }, text);
+  const press = (text) => page.evaluate((t) => { const b = [...document.querySelectorAll('button')].find((n) => n.textContent.trim() === t); if (!b) throw new Error(`No button "${t}"`); b.click(); }, text);
   const held = new Set();
   const hold = async (...keys) => {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
@@ -236,9 +246,32 @@ async function story(leg) {
     if (!args.checks) { await pace(1); await settle(1); await pace(1e9); }
     loaded();
     const read = () => page.evaluate(() => window.__STORY__?.());
-    const shots = (args.checks ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).filter((s) => !args.names || args.names.split(',').some((n) => s.name.includes(n))).map((s) => ({ ...s }));
+    const shots = (args.checks || args.tour ? [] : args.motion ? MOTIONS[leg] ?? [] : SHOTS[leg] ?? [0, 4, 8, 12, 20, 30].map((t) => at(undefined, t, `after_${t}s_game`))).filter((s) => !args.names || args.names.split(',').some((n) => s.name.includes(n))).map((s) => ({ ...s }));
     const first = await read(), scene = first.scene, begun = first.clock;
     let step = -1, since = 0, looks = 0;
+    let line = '', heard = 0, last = -9, taken = 0, strip = !STRIPS[leg];
+    /** A tour's pictures, see --tour. */
+    const tour = async (s) => {
+      if (!s || s.phase !== 'playing' || s.scene !== scene) return;
+      if (s.step !== step) { step = s.step; since = s.clock; }
+      if ((s.line ?? '') !== line) { line = s.line ?? ''; heard = s.clock; }
+      const facts = () => ({ scene, step: s.step, clock: +(s.clock - begun).toFixed(1), line, at: s.at, mode: s.mode });
+      const [at, seconds, when] = STRIPS[leg] ?? [];
+      if (!strip && s.step === at && s.clock - since >= seconds && (!when || when(s))) {
+        strip = true;
+        await page.setViewportSize({ width: SIZE.width / 2, height: SIZE.height / 2 });
+        await shoot('strip', { frames: 8, film: true, facts: facts() });
+        await page.setViewportSize(SIZE);
+      }
+      const spoken = line && line !== tour.said && s.clock - heard >= 1.5;
+      if (taken < Number(args.most) && s.dim < 0.3 && s.clock - last > 2 && (spoken || s.clock - last > QUIET)) {
+        if (spoken) tour.said = line;
+        last = s.clock;
+        taken++;
+        await shoot(spoken ? line.slice(line.lastIndexOf('.') + 1) : `quiet_step${s.step}`, { facts: facts() });
+      }
+      if (taken >= Number(args.most) && strip) throw SEEN;
+    };
     /** Take every picture that is due. */
     const look = async (s) => {
       if (!s || s.scene !== scene || s.phase !== 'playing') return;
@@ -263,13 +296,15 @@ async function story(leg) {
         await steer?.(s);
         const next = await page.evaluate(() => window.__ADVANCE__(2));
         if (!next) break;
-        await look(s = next);
+        s = next;
+        await (args.tour ? tour(s) : look(s));
         await checks.see(next, ++looks);
         s = await read() ?? s;
       }
       return s;
     };
-    const picture = async (name) => { if (args.checks || args.motion || (!ACTION.includes(leg) && SHOTS[leg])) return; const s = await read(); await shoot(`${name}_test_game`, { facts: { scene: s?.scene, step: s?.step, clock: s && +(s.clock - begun).toFixed(1) } }); };
+    const picture = async (name) => { if (args.tour) { if (last < (await read())?.clock - 2 && taken < Number(args.most)) { const s = await read(); last = s.clock; taken++; await shoot(name, { facts: { scene, step: s.step, clock: +(s.clock - begun).toFixed(1) } }); } return; }
+      if (args.checks || args.motion || (!ACTION.includes(leg) && SHOTS[leg])) return; const s = await read(); await shoot(`${name}_test_game`, { facts: { scene: s?.scene, step: s?.step, clock: s && +(s.clock - begun).toFixed(1) } }); };
     const check = (ok, what) => { if (!ok) problems.push(`${leg}: ${what}`); console.log(`${ok ? 'ok     ' : 'FAILED '} ${leg}: ${what}`); };
     await watch(1);
     await (SLOW[leg] ?? LEGS[leg])({ page, hold, watch, read, check, picture });
@@ -321,6 +356,37 @@ const others = {
     } catch (e) { problems.push(`free: ${String(e).split('\n')[0]}`); }
     await browser.close();
   },
+  /** Flights that nobody has planned: from each part of the world, steering at random for a while, then a strip. */
+  async wander() {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const { browser, page, shoot, press, hold, loaded } = await open('wander');
+    loaded();
+    try {
+      for (const zone of ['cloudsea', 'skarhold', 'arches', 'academy', 'crown']) {
+        await page.evaluate(() => { window.__PACE__.turns = 1; });
+        await press(copy.hud[`altitude_${zone}`]);
+        await page.waitForTimeout(3000);
+        await press(copy.ui.title_screen.cta_free_flight);
+        await page.waitForFunction(() => window.__FLIGHT__?.(), null, { timeout: 60_000 });
+        await page.evaluate(() => { window.__PACE__.turns = 1e9; window.__PACE__.steps = 0; });
+        for (let i = 0; i < 7; i++) {
+          const pick = random();
+          await hold(...(pick < 0.25 ? ['KeyA', 'Space'] : pick < 0.5 ? ['KeyD', 'Space'] : pick < 0.65 ? ['KeyW', 'Space'] : pick < 0.8 ? ['ShiftLeft', 'KeyS'] : ['Space']));
+          await page.evaluate((n) => { window.__ADVANCE__(n); }, 20 + Math.floor(random() * 60));
+        }
+        await shoot(`${zone}_still`);
+        await page.setViewportSize({ width: SIZE.width / 2, height: SIZE.height / 2 });
+        await shoot(`${zone}_strip`, { frames: 8, film: true });
+        await page.setViewportSize(SIZE);
+        await hold();
+        await page.reload();
+        await page.waitForSelector('main.title', { timeout: 300_000 });
+        await page.waitForTimeout(1500);
+      }
+    } catch (e) { problems.push(`wander: ${String(e).split('\n')[0]}`); }
+    await browser.close();
+  },
   async duel() {
     const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     for (const [n, duel] of ['vael,1', 'rival,1', 'vael,2', 'rival,2,-1'].entries()) {
@@ -364,8 +430,13 @@ if (args.motion) for (const leg of asked) for (const { name } of MOTIONS[leg] ??
   const files = readdirSync(out).filter((f) => f.startsWith(`${leg}_`) && f.includes(`_${name}_`)).sort();
   if (files.length) await lay(files.map((f, i) => cell(f, `${leg} ${name} ${(i / 10).toFixed(1)} s`)), 4, join(sheets, `motion_${leg}_${name}.jpg`), true);
 }
+if (args.tour || asked.includes('wander')) for (const leg of asked) {
+  const strips = new Map();
+  for (const f of readdirSync(out).filter((n) => n.startsWith(`${leg}_`) && /strip_[a-h]\.png$/.test(n)).sort()) strips.set(f.slice(0, -6), [...(strips.get(f.slice(0, -6)) ?? []), f]);
+  for (const [name, files] of strips) await lay(files.map((f, i) => cell(f, `${name} ${(i / 10).toFixed(1)} s`)), 4, join(sheets, `strip_${name}.jpg`));
+}
 if (!args.checks && !args.motion) for (const leg of asked) {
-  const files = readdirSync(out).filter((f) => f.startsWith(`${leg}_`) && f.endsWith('.png')).map((file) => list.find((k) => k.file === file) ?? { file });
+  const files = readdirSync(out).filter((f) => f.startsWith(`${leg}_`) && f.endsWith('.png') && !/strip_[a-h]/.test(f)).map((file) => list.find((k) => k.file === file) ?? { file });
   if (!files.length) continue;
   await lay(files.map(({ file, step, clock }) => cell(file, `${file.slice(0, -4)}${step === undefined ? '' : ` · step ${step} · ${clock} s`}`)), 5, join(sheets, `${leg}.jpg`));
 }

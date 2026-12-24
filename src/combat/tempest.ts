@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, clamp, float, max, mix, mx_noise_float, pow, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, max, mx_noise_float, pow, smoothstep, uniform, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 import type { Arcs } from './arcs';
 
@@ -31,8 +32,7 @@ export class TempestBeam {
     shape.setAttribute('position', this.place);
     shape.setAttribute('look', this.look);
     shape.setIndex(index);
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     // Across -1..1, metres along, and share of the way
     const place = attribute<'vec3'>('look', 'vec3'), along = place.y as Float, share = place.z as Float;
     const rush = along.mul(0.1).sub(this.clock.mul(15));
@@ -47,8 +47,7 @@ export class TempestBeam {
     const fray = smoothstep(0.78, 0.98, strands.abs().oneMinus()).mul(smoothstep(0.75, 0.2, across.abs()));
     const alive = this.power.mul(smoothstep(this.head, this.head.mul(0.93).sub(2), along)).mul(smoothstep(this.tail.sub(8), this.tail, along)).mul(smoothstep(1, 0.82, share).mul(0.8).add(0.2));
     const glow = vec3(0.86, 0.95, 1).mul(core).mul(8).add(vec3(0.1, 0.4, 1).mul(sheath).mul(3.1)).add(vec3(0.35, 0.62, 1).mul(fray).mul(2.2));
-    material.colorNode = glow.mul(alive);
-    material.opacityNode = clamp(core.add(sheath.mul(0.55)).add(fray.mul(0.3)), 0, 1).mul(alive).mul(mix(float(0.85), float(0.5), share));
+    shines(material, glow.mul(alive) as unknown as THREE.Node<'vec3'>, false);
     this.object = new THREE.Mesh(shape, material);
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;

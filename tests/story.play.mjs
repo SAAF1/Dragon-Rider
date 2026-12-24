@@ -12,9 +12,10 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { follow } from './pilot.mjs';
 import { missing } from './heard.mjs';
+import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -160,6 +161,8 @@ const LEGS = {
     await page.keyboard.press('KeyE');
     s = await watch(2, (n) => n.step === 5);
     check(s.step === 5, 'throws the fish');
+    await watch(0.55);
+    await picture('hatch_toss');
     s = await watch(12, (n) => n.chick?.wants.curl > 0);
     await watch(2);
     await picture('hatch_curl');
@@ -207,7 +210,7 @@ const LEGS = {
       if (process.env.TRACE) console.log('home', n.clock.toFixed(1), n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight?.speed.toFixed(0), n.flight?.lift.toFixed(2));
       if (n.mode !== 'glide' || !n.goal) return hold();
       // Into the warm air first, round and round, then to the door
-      const column = { x: -1548, z: 600 }, d = flat(n.at, n.goal);
+      const column = { x: -1527, z: 642 }, d = flat(n.at, n.goal);
       if (n.at.y > n.goal.y + 14) risen = true;
       if (n.at.y < n.goal.y - 6) risen = false;
       if (risen) return hold(...fly(n, n.goal, n.goal.y + 2 + d * 0.15), ...(d < 45 ? ['KeyE'] : []));
@@ -266,6 +269,11 @@ const LEGS = {
     }
     await watch(5);
     await picture('growing_scout');
+    s = await watch(30, (n) => n.step === 9);
+    s = await watch(9, (n) => n.still === 'touch');
+    check(s.still === 'touch', 'and lays a hand on Vael');
+    await watch(1.6);
+    await picture('growing_touch');
     s = await watch(30, (n) => n.scene !== 'a2_growing');
     check(s.scene === 'a2_lanterns', `goes on to ${s.scene}`);
   },
@@ -552,7 +560,7 @@ async function play(leg) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  let looks = 0;
+  let looks = 0, tape;
   /**
    * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
    * steps of 1/20 s at a time, so every run goes the same way however slow the machine is.
@@ -561,6 +569,7 @@ async function play(leg) {
     let s = await read();
     const from = s.clock;
     while (s.clock - from < seconds && !done(s)) {
+      if (args.record) await tape.keepTime(s.clock);
       await steer?.(s);
       const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
@@ -621,11 +630,11 @@ async function play(leg) {
         gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
       });
     });
-    await page.addInitScript(([scene, won]) => {
-      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
+    await page.addInitScript(([scene, won, quality]) => {
+      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality }));
       if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene, ...won }));
       else localStorage.removeItem('dragonsky.story');
-    }, [FROM[leg], HAS[leg] ?? {}]);
+    }, [FROM[leg], HAS[leg] ?? {}, args.quality]);
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
     // While a picture takes seconds to draw in software, Chrome piles up a frame for every change of the interface, until all memory is
     // full. So it stays hidden but for the pictures, and nothing in it moves by itself
@@ -642,9 +651,11 @@ async function play(leg) {
     await pace(0, 1);
     await settle(4);
     await pace(0, 1e9);
+    if (args.record) tape = await record(page, join(ROOT, args.record), leg);
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride' || leg in STORM), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
+    await tape?.stop();
     const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));
     check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go

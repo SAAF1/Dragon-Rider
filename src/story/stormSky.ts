@@ -3,12 +3,11 @@ import {
   abs, atan, cameraPosition, clamp, cross, float, floor, fract, hash, instanceIndex, length, max, mix, mx_noise_float, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
 import { MAELSTROM } from '../rendering/clouds';
+import { shines } from '../rendering/behind';
 import type { Jet } from '../physics/wind';
 
 type Float = THREE.Node<'float'>;
 type Vec3 = THREE.Node<'vec3'>;
-/** Adds its light and marks the pixel as shining, as the flames do: see picture.ts. */
-const SHINES = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false } as const;
 
 const ROADS = 3, STREAKS = 280;
 
@@ -19,8 +18,7 @@ export class JetRoads {
   private readonly roads = Array.from({ length: ROADS }, () => ({ from: uniform(new THREE.Vector3()), to: uniform(new THREE.Vector3()), open: uniform(0), goal: 0 }));
 
   constructor() {
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    Object.assign(material, SHINES);
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const own = float(instanceIndex), which = floor(own.div(STREAKS));
     const pick = <T extends 'vec3' | 'float'>(of: (r: (typeof this.roads)[number]) => unknown) => this.roads.map(of).reduce((sum, v, i) => (sum as Vec3).add((v as Vec3).mul(max(float(1).sub(abs(which.sub(i))), 0))) as unknown, vec3(0).mul(0)) as THREE.Node<T>;
     const from = varying(pick<'vec3'>((r) => r.from)), to = varying(pick<'vec3'>((r) => r.to));
@@ -38,8 +36,7 @@ export class JetRoads {
     // It opens from its beginning, at the speed of the fire that feeds it
     const there = varying(smoothstep(open.sub(0.02), open.sub(0.12), share).mul(smoothstep(0, 0.03, share)).mul(smoothstep(1, 0.94, share)).mul(smoothstep(4, 26, away)).mul(mix(float(1), float(0.45), smoothstep(8, 46, wide))));
     const place = uv(), thread = pow(max(place.y.sub(0.5).abs().mul(2).oneMinus(), 0), 1.6).mul(smoothstep(0, 0.75, place.x)).mul(smoothstep(1, 0.93, place.x));
-    material.colorNode = mix(vec3(1, 0.5, 0.14), vec3(1, 0.86, 0.55), thread).mul(thread).mul(there).mul(3);
-    material.opacityNode = thread.mul(there).mul(0.7);
+    shines(material, mix(vec3(1, 0.5, 0.14), vec3(1, 0.86, 0.55), thread).mul(thread).mul(there).mul(3) as unknown as Vec3, false);
     this.object = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, ROADS * STREAKS);
     const still = new THREE.Matrix4();
     for (let i = 0; i < ROADS * STREAKS; i++) this.object.setMatrixAt(i, still);

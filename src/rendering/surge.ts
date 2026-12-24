@@ -81,13 +81,13 @@ export function washOver(p: Vec3, n: Vec3, grain: THREE.Texture): { white: Float
 
 function climbing(p: Vec3, n: Vec3, web: Float): { white: Float; wet: Float } {
   const facing = n.xz.div(max(length(n.xz), 0.2)) as Vec2, { since, force } = surge(p.xz as Vec2, facing);
-  const highest = force.mul(force).mul(9).add(force.mul(3.4)).add(0.6);
-  const edge = highest.mul(climb(since)).add(web.sub(0.5).mul(highest.mul(0.5).add(1))).toVar();
+  const highest = force.mul(force).mul(9).add(force.mul(3.4)).add(0.6).min(13).toVar();
+  const edge = highest.mul(climb(since)).add(web.sub(0.5).add(sin(p.x.mul(0.9).add(p.z.mul(1.3))).mul(sin(p.x.mul(0.37).sub(p.z.mul(0.53)))).mul(0.3)).mul(highest.mul(0.75).add(1))).toVar();
   const under = smoothstep(edge.add(0.35), edge.sub(0.7), p.y);
   const fresh = exp(since.div(-3.4)).mul(1.2).toVar();
   const rim = smoothstep(0.9, 0, abs(p.y.sub(edge))).mul(0.35).mul(fresh);
   return {
-    white: clamp(under.mul(smoothstep(float(1.12).sub(fresh), float(1.95).sub(fresh), web.add(0.3))).add(rim), 0, 0.96).mul(smoothstep(-0.2, 1.1, p.y)) as Float,
+    white: clamp(under.mul(smoothstep(float(1.12).sub(fresh), float(1.95).sub(fresh), web.add(0.3))).add(rim), 0, 0.96).mul(smoothstep(-0.2, 1.1, p.y)).mul(smoothstep(highest.mul(1.25), highest.mul(0.35), p.y).mul(0.75).add(0.25)) as Float,
     wet: smoothstep(highest.mul(1.15).add(0.8), highest.mul(0.55), p.y) as Float,
   };
 }

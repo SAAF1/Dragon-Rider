@@ -7,6 +7,7 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
+import { setGrass } from './world/terrainGrass';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
+    setGrass(s.quality);
     EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
   };
   const resize = () => {
@@ -480,6 +482,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 
   if (params.has('probe') || params.has('film')) {
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
+    window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.state), paused: !!game?.pause, notice: { ...flight.notice }, log: { ...flight.log }, clock,
@@ -597,7 +600,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3, settle: number): Promise<void> {
   atmosphere.update(camera, time, hero);
-  await atmosphere.light.ready;
+  await atmosphere.light.settled();
   for (const part of parts) part.update?.(camera, time);
   atmosphere.update(camera, time, hero); // the village has only now lit its lamps
   await renderer.compileAsync(scene, camera);

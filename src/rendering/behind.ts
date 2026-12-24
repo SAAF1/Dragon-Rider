@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraFar, cameraNear, perspectiveDepthToViewZ, positionView, screenUV, smoothstep, viewportDepthTexture, viewportTexture } from 'three/tsl';
+import { cameraFar, cameraNear, cameraPosition, clamp, dot, perspectiveDepthToViewZ, positionView, positionWorld, screenUV, smoothstep, vec3, viewportDepthTexture, viewportTexture } from 'three/tsl';
+import { LIGHT } from '../light/surroundings';
 
 type Float = THREE.Node<'float'>;
 type Vec2 = THREE.Node<'vec2'>;
@@ -29,5 +30,22 @@ export function overSolid<M extends THREE.Material>(material: M): M {
   material.blendSrcAlpha = THREE.OneFactor;
   material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   material.blendEquationAlpha = THREE.ReverseSubtractEquation;
+  return material;
+}
+
+/**
+ * Let something shine: its light is added to what is behind it, dimmed by the haze in between, and never by laying the haze's own colour over the
+ * picture. As with overSolid(), the picture then knows how much of what it sees there is the glow, and draws no creases of the rock on it.
+ */
+export function shines<M extends THREE.MeshBasicNodeMaterial | THREE.SpriteNodeMaterial>(material: M, light: Vec3, dimmed = true): M {
+  const all = (dimmed ? light.mul(LIGHT.mistShare(cameraPosition as unknown as Vec3, positionWorld as unknown as Vec3).oneMinus()) : light).toVar(), bright = (v: Vec3) => dot(v, vec3(0.2126, 0.7152, 0.0722));
+  const glow = bright(all as unknown as Vec3), share = clamp(glow.div(glow.add(bright(solidLight(screenUV as unknown as Vec2))).add(1e-6)), 0.002, 1).toVar();
+  material.colorNode = all.div(share);
+  material.opacityNode = share;
+  material.transparent = true;
+  material.depthWrite = false;
+  material.fog = false;
+  overSolid(material);
+  material.blendDst = THREE.OneFactor;
   return material;
 }

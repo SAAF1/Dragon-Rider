@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { DECK, RAID_DECKS } from '../src/story/places';
+import { figure, seats } from '../src/world/spectators';
 import { KEPT, QUAY } from '../src/world/skarhold';
 import { armoury, COURT_AT, courtyard } from '../src/world/academy';
 import { COURT } from '../src/world/court';
@@ -97,5 +98,18 @@ describe('something solid that moves', () => {
     expect(solids.nearest({ x: 0, y: 0.6, z: 0 }, 2, out)).toBe(false);
     expect(solids.nearest({ x: 30, y: 5.4, z: 0 }, 2, out)).toBe(true);
     expect([out.distance, out.y].map((n) => +n.toFixed(3))).toEqual([0.3, 1]);
+  });
+});
+
+describe('the crowd on the benches', () => {
+  it('costs little', () => {
+    const triangles = figure().index!.count / 3, people = seats().length;
+    expect(people).toBeGreaterThan(60);
+    expect(triangles * people).toBeLessThan(10_000);
+  });
+
+  it('has nobody sitting in somebody else', () => {
+    const all = seats();
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(a.at.distanceTo(b.at)).toBeGreaterThan(0.55)));
   });
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, mix, mx_noise_float, positionGeometry, smoothstep, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { AIR } from '../light/worldField';
 import type { Gate } from '../play/trials';
 import { rng } from '../world/noise';
@@ -40,10 +41,10 @@ export class Gates {
   private constructor(blocks: THREE.BufferGeometry, material: THREE.Material, light: THREE.BufferGeometry) {
     this.rings = new THREE.InstancedMesh(blocks, material, MOST);
     this.rings.receiveShadow = true;
-    const glowing = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const glowing = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const colour = attribute<'vec3'>('glow', 'vec3'), across = smoothstep(0.45, 0, positionGeometry.z.abs());
     const run = mx_noise_float(positionGeometry.mul(0.5).add(vec3(0, AIR.time.mul(1.3), 0))).mul(0.45).add(0.8);
-    glowing.colorNode = mix(colour, vec3(colour.dot(vec3(0.33))), float(0.15)).mul(across.pow(1.5)).mul(run);
+    shines(glowing, mix(colour, vec3(colour.dot(vec3(0.33))), float(0.15)).mul(across.pow(1.5)).mul(run));
     this.glow = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 3), 3);
     light.setAttribute('glow', this.glow);
     this.lights = new THREE.InstancedMesh(light, glowing, MOST);
