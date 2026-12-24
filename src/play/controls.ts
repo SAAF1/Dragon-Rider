@@ -24,6 +24,8 @@ export const FOOT_KEYS = {
 } as const;
 /** The four direction keys in the order they lie under the hand. */
 export const STEER_KEYS = [FOOT_KEYS.up[0], FOOT_KEYS.left[0], FOOT_KEYS.down[0], FOOT_KEYS.right[0]] as const;
+/** Both hands of the foot keys that strike also make Vael spit. */
+const SPIT = ['KeyF', 'KeyR'] as const;
 type FootAction = keyof typeof FOOT_KEYS;
 const KNOWN = new Set<string>([...Object.values(KEYS), ...Object.values(FOOT_KEYS)].flat());
 const PAUSE: readonly string[] = KEYS.pause;
@@ -64,6 +66,8 @@ export class Controls {
   private readonly pilot = idlePilot();
   /** The hook was thrown since the last read() in flight. */
   hooked = false;
+  /** Vael should spit embers, for as long as the key is down. */
+  spitting = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
@@ -182,6 +186,7 @@ export class Controls {
     const pad = this.poll();
     const pressed = !!pad?.buttons[2]?.pressed;
     this.hooked = FOOT_KEYS.tool.some((code) => this.tapped.has(code)) || (pressed && !this.padHeld.has('hook'));
+    this.spitting = this.active && (SPIT.some((code) => this.held.has(code) || this.tapped.has(code)) || !!pad?.buttons[3]?.pressed);
     if (pressed) this.padHeld.add('hook');
     else this.padHeld.delete('hook');
     this.tapped.clear();

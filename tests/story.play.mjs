@@ -1,6 +1,6 @@
 /**
  * Plays the story with real keys, one leg per scene: deck to ledge from "new game"; ledge to egg; the lynx, lost once and then
- * won; the hatching; Halvard's warning; the first fish; four meals; and the first flight up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
+ * won; the hatching; Halvard's warning; the first fish; four meals; the first flight; the raid; and Halvard's horn, up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
  *
  *   npx vite build && npm run story [-- --leg defend] [--out renders/story]
  */
@@ -259,18 +259,69 @@ const LEGS = {
     await hold();
     await watch(1);
     await picture('flight_skim');
-    s = await watch(40, (n) => n.phase === 'over', () => hold('KeyW'));
-    check(s.phase === 'over', 'sees the smoke, and the story so far ends');
-    await watch(20, () => false, hold); // the closing card, up to the title screen
+    s = await watch(40, (n) => n.scene !== 'a2_first_flight', () => hold('KeyW'));
+    check(s.scene === 'a2_raid', `sees the smoke and goes on to ${s.scene}`);
+    void read;
+  },
+  async raid({ hold, watch, check, picture }) {
+    // Chases whichever drake is easiest to turn to, spits when one is ahead and rolls when fire comes
+    const shown = new Set();
+    const show = async (name) => { if (!shown.has(name)) { shown.add(name); await picture(`raid_${name}`); } };
+    let rolls = 0;
+    const fight = async (n) => {
+      if (n.mode !== 'ride' || !n.raid || n.phase !== 'playing') return hold();
+      const turn = (r) => wrap(Math.atan2(r.x - n.at.x, r.z - n.at.z) - n.flight.heading), far = (r) => Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z);
+      const foe = n.raid.raiders.filter((r) => r.mood !== 'flee' && r.mood !== 'gone').sort((a, b) => Math.abs(turn(a)) * 90 + far(a) - Math.abs(turn(b)) * 90 - far(b))[0];
+      if (!foe) return hold();
+      const off = turn(foe), up = Math.atan2(foe.y - n.at.y, flat(foe, n.at)), keys = [];
+      if (off > 0.06) keys.push('KeyA');
+      if (off < -0.06) keys.push('KeyD');
+      if (up > n.flight.pitch - 0.1) keys.push('KeyW');
+      if (up < n.flight.pitch - 0.3) keys.push('KeyS');
+      if (n.at.y < 285 || far(foe) > 60) keys.push('Space');
+      if (n.raid.target >= 0) keys.push('KeyF');
+      if (n.raid.inbound) { keys.push('KeyQ'); rolls++; }
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), n.raid.health.toFixed(1), n.raid.raiders.map((r) => `${r.mood} ${r.resolve} ${far(r).toFixed(0)}`).join(' | '), keys.join());
+      await hold(...keys);
+      if (n.raid.inbound) await show('wildfire');
+      else if (n.raid.target >= 0 && far(foe) < 70 && n.raid.hits > 0) await show('ember');
+      else if (n.raid.burning > 0 && n.at.y > 290) await show('burning');
+    };
+    let s = await watch(3, undefined, fight);
+    await show('climb');
+    s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0 || n.failures > 1, fight);
+    check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s, with ${s.raid?.health.toFixed(1)} of 6 left and ${s.failures} defeats`);
+    s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1 || n.failures > 1, fight);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s, after ${s.raid?.hits} hits`);
+    s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
+    check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
+  },
+  async horn({ page, hold, watch, read, check, picture }) {
+    let s = await watch(60, (n) => n.step > 0, async (n) => {
+      const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading), up = Math.atan2(n.goal.y + d * 0.1 - n.at.y, d);
+      await hold(...(off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : []), ...(up > n.flight.pitch ? ['KeyW'] : up < n.flight.pitch - 0.2 ? ['KeyS'] : []), ...(d < 70 ? ['KeyE'] : []));
+    });
+    check(s.step === 1, `comes in to the deck at ${s.clock.toFixed(0)} s`);
+    await hold();
+    await watch(3);
+    await picture('horn_deck');
+    s = await watch(60, (n) => n.step > 3);
+    check(s.step === 4, 'hears Halvard out');
+    await hold();
+    await watch(1.6);
+    await picture('horn_roar');
+    s = await watch(10, (n) => n.phase === 'over');
+    check(s.phase === 'over', 'the story so far ends');
+    await watch(20, () => false, () => hold()); // the closing card, up to the title screen
     await page.waitForSelector('main.title', { timeout: 60_000 });
     const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
-    check(saved === '{"scene":"a2_raid"}', `saves ${saved}`);
+    check(saved === '{"scene":"a3_ascent"}', `saves ${saved}`);
     check(!(await read()), 'and returns to the title screen');
   },
 };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight' };
+const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
 
-const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 
@@ -314,6 +365,7 @@ async function play(leg) {
         await settle(1);
         await pace(0, 1e9);
         const { triangles, drawCalls } = await read();
+        if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
@@ -366,7 +418,7 @@ async function play(leg) {
     await settle(4);
     await pace(0, 1e9);
     const s = await watch(1.5);
-    check(s.scene === (FROM[leg] ?? 'a1_hum') && s.grounded, `starts in ${s.scene}`);
+    check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride'), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);

@@ -47,4 +47,9 @@ export const ARCHES = [
 ] as const;
 /** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
 export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 34 };
+/** Over the water in front of the fishers' deck, where the raid is fought, and the two decks that the drakes dive on. */
+export const RAID_MIDDLE = new THREE.Vector3(-1500, 315, 705);
+export const RAID_DECKS = [new THREE.Vector3(-1596.5, 283.4, 524.5), new THREE.Vector3(-1610, 283.4, 517)];
+/** Air rushing up the chasm from the grotto to the village. */
+export const CHASM: Jet = { from: [-1560, 95, 575], to: [-1500, 330, 720], radius: 70, speed: 20 };
 export const SKIM = new THREE.Vector3(150, 12, 420);

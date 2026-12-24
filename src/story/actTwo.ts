@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
+import { ARCHES, CHASM, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -294,5 +294,116 @@ const a2_first_flight: Scene<Stage> = {
   ],
 };
 
-/** Act II so far: up to the first flight. The night hunt past the watchtowers and the raid come next. */
-export const ACT_TWO: Readonly<Record<string, Scene<Stage>>> = { a2_tithe, a2_first_catch, a2_growing, a2_first_flight };
+const SPIT: Hint = { text: 'tutorial.breath', keys: ['KeyF'] };
+const PARRY: Hint = { text: 'tutorial.gust', keys: [KEYS.gust[0]] };
+
+const a2_raid: Scene<Stage> = {
+  place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_raid', next: 'a2_horn',
+  begin(w) {
+    w.clear('world');
+    w.egg.visible = false;
+    w.glow = undefined;
+    w.takeWing(PORCH.at(0, 8, 16), 0.42, [CHASM]);
+    w.set(STORY_MOODS.raid, 1.1, 'fight');
+    audio.stage = 'scout';
+    audio.prepare('fight', 'torch_whoosh', 'vael_grown_roar', 'vael_grown_anger', 'vael_grown_worry');
+    w.startRaid();
+  },
+  failed(w) {
+    if (!w.raid || w.raid.health > 0) return false;
+    w.hud.tell('combat.defeat_title');
+    return true;
+  },
+  steps: [
+    {
+      // Up out of the chasm, with fire overhead
+      say: ['dialogue.a2_raid.01_villager', 'dialogue.a2_raid.02_halvard', 'dialogue.a2_raid.03_kael'],
+      hint: (w) => (w.inbound ? PARRY : { text: 'tutorial.flap', keys: KEYS.beat }),
+      until: (w) => w.hero.position.y > 270 || w.hits > 0 || w.target >= 0,
+    },
+    {
+      say: ['dialogue.a2_raid.04_kael'],
+      hint: (w) => (w.inbound ? PARRY : w.hits < 5 || w.target >= 0 ? SPIT : undefined),
+      until: (w) => w.raid!.routed > 0,
+    },
+    {
+      say: ['dialogue.a2_raid.06_kael', 'dialogue.a2_raid.05_halvard'],
+      enter: (w) => audio.vael('roar', w.hero.position),
+      hint: (w) => (w.inbound ? PARRY : w.target >= 0 ? SPIT : undefined),
+      until: (w) => w.raid!.routed > 1,
+    },
+    {
+      say: ['dialogue.a2_raid.07_kael'],
+      enter(w) { audio.vael('joy', w.hero.position); w.hud.tell('combat.victory'); },
+      until: (w, t) => t > 5 && !w.hud.speaking,
+    },
+  ],
+};
+
+/** Everyone on the fishers' deck, seen from the rock wall with the evening sky behind them. */
+const ELDER = new THREE.Vector3(-1604, 283.4, 519.7), HERO_STANDS = new THREE.Vector3(-1601.7, 283.4, 520), VAEL_LANDS = new THREE.Vector3(-1597, 283.45, 522.9);
+const facing = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
+const onDeck = (w: Stage) => {
+  w.clear('world');
+  w.egg.visible = false;
+  w.timber = true;
+  w.crowded();
+  w.hero.put(HERO_STANDS, facing(HERO_STANDS, ELDER));
+  w.hero.still = 'idle';
+  w.hero.camera.shot = { from: new THREE.Vector3(-1603.8, 285.3, 515.9), at: new THREE.Vector3(-1600.2, 284.7, 523) };
+  w.chick.put(VAEL_LANDS, facing(VAEL_LANDS, ELDER), 1);
+  w.gather({ at: ELDER, facing: HERO_STANDS, clip: 'talk' }, { at: new THREE.Vector3(-1604.6, 283.4, 521.9), facing: HERO_STANDS, clip: 'listen' });
+  w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
+  // A torch on the hall's wall, behind whoever looks
+  w.glow = { at: new THREE.Vector3(-1608, 287, 513), colour: FLAME, strength: 9, size: 2 };
+};
+
+const a2_horn: Scene<Stage> = {
+  place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_horn', next: 'a3_ascent',
+  begin(w) {
+    w.clear('world');
+    w.egg.visible = false;
+    w.glow = undefined;
+    w.takeWing(new THREE.Vector3(-1470, 330, 770), DECK.heading + Math.PI);
+    w.set(STORY_MOODS.village_evening, 1.1, 'calm_flight');
+    audio.stage = 'scout';
+  },
+  steps: [
+    {
+      goal: () => DECK.rail,
+      hint: (w) => (w.near(DECK.rail, 130) ? { text: 'tutorial.land', keys: KEYS.flare } : undefined),
+      until: (w) => w.near(DECK.rail, w.flying!.flare > 0.4 ? 42 : 20),
+    },
+    { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.5); }, until: (w) => w.dim >= 1 },
+    {
+      from: () => undefined,
+      say: ['dialogue.a2_horn.01_villager', 'dialogue.a2_horn.02_halvard', 'dialogue.a2_horn.03_kael', 'dialogue.a2_horn.04_halvard'],
+      enter(w) { onDeck(w); w.dim = 1; },
+      update(w, dt, t) {
+        w.dim = Math.max(0, w.dim - dt / 0.7);
+        w.chick.watch = ELDER.clone().setY(ELDER.y + 1.6);
+        // Wary at first, then the head goes down
+        w.chick.wants.crouch = t < 9 ? 0.3 : 0;
+      },
+      until: (w, t) => t > 2 && !w.hud.speaking,
+    },
+    {
+      say: ['dialogue.a2_horn.05_halvard', 'dialogue.a2_horn.06_halvard'],
+      update(w, _, t) {
+        w.chick.watch = t < 6 ? ELDER.clone().setY(ELDER.y + 1.6) : w.hero.middle.clone();
+        w.chick.wants.crouch = 0.75;
+        w.chick.wants.tilt = t > 6 ? 0.5 : 0;
+      },
+      until: (w, t) => t > 3 && !w.hud.speaking,
+    },
+    {
+      enter: (w) => audio.vael('roar', w.chick.at),
+      update: (w) => { w.chick.wants.crouch = 0; w.chick.wants.flutter = 1; w.chick.wants.gape = 1; },
+      until: (_, t) => t > 3,
+    },
+  ],
+  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+};
+
+/** Act II but for the night hunt past the watchtowers. */
+export const ACT_TWO: Readonly<Record<string, Scene<Stage>>> = { a2_tithe, a2_first_catch, a2_growing, a2_first_flight, a2_raid, a2_horn };

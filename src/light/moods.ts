@@ -49,6 +49,8 @@ export const STORY_MOODS = {
   hatched: { height: 9, haze: 4, cover: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
   /** The far north's blue hour: no true night, but dark enough for lanterns. */
   village_evening: { height: 1, haze: 1, cover: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 },
+  /** Smoke and fire over the village in the last light. */
+  raid: { height: 2, haze: 5, cover: 0.72, veil: 0.3, storm: 0.3, mist: 0.0004, swell: 0.9, key: -0.25 },
   /** Plate 26: copper light from the very edge of the world. */
   first_flight: { height: 3.5, haze: 3.5, cover: 0.62, veil: 0.08, storm: 0.05, mist: 0.00016, swell: 0.6, key: -0.2 },
 } satisfies Record<string, Mood>;
