@@ -25,6 +25,9 @@ import { HAIR, SCARF, Windblown } from './windblown';
 
 const GEAR = { saddle: ['gear_saddle', 'socket_saddle'], fin: ['gear_tail_fin', 'socket_tail_fin'], winch: ['gear_winch', 'socket_winch'] } as const;
 export type Gear = keyof typeof GEAR;
+/** Backs that Vael's saddle does not fit have one of their own. */
+const SADDLES: Readonly<Record<string, string>> = { cinder_blood: 'gear_saddle_cinder' };
+const fileOf = (kind: Gear, dragon: Dragon): string => (kind === 'saddle' ? SADDLES[dragon.name] : undefined) ?? GEAR[kind][0];
 /** Distance in metres where the gear's simpler model takes over, and where it is too small to see. */
 const GEAR_LOD = [12, 220] as const;
 /** Beyond this many metres her loose hair is thinner than a pixel. */
@@ -118,7 +121,7 @@ export class Rider implements WorldPart {
     const kael = await Figure.load(who);
     if (!kael) return undefined;
     try {
-      const models = await Promise.all(gear.map(async (kind) => (await loadAsset(GEAR[kind][0])).scene.clone()));
+      const models = await Promise.all(gear.map(async (kind) => (await loadAsset(fileOf(kind, dragon))).scene.clone()));
       return new Rider(dragon, kael, models, gear);
     } catch {
       return undefined;
@@ -127,7 +130,7 @@ export class Rider implements WorldPart {
 
   private constructor(private readonly dragon: Dragon, private readonly kael: Figure, models: THREE.Group[], gear: readonly Gear[]) {
     gear.forEach((kind, i) => {
-      const [file, socket] = GEAR[kind], model = models[i]!;
+      const file = fileOf(kind, dragon), socket = GEAR[kind][1], model = models[i]!;
       dragon.socket(socket)!.add(model);
       model.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
@@ -148,7 +151,8 @@ export class Rider implements WorldPart {
     this.seat.add(kael.object);
     kael.object.traverse((node) => { if ((node as THREE.Bone).isBone) this.bones.set(node.name, node); });
     const bone = (name: string) => this.bones.get(name)!;
-    this.wisps = [new Windblown(kael.object, bone('head'), HAIR), new Windblown(kael.object, bone('neck'), SCARF)];
+    // The loose strands and the scarf's end are Kael's
+    this.wisps = kael.object.name.startsWith('kael') ? [new Windblown(kael.object, bone('head'), HAIR), new Windblown(kael.object, bone('neck'), SCARF)] : [];
     kael.mix({ ride: 1 });
     kael.step(0);
     this.seat.updateWorldMatrix(true, true);
@@ -278,7 +282,7 @@ export class Rider implements WorldPart {
     this.bend('neck', nod * 0.35 - tip * 0.4, look * 0.4, level * 0.4);
     this.bend('head', nod * 0.65 - tip * 0.4, look * 0.6, level * 0.6);
     for (const grip of this.grips) grip.hold();
-    if (dt > 0 && this.wisps[0]!.object.visible) this.blow(at, motion, dt);
+    if (dt > 0 && this.wisps[0]?.object.visible) this.blow(at, motion, dt);
   }
 
   private blow(at: FlightAttitude, motion: FlightMotion, dt: number): void {

@@ -142,7 +142,7 @@ export class Gulls extends THREE.Group {
       }
     }
     this.air.count = up;
-    this.still.count = down;
+    this.still.count = this.over.some((o) => camera.position.distanceTo(o) < 130) ? down : 0; // a dot on a post
     for (const mesh of [this.air, this.still]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;

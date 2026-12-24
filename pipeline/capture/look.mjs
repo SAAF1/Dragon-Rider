@@ -50,7 +50,7 @@ async function work() {
   let errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 600)));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${server.resolvedUrls.local[0]}?shot=eye&eye=${chosen[0][1]}&settle=0&renderer=${args.renderer}`);
+  await page.goto(`${server.resolvedUrls.local[0]}?shot=eye&eye=${chosen[0][1]}&settle=0&renderer=${args.renderer}${args.cost ? '&probe=1' : ''}`);
   await page.waitForFunction(() => window.__LOOK__ || window.__DRAGONSKY__?.ready === false);
   if (!(await page.evaluate(() => !!window.__LOOK__))) throw new Error(`the game did not start:\n${errors.join('\n')}`);
   for (let next = queue.shift(); next; next = queue.shift()) {
@@ -58,7 +58,7 @@ async function work() {
     for (let i = 0; i < (args.burst ? 4 : 1); i++) {
       const probe = await page.evaluate((view) => window.__LOOK__(view), { eye, ...LIGHTS[light], ...(args.aside && { aside: Number(args.aside) }), time: Number(args.time) + i * 0.1, settle: Number(args.settle), dt: i && 0.1 });
       await page.screenshot({ path: join(out, `${id}_${light}${args.burst ? `_${i}` : ''}.jpg`), type: 'jpeg', quality: 93 });
-      if (args.cost) for (const c of (await page.evaluate(() => window.__COST__())).slice(0, 70)) console.log(`        ${String(c.triangles).padStart(8)}  layers ${c.layers}  ${c.name}`);
+      if (args.cost) for (const c of (await page.evaluate(() => window.__COST__())).slice(0, 400)) console.log(`        ${String(c.triangles).padStart(8)}  layers ${c.layers}  ${c.name}`);
       const problems = checkBudget(probe, budgets, errors);
       failed ||= problems.length > 0;
       errors = [];

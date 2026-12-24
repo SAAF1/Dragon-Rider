@@ -287,7 +287,7 @@ const WITHIN = 8;
 
 /** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
 export async function buildSkarhold(): Promise<WorldPart> {
-  const [kit, near, props, models] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_props'), Folk.models()]);
+  const [kit, near, houses, props, models] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models()]);
   composeGroups(near, props);
   near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();
@@ -318,7 +318,7 @@ export async function buildSkarhold(): Promise<WorldPart> {
         const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
         const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
         village = [
-          new Buildings(kit, plain, [24, 120], { close: { kit: near, pieces: CLOSE, within: WITHIN } }),
+          new Buildings(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
           new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90 }),
           new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true }),
           new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),

@@ -29,8 +29,8 @@ export const CLEFT = GLADE.turn + Math.PI + 0.38;
 
 /** Two warm columns on the way from the deck to the ledge. Either one makes up for a clumsy start. */
 export const UPDRAFTS: readonly Thermal[] = [
-  { x: -1432, z: 560, radius: 42, low: 60, high: 420, lift: 8 },
-  { x: -1232, z: 556, radius: 40, low: 60, high: 400, lift: 6.5 },
+  { x: -1432, z: 560, radius: 42, low: 60, high: 420, lift: 12.8 },
+  { x: -1232, z: 556, radius: 40, low: 60, high: 400, lift: 10.4 },
 ];
 /** Air pushed up along the cliff below the landing, gone at its height. Not drawn: it only saves those who arrive a little low. */
 const eave = LEDGE.at(-37, 0, 27);
@@ -42,7 +42,7 @@ export const TOO_LOW = 135;
 export const PORCH = new Site(GROTTO.at(-6.2, 0, -14.6), GLADE.turn - Math.PI);
 /** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
 export const FISHING = new THREE.Vector3(-1490, 0, 690);
-export const WAY_HOME: readonly Thermal[] = [{ x: -1548, z: 600, radius: 72, low: -40, high: 250, lift: 15 }];
+export const WAY_HOME: readonly Thermal[] = [{ x: -1548, z: 600, radius: 72, low: -40, high: 250, lift: 27 }];
 /** Three arches for the first flight, each with the heading that leads through it. */
 export const ARCHES = [
   { at: new THREE.Vector3(-1153, 150, 621), heading: 0.5 + Math.PI, radius: 44 },

@@ -14,13 +14,13 @@ import type { Act, Person } from './person';
 /** Size of the pilot under the glider, as a ball, and how far the feet hang below its middle. */
 const PILOT = 0.8, HANG = 0.75;
 /** Slowest the glider leaves a deck. */
-const LAUNCH = 11;
+const LAUNCH = 14;
 /** Metres of open air needed below to open the glider. */
 const ROOM = 3.5;
 const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
 /** How a held flare brings the glider down onto a landing place: from how far, how high above it, and how firmly. */
-const PERCH = { reach: 48, above: 26, grip: 2.2 };
+const PERCH = { reach: 80, above: 38, grip: 2.4 };
 
 export interface Hold { /** Where the hook bites. */ at: THREE.Vector3; /** Where Kael lands. */ to: THREE.Vector3; /** Metres from which it can be thrown. */ reach: number }
 
@@ -201,6 +201,7 @@ export class Hero {
     if (!flight) return;
     const { state: s, bumper, chase, before } = flight;
     let impact = 0;
+    if (pilot) chase.aim.steer(pilot, s, dt, GLIDER);
     flight.left += Math.min(dt, 0.1);
     while (flight.left >= STEP) {
       flight.left -= STEP;
@@ -227,7 +228,7 @@ export class Hero {
     if (!perch) return;
     const dx = perch.x - s.position.x, dz = perch.z - s.position.z, above = s.position.y - perch.y, far = Math.hypot(dx, dz);
     if (far > PERCH.reach || above < -1 || above > PERCH.above) return;
-    const share = 1 - Math.exp(-PERCH.grip * STEP), pace = THREE.MathUtils.clamp(far * 0.55, 3, 13), left = Math.max(far / pace, 1);
+    const share = 1 - Math.exp(-PERCH.grip * STEP), pace = THREE.MathUtils.clamp(far * 0.55, 3, 21), left = Math.max(far / pace, 1);
     const to = (now: number, goal: number) => now + (goal - now) * share;
     setGroundVelocity(s, to(s.air.x + s.wind.x, (dx / Math.max(far, 1)) * pace), to(s.air.y + s.wind.y, -Math.max(above, 0) / left - 1.2), to(s.air.z + s.wind.z, (dz / Math.max(far, 1)) * pace));
   }
