@@ -12,6 +12,7 @@ import { heave, phaseOf, surge, SWELL, swellHeight, SWELLS, WIND } from './surge
 import { SHORE_REACH, type Shore } from '../world/shore';
 import { SUN } from './sun';
 import { WAKE } from './wake';
+import type { Quality } from '../core/settings';
 import type { Surroundings } from '../light/surroundings';
 
 export { SWELL, swellHeight };
@@ -103,12 +104,25 @@ function rings(first = 1.2, growth = 1.095, count = 104, around = 144): THREE.Bu
   return geometry;
 }
 
+/** How far the search for a mirrored thing goes: steps along the ray, how much longer each is than the last, and halvings once it is found. */
+export const MIRROR: Record<Quality, { steps: number; growth: number; halvings: number }> = {
+  performance: { steps: 0, growth: 2, halvings: 0 }, balanced: { steps: 8, growth: 2.25, halvings: 2 }, cinematic: { steps: 15, growth: 1.55, halvings: 4 },
+};
+const mirror = { steps: uniform(MIRROR.balanced.steps, 'int'), growth: uniform(MIRROR.balanced.growth), halvings: uniform(MIRROR.balanced.halvings, 'int'), /** 1 where long steps may miss a cliff, so that the map is asked as well. */ doubt: uniform(1) };
+export function setMirror(quality: Quality): void {
+  const { steps, growth, halvings } = MIRROR[quality];
+  mirror.steps.value = steps;
+  mirror.growth.value = growth;
+  mirror.halvings.value = halvings;
+  mirror.doubt.value = quality === 'cinematic' ? 0 : 1;
+}
+
 /** What the water mirrors of the solid things on the screen. Alpha: how surely it was found. Below zero: the ray left the screen before it met anything. */
 const solidMirror = Fn(([from, way]: [Vec3, Vec3]) => {
   const found = vec4(0, 0, 0, -1).toVar(), last = float(0).toVar(), t = flicker().mul(1.1).add(1.2).toVar();
   const start = cameraViewMatrix.mul(vec4(from, 1)).xyz.toVar(), along = cameraViewMatrix.mul(vec4(way, 0)).xyz.toVar();
   const at = (far: Float) => start.add(along.mul(far)) as Vec3;
-  Loop(17, () => {
+  Loop(mirror.steps, () => {
     const q = at(t).toVar(), place = getScreenPosition(q, cameraProjectionMatrix).toVar();
     If(q.z.greaterThan(-0.5).or(place.x.lessThan(0)).or(place.x.greaterThan(1)).or(place.y.lessThan(0)).or(place.y.greaterThan(1)), () => {
       found.a.assign(-1);
@@ -117,19 +131,19 @@ const solidMirror = Fn(([from, way]: [Vec3, Vec3]) => {
     const beyond = q.z.negate().sub(solidAway(place as Vec2)).toVar();
     If(beyond.greaterThan(0).and(beyond.lessThan(t.sub(last).mul(1.6).add(3))), () => {
       const low = last.toVar(), high = t.toVar();
-      for (let i = 0; i < 4; i++) {
+      Loop(mirror.halvings, () => {
         const middle = low.add(high).mul(0.5).toVar(), m = at(middle as Float).toVar();
         const behind = m.z.negate().greaterThan(solidAway(getScreenPosition(m, cameraProjectionMatrix) as Vec2)).toVar();
         high.assign(behind.select(middle, high));
         low.assign(behind.select(low, middle));
-      }
+      });
       const end = getScreenPosition(at(high as Float), cameraProjectionMatrix).toVar();
       const edge = max(smoothstep(0, 0.06, end.x).mul(smoothstep(1, 0.94, end.x)).mul(smoothstep(0, 0.08, end.y)), 0.01);
       found.assign(vec4(min(solidLight(end as Vec2), 8), edge));
       Break();
     });
     last.assign(t);
-    t.assign(t.mul(1.5).add(1));
+    t.assign(t.mul(mirror.growth).add(1));
     found.a.assign(0);
   });
   return found;
@@ -233,24 +247,24 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // What the surface mirrors: what stands in the way on the screen, cliffs beside the screen as the map knows them, or the sky
   const shaken = normalize(normal.add(vec3(flicker().sub(0.5), 0, flicker().mul(7.31).fract().sub(0.5)).mul(rough.mul(0.9)))) as Vec3;
   const bounced = reflect(view.negate(), shaken);
-  const mirror = normalize(vec3(bounced.x, bounced.y.abs().add(rough.mul(0.35)).add(0.01), bounced.z)).toVar() as Vec3;
-  const flat = max(length(mirror.xz), 0.05).toVar();
-  const course = mirror.xz.div(flat);
+  const mirrorWay = normalize(vec3(bounced.x, bounced.y.abs().add(rough.mul(0.35)).add(0.01), bounced.z)).toVar() as Vec3;
+  const flat = max(length(mirrorWay.xz), 0.05).toVar();
+  const course = mirrorWay.xz.div(flat);
   let run: Float = max(toRock.mul(0.9), 2);
   for (let i = 0; i < 3; i++) run = run.add(max(shore(p.add(course.mul(run)) as Vec2).x.mul(0.95), 2)).toVar();
   const met = shore(p.add(course.mul(run)) as Vec2).toVar();
-  const rise = run.mul(mirror.y).div(flat);
+  const rise = run.mul(mirrorWay.y).div(flat);
   const blocked = float(1).sub(smoothstep(4, 30, met.x)).mul(float(1).sub(smoothstep(rough.mul(-2).add(0.5), rough.mul(2).add(1.1), rise.div(max(met.y, 1)))));
-  const clearSky = light.skyAt(mirror, clamp(rough.mul(1.6).add(0.05), 0, 0.5));
+  const clearSky = light.skyAt(mirrorWay, clamp(rough.mul(1.6).add(0.05), 0, 0.5));
   const cloudy = rgb(light.cloudShade).mul(1.15);
-  const above = mix(clearSky, cloudy, cover.mul(0.6).mul(smoothstep(0.02, 0.2, mirror.y)));
+  const above = mix(clearSky, cloudy, cover.mul(0.6).mul(smoothstep(0.02, 0.2, mirrorWay.y)));
   // Cliffs in the mirror are lit like the cliffs themselves: a dark foot, a paler top, and sun on the sides that face it
   const lit = rgb(SUN.colour).mul(max(dot(course, SUN.direction.xz).negate(), 0).mul(0.55)).add(rgb(light.down).mul(0.24));
   const stone = lit.mul(vec3(0.052, 0.049, 0.043)).mul(rise.div(max(met.y, 1)).mul(0.9).add(0.35));
   const there = p.add(course.mul(run));
   const cliff = mix(stone, light.haze(vec3(course.x, 0, course.y)), light.mistShare(cameraPosition, vec3(there.x, rise, there.y)));
-  const seen = solidMirror(positionWorld, mirror).toVar() as unknown as Vec4;
-  const beside = mix(above, cliff, blocked.mul(abs(seen.w).greaterThan(0.005).select(float(1), float(0))));
+  const seen = solidMirror(positionWorld, mirrorWay).toVar() as unknown as Vec4;
+  const beside = mix(above, cliff, blocked.mul(abs(seen.w).greaterThan(0.005).select(float(1), mirror.doubt)));
   const mirrored = mix(beside, seen.rgb, clamp(seen.w, 0, 1).mul(smoothstep(3000, 1200, distance)));
   const facing = max(dot(normal, view), 0.001);
   // Fresnel, averaged over the unseen waves in the pixel
