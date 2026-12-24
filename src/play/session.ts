@@ -5,7 +5,7 @@ import type { Rider } from '../characters/rider';
 import type { Dragon } from '../dragon/dragon';
 import type { Act } from '../dragon/acts';
 import { Collider, type Solid } from '../physics/collider';
-import { idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
+import { RIDDEN, idlePilot, rollOver, takeBlow, wrap, type FlightState, type Pilot, type Tuning, type Vec3 } from '../physics/flightModel';
 import { JETS, stillAir, THERMALS, windAt, type Jet, type Thermal } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
@@ -117,7 +117,7 @@ export class FlightSession {
     const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
     this.jets = [...JETS, ...(from?.jets ?? [])];
     this.thermals = [...THERMALS, ...(from?.thermals ?? [])];
-    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning);
+    this.flyer = new Flyer(rocks, start, heading, START_SPEED, from?.tuning ?? RIDDEN);
     this.state = this.flyer.state;
     this.chase = new ChaseCamera(camera, rocks, { ...start, heading, pitch: 0, bank: 0 }, calm);
   }
@@ -128,7 +128,7 @@ export class FlightSession {
     const passed = Math.min(dt, LONGEST_FRAME);
     flyer.begin(passed);
     const { leap } = this, apart = leap?.away ? leap : undefined;
-    this.guide(apart ? apart.alone(s, passed) : pilot);
+    this.guide(apart ? apart.alone(s, passed) : pilot, passed);
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
@@ -204,9 +204,11 @@ export class FlightSession {
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
-  private guide(pilot: Pilot): void {
+  private guide(pilot: Pilot, passed: number): void {
     const { wish, state: s } = this;
     Object.assign(wish, pilot);
+    if (this.flyer.guided !== undefined) wish.look = undefined;
+    this.chase.aim.steer(wish, s, passed, this.flyer.tuning);
     if (this.flyer.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);

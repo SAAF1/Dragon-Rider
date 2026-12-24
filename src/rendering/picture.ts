@@ -145,7 +145,7 @@ export class Picture {
         const end = this.clouds.ends.sample(place).r.toVar(), read = this.clouds.picture.sample(place).toVar();
         const weight = near.add(0.02).div(abs(end.sub(min(far, 60000))).div(far).mul(40).add(1)).toVar();
         // That ray went on past the edge of this rock, and what it found lies behind it
-        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9)));
+        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9))).and(far.lessThan(6500)); // the far end of the sea is no rock
         sum.addAssign(behind.select(vec4(0, 0, far, 1), read).mul(weight));
         weights.addAssign(weight);
       }
@@ -190,13 +190,12 @@ export class Picture {
       // Water and mist in the air leave no depth, but tell their cover (behind.ts). Creases and contact shadows belong to the rock behind them
       const veiled = clamp(raw.a.negate(), 0, 1).toVar();
       const near = solid.select(mix(relit, raw.rgb, smoothstep(0, 0.4, veiled)), raw.rgb);
-      // Fire, sparks and beams leave no depth, so far cloud would cover them. On open sky, what is brighter than the sky is one of those
-      const glows = max(raw.rgb.sub(light.smoothSky(way as THREE.Node<'vec3'>, 1)).sub(this.atmosphere.disc(way as THREE.Node<'vec3'>)), 0).mul(smoothstep(0.05, 0.4, raw.a)).mul(solid.select(float(0), float(1))).mul(smoothstep(1500, 5000, cloud.z)).mul(cloud.w.oneMinus());
-      // Before open sky they hang in front of the far clouds
+      // Fire, sparks and beams leave no depth. Before open sky they would lie under the far clouds, though they hang in front of them.
+      // The sea has a depth as far as it goes, so it stays under them
       const behind = light.smoothSky(way as THREE.Node<'vec3'>, 1).add(this.atmosphere.disc(way as THREE.Node<'vec3'>));
-      const before = solid.select(float(0), smoothstep(1500, 5000, cloud.z));
+      const before = smoothstep(13000, 15000, far).mul(smoothstep(300, 1000, cloud.z));
       const hung = max(raw.rgb.sub(behind.mul(veiled.oneMinus())), 0).mul(cloud.w.oneMinus()).sub(lit.mul(veiled)).mul(before);
-      return vec4(max(near.mul(cloud.w).add(glows).add(lit).add(hung), 0).add(streaming).add(halo), 1);
+      return vec4(max(near.mul(cloud.w).add(lit).add(hung), 0).add(streaming).add(halo), 1);
     })();
   }
 }

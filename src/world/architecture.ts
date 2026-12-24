@@ -249,9 +249,9 @@ const THIN = new Set(['rail', 'stair', 'lantern', 'flagpole', 'bridge', 'bridge_
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
-/** Metres from the edge of a whole place beyond which it is a single drawing. */
-const WHOLE = 900;
-const eye = new THREE.Vector3();
+/** Groups with more pieces than this draw all their simplest models at once. */
+const MANY = 40;
+interface Far { mesh: THREE.Mesh; all: Uint32Array; runs: [number, number][]; index: THREE.BufferAttribute }
 
 /**
  * All the buildings of a zone, one instanced mesh per model and level of detail. Each piece is culled and picks its
@@ -264,11 +264,9 @@ export class Buildings extends THREE.Group {
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
   private readonly caster?: THREE.Mesh;
-  /** All of it at its simplest in one drawing, for when the whole place is far away. It shares the shape that casts the shadow. */
-  private readonly whole?: THREE.InstancedMesh;
-  private readonly smallest: number = 0;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
 
+  private readonly far?: Far;
   private readonly hideAt: number;
   private readonly until: number;
 
@@ -325,6 +323,7 @@ export class Buildings extends THREE.Group {
       this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, haste: HOUSES.has(piece) ? 1.8 : 1, within: (closer(piece)?.within ?? 0) * (piece === 'deck' ? 1 / 3 : 1), lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
     }
     if (this.drawn.length) this.add(...this.drawn);
+    this.far = !material && this.pieces.length > MANY ? this.merge(kit, items) : undefined;
     if (slight) return;
     const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3());
     // A deck's shadow is that of a board: the close kit has it in fewer triangles
@@ -332,18 +331,30 @@ export class Buildings extends THREE.Group {
     const caster = shadowOnly(new THREE.Mesh(mergePieces(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
     this.add(this.caster = caster);
-    this.smallest = Math.min(...this.pieces.map((p) => p.radius));
-    const shape = new THREE.BufferGeometry();
-    for (const [name, values] of Object.entries(caster.geometry.attributes)) shape.setAttribute(name, values);
-    shape.setIndex(caster.geometry.index).setAttribute('lamp', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-    shape.boundingSphere = caster.geometry.boundingSphere;
-    this.whole = new THREE.InstancedMesh(shape, material ?? kit.material, 1);
-    this.whole.name = `${kit.name}_whole`;
-    this.whole.setMatrixAt(0, new THREE.Matrix4());
-    this.whole.position.copy(middle);
-    this.whole.receiveShadow = true;
-    this.whole.visible = false;
-    this.add(this.whole);
+  }
+
+  /** All pieces at their simplest in one mesh, of which each frame draws a choice: one draw call where there would be one for every model. */
+  private merge(kit: Kit, items: readonly Placed[]): Far {
+    const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3()), lod = this.switchAt.length;
+    const geometry = mergePieces(kit, [...items], lod, middle), all = geometry.index!.array as Uint32Array, runs: [number, number][] = [];
+    const lamps = new Float32Array(geometry.attributes.position!.count * 4);
+    let first = 0, corner = 0;
+    items.forEach(({ piece }, i) => {
+      const { index, attributes } = kit.piece(piece, lod).geometry, { lamp } = this.pieces[i]!;
+      runs.push([first, first + index!.count]);
+      first += index!.count;
+      for (let k = 0; k < attributes.position!.count; k++) lamp.toArray(lamps, corner++ * 4);
+    });
+    geometry.setAttribute('lamp', new THREE.BufferAttribute(lamps, 4));
+    const index = new THREE.BufferAttribute(new Uint32Array(all.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+    geometry.setIndex(index);
+    const mesh = new THREE.Mesh(geometry, kit.material);
+    mesh.name = 'far';
+    mesh.position.copy(middle);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = mesh.visible = false; // Chosen piece by piece
+    this.add(mesh);
+    return { mesh, all, runs, index };
   }
 
   /** Every piece at its simplest, for collisions. */
@@ -375,22 +386,24 @@ export class Buildings extends THREE.Group {
     this.cast(camera.position);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
-    if (this.caster && this.whole) {
-      const { center, radius } = this.caster.geometry.boundingSphere!, away = sphere.set(center, radius).center.distanceTo(eye.copy(camera.position).sub(this.caster.position)) - radius;
-      this.caster.visible = away < SHADED;
-      // Small pieces vanish far off, one by one. Drawing them all again would cost more than it saves
-      this.whole.visible = away > WHOLE && away + 2 * radius < this.smallest * this.hideAt;
-    }
+    if (this.caster) this.caster.visible = this.caster.position.distanceTo(camera.position) - this.caster.geometry.boundingSphere!.radius < SHADED;
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
-      const seen = !this.whole?.visible && distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
+      const seen = distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
       const level = !seen ? -1 : distance < p.within ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;
     }
     if (!changed) return;
     for (const mesh of this.drawn) mesh.count = 0;
-    for (const p of this.pieces) {
+    let used = 0;
+    for (const [i, p] of this.pieces.entries()) {
+      if (this.far && p.level >= 0 && p.model[p.level] === p.model.at(-1)) {
+        const run = this.far.all.subarray(...this.far.runs[i]!);
+        (this.far.index.array as Uint32Array).set(run, used);
+        used += run.length;
+        continue;
+      }
       const mesh = p.model[p.level];
       if (!mesh) continue;
       (mesh.geometry.attributes.lamp as THREE.InstancedBufferAttribute).setXYZW(mesh.count, p.lamp.x, p.lamp.y, p.lamp.z, p.lamp.w);
@@ -399,6 +412,14 @@ export class Buildings extends THREE.Group {
     for (const mesh of this.drawn) {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = (mesh.geometry.attributes.lamp as THREE.InstancedBufferAttribute).needsUpdate = true;
+    }
+    if (this.far) {
+      const { mesh, index } = this.far;
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, Math.max(used, 3));
+      index.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, used);
+      mesh.visible = used > 0;
     }
   }
 }
