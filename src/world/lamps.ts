@@ -42,7 +42,7 @@ class Lamps {
   private readonly count = shared(0);
   /** How far from the eye the real lights end. Up to there the painted pools fade out. */
   private readonly edge = shared(FURTHEST);
-  private readonly tint = shared(FLAME);
+  private readonly tint = shared(FLAME.clone());
 
   add(lamps: readonly Lamp[]): void {
     this.all.push(...lamps);
@@ -64,6 +64,8 @@ class Lamps {
   }
 
   update(eye: THREE.Vector3, time: number): void {
+    // By day the wicks are turned down. Light meter: about -3 in the sun and -7.5 in the blue hour
+    this.tint.value.copy(FLAME).multiplyScalar(0.16 + 0.84 * THREE.MathUtils.smoothstep(-LIGHT.meter.value, 3.4, 6.6));
     const ranked = this.all.map((lamp) => ({ lamp, far: lamp.at.distanceTo(eye) })).filter((l) => l.far < FURTHEST).sort((a, b) => a.far - b.far);
     // A lamp has faded out by the time that another takes its place
     const edge = this.edge.value = ranked[NEAR]?.far ?? FURTHEST;
