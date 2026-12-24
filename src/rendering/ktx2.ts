@@ -10,6 +10,24 @@ const FORMATS: Record<string, string> = {
   'texture-compression-bc': 'EXT_texture_compression_bptc',
 };
 
+const NOTHING = new Uint8Array(0);
+
+/** Once a texture is on the graphics card, its pixels in main memory are only a second copy. It cannot be uploaded again after that. */
+export function letGo<T extends THREE.Texture>(texture: T): T {
+  texture.onUpdate = () => {
+    texture.onUpdate = null;
+    texture.mipmaps = (texture as unknown as THREE.CompressedTexture).mipmaps!.map(({ width, height }) => ({ width, height, data: NOTHING })) as typeof texture.mipmaps;
+  };
+  return texture;
+}
+
+/** Textures in files of their own and those inside models all come through parse(). */
+class Loader extends KTX2Loader {
+  override parse(buffer: ArrayBuffer, onLoad: (texture: THREE.CompressedTexture) => void, onError?: (error: unknown) => void): void {
+    super.parse(buffer, (texture) => onLoad(letGo(texture)), onError);
+  }
+}
+
 /**
  * Pick a format from what the browser offers. World parts are built without the renderer, so this asks the browser
  * directly, and only uses formats that work both on WebGPU and on the WebGL2 fallback.
@@ -23,7 +41,7 @@ async function makeLoader(): Promise<KTX2Loader> {
     return !!extension && !!gl?.getExtension(extension) && (!adapter || adapter.features.has(name));
   };
   const probe = { isWebGPURenderer: true, hasFeature: supported } as unknown as THREE.WebGPURenderer;
-  const loader = new KTX2Loader().detectSupport(probe);
+  const loader = new Loader().detectSupport(probe);
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   return loader;
 }
@@ -33,8 +51,16 @@ let shared: Promise<KTX2Loader> | undefined;
 /** For models with such textures inside. */
 export const ktx2Loader = (): Promise<KTX2Loader> => (shared ??= makeLoader());
 
-/** Load assets/processed/<name>.ktx2 as a tiling texture. Whether it holds colour or data is stored in the file. */
-export async function loadTexture(name: string): Promise<THREE.Texture> {
+const textures = new Map<string, Promise<THREE.Texture>>();
+
+/** Load assets/processed/<name>.ktx2 as a tiling texture, once for all who ask. Whether it holds colour or data is stored in the file. */
+export function loadTexture(name: string): Promise<THREE.Texture> {
+  let texture = textures.get(name);
+  if (!texture) textures.set(name, texture = fetchTexture(name));
+  return texture;
+}
+
+async function fetchTexture(name: string): Promise<THREE.Texture> {
   const url = urls[`/assets/processed/${name}.ktx2`];
   if (!url) throw new Error(`No processed texture called ${name}`);
   const map = await (await ktx2Loader()).loadAsync(url);
