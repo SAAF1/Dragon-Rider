@@ -5,7 +5,7 @@ import { Spring } from './spring';
  * where parts of the body want to be. Springs carry the body from one to the next, so a move can start, be cut short
  * by a hit or run into another at any time, and the body always goes on from wherever it is and however fast it moves.
  */
-export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar';
+export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar' | 'bellow' | 'sweep_left' | 'sweep_right' | 'slam';
 
 /** Every part that a move can use. 0 is the normal flight pose. */
 export interface Limbs {
@@ -20,8 +20,19 @@ export interface Limbs {
   fold: number;
   /** Degrees that the nose tips up. */
   tip: number;
+  /** 1 turns the neck and head as far as they go to the left, -1 to the right. */
+  sweep: number;
 }
 interface Moment { lasts: number; to: Partial<Limbs> }
+
+/** The sweep of a breath: draw back to one side, then rake across to the other while it burns. */
+const rake = (side: 1 | -1): Moment[] => [
+  { lasts: 0.55, to: { coil: 1.15, jaw: 0.25, raise: 0.55, tip: 7, sweep: 0.9 * side } },
+  { lasts: 0.2, to: { coil: -0.45, jaw: 1, raise: 0.1, tip: -2, sweep: 1.05 * side } },
+  { lasts: 0.5, to: { coil: -0.6, jaw: 1, raise: -0.1, tip: -4, sweep: 0.1 * side } },
+  { lasts: 0.55, to: { coil: -0.55, jaw: 1, raise: -0.1, tip: -4, sweep: -1.05 * side } },
+  { lasts: 0.25, to: { coil: 0.1, jaw: 0.35, sweep: -0.6 * side } },
+];
 
 export const ACTS: Record<Act, Moment[]> = {
   strike: [
@@ -45,6 +56,23 @@ export const ACTS: Record<Act, Moment[]> = {
     { lasts: 0.55, to: { coil: 1, jaw: 0.9, reach: 0.3, raise: 0.5, tip: 10 } },
     { lasts: 0.4, to: { coil: 1.2, jaw: 0.35, reach: 0.3, raise: 0.3, tip: 7 } },
   ],
+  // Ignis-Maw only. Its body lives slower, so all of these last nearly twice as long as they say: see FlyingBody
+  bellow: [
+    { lasts: 0.45, to: { coil: 1.1, jaw: 0.15, reach: -0.2, raise: 0.4, tip: 4 } },
+    { lasts: 0.2, to: { coil: 0.2, jaw: 1, reach: 0.7, raise: 0.9, tip: 14 } },
+    { lasts: 1.05, to: { coil: -0.35, jaw: 1.12, reach: 0.9, raise: 0.75, tip: 16, sweep: 0.12 } },
+    { lasts: 0.3, to: { coil: 0.1, jaw: 0.4, reach: 0.3, raise: 0.2, tip: 6 } },
+  ],
+  sweep_left: rake(1),
+  sweep_right: rake(-1),
+  // Both wings go up, hang there for a breath, and come down on whoever is in front
+  slam: [
+    { lasts: 0.5, to: { coil: 0.9, jaw: 0.2, reach: -0.3, raise: 1.9, tip: 20 } },
+    { lasts: 0.14, to: { coil: 1, jaw: 0.5, reach: 0.2, raise: 2.1, tip: 24 } },
+    { lasts: 0.2, to: { coil: 0.2, jaw: 0.8, reach: 0.6, raise: 0.5, tip: 8 } },
+    { lasts: 0.34, to: { coil: -0.5, jaw: 0.9, reach: 0.9, raise: -2.2, tip: -10 } },
+    { lasts: 0.35, to: { coil: -0.2, jaw: 0.4, reach: 0.4, raise: -1.1, tip: -4 } },
+  ],
   gust: [
     { lasts: 0.14, to: { coil: 0.35, raise: 0.6 } },
     { lasts: 0.44, to: { coil: 0.5, fold: 0.62 } },
@@ -52,7 +80,9 @@ export const ACTS: Record<Act, Moment[]> = {
   ],
 };
 
-const REST: Limbs = { coil: 0, jaw: 0, reach: 0, raise: 0, fold: 0, tip: 0 };
+const REST: Limbs = { coil: 0, jaw: 0, reach: 0, raise: 0, fold: 0, tip: 0, sweep: 0 };
+/** How long a move lasts for a body as quick as Vael's, in seconds. */
+export const lengthOf = (act: Act): number => ACTS[act].reduce((sum, { lasts }) => sum + lasts, 0);
 /** How quickly a muscle comes to full pull, per second. */
 const MUSCLE = 20;
 const PARTS = Object.keys(REST) as (keyof Limbs)[];
@@ -62,7 +92,7 @@ export class Acting {
   private readonly aims: Limbs = { ...REST };
   private readonly springs: Record<keyof Limbs, Spring> = {
     coil: new Spring(15, 0.8), jaw: new Spring(22, 0.9), reach: new Spring(14, 0.75),
-    raise: new Spring(13, 0.8), fold: new Spring(15, 0.95), tip: new Spring(11, 0.85),
+    raise: new Spring(13, 0.8), fold: new Spring(15, 0.95), tip: new Spring(11, 0.85), sweep: new Spring(9, 0.8),
   };
   private act?: Moment[];
   private since = 0;
@@ -74,6 +104,11 @@ export class Acting {
 
   stop(): void {
     this.act = undefined;
+  }
+
+  /** Whether a move is under way. */
+  get busy(): boolean {
+    return !!this.act;
   }
 
   update(dt: number): Limbs {

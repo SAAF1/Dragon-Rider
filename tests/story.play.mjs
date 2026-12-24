@@ -23,7 +23,7 @@ const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export { FROM, LEGS };
+export { FROM, LEGS, towards };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -81,8 +81,14 @@ const LEGS = {
     await page.keyboard.press('KeyE');
     s = await watch(3, (n) => n.step === 2);
     check(s.still === 'kneel', `kneels at the egg, at ${s.site.x.toFixed(1)}, ${s.site.z.toFixed(1)}`);
-    await watch(3);
+    await watch(2);
     await picture('nest_egg');
+    await watch(20, (n) => n.left === 2);
+    await watch(1.5);
+    await picture('nest_face');
+    await watch(20, (n) => n.left === 1);
+    await watch(1.8);
+    await picture('nest_behind');
     s = await watch(40, (n) => n.scene !== 'a1_nest');
     check(s.scene === 'a1_defend', `goes on to ${s.scene}`);
     void read;
@@ -163,6 +169,8 @@ const LEGS = {
   },
   async tithe({ page, hold, watch, check, picture }) {
     await picture('tithe_evening');
+    await watch(3, (n) => n.left === 2);
+    for (const name of ['villager', 'halvard']) { await watch(8, (n) => n.speaker === name); await watch(0.8); await picture(`tithe_${name}`); }
     let s = await watch(90, (n) => n.step === 3, () => page.keyboard.press('KeyE'));
     check(s.step === 3, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
     s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
@@ -311,10 +319,13 @@ const LEGS = {
     await hold();
     await watch(3);
     await picture('horn_deck');
+    for (const name of ['halvard', 'kael']) { await watch(12, (n) => n.speaker === name); await watch(1); await picture(`horn_${name}`); }
     s = await watch(60, (n) => n.step > 3);
     check(s.step === 4, 'hears Halvard out');
     await hold();
     await watch(1.6);
+    await picture('horn_blown');
+    await watch(2.2);
     await picture('horn_roar');
     s = await watch(10, (n) => n.phase === 'over');
     check(s.phase === 'over', 'the story so far ends');
@@ -394,7 +405,7 @@ async function play(leg) {
   }, n);
   const picture = async (name) => {
     await pace(0, 1);
-    await page.setViewportSize({ width: 960, height: 540 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });

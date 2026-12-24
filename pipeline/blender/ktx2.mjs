@@ -6,6 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { encodeToKTX2 } from 'ktx2-encoder';
 import sharp from 'sharp';
 
@@ -34,7 +35,14 @@ export async function toKtx2(image, { colour = false, largest = 4096 } = {}) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** The same on a thread of its own, so that several can run at once. */
+export const toKtx2Aside = (image, options) => new Promise((done, fail) => {
+  const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { image, options } });
+  worker.once('message', done).once('error', fail).once('exit', (code) => code && fail(new Error(`texture encoder ended with ${code}`)));
+});
+
+if (!isMainThread && workerData?.image) parentPort.postMessage(await toKtx2(Buffer.from(workerData.image), workerData.options));
+else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const colour = args[0] === '--colour' && !!args.shift();
   const [input, output] = args;

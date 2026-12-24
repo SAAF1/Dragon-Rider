@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, fog, max, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, uniform, vec4 } from 'three/tsl';
+import { cameraPosition, dot, float, fog, max, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
+import { shared } from '../light/shared';
 import { LIGHT, SkyLight } from '../light/surroundings';
 import { strike } from '../light/fires';
 import type { CloudField } from './clouds';
@@ -33,8 +34,8 @@ export class Atmosphere {
   /** The light that everything stands in. */
   readonly light = LIGHT;
   mood: Mood = MOODS.arches_golden;
-  private readonly cover = uniform(0.5);
-  private readonly time = uniform(0);
+  private readonly cover = shared(0.5);
+  private readonly time = shared(0);
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly dome: THREE.Mesh;
   private readonly sea = makeSea({ light: this.light, cover: this.cover, time: this.time });

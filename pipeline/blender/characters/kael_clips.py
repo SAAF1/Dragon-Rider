@@ -185,6 +185,15 @@ def kneel():
     return curve([(0, start), (0.22, step), (0.40, plant), (0.66, slid), (0.92, {**down, "pos": (0.015, 0.065, -0.435), "spine": (15, 0, 4)}), (1.25, down)], False, 1.25, lag={"handL": 0.05, "head": 0.03})
 
 
+def kneel_offer():
+    """From where kneel ends: the right hand comes round and holds out something small on the open palm, low and well ahead."""
+    down = kneel()(9)
+    out = {"hip": (15, 0, 8), "spine": (17, 0, 12), "head": (20, 0, -10), "pos": (0.015, 0.03, -0.425), "shrugR": (2, 14), "handR": (-0.02, 0.44, -0.23), "elbowR": (0.5, -0.5, -1.0), "aimR": (1,),
+           "pointR": (-0.1, 0.96, 0.12), "palmR": (-0.25, 0.10, 0.96), "gripR": (0.18,)}
+    turn = {"hip": (12, 0, 3), "spine": (15, 0, 6), "handR": (0.12, 0.28, -0.36), "elbowR": (0.7, -0.8, -0.6), "aimR": (0.6,), "pointR": (0.0, 0.8, -0.5), "palmR": (-0.7, 0.1, 0.6), "gripR": (0.3,)}
+    return curve([(0, down), (0.32, turn), (0.75, {**out, "handR": (-0.02, 0.45, -0.22)}), (1.0, out)], False, 1.0, lag={"head": -0.05})
+
+
 def hook_throw():
     ready = {**GUARD, "hip": (3, 0, -20), "handR": (0.12, 0.24, -0.26), "aimR": (0.6,)}
     wind = {"pos": (-0.05, -0.12, -0.11), "hip": (-3, -3, -44), "spine": (-12, -8, -34), "head": (-14, 0, -4), "handR": (0.28, -0.14, 0.16), "elbowR": (0.8, -0.6, -0.4), "pointR": (0.35, -0.55, 0.75), "palmR": (-0.4, 0.7, 0.6), "aimR": (0.7,),
@@ -231,10 +240,11 @@ CLIPS = {
     "stagger": (1.2, False, stagger(), {}),
     "reach": (1.7, False, reach(), {"at": 0.84}),
     "kneel": (1.25, False, kneel(), {}),
+    "kneel_offer": (1.0, False, kneel_offer(), {}),
     "hook_throw": (1.35, False, hook_throw(), {"at": 0.62}),
     "ride": (2.4, True, ride(), {}),
     "ride_lean_left": (2.4, True, lean(1), {}),
     "ride_lean_right": (2.4, True, lean(-1), {}),
     "ride_crouch": (2.4, True, ride({"hip": (32, 0, 0), "spine": (32, 0, 0), "head": (16, 0, 0), "pos": (0, -0.05, SEAT + 0.05), **both(elbow=(1.0, -0.2, -0.2))}, 0.6), {}),
 }
-GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "hook_throw")
+GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "kneel_offer", "hook_throw")

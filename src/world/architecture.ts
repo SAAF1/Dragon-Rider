@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { shared } from '../light/shared';
 import {
   attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
-  positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec3, type vec4,
+  positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3, type vec4,
 } from 'three/tsl';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
@@ -22,9 +23,9 @@ const GLOW_BELOW = 0.984;
 const BRASS = [0.664, 0.713] as const;
 
 /** Shared by every moving part of the kits. */
-export const windTime = uniform(0);
+export const windTime = shared(0);
 /** Firelight that the lit Wind-Beacon throws on nearby stone. Strength 0 is dormant. */
-export const beaconFire = { at: uniform(new THREE.Vector3()), strength: uniform(0) };
+export const beaconFire = { at: shared(new THREE.Vector3()), strength: shared(0) };
 
 export interface Kit {
   name: KitName;

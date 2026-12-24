@@ -50,6 +50,10 @@ class Shape {
     });
   }
 
+  triangle(a: number, b: number, c: number): void {
+    this.index.push(a, b, c);
+  }
+
   /** A quad from four corners: two at the foot, two at the top. */
   face(a: number, b: number, c: number, d: number): void {
     this.index.push(a, b, c, c, b, d);
@@ -285,7 +289,7 @@ export function shrubShape(seed: number, upright: boolean): THREE.BufferGeometry
   const random = rng(seed), shape = new Shape();
   const clumps = Array.from({ length: 5 }, (_, k) => {
     const a = k * 2.39996 + random(), away = k ? (upright ? 0.2 : 0.36) * (0.7 + random() * 0.6) : 0;
-    return { x: Math.cos(a) * away, z: Math.sin(a) * away, tall: (upright ? 0.95 : 0.62) * (k ? 0.5 + random() * 0.5 : 1), wide: (upright ? 0.2 : 0.3) * (0.8 + random() * 0.4) };
+    return { x: Math.cos(a) * away, z: Math.sin(a) * away, tall: (upright ? 0.95 : 0.62) * (k ? 0.5 + random() * 0.5 : 1), wide: (upright ? 0.24 : 0.3) * (0.8 + random() * 0.4) };
   });
   for (const { x, z, tall, wide } of clumps) {
     const foot = v(x * 0.45, 0, z * 0.45), top = v(x * 1.15, tall * 0.72, z * 1.15), axis = top.clone().sub(foot);
@@ -295,13 +299,69 @@ export function shrubShape(seed: number, upright: boolean): THREE.BufferGeometry
     };
     // Sprays climb the stem, spreading below and gathering to a tip.
     for (let c = 0; c < 9; c++) {
-      const h = (c + random() * 0.6) / 9, a = c * 2.39996 + random();
+      const h = ((c + random() * 0.6) / 9) ** 1.2, a = c * 2.39996 + random();
       const out = v(Math.cos(a), 0.25 + h * 1.5, Math.sin(a)).normalize();
-      hang(shape, upright ? (c % 3 ? 'birch' : 'shrub_a') : c % 2 ? 'shrub_a' : 'shrub_b', foot.clone().addScaledVector(axis, 0.12 + h * 0.8), out, wide * (1.5 - h * 0.45) * (0.8 + random() * 0.45), random, lit);
+      hang(shape, upright ? (c % 3 ? 'birch' : 'shrub_a') : c % 2 ? 'shrub_a' : 'shrub_b', foot.clone().addScaledVector(axis, 0.02 + h * 0.88), out, wide * (1.5 - h * 0.45) * (0.8 + random() * 0.45), random, lit);
     }
-    shape.branch('bark', [foot, foot.clone().addScaledVector(axis, 0.5), top], [0.014, 0.01, 0.004], 3, random, () => 0.4);
+    shape.branch('bark', [foot, foot.clone().addScaledVector(axis, 0.5), top], [0.011, 0.008, 0.003], 3, random, () => 0.3);
   }
   return shape.build(1);
+}
+
+/** Creepers hanging one unit down from a ledge: a few strands of different length, leafy all the way, swinging clear of each other. */
+export function vineShape(seed: number): THREE.BufferGeometry {
+  const random = rng(seed), shape = new Shape();
+  for (let k = 0; k < 5; k++) {
+    const x = (k - 2) * 0.05 + (random() - 0.5) * 0.04, long = k === 2 ? 1 : 0.35 + random() * 0.6, phase = random() * 6;
+    const path = Array.from({ length: 6 }, (_, i) => {
+      const t = i / 5;
+      return v(x + Math.sin(t * 5 + phase) * 0.012, 1 - t * long, Math.sin(t * 3.4 + phase * 2) * 0.012 + 0.01 * Math.sin(t * Math.PI));
+    });
+    const lit = (p: V3, t: number): [V3, number, number] => [v(p.x * 3, 0.45, 0.8).normalize(), (1 - p.y) * 0.05 + t * 0.004, 0.45 + 0.5 * random()];
+    // The stem, from a bit of clover's green so that it needs no picture of its own.
+    shape.strip('bark', path, v(1, 0, 0), 0.0014, 0.5, (p) => [v(0, 0.3, 1), (1 - p.y) * 0.05, 0.5], WOOD);
+    const count = Math.round(38 * long);
+    for (let c = 0; c < count; c++) {
+      const t = (c + random() * 0.7) / count, i = Math.min(4, Math.floor(t * 5)), at = path[i]!.clone().lerp(path[i + 1]!, t * 5 - i);
+      const a = c * 2.39996 + phase, out = v(Math.cos(a) * 0.75, -0.75 - random() * 0.6, Math.abs(Math.sin(a)) * 0.75).normalize();
+      hang(shape, c % 2 ? 'birch' : 'shrub_b', at, out, (0.064 - t * 0.026) * (0.75 + random() * 0.5), random, lit);
+    }
+  }
+  return shape.build();
+}
+
+/** Bare roots that have grown out over an edge, one unit down at the longest. */
+export function rootShape(seed: number): THREE.BufferGeometry {
+  const random = rng(seed), shape = new Shape();
+  for (let k = 0; k < 6; k++) {
+    const long = k ? 0.35 + random() * 0.55 : 1, x = (k - 2.5) * 0.09 + (random() - 0.5) * 0.06, side = (random() - 0.5) * 0.5;
+    const path = [v(x * 0.7, 1.02, -0.25), v(x * 0.9, 1.01, -0.05), ...[0.2, 0.5, 0.8, 1].map((t) => v(x + side * t * long * 0.5 + (random() - 0.5) * 0.05, 1 - t * long, 0.05 + (random() - 0.4) * 0.09))];
+    const thick = 0.014 + random() * 0.012;
+    shape.branch('bark', path, path.map((_, i) => thick * (1 - (i / path.length) * 0.85)), 4, random, (p) => 0.35 + p.y * 0.4);
+  }
+  return shape.build();
+}
+
+/** What a dragon left at its nest: four long scratches side by side, and bits of old shell. One unit across, lying flat. */
+export function relicShape(seed: number): THREE.BufferGeometry {
+  const random = rng(seed), shape = new Shape();
+  for (let k = 0; k < 4; k++) {
+    const x = -0.3 + k * 0.1, long = 0.62 + (k === 1 || k === 2 ? 0.2 : 0) + random() * 0.08;
+    const path = [0, 0.25, 0.5, 0.75, 1].map((t) => v(x + Math.sin(t * 1.6) * 0.09, 0, -0.42 + t * long));
+    // Deepest in the middle, running out to nothing: a dark groove with a pale scraped lip
+    shape.branch('bark', path, [0.001, 0.013, 0.016, 0.011, 0.001], 4, random, () => 0.12);
+    shape.branch('pale', path.map((p) => p.clone().add(v(0.021, -0.004, 0))), [0.001, 0.009, 0.01, 0.007, 0.001], 4, random, () => 0.7);
+  }
+  for (let k = 0; k < 6; k++) {
+    const at = v(0.2 + random() * 0.28, 0, (random() - 0.5) * 0.8), size = 0.035 + random() * 0.05, turn = random() * 6.28, up = v((random() - 0.5) * 0.8, 1, (random() - 0.5) * 0.8).normalize();
+    const [x, y] = SPRIG.pale, middle = shape.corner(at.clone().add(v(0, size * 0.55, 0)), up, x + 200, y + 200, [0, 0.95, WOOD, 0.5]);
+    const rim = Array.from({ length: 5 }, (_, i) => {
+      const a = turn + i * 0.95, r = size * (0.7 + random() * 0.5);
+      return shape.corner(at.clone().add(v(Math.cos(a) * r, size * (random() * 0.2), Math.sin(a) * r)), up, x + 200 + Math.cos(a) * 60, y + 200 + Math.sin(a) * 60, [0, 0.5, WOOD, 0.5]);
+    });
+    for (let i = 0; i < 4; i++) shape.triangle(middle, rim[i]!, rim[i + 1]!);
+  }
+  return shape.build();
 }
 
 /** A flat patch of fallen leaves, one unit across. */

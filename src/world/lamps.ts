@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cameraViewMatrix, clamp, dot, float, If, instancedBufferAttribute, int, length, Loop, max, normalize, normalWorld, positionWorld, sin, smoothstep, sqrt, uniform, uniformArray, uv, vec3, vec4 } from 'three/tsl';
+import { shared } from '../light/shared';
+import { cameraPosition, cameraViewMatrix, clamp, dot, float, If, instancedBufferAttribute, int, length, Loop, max, normalize, normalWorld, positionWorld, sin, smoothstep, sqrt, uniformArray, uv, vec3, vec4 } from 'three/tsl';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 
@@ -37,10 +38,10 @@ class Lamps {
   private readonly all: Lamp[] = [];
   private readonly places = Array.from({ length: NEAR }, () => new THREE.Vector4());
   private readonly near = uniformArray(this.places);
-  private readonly count = uniform(0);
+  private readonly count = shared(0);
   /** How far from the eye the real lights end. Up to there the painted pools fade out. */
-  private readonly edge = uniform(FURTHEST);
-  private readonly tint = uniform(FLAME.clone());
+  private readonly edge = shared(FURTHEST);
+  private readonly tint = shared(FLAME.clone());
 
   add(lamps: readonly Lamp[]): void {
     this.all.push(...lamps);

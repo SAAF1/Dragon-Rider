@@ -13,6 +13,8 @@ import { preview } from 'vite';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: { leg: { type: 'string' } } });
 const copy = JSON.parse(readFileSync(new URL('../content/copy.json', import.meta.url), 'utf8'));
+/** Back to the title screen from the pause. */
+const leave = (page) => page.evaluate((text) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent === text).click(), copy.ui.pause.quit);
 const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
@@ -35,7 +37,7 @@ const LEGS = {
     await page.waitForTimeout(1500);
     s = await hear();
     check(s.voices === 0 && s.music === 'calm_flight', `pause: ${JSON.stringify(s)}`);
-    await page.locator('dialog button').nth(1).evaluate((b) => b.click());
+    await leave(page);
     await page.waitForSelector('main.title');
     s = await until((r) => r.music === 'title');
     check(s.music === 'title', `back to the title: ${JSON.stringify(s)}`);
