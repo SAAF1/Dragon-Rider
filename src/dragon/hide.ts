@@ -20,15 +20,16 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   const open = data.r.toVar() as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   material.userData.hero = true;
+  material.userData.board = 1.8; // charcoal takes nearly twice the light of cloth to read as well
   const wet = max(AIR.soaked(normalWorldGeometry.y as Float, open), AIR.drenched(positionWorld as Vec3)).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
   // Charcoal with a breath of indigo. The crowns are only a little paler: in bare sun anything more turns to silver
-  material.colorNode = mix(vec3(grey).mul(vec3(0.96, 0.99, 1.07)), horn, 0.45).mul(mix(float(0.5), float(1.2), worn)).mul(wet.mul(0.35).oneMinus());
+  material.colorNode = mix(vec3(grey).mul(vec3(0.96, 0.99, 1.07)), horn, 0.45).mul(mix(float(0.66), float(1.22), worn)).mul(wet.mul(0.35).oneMinus());
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
   material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.86), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
   // Little of the sky finds its way down between the scales
-  material.aoNode = mix(float(0.1), float(1), smoothstep(0.15, 0.9, open));
+  material.aoNode = mix(float(0.32), float(1), smoothstep(0.1, 0.75, open));
   // Horn has a smooth face of its own over the grain, and rain lies on it as a film
   material.clearcoatNode = worn.mul(0.22).add(wet.mul(0.5));
   material.clearcoatRoughnessNode = mix(float(0.42), float(0.13), wet);
@@ -86,7 +87,10 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
-  const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
+  const all = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
+  // Most of it goes on the way it came, so a wing before a bright cloud glows, and before a dark cliff it does not. Thin skin lets a third of the red pass
+  const ahead = LIGHT.mirror(positionWorld, toCamera.negate() as Vec3, float(0.5)).mul(2);
+  const soft = all.add(ahead);
   // Lightning runs along the veins, out from the shoulder, in pulses that never repeat
   const charge = uniform(0).onRenderUpdate(() => storm.value), beatOf = uniform(0).onRenderUpdate(() => air.time);
   const run = mx_noise_float(vec3(positionGeometry.x.abs().mul(0.75).sub(beatOf.mul(3.1)), positionGeometry.z.mul(0.9), beatOf.mul(0.9))).mul(0.5).add(0.5);

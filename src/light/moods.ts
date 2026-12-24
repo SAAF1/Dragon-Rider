@@ -46,6 +46,8 @@ export const STORY_MOODS = {
   hum: { ...MOODS.golden_clouds, height: 16, veil: 0.1, mist: 0.00012, key: 0.05 },
   /** Afternoon under the sea arch. */
   nest: { ...MOODS.arches_golden, height: 13, veil: 0.2, mist: 0.0003, key: -0.15 },
+  /** The same place while the sun sinks towards a bank of cloud. */
+  gathering: { ...MOODS.arches_golden, height: 8, haze: 4.5, cover: 0.65, low: 0.8, veil: 0.36, storm: 0.16, mist: 0.0007, key: -0.4 },
   /** Dusk, with mist creeping in from the sea. */
   ambush: { height: 4, haze: 4, cover: 0.85, low: 0.85, veil: 0.55, storm: 0.35, mist: 0.0012, swell: 0.85, key: -0.8 },
   /** Before the hatching: a storm sulks outside the falls. */

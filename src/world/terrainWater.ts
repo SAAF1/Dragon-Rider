@@ -246,15 +246,17 @@ function sheetMaterial(known: Courses, torn: THREE.Texture, time: THREE.UniformN
     const at = known.read(row, life.y), x = life.x.mul(2).sub(1).toVar(), back = life.z.oneMinus();
     // The outer water has shed more to the wind than the heart of the fall
     const centre = at.centre.add(blown(at.centre, at.out, at.age.mul(at.age).mul(back.mul(0.016).add(0.007)).min(1.6) as Float)).toVar();
-    const view = normalize(centre.sub(cameraPosition)).toVar(), right = normalize(cross(at.down, view)).toVar();
-    const aside = vec3(at.out.z.negate(), 0, at.out.x);
+    const view = normalize(centre.sub(cameraPosition)).toVar(), aside = vec3(at.out.z.negate(), 0, at.out.x).toVar();
+    // Its width lies level and square to the eye, but along the edge of the rock at the lip, and for an eye right above or below it
+    const turned = vec3(view.z.negate(), 0, view.x).toVar(), sure = length(turned).toVar(), edge = aside.mul(dot(turned, aside).lessThan(0).select(-1, 1));
+    const right = normalize(mix(edge, turned.div(max(sure, 1e-4)), smoothstep(0.1, 0.5, sure).mul(smoothstep(0, 1.8, at.age)))).toVar();
     const half = length(vec2(dot(right, aside).mul(at.half), dot(right, at.out).mul(at.half.mul(0.45)))).mul(back.mul(0.55).add(1)).toVar();
     water.assign(vec4(x, at.run, at.speed, at.much));
     look.assign(vec4(x.mul(half).add(dot(right, at.out).mul(at.half)).add(row.mul(13.7)), at.half, at.age, life.z));
     across.assign(right);
     fall.assign(at.down);
     light.assign(lightOn(centre as Vec3, at.out));
-    return centre.add(right.mul(x).mul(half)).sub(view.mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3));
+    return centre.add(right.mul(x).mul(half)).sub(view.mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3).mul(smoothstep(0, 1.2, at.age)));
   })();
 
   const x = water.x, run = water.y, speed = water.z, much = water.w, half = look.y, age = look.z, front = look.w;

@@ -104,7 +104,7 @@ export class Arcs {
         eyeWay.subVectors(eye, joints[k]!);
         // Never thinner than can be drawn, and never a broad band when it falls close by
         const away = eyeWay.length();
-        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(Math.min(arc.width, away * 0.009), away * 0.0011) * GLOW);
+        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(Math.min(arc.width, away * 0.009), away * 0.0011) * GLOW * (0.06 + 0.94 * Math.min(1, (count - 1 - k) / (count * 0.3)))); // it runs out into a point
       }
       for (let k = 0; k < count - 1 && n < PIECES; k++, n++) {
         for (const [c, end, s] of CORNERS) {

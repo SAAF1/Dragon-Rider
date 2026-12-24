@@ -111,9 +111,10 @@ export class Picture {
     renderer.setRenderTarget(this.scene);
     renderer.setRenderObjectFunction(this.airborne);
     const { shadowsMove } = this.atmosphere;
-    this.atmosphere.shadowsMove = renderer.autoClear = renderer.opaque = false;
+    // Nothing has moved since the first pass
+    this.atmosphere.shadowsMove = renderer.autoClear = renderer.opaque = scene.matrixWorldAutoUpdate = false;
     renderer.render(scene, camera);
-    renderer.autoClear = renderer.opaque = true;
+    renderer.autoClear = renderer.opaque = scene.matrixWorldAutoUpdate = true;
     this.atmosphere.shadowsMove = shadowsMove;
     renderer.setRenderObjectFunction(null);
     renderer.setRenderTarget(null);

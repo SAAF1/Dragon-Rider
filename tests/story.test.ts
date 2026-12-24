@@ -310,4 +310,22 @@ describe('lynx fight', () => {
     expect(knocked).toBe(1);
     expect(fight.jostles).toBe(0);
   });
+  it('in the story, one comes to learn on, the others follow once it is gone, and all stay on the open side', () => {
+    const fight = new LynxFight(EGG, [{ x: 0, z: 6.8 }, { x: -5, z: 6.4 }, { x: 5, z: 6 }], {}, dice(21), { dens: LAIRS, arc: 1.15, brink: 7, patient: true });
+    const run = (seconds: number, each?: () => void) => { for (let t = 0; t < seconds; t += 1 / 60) { fight.update(1 / 60, { x: 0, z: 30 }); each?.(); } };
+    run(20);
+    expect(fight.pack.map((l) => l.mood)).toEqual(['watch', 'watch', 'watch']);
+    fight.begin();
+    const [first, second, third] = fight.pack as unknown as [Flat & { mood: string; lair: Flat }, { mood: string }, { mood: string }];
+    run(12, () => {
+      expect([second.mood, third.mood]).toEqual(['watch', 'watch']);
+      expect(first.z).toBeLessThan(7.01);
+      if (first.mood === 'circle') expect(first.z).toBeGreaterThan(-1.6);
+    });
+    expect(fight.jostles).toBeGreaterThan(0);
+    for (let i = 0; i < 2; i++) { run(FIGHT.stagger + 0.1); fight.strike({ x: first.x, z: first.z - 0.5 }, 0); }
+    expect(first.mood).toBe('flee');
+    expect(LAIRS).toContain(first.lair);
+    expect([second.mood, third.mood]).toEqual(['circle', 'circle']);
+  });
 });
