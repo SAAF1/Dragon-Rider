@@ -62,8 +62,8 @@ def outline():
     half = 0.5 * (m[:, cx:cx + 390] + m[:, cx:cx - 390:-1])
     v = np.arange(m.shape[0])[:, None] + 330
     u = np.arange(390)[None]
-    half = np.where((v > 811) | ((v > 770) & (u < 26)), 0, half)
-    half = np.maximum(half, (v >= 700) & (v < 820) & (u < 26 - np.maximum(v - 770, 0) * 0.42))
+    half = np.where((v > 811) | ((v > 790) & (u < 27)), 0, half)
+    half = np.maximum(half, (v >= 700) & (v < 820) & (u < 27.5 - np.maximum(v - 792, 0) * 0.85))
     big = np.kron(half, np.ones((3, 3)))
     full = np.hstack([big[:, ::-1], big])
     full = gaussian_filter(full, 5.0)
@@ -250,7 +250,7 @@ def assemble(detail=1.0, extras=1.0):
     v = np.linspace(752, 1026, max(6, int(20 * extras)))
     tail = np.column_stack([0 * v, v, np.interp(v, [752, 800, 840, 1026], [-6, -2, -2, -13])])
     pv, pf, a = tube(tail, np.interp(v, [752, 800, 850, 1026], [16, 12.5, 7.5, 1.6]), np.interp(v, [752, 800, 850, 1026], [14, 10.5, 6.5, 1.5]), 0 * v, around)
-    ribbon = catmull([[13, 765, -8], [20, 812, -9], [32, 855, -20], [45, 895, -32], [55, 930, -44], [60, 965, -51], [58, 1000, -50],
+    ribbon = catmull([[14, 752, -9], [20, 806, -9], [32, 855, -20], [45, 895, -32], [55, 930, -44], [60, 965, -51], [58, 1000, -50],
                       [52, 1035, -44], [50, 1062, -46], [55, 1085, -52]], max(2, int(3 * extras)))
     r = np.linspace(0, 1, len(ribbon))
     wide = np.interp(r, [0, 0.2, 0.45, 0.62, 0.78, 0.86, 1], [7, 5.0, 6, 10.5, 10, 6.5, 0.8])
@@ -267,23 +267,20 @@ def assemble(detail=1.0, extras=1.0):
             uv = np.where((arc[h].imag.sum(1) < 0)[:, None, None], tex(q[h][..., 0], q[h][..., 1], True), tex(q[h][..., 0], q[h][..., 1], False))
             parts.add(world, h, uv)
 
-    # Dorsal fin: traced in the side view, painted in the empty corner beside the head.
-    prof = catmull([[728, 17], [752, 24], [772, 36], [787, 47], [796, 48], [797, 38], [803, 24], [816, 8]], max(2, int(4 * extras)))
-    base = np.column_stack([np.linspace(816, 728, 5), np.full(5, 2.0)])
-    ring = np.vstack([prof, base[1:-1]])
-    inner = [np.array([v0, z0]) for v0, z0 in ((775, 14), (790, 14), (787, 27), (770, 24), (792, 38), (752, 14), (802, 13))]
-    pts = np.vstack([ring, inner])
-    loop = [(i, (i + 1) % len(ring)) for i in range(len(ring))]
-    out = delaunay_2d_cdt([tuple(q) for q in pts], loop, [], 1, 1e-6)
-    d, g = np.array([tuple(q) for q in out[0]]), np.array(out[2])
-    is_rim = cKDTree(prof).query(d)[0] < 1e-3
+    # Dorsal fin: a swept airfoil between its leading and trailing edge, painted in the empty corner beside the head.
+    rows, cols = max(4, int(9 * extras)), max(3, int(6 * extras))
+    lead = catmull([[-2, 722], [14, 738], [24, 755], [36, 773], [44, 785], [48.5, 794]], 6)
+    trail = catmull([[-2, 822], [8, 815], [18, 806], [28, 800], [38, 798], [44, 798], [48.5, 795]], 6)
+    z = np.repeat(np.linspace(-2, 48.5, rows), cols)
+    c = np.tile(np.linspace(0, 1, cols), rows)
+    q = np.interp(z, lead[:, 0], lead[:, 1]) * (1 - c) + np.interp(z, trail[:, 0], trail[:, 1]) * c
+    # The base flares into the back like a fillet.
+    x = np.sin(np.pi * c) ** 0.8 * (2.4 * (1 - np.clip(z, 0, 60) / 60) + 5.0 * np.exp(-np.maximum(z, 0) / 5.0))
+    g = np.array([t for i in range(rows - 1) for k in range(cols - 1) for a in [i * cols + k] for t in ([a, a + 1, a + cols + 1], [a, a + cols + 1, a + cols])])
     for sign in (1, -1):
-        x = np.where(is_rim, 0, 2.2 * np.clip((52 - d[:, 1]) / 40, 0.2, 1)) * sign
-        world = np.column_stack([x * M, (d[:, 0] - V0) * M, d[:, 1] * M])
-        a, b, c = d[g[:, 0]], d[g[:, 1]], d[g[:, 2]]
-        turn = (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]
-        h = np.where(((turn < 0) if sign > 0 else (turn > 0))[:, None], g[:, ::-1], g)
-        parts.add(world, h, tex(220 + (d[:, 0] - 728), 350 + (50 - d[:, 1]), False)[h])
+        world = np.column_stack([(x + 0.05) * sign * M, (q - V0) * M, z * M])
+        h = g if sign > 0 else g[:, ::-1]
+        parts.add(world, h, tex(220 + (q - 728), 350 + (50 - z), False)[h])
 
     # Eyes: glossy domes with their own painted patch.
     n_ring, n_seg = max(3, int(5 * extras)), max(6, int(16 * extras))
@@ -408,22 +405,28 @@ def textures(edge):
             c = c + iris * (wash * 0.10)[:, None]
             spots = smooth(0.62, 0.95, grain(q, 5.5, 2, 40)) * smooth(20, 60, e)
             c = mix(c, hex_rgb("#9fc7c4"), spots * 0.20)
-            c = np.maximum(mix(c.mean(1, keepdims=True), c, 1.35), 0) * 0.72
+            c = np.maximum(mix(c.mean(1, keepdims=True), c, 1.45), 0) * mix(0.50, 0.80, np.clip(np.exp(-e / 40) * smooth(80, 180, a), 0, 1))[:, None]
         else:
             c = mix(c * 1.5, hex_rgb("#d8cdb9") * (0.95 + 0.1 * wash)[:, None], 0.45 * smooth(12, 60, e))
             c = mix(c, hex_rgb("#41606d"), 0.8 * smooth(765, 815, b) * (a < 24))
+        # Painted creases between the limbs would show as gaps, so the tail root gets plain, blended skin.
+        root = smooth(722, 752, b) * (1 - smooth(40, 58, a)) * (b < 840)
+        c = mix(c, (hex_rgb("#2f4b5a") if not under else mix(hex_rgb("#8f8f88"), hex_rgb("#41606d"), smooth(750, 812, b))) * (1 + 0.12 * blotch)[:, None], root * 0.85)
         c = np.clip(c, 0.004, 0.86)
         membrane = np.maximum(np.exp(-e / 15) * smooth(60, 170, a), 1 - smooth(398, 420, b))
         membrane = np.maximum(membrane, np.exp(-e / 9) * (b > 745) * (a > 25))
         c = mix(c, hex_rgb("#8fc3d2"), np.clip(membrane, 0, 1) * 0.35)
         colour[side] = c
-        hgt = 0.35 * rays * (0.35 + trailing) + 0.08 * speck + 0.45 * blotch * smooth(5, 30, e) + 0.12 * grain(q, 3.2, 2, 11)
+        lobe = 1 - smooth(398, 422, b)
+        veins = paint.streaks(noise, q, np.tile([0.12, 1.0, 0.0], (len(a), 1)), 1.8, 40, 16, 5) * lobe
+        colour[side] *= (1 + 0.22 * veins)[:, None]
+        hgt = 0.5 * veins + 0.35 * rays * (0.35 + trailing) + 0.08 * speck + 0.45 * blotch * smooth(5, 30, e) + 0.12 * grain(q, 3.2, 2, 11)
         see = 1 - 0.50 * np.exp(-e / 17) * smooth(110, 230, a) * smooth(560, 640, b + a * 0.05)
         see = np.minimum(see, 1 - 0.30 * np.exp(-e / 10) * smooth(100, 200, a))
         see = np.minimum(see, mix(0.62, 1.0, smooth(392, 424, b)))
         see = np.where((a > 26) & (b > 745) & ~strip, np.minimum(see, 0.62 + 0.38 * smooth(4, 34, e)), see)
         see = np.where(strip & (a > 13), mix(1.0, 0.6, smooth(860, 940, b)), see)
-        r = 0.47 + 0.10 * blotch + 0.06 * speck + (0.10 if under else 0.0)
+        r = 0.56 + 0.10 * blotch + 0.06 * speck + (0.10 if under else 0.0)
         g = np.zeros(len(a))
         for line, width, power in lines:
             pts = np.array(line) - [spine, 0]
@@ -474,7 +477,7 @@ def textures(edge):
     n = unit(np.dstack([-gx * 0.34, gy * 0.34, np.ones_like(gx)]))
     cavity = np.clip(1 + (height - gaussian_filter(height, 7)) * 0.35, 0.55, 1.05)
     orm = np.dstack([np.clip(cavity, 0, 1), np.clip(rough, 0.05, 1), np.zeros_like(rough)])
-    light = glow[..., None] * mix(hex_rgb("#1fc9b4"), hex_rgb("#7dfdea"), smooth(0.45, 1.0, glow))
+    light = glow[..., None] * mix(hex_rgb("#1fc9b4"), hex_rgb("#55f7e2"), smooth(0.45, 1.0, glow))
     colour = mix(colour, hex_rgb("#4fd8cc"), np.clip(glow, 0, 1) * 0.6)
     return build.write_maps("glimmer_ray", np.clip(colour * cavity[..., None], 0, 1), n * 0.5 + 0.5, orm, np.clip(alpha, 0, 1), light)
 

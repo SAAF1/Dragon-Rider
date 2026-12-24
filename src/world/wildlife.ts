@@ -3,6 +3,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   Fn, abs, attribute, clamp, cos, mat3, normalLocal, normalize, positionGeometry, pow, sign, sin, texture, vec3,
 } from 'three/tsl';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAsset, pickLod } from './assets';
 import type { WorldPart } from './index';
 import { rng } from './noise';
@@ -193,6 +194,68 @@ export function fishPose(i: number, time: number): Pose | null {
   const at = (s: number) => new THREE.Vector3(x + (nx - x) * pace * s, height(s), z + (nz - z) * pace * s);
   const roll = (random() - 0.5) * 1.1 * Math.sin((started / flight) * Math.PI);
   return { matrix: facing(at(started), at(started + 0.03), roll, size), swing: time * 21 + i, sway: (random() - 0.5) * 2 };
+}
+
+export interface ClipNames {
+  crag_lynx: 'idle' | 'stalk' | 'run' | 'pounce' | 'hit';
+  crag_ram: 'idle' | 'walk' | 'leap';
+}
+
+/** One rigged animal. Not placed in the world yet: Milestone 3 decides where they go and what they do. */
+export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE.Group {
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly clips: THREE.AnimationClip[];
+  private readonly levels: THREE.Object3D[];
+  private current = '';
+
+  constructor(gltf: GLTF, readonly kind: K, private readonly switchAt: readonly number[] = [14, 45]) {
+    super();
+    const body = clone(gltf.scene);
+    this.add(body);
+    this.clips = gltf.animations;
+    this.mixer = new THREE.AnimationMixer(body);
+    this.levels = [0, ...switchAt].map((_, level) => {
+      const node = body.getObjectByName(`${kind}_LOD${level}`);
+      if (!node) throw new Error(`${kind}_LOD${level} is missing`);
+      node.visible = level === 0;
+      node.traverse((child) => {
+        child.castShadow = child.receiveShadow = true;
+      });
+      return node;
+    });
+  }
+
+  duration(clip: ClipNames[K]): number {
+    return this.find(clip).duration;
+  }
+
+  /** Strike the pose of a clip at a time in seconds. Looping clips wrap; the rest hold their last frame. */
+  pose(clip: ClipNames[K], time: number, loop = true): void {
+    if (clip !== this.current) {
+      this.mixer.stopAllAction();
+      this.mixer.clipAction(this.find(clip)).reset().play();
+      this.current = clip;
+    }
+    const length = this.duration(clip);
+    this.mixer.setTime(loop ? ((time % length) + length) % length : Math.min(Math.max(time, 0), length - 1e-4));
+  }
+
+  chooseLevel(camera: THREE.Camera): void {
+    const chosen = pickLod(this.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position), this.switchAt);
+    this.levels.forEach((node, level) => {
+      node.visible = level === chosen;
+    });
+  }
+
+  private find(name: string): THREE.AnimationClip {
+    const clip = this.clips.find((c) => c.name === name);
+    if (!clip) throw new Error(`${this.kind} has no clip called ${name}`);
+    return clip;
+  }
+}
+
+export async function loadCreature<K extends keyof ClipNames>(kind: K): Promise<Creature<K>> {
+  return new Creature(await loadAsset(kind), kind);
 }
 
 export async function buildWildlife(): Promise<WorldPart> {
