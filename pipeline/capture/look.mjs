@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { checkBudget } from './budget.mjs';
+import { budgetFor, checkBudget } from './budget.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
@@ -40,7 +40,7 @@ const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Num
 mkdirSync(out, { recursive: true });
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const WEBGPU = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
-const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
+const budgets = budgetFor(JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8')), args.quality);
 const started = Date.now(), since = () => `${((Date.now() - started) / 1000).toFixed(0)} s`;
 const queue = args.light.split(',').flatMap((light) => chosen.map(([id, eye]) => ({ light, id, eye })));
 let failed = false;

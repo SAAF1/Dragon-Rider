@@ -5,9 +5,9 @@ import * as THREE from 'three/webgpu';
  * simpler; when there is room again both grow back. While the camera runs on, all this goes too slowly to see. Only a cut
  * to another view changes it at once.
  */
-const MOST = 615_000, ROOM = 520_000, LEAST = 0.3;
-/** Triangles that go when share falls from 1 to 0, roughly. */
-const WORTH = 150_000;
+const LEAST = 0.3;
+/** Triangles that go when share falls from 1 to 0, roughly, as a share of all. */
+const WORTH = 0.25;
 /** Most that share may fall and grow in a second without a cut. */
 const FALLS = 0.1, GROWS = 0.03;
 
@@ -15,6 +15,8 @@ const eye = new THREE.Vector3(Infinity, 0, 0), facing = new THREE.Quaternion();
 let fresh = 0;
 
 export const THRIFT = {
+  /** Triangles in one picture that the player's setting allows. */
+  most: 615_000,
   /** How much of their usual triangles grass and near rock may use, from LEAST to 1. */
   share: 1,
   /** Tell it what the last picture cost, how it was seen, and how many seconds it stood for. */
@@ -22,9 +24,10 @@ export const THRIFT = {
     fresh = eye.distanceTo(camera.position) > 25 || facing.angleTo(camera.quaternion) > 0.6 ? 2 : fresh - 1;
     eye.copy(camera.position);
     facing.copy(camera.quaternion);
-    if (triangles > MOST) {
-      const wanted = Math.max(LEAST, this.share - (triangles - (MOST - 25_000)) / WORTH);
+    const { most } = this;
+    if (triangles > most) {
+      const wanted = Math.max(LEAST, this.share - (triangles - most * 0.96) / (most * WORTH));
       this.share = fresh > 0 ? wanted : Math.max(wanted, this.share - FALLS * seconds);
-    } else if (triangles < ROOM) this.share = Math.min(1, this.share + GROWS * seconds);
+    } else if (triangles < most * 0.845) this.share = Math.min(1, this.share + GROWS * seconds);
   },
 };

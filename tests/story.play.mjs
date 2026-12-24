@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { budgetFor } from '../pipeline/capture/budget.mjs';
 import { follow } from './pilot.mjs';
 import { missing } from './heard.mjs';
 import { record } from './record.mjs';
@@ -19,7 +20,7 @@ const { values: args } = parseArgs({ options: { out: { type: 'string', default: 
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
-const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
+const budgets = budgetFor(JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8')), args.quality);
 const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machine
 /** Out in the air past the gap in the railing. */
 const OFF = { x: -1598.4, z: 537 };

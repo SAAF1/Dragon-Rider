@@ -378,3 +378,9 @@ Until these are written, the game leaves the words out (the sliders have icons, 
 | Key | Screen / Context | Max Length | Status |
 |---|---|---|---|
 | `ui.settings.mouse_sensitivity` | Settings, slider under "Flight": how far the view turns when the mouse moves, on foot and in flight. Until then "Flight Sensitivity" is shown, which only names half of it | 20 | `OPEN` |
+
+### A setting for strong computers (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.settings.quality_ultra` | Settings, "Visual Quality": the fourth and highest choice, above "Cinematic", for desktop gaming computers. It is chosen by itself on the first start there. Until then "Cinematic +" is shown | 24 | `OPEN` |

@@ -24,6 +24,7 @@
       "quality_performance": "Performance (M1 60 FPS)",
       "quality_balanced": "Balanced (Recommended)",
       "quality_cinematic": "Cinematic",
+      "quality_ultra": "[GEMINI_COPY: graphics setting above Cinematic, for strong gaming PCs; max 24 chars]",
       "invert_pitch": "Invert Flight Pitch",
       "close": "Close",
       "heading_graphics": "Graphics",

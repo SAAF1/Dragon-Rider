@@ -23,6 +23,7 @@ const DECK = 3000, DECK_TALL = 1150;
 /** How many steps each ray may take, and how many times fewer pixels than the screen has the clouds get along each side. */
 export const CLOUD_DETAIL: Record<Quality, { steps: number; high: number; shrink: number }> = {
   performance: { steps: 52, high: 9, shrink: 3 }, balanced: { steps: 72, high: 14, shrink: 2 }, cinematic: { steps: 110, high: 24, shrink: 2 },
+  ultra: { steps: 190, high: 40, shrink: 2 },
 };
 
 type Float = THREE.Node<'float'>;

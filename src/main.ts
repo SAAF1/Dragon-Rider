@@ -3,11 +3,12 @@ import './ui/style.css';
 import { audio } from './audio';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
-import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
+import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { setGrass } from './world/terrainGrass';
+import { FINE } from './world/assets';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
   THREE.DefaultLoadingManager.onProgress = (_, done, all) => veil?.progress(done / all);
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
-  const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
@@ -98,12 +99,15 @@ async function main(): Promise<void> {
     setSensitivity(s.sensitivity);
     document.documentElement.style.setProperty('--text', String(s.textSize));
     speed.reset();
-    finest = Math.min(devicePixelRatio, DPR_CAP[s.quality]);
+    speed.aim = PACE[s.quality];
+    THRIFT.most = TRIANGLES[s.quality];
+    FINE.reach = FINE_REACH[s.quality];
+    finest = pixelsPerPoint(s.quality, devicePixelRatio, innerWidth * innerHeight);
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
     setGrass(s.quality);
-    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
+    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
