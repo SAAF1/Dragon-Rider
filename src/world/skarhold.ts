@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import { Buildings, flags, loadKit, mergePieces, placed, smoke, Surveyor, windTime, type Placed } from './architecture';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HERO_LAYER } from '../rendering/atmosphere';
+import { Buildings, CASTER, flags, loadKit, mergePieces, placed, SHARP, smoke, Surveyor, windTime, type Placed } from './architecture';
 import { GROUPS, composeGroups, composeQuay, Cranes, netMaterial, swaying } from './dressing';
 import { Folk, type Post, type Round } from './folk';
 import { Goats } from './goats';
@@ -305,6 +307,8 @@ const CLOSE = new Set(['deck', 'rail', 'stair', 'lantern', 'rack']);
 /** Metres up to which those are drawn. The box of a lantern belongs to its close model. */
 const WITHIN = 8;
 
+const seen = new THREE.Vector3();
+
 /** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
 export async function buildSkarhold(): Promise<WorldPart> {
   const [kit, near, houses, props, models, goat] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models(), Goats.model()]);
@@ -312,7 +316,7 @@ export async function buildSkarhold(): Promise<WorldPart> {
   near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();
   object.add(new LampLight());
-  let village: Buildings[] = [], cranes: Cranes, folk: Folk | undefined, herd: Goats | undefined, gulls: Gulls | undefined;
+  let village: Buildings[] = [], shade: THREE.Mesh, cranes: Cranes, folk: Folk | undefined, herd: Goats | undefined, gulls: Gulls | undefined;
   return {
     object,
     update(camera, time) {
@@ -337,10 +341,20 @@ export async function buildSkarhold(): Promise<WorldPart> {
         const things = items.filter((i) => DRESSING.has(i.piece) || i.piece.startsWith('quay')), winches = items.filter((i) => i.piece === 'crane');
         const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
         const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
+        // All that stands on the fishers' deck throws its sharp shadow as one shape
+        const onQuay = (piece: string) => piece.startsWith('quay'), stands = items.filter((i) => onQuay(i.piece)), centre = new THREE.Vector3().setFromMatrixPosition(QUAY_AT);
+        shade = new THREE.Mesh(mergeGeometries([near, props].map((k) => mergePieces(k, stands.filter((i) => k.has(i.piece)), 1, centre)))!, CASTER);
+        shade.name = 'quay_shadow';
+        shade.position.copy(centre);
+        shade.geometry.computeBoundingSphere();
+        shade.castShadow = true;
+        shade.layers.set(HERO_LAYER);
+        shade.frustumCulled = false;
+        object.add(shade);
         village = [
           new Buildings(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
-          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90 }),
-          new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true }),
+          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90, shaded: onQuay }),
+          new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true, shaded: onQuay }),
           new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
           new Buildings(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
         ];
@@ -362,6 +376,8 @@ export async function buildSkarhold(): Promise<WorldPart> {
       herd?.update(time, camera);
       gulls?.update(time, camera);
       for (const part of village) part.update(camera);
+      const { center, radius } = shade.geometry.boundingSphere!;
+      shade.visible = camera.position.distanceTo(seen.copy(center).add(shade.position)) < radius + SHARP;
       cranes.update(time, camera);
       LAMPS.update(camera.position, time);
     },

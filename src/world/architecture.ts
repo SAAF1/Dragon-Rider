@@ -219,6 +219,8 @@ function shadowOnly<T extends THREE.Object3D>(object: T): T {
 interface Close { kit: Kit; pieces: ReadonlySet<string>; within: number }
 
 export interface BuildingOptions {
+  /** Pieces whose sharp shadow somebody else casts. */
+  shaded?: (piece: string) => boolean;
   /** Pieces under a few pixels, at this many times their size, are skipped. */
   hideAt?: number;
   /** Better models of the same pieces from other kits, for as near as so many metres. */
@@ -235,10 +237,11 @@ export interface BuildingOptions {
 const SLIGHT = new Set(['rail', 'lantern', 'bridge', 'rack', 'props', 'flagpole', 'stair']);
 
 /** Metres round the eye in which things throw sharp shadows. */
-const SHARP = 13;
+export const SHARP = 13;
 /** Metres from which a group's shadows on the landscape are seen no more. */
 const SHADED = 1500;
-const CASTER = new THREE.MeshBasicNodeMaterial();
+/** For meshes that only cast a shadow. */
+export const CASTER = new THREE.MeshBasicNodeMaterial();
 
 /** These hold most triangles, so they give up their finest level sooner. */
 const HOUSES = new Set(['hall', 'longhouse', 'hut', 'shed']);
@@ -270,7 +273,7 @@ export class Buildings extends THREE.Group {
   private readonly until: number;
 
   /** switchAt: metres at which the next level starts. */
-  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], { hideAt = 260, close, until = Infinity, slight = false, material }: BuildingOptions = {}) {
+  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], { hideAt = 260, close, until = Infinity, slight = false, material, shaded }: BuildingOptions = {}) {
     super();
     this.hideAt = hideAt;
     this.until = until;
@@ -307,7 +310,7 @@ export class Buildings extends THREE.Group {
         models.set(key, model);
         // What stands round the player throws sharp shadows too, from a simpler model. A floor only catches them
         const from = better ? (HOUSES.has(piece) ? undefined : better.kit) : kit.name !== 'arch_timber' && kit.name !== 'arch_stone' ? kit : undefined;
-        if (from && piece !== 'deck' && piece !== 'court') {
+        if (from && !shaded?.(piece) && piece !== 'deck' && piece !== 'court') {
           const twin = new THREE.InstancedMesh(mergePieces(from, [self], 1, new THREE.Vector3()), material ?? CASTER, copies);
           twin.name = `${key}_shadow`;
           twin.castShadow = true;
