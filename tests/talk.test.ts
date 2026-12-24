@@ -138,6 +138,16 @@ describe('playing a talk', () => {
     for (let i = 0; i < 10; i++) talk.next();
     expect(talk.speaking).toBe(false);
   });
+  it('lets a new talk cut the present line short only when it is meant to', () => {
+    for (const cuts of [false, true]) {
+      const talk = new Talk(), [first, , , second] = cues();
+      talk.play([first!]);
+      talk.update(0.7);
+      talk.play([{ ...second!, overlap: cuts, before: 0 }]);
+      talk.update(0.05);
+      expect(talk.line?.id).toBe(cuts ? '02' : '01');
+    }
+  });
   it('holds while somebody has not finished', () => {
     const talk = new Talk();
     talk.play(cues().slice(1, 2));

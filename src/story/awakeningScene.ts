@@ -9,7 +9,8 @@ import { curve } from '../play/rail';
 import { attend, c, kaelFace, NORTH, onCourt, SPOT, together, vaelFace } from './aether';
 import { beside, closeUp } from './film';
 import type { Scene } from './runner';
-import { rider, spot, SQUALL } from './sparScene';
+import { spot, SQUALL } from './sparScene';
+import { inSaddle } from './saddle';
 import type { Stage } from './stage';
 import { lines } from './talk';
 
@@ -174,7 +175,8 @@ export const a3_awakening: Scene<Stage> = {
         lost = t > LIMIT.spread + 4;
       },
       hint: (w) => (since > 1 ? { text: 'tutorial.siphon', keys: KEYS.flare } : (void w, undefined)),
-      until: (w, t) => t > 1.4 && !!w.pressed?.spread,
+      // Not before Astrid has been heard
+      until: (w, t) => t > 2.4 && !!w.pressed?.spread,
     },
     {
       // Vael drinks the bolt
@@ -294,7 +296,7 @@ export const a3_awakening: Scene<Stage> = {
           const p = beside(spot(s), s.heading, 14, 1, 2);
           wing.launch(p, s.heading, s.airspeed);
           w.glow = undefined;
-          w.director.show(rider(wing.state!, () => wing.rider!.face, -1, 32, 4.5));
+          w.director.show(inSaddle(() => spot(wing.state!), () => wing.state!.heading, () => wing.rider!.face, -1, 32));
           // The first sun finds a gap, from the side and a little behind: nobody has it in the face
           w.set({ ...HUSH, veil: 0.85, key: -1.7, storm: 0.6 }, s.heading - 1.9, 'title');
           w.shift(HUSH, 6);

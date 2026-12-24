@@ -1,5 +1,8 @@
+import * as THREE from 'three/webgpu';
 import type { Expression } from '../characters/expression';
 import type { Rider } from '../characters/rider';
+import type { Shot } from '../play/director';
+import { beside } from './film';
 import { HEARS } from './moods';
 import type { Talk } from './talk';
 
@@ -27,4 +30,16 @@ export class SaddleFaces {
     else if (cue?.text && (talk.part === 'after' || (talk.part === 'line' && talk.t > cue.spoken * 0.6))) [face.mood, face.strength] = HEARS[cue.mood];
     else if (!cue && this.since > KEEPS) face.strength = Math.max(face.strength - 0.01, 0);
   }
+}
+
+/**
+ * Head and shoulders of somebody in the saddle. A grown dragon's horns stand as high as its rider, so the camera is close by and beside them, or above the
+ * horns where the wings beat hard. side: 1 looks from its right. at: where the dragon is drawn. The camera goes along with that, or it would tremble from this near.
+ */
+export function inSaddle(at: () => THREE.Vector3, heading: () => number, face: () => THREE.Vector3, side: 1 | -1, fov: number, ahead = 1.25, up = 0.16, aside = 2.5): Shot {
+  const seat = face().sub(at());
+  return {
+    from: (t) => beside(at().clone().add(seat), heading(), side * (aside - t * 0.03), up, ahead),
+    at: () => beside(face(), heading(), 0, -0.12, 0.12), fov,
+  };
 }
