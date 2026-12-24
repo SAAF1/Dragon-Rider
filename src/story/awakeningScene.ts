@@ -11,6 +11,7 @@ import { beside, closeUp } from './film';
 import type { Scene } from './runner';
 import { rider, spot, SQUALL } from './sparScene';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const AZURE = new THREE.Color(0.22, 0.52, 1), FLASH = new THREE.Color(0.62, 0.78, 1), WARM = new THREE.Color(1, 0.8, 0.58);
@@ -124,7 +125,7 @@ export const a3_awakening: Scene<Stage> = {
     },
     {
       from: inStorm,
-      say: ['dialogue.a3_awakening.01_kael'],
+      say: lines('a3_awakening', 1, 1),
       enter(w) {
         w.glow = undefined;
         w.course = undefined;
@@ -149,7 +150,7 @@ export const a3_awakening: Scene<Stage> = {
     },
     {
       // Between her and the sky. Time runs thick
-      say: ['dialogue.a3_awakening.02_astrid', 'dialogue.a3_awakening.03_kael'],
+      say: lines('a3_awakening', 2, 3),
       enter(w) {
         const s = w.flying!, h = hers(w).state!, over = v(h.position.x, h.position.y + 26, h.position.z), way = { x: Math.sin(s.heading) * 9, y: 3, z: Math.cos(s.heading) * 9 };
         w.ride!.watch(undefined);
@@ -211,7 +212,7 @@ export const a3_awakening: Scene<Stage> = {
     },
     {
       // Storm-ice breaks from the ring and falls on Astrid
-      say: ['dialogue.a3_awakening.04_kael'],
+      say: lines('a3_awakening', 4, 4),
       from(w) {
         inStorm(w);
         const s = w.flying!;
@@ -264,7 +265,7 @@ export const a3_awakening: Scene<Stage> = {
     },
     {
       // It bursts, and there is silence
-      say: ['dialogue.a3_awakening.05_astrid'],
+      say: lines('a3_awakening', 5, 5),
       enter(w) {
         const { ice } = w, s = w.flying!;
         ice.shatter();
@@ -334,7 +335,7 @@ export const a3_awakening: Scene<Stage> = {
         w.parts.vael.veins = 0.75 + 0.45 * Math.sin(t * 1.9);
         w.glow = { at: face.face.clone().add(v(0.4, 0.6, 1.6)), colour: AZURE, strength: 2.6 + 1.2 * Math.sin(t * 1.9), size: 1.6 };
         soren.right.to = t > 2.2 ? face.face.clone().add(v(-0.05, -0.25, -0.7)) : undefined;
-        if (t > 3.4 && t - dt <= 3.4) w.say(['dialogue.a3_awakening.06_soren']);
+        if (t > 3.4 && t - dt <= 3.4) w.say(lines('a3_awakening', 6));
         if (t > 3.6 && t - dt <= 3.6) w.director.show(closeUp(soren, -0.75, 1.5));
         if (t > 10.4 && t - dt <= 10.4) {
           // The last picture of the act: an eye with a storm in it

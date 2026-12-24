@@ -14,6 +14,7 @@ import { a3_awakening } from './awakeningScene';
 import { a3_spar } from './sparScene';
 import { trial } from './trialScene';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 /** The middle of an open part of the great rings, on the way in. */
 const RINGS = new THREE.Vector3(1530, 1770, -1900);
@@ -62,7 +63,7 @@ const a3_ascent: Scene<Stage> = {
   failed: (w) => !!w.flying && w.flying.position.y < 700,
   steps: [
     {
-      say: ['dialogue.a3_ascent.01_kael', 'dialogue.a3_ascent.02_kael'],
+      say: lines('a3_ascent', 1, 2),
       goal: () => TOP,
       hint: (w) => (w.flying!.pitch < 0.3 ? CLIMB : { text: 'tutorial.flap', keys: KEYS.beat }),
       until: (w) => w.flying!.position.y > 1335 || w.flying!.position.z < TOP.z + 40,
@@ -73,7 +74,7 @@ const a3_ascent: Scene<Stage> = {
         aloft(w, new THREE.Vector3(1665, 1330, -745), NORTH);
         w.set(HIGH_MOODS.murk, -2.5, 'calm_flight');
       },
-      say: ['dialogue.a3_ascent.03_kael'],
+      say: lines('a3_ascent', 3, 3),
       enter(w) {
         const s = w.flying!, p = s.position, going = { x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z };
         const end = new THREE.Vector3(1652, 1612, Math.min(p.z - 215, -965));
@@ -102,7 +103,7 @@ const a3_ascent: Scene<Stage> = {
         w.set(HIGH_MOODS.above, -2.5, 'title');
         muster(w);
       },
-      say: ['dialogue.a3_ascent.04_cadet', 'dialogue.a3_ascent.05_kael'],
+      say: lines('a3_ascent', 4),
       enter(w) {
         w.director.release(2.6);
       },
@@ -169,7 +170,7 @@ const a3_welcome: Scene<Stage> = {
   update: (w) => patrol(w, w.time),
   steps: [
     {
-      say: ['dialogue.a3_welcome.01_cadet'],
+      say: lines('a3_welcome', 1, 1),
       enter(w) {
         w.hero.still = 'idle';
         w.director.show({ from: (t) => c(17 - t * 0.7, 8.5 - t * 0.35, 33 - t * 0.5), at: (t) => c(-2.5, 3 + t * 0.1, -2), fov: 52, hand: 0.4 });
@@ -185,7 +186,7 @@ const a3_welcome: Scene<Stage> = {
         if (!called && w.near(c(0, 0, 4.6), 11)) {
           called = true;
           w.troupe.astrid.gesture('wave');
-          w.say(['dialogue.a3_welcome.02_astrid']);
+          w.say(lines('a3_welcome', 2, 2));
         }
         // Vael follows, half a step behind
         if (!w.chick.walking && w.hero.position.z < w.chick.at.z - 5.5) w.chick.goal = w.hero.position.clone().add(new THREE.Vector3(2.5, 0, 4.4)).setY(COURT_AT.y);
@@ -193,9 +194,9 @@ const a3_welcome: Scene<Stage> = {
       goal: () => c(0, 1.8, 3.4),
       until: (w) => w.near(c(0, 0, 4.6), 2.4),
     },
-    talk(['dialogue.a3_welcome.03_kael', 'dialogue.a3_welcome.04_astrid'], {
+    talk(lines('a3_welcome', 3, 4), {
       '03': (w) => closeUp(kaelFace(w), -0.55),
-      '04': (w) => closeUp(w.troupe.astrid, 0.5),
+      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
     }, {
       from(w) {
         onCourt(w);
@@ -215,7 +216,7 @@ const a3_welcome: Scene<Stage> = {
         onCourt(w);
         together(w);
       },
-      say: ['dialogue.a3_welcome.05_soren'],
+      say: lines('a3_welcome', 5, 5),
       enter(w) {
         w.hero.still = undefined;
         w.director.drop();
@@ -261,7 +262,7 @@ const a3_welcome: Scene<Stage> = {
           w.spark(nose, 26, 1.4);
           w.bristle(5, 1.5);
           audio.vael('chirp', nose);
-          w.say(['dialogue.a3_welcome.06_soren']);
+          w.say(lines('a3_welcome', 6, 6));
         }
         // It runs on along the frills for as long as the hand lies there
         chick.wants.tilt = answered ? 0.25 : 0;
@@ -274,7 +275,7 @@ const a3_welcome: Scene<Stage> = {
       },
       until: (w, t) => t > 2 && answered && !w.hud.speaking,
     },
-    talk(['dialogue.a3_welcome.07_soren'], {
+    talk(lines('a3_welcome', 7, 7), {
       // From the dragon to its rider, and Kael to him
       '07': (w) => closeUp({ get face() { return w.troupe.soren.face; }, heading: toKael(w) }, 0.5, 1.8),
     }, {
@@ -296,7 +297,7 @@ const a3_welcome: Scene<Stage> = {
     }),
     {
       // The two of them talk on while the player is free, and whoever wants to prove something climbs up
-      say: ['dialogue.a3_welcome.08_soren', 'dialogue.a3_welcome.09_astrid', 'dialogue.a3_welcome.10_soren'],
+      say: lines('a3_welcome', 8, 10),
       enter(w) {
         w.hero.still = undefined;
         w.director.drop();
@@ -314,7 +315,7 @@ const a3_welcome: Scene<Stage> = {
         w.mount();
         const face = beside(chick.at, chick.heading, 0, 2.35, 0.4);
         w.director.show({ from: (t) => beside(chick.at, chick.heading, -2.6 + t * 0.12, 1.25, 5.4 - t * 0.1), at: face, fov: 40, hand: 0.7 });
-        w.say(['dialogue.a3_welcome.11_kael']);
+        w.say(lines('a3_welcome', 11, 11));
       },
       update(w, _, t) {
         attend(w);
@@ -355,9 +356,9 @@ const a3_trials: Scene<Stage> = {
     w.troupe.astrid.put(beside(SADDLED, OUT, -3.4, 0, 5.6), Math.PI + 0.55, 'idle');
   },
   steps: [
-    talk(['dialogue.a3_trials.01_soren'], {
+    talk(lines('a3_trials', 1, 1), {
       // From the saddle, past Kael, down at the old rider who looks up, with nothing but sky behind
-'01': () => ({ from: (t: number) => beside(SADDLED, OUT, 1.5 - t * 0.03, 2.4, -1.25 + t * 0.03), at: beside(SADDLED, OUT, 1.25, 1.72, 2.7), fov: 40, hand: 0.6 }),
+      '01': () => ({ from: (t: number) => beside(SADDLED, OUT, 1.5 - t * 0.03, 2.4, -1.25 + t * 0.03), at: beside(SADDLED, OUT, 1.25, 1.72, 2.7), fov: 40, hand: 0.6 }),
     }, {
       update(w) {
         attend(w);
@@ -367,7 +368,7 @@ const a3_trials: Scene<Stage> = {
     }),
     {
       // "Begin whenever you're ready": the player does, and Vael springs off the court towards the rings
-      say: ['dialogue.a3_trials.02_soren'],
+      say: lines('a3_trials', 2, 2),
       enter(w) {
         off = undefined;
         w.director.show({ from: (t) => beside(SADDLED, OUT, 1.9 - Math.min(t, 6) * 0.05, 3.5, -5.6), at: beside(SADDLED, OUT, 0.2, 2.2, 9), fov: 50, hand: 0.6, ease: 1.2 });
@@ -389,10 +390,10 @@ const a3_trials: Scene<Stage> = {
       hint: () => (off === undefined ? { text: 'tutorial.takeoff', keys: FOOT_KEYS.jump } : undefined),
       until: (w) => w.dim >= 1,
     },
-    trial('rings', { gate: [5, 'dialogue.a3_trials.03_cadet'] }),
-    trial('dive', { gate: [8, 'dialogue.a3_trials.04_soren'] }),
+    trial('rings', { gate: [5, lines('a3_trials', 3, 3)] }),
+    trial('dive', { gate: [8, lines('a3_trials', 4, 4)] }),
     trial('thermal'),
-    trial('catch', { end: ['dialogue.a3_trials.05_soren'] }),
+    trial('catch', { end: lines('a3_trials', 5) }),
   ],
   end: (w) => { w.trial.clear(); w.director.drop(); },
 };

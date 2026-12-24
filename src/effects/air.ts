@@ -9,6 +9,7 @@ import { SUN } from '../rendering/sun';
 import { Gulls } from '../world/gulls';
 import { rng } from '../world/noise';
 import { EFFECTS } from '.';
+import { Litter } from './litter';
 import type { Hold } from './pool';
 
 type V3 = THREE.Node<'vec3'>;
@@ -16,43 +17,61 @@ type Float = THREE.Node<'float'>;
 
 /** Where the camera looks. */
 const EYE = shared(new THREE.Vector3(0, 0, -1));
-/** Leaves and dry grass that the wind has picked up. */
-const LITTER = [0x8a6a2a, 0x6d7a35, 0xa5823a, 0x5c4a28].map((c) => new THREE.Color(c));
-/** Ropes of mist in an updraft, puffs on each, and how often each winds round on its way up. */
-const ROPES = 2, KNOTS = 24, TURNS = 1.3;
+/** Ropes of haze in an updraft, puffs on each, and how often each winds round on its way up. */
+const ROPES = 2, KNOTS = 20, TURNS = 1.3;
+/** Cloud on its top: so many puffs. Birds that circle in it. */
+const CAP = 14, BIRDS = 26;
+/** Metres within which the world's own columns are shown, and how many of them. */
+const NEAR = 1200, MOST = 2;
 const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
 
-/** Rising air shown by what it carries: spray at its foot, a few thin wisps, leaves, gulls that hang in it, and a small cloud where it cools. */
+/**
+ * Rising air shown by what it carries, as glider pilots read it: birds that circle in it, leaves and down that wind up it in streams, haze and
+ * trembling air, and a small flat-bottomed cloud where it cools.
+ */
 export class RisingAir {
   readonly object = new THREE.Group();
   private hold?: Hold | undefined;
   private birds?: Gulls | undefined;
+  private warm: readonly Thermal[] = [];
+  private readonly litter = new Litter();
+
+  constructor() {
+    this.object.add(this.litter.object);
+  }
+
+  /** Of many columns, those near the eye. Once per picture, before update(). */
+  follow(all: readonly Thermal[], eye: THREE.Vector3): void {
+    const far = (t: Thermal) => Math.hypot(t.x - eye.x, t.z - eye.z, Math.max(t.low - eye.y, eye.y - t.high, 0));
+    // One that is shown stays until it is well out of reach, so that none comes and goes at the border
+    const near = all.filter((t) => far(t) < NEAR * EFFECTS.reach * (this.warm.includes(t) ? 1.15 : 1)).sort((p, q) => far(p) - far(q)).slice(0, MOST);
+    if (near.length !== this.warm.length || near.some((t) => !this.warm.includes(t))) this.show(near);
+  }
 
   show(thermals: readonly Thermal[], jets: readonly Jet[] = []): void {
     this.hide();
+    this.warm = thermals;
     const { pool } = EFFECTS, random = rng(23), off = () => (random() - 0.5) * 2;
-    const hold = this.hold = pool.hold(thermals.length * (6 + ROPES * KNOTS + 5 + 26) + jets.length * 34);
+    const hold = this.hold = pool.hold(thermals.length * (6 + ROPES * KNOTS + CAP) + jets.length * 34);
     let n = 0;
     const slot = () => hold.slots[n++];
     /** Goes round in a circle, thicker towards the middle. */
     const about = (x: number, y: number, z: number, wide: number) => { const turn = random() * 6.3, far = wide * Math.sqrt(random()); return a.set(x + Math.cos(turn) * far, y, z + Math.sin(turn) * far); };
-    for (const { x, z, radius, low, high } of thermals) {
-      const foot = Math.max(low, 2), tall = high - foot;
+    for (const { x, z, radius, low, high, lift } of thermals) {
+      const foot = Math.max(low, 2), tall = high - foot, seconds = tall / Math.max(lift, 6);
       const puff = (life: number, i: number, of: number) => ({ life, again: ((i + random() * 0.6) / of) * life });
-      // Damp air drawn in over the water
-      for (let i = 0; i < 6; i++) pool.puff(about(x, foot, z, radius * 0.7), b.set(0, 0, 0), { size: 9 + random() * 7, grow: 2.4, rise: 1.6, white: 0.85, cover: 0.42, carried: 0.1, ...puff(16, i, 6) }, slot());
-      // Ropes of damp air that wind up it. Each puff climbs straight, but those next to each other on a rope start next to each other round the foot,
-      // so the whole rope turns as it rises: that is what an eye picks out from far away
-      const climb = tall / 17;
+      // Damp air drawn in at its foot
+      for (let i = 0; i < 6; i++) pool.puff(about(x, foot, z, radius * 0.7), b.set(0, 0, 0), { size: 9 + random() * 7, grow: 2.4, rise: 1.6, white: 0.85, cover: 0.36, carried: 0.1, ...puff(16, i, 6) }, slot());
+      // Ropes of haze that wind up it as fast as it lifts. Each puff climbs straight, but those next to each other on a rope start next to each
+      // other round the foot, so the whole rope turns as it rises. Off-white, it is darker than cloud and paler than rock
       for (let rope = 0; rope < ROPES; rope++) for (let i = 0; i < KNOTS; i++) {
-        const share = i / KNOTS, turn = (share * TURNS + rope / ROPES) * Math.PI * 2, far = radius * (0.42 + off() * 0.07);
-        pool.puff(a.set(x + Math.cos(turn) * far, foot + 4, z + Math.sin(turn) * far), b.set(0, 0, 0), { size: 9 + random() * 4, grow: 1.9, rise: climb, white: 1, cover: 0.34, carried: 0.03, drag: 8, life: 17, again: share * 17 }, slot());
+        const share = (i + random() * 0.7) / KNOTS, turn = (share * TURNS + rope / ROPES) * Math.PI * 2, far = radius * (0.42 + off() * 0.13);
+        pool.puff(a.set(x + Math.cos(turn) * far, foot + 4, z + Math.sin(turn) * far), b.set(0, 0, 0), { soft: true, size: 9 + random() * 8, grow: 2.1, rise: tall / seconds, white: 0.62, cover: 0.2 + random() * 0.12, carried: 0.02, drag: 8, life: seconds, again: share * seconds }, slot());
       }
-      // Where it cools, its damp turns to cloud
-      for (let i = 0; i < 5; i++) pool.puff(about(x, high - 8 + off() * 4, z, radius * 0.4), b.set(0, 0, 0), { size: 17 + random() * 9, grow: 2, rise: 0.35, white: 0.9, cover: 0.7, carried: 0.12, ...puff(30, i, 5) }, slot());
-      for (let i = 0; i < 26; i++) {
-        const s = slot(), life = tall / (9 + random() * 5);
-        if (s !== undefined) pool.leaf(a.set(x, foot + tall * 0.05, z), { size: 0.28 + random() * 0.3, life, colour: LITTER[Math.floor(random() * LITTER.length)]!, round: radius * (0.15 + random() * 0.5), high: tall * (0.6 + random() * 0.35), again: random() * life, turn: (0.35 + random() * 0.45) * (random() < 0.85 ? 1 : -1) }, s);
+      // Where it cools, its damp turns to cloud: flat below, heaped up above
+      for (let i = 0; i < CAP; i++) {
+        const heap = i < CAP * 0.6 ? 0 : 1;
+        pool.puff(about(x, high - 4 + heap * (13 + random() * 9), z, radius * (heap ? 0.2 : 0.38)), b.set(0, 0, 0), { size: 26 + random() * 12, grow: 1.5, rise: 0.25, white: 0.85, cover: 0.72, carried: 0.05, ...puff(34, i * 7 % CAP, CAP) }, slot());
       }
     }
     for (const { from, to, radius, speed } of jets) {
@@ -67,8 +86,11 @@ export class RisingAir {
         pool.puff(a, b.copy(way).multiplyScalar(speed), { size: 4 + random() * 6, grow: 3.2, rise: 0, drag: 0.001, white: 0.9, cover: 0.1, carried: 0, life, again: ((i + random()) / 34) * life }, slot());
       }
     }
+    this.litter.show(thermals);
     if (thermals.length) {
-      this.birds = new Gulls([], thermals.map(({ x, z, low, high }, i) => new THREE.Vector3(x, Math.min(low + (high - low) * (0.62 + 0.12 * (i % 2)), 330), z)), thermals.length * 10, 1.15);
+      // They ride at several heights, so that some are always about level with whoever comes
+      const rounds = thermals.flatMap(({ x, z, low, high }) => [0.2, 0.42, 0.64, 0.86].map((share) => new THREE.Vector3(x, Math.max(low, 0) + (high - Math.max(low, 0)) * share, z)));
+      this.birds = new Gulls([], rounds, thermals.length * BIRDS, 1.75, 2.7, true);
       this.object.add(this.birds);
     }
   }
@@ -79,11 +101,22 @@ export class RisingAir {
     this.birds?.dispose();
     if (this.birds) this.object.remove(this.birds);
     this.birds = undefined;
+    this.warm = [];
+    this.litter.show([]);
   }
 
   /** Once per picture. */
   update(time: number, camera: THREE.Camera): void {
     this.birds?.update(time, camera);
+    this.litter.update(time);
+    const { shimmer } = EFFECTS, eye = camera.position;
+    for (const { x, z, radius, low, high } of this.warm) {
+      const foot = Math.max(low, 2), dx = eye.x - x, dz = eye.z - z, off = Math.hypot(dx, dz);
+      if (eye.y < foot - 60 || eye.y > high + 60 || off > radius * 6) continue;
+      // The air trembles before whatever stands behind it
+      const level = THREE.MathUtils.clamp(eye.y, foot + 40, high - 60);
+      if (off > radius * 0.9) shimmer.over(a.set(x, level, z), radius * 0.62, 110, 0.8 * (1 - THREE.MathUtils.smoothstep(off, radius * 3.5, radius * 6)), 14);
+    }
   }
 }
 

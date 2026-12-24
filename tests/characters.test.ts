@@ -240,7 +240,7 @@ describe('Figure', () => {
 });
 
 describe("Vael's gear", () => {
-  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_saddle_cinder', 16_000, ['socket_seat', 'socket_horn']], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
+  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_saddle_cinder', 16_000, ['socket_seat', 'socket_horn']], ['gear_harness', 16_000, []], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
     await MeshoptDecoder.ready;
     const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`);
     const nodes = doc.getRoot().listNodes();

@@ -3,7 +3,7 @@
  *
  *   node pipeline/blender/characters/look.mjs kael face            close-ups
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
- *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
+ *   node pipeline/blender/characters/look.mjs ride fit|harness|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
  *   node pipeline/blender/characters/look.mjs ignis_maw near|afar|root|wingtip|hide|beat|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
@@ -139,7 +139,7 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     ].map((v) => ({ from: [6, 1, 7], at: [0, 0.3, 0.3], lens: 44, motion: { effort: 0.6, beat: 0.1 }, ...v })),
     roar: burst('bellow', 1.0, [5, 0.8, 7], { heat: 1 }), slam: burst('slam', 1.15, [6, 1, 7]), sweep: burst('sweep_left', 1.3, [4, 1.5, 9], { heat: 1 }),
   };
-  views = SETS[kind];
+  views = kind === 'harness' ? SETS.fit.map((view) => ({ ...view, harness: true })) : SETS[kind];
   if (FULL[kind]) {
     const only = process.argv.indexOf('--only'), some = only > 0 ? process.argv[only + 1].split(',').map(Number) : FULL[kind].map((_, i) => i);
     views = FULL[kind].filter((_, i) => some.includes(i));

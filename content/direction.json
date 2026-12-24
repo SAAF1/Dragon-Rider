@@ -1,0 +1,222 @@
+{
+  "_meta": {
+    "owner": "@gemini",
+    "note": "A first direction for every line, by @claude, so that no talk has to wait. @gemini may overwrite any of it.",
+    "format": "collab/requests/REQ-012-dialogue-second-draft.md, part B. Every field may be left out; tests/talk.test.ts checks the words."
+  },
+  "a1_hum": {
+    "_scene": { "wants": "Kael wants one more glide before the mist. Something below wants Kael.", "turns_on": "03_kael" },
+    "01_villager": { "mood": "strained", "voice": "call", "to": "kael", "gesture": "shake_head" },
+    "02_kael": { "mood": "amused", "voice": "call", "to": "villager", "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "whisper", "look": "down", "before": 0.9, "gesture": "none" },
+    "04_kael": { "mood": "awed", "voice": "quiet", "look": "down", "gesture": "none" },
+    "05_kael": { "mood": "strained", "voice": "quiet", "to": "away", "gesture": "none" }
+  },
+  "a1_nest": {
+    "_scene": { "wants": "Kael wants to leave the egg as the law says, and cannot.", "turns_on": "03_kael" },
+    "01_kael": { "mood": "awed", "voice": "quiet", "to": "away", "gesture": "none" },
+    "02_kael": { "mood": "awed", "voice": "whisper", "to": "egg", "look": "egg", "before": 0.8, "gesture": "none" },
+    "03_kael": { "mood": "strained", "voice": "quiet", "to": "egg", "look": "away", "before": 1.0, "after": 0.8, "gesture": "lower_head", "shot": "face" },
+    "04_kael": { "mood": "afraid", "voice": "whisper", "to": "egg", "before": 0.7, "gesture": "none", "shot": "close" }
+  },
+  "a1_defend": {
+    "_scene": { "wants": "Kael has one torch and wants three hunters to believe it is enough.", "turns_on": "04_kael" },
+    "01_kael": { "mood": "afraid", "voice": "plain", "to": "away", "gesture": "none" },
+    "02_kael": { "mood": "angry", "voice": "shout", "to": "away", "gesture": "none" },
+    "03_kael": { "mood": "strained", "voice": "call", "to": "away", "gesture": "none" },
+    "04_kael": { "mood": "angry", "voice": "call", "to": "away", "gesture": "none" },
+    "05_kael": { "mood": "warm", "voice": "quiet", "to": "egg", "look": "egg", "before": 1.2, "gesture": "none" }
+  },
+  "a1_hatch": {
+    "_scene": { "wants": "Kael wants to be safe for somebody. Vael wants to know who this is.", "turns_on": "06_kael" },
+    "01_kael": { "mood": "warm", "voice": "quiet", "to": "egg", "look": "egg", "gesture": "none" },
+    "02_kael": { "mood": "awed", "voice": "plain", "to": "egg", "look": "egg", "gesture": "none" },
+    "03_kael": { "mood": "warm", "voice": "whisper", "to": "vael", "look": "vael", "gesture": "none", "after": 0.5 },
+    "04_kael": { "mood": "amused", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.5, "gesture": "none" },
+    "05_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "gesture": "none" },
+    "06_kael": { "mood": "warm", "voice": "whisper", "to": "vael", "look": "vael", "before": 1.0, "after": 1.0, "gesture": "none" }
+  },
+  "a2_tithe": {
+    "_scene": { "wants": "Halvard wants every ledge searched and nobody in a panic. Kael wants not to be seen flinching.", "turns_on": "04_halvard" },
+    "01_halvard": { "mood": "strained", "voice": "call", "to": "villager", "gesture": "none", "shot": "wide" },
+    "02_villager": { "mood": "afraid", "voice": "call", "to": "halvard", "overlap": true, "gesture": "none", "shot": "close" },
+    "03_halvard": { "mood": "strained", "voice": "plain", "to": "villager", "gesture": "nod", "before": 0.7 },
+    "04_halvard": { "mood": "strained", "voice": "plain", "to": "villager", "look": "kael", "gesture": "none", "on": "kael", "shot": "close" },
+    "05_halvard": { "mood": "grieving", "voice": "quiet", "to": "kael", "before": 0.7, "gesture": "none" },
+    "06_villager": { "mood": "grieving", "voice": "quiet", "to": "halvard", "look": "down", "before": 0.9, "after": 0.7, "gesture": "lower_head", "shot": "close" },
+    "07_halvard": { "mood": "angry", "voice": "call", "to": "villager", "gesture": "point", "look": "down", "shot": "two" },
+    "08_halvard": { "mood": "strained", "voice": "quiet", "to": "kael", "before": 0.9, "gesture": "step_in", "shot": "over_shoulder" },
+    "09_kael": { "mood": "calm", "voice": "plain", "to": "halvard", "look": "halvard", "before": 0.9, "after": 0.5, "gesture": "nod", "shot": "close" },
+    "10_kael": { "mood": "afraid", "voice": "whisper", "to": "away", "look": "away", "before": 0.8, "after": 0.8, "gesture": "none" }
+  },
+  "a2_first_catch": {
+    "_scene": { "wants": "Kael wants to feed somebody who grows faster than nets fill.", "turns_on": "04_kael" },
+    "01_kael": { "mood": "amused", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "amused", "voice": "call", "to": "away", "gesture": "none" },
+    "04_kael": { "mood": "proud", "voice": "call", "to": "away", "gesture": "none" }
+  },
+  "a2_growing": {
+    "_scene": { "wants": "Kael wants to keep Vael hidden. Vael no longer fits.", "turns_on": "06_kael" },
+    "01_kael": { "mood": "warm", "voice": "call", "to": "vael", "look": "vael", "gesture": "none" },
+    "02_kael": { "mood": "amused", "voice": "plain", "to": "vael", "look": "vael", "gesture": "none" },
+    "03_kael": { "mood": "amused", "voice": "quiet", "to": "vael", "look": "vael", "gesture": "none" },
+    "04_kael": { "mood": "strained", "voice": "quiet", "to": "vael", "look": "vael", "gesture": "none" },
+    "05_kael": { "mood": "awed", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.9, "gesture": "none" },
+    "06_kael": { "mood": "proud", "voice": "quiet", "to": "vael", "look": "vael", "before": 1.1, "after": 0.8, "gesture": "none" }
+  },
+  "a2_lanterns": {
+    "_scene": { "wants": "Kael wants the rays and not one eye on them.", "turns_on": "02_villager" },
+    "01_kael": { "mood": "strained", "voice": "whisper", "to": "away", "gesture": "none" },
+    "02_villager": { "mood": "strained", "voice": "call", "to": "away", "gesture": "none", "before": 0.6 },
+    "03_kael": { "mood": "strained", "voice": "whisper", "to": "away", "gesture": "none", "before": 0.6 },
+    "04_kael": { "mood": "warm", "voice": "whisper", "to": "away", "gesture": "none" }
+  },
+  "a2_first_flight": {
+    "_scene": { "wants": "Kael wants to know whether they can. Vael has never doubted it.", "turns_on": "02_kael" },
+    "01_kael": { "mood": "strained", "voice": "quiet", "to": "vael", "look": "vael", "gesture": "none", "after": 1.4 },
+    "02_kael": { "mood": "awed", "voice": "shout", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "call", "to": "vael", "gesture": "none", "before": 0.8 },
+    "04_kael": { "mood": "amused", "voice": "call", "to": "vael", "gesture": "none" },
+    "05_kael": { "mood": "afraid", "voice": "plain", "to": "vael", "gesture": "none", "before": 0.7 }
+  },
+  "a2_raid": {
+    "_scene": { "wants": "Kael wants to save the village more than the secret.", "turns_on": "03_kael" },
+    "01_villager": { "mood": "afraid", "voice": "shout", "to": "halvard", "gesture": "none" },
+    "02_halvard": { "mood": "strained", "voice": "shout", "to": "villager", "gesture": "point", "look": "away" },
+    "03_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none" },
+    "04_kael": { "mood": "strained", "voice": "shout", "to": "vael", "gesture": "none" },
+    "05_halvard": { "mood": "awed", "voice": "plain", "to": "villager", "look": "sky", "before": 0.5, "gesture": "none" },
+    "06_kael": { "mood": "proud", "voice": "shout", "to": "vael", "gesture": "none" },
+    "07_kael": { "mood": "awed", "voice": "call", "to": "vael", "before": 0.6, "gesture": "none" }
+  },
+  "a2_horn": {
+    "_scene": { "wants": "Kael wants Vael spared. Halvard wants a reason not to be afraid.", "turns_on": "04_halvard" },
+    "01_villager": { "mood": "awed", "voice": "quiet", "to": "halvard", "look": "vael", "before": 0.8, "gesture": "none", "shot": "two" },
+    "02_halvard": { "mood": "strained", "voice": "call", "to": "villager", "look": "vael", "before": 0.6, "gesture": "none", "shot": "close" },
+    "03_kael": { "mood": "afraid", "voice": "quiet", "to": "halvard", "look": "halvard", "before": 1.0, "after": 0.3, "gesture": "step_in" },
+    "03a_vael": { "does": "looks at Halvard, and does not look away", "look": "halvard", "after": 1.5, "shot": "vael" },
+    "04_halvard": { "mood": "warm", "voice": "quiet", "to": "kael", "look": "vael", "before": 0.9, "after": 0.6, "gesture": "shake_head" },
+    "05_halvard": { "mood": "proud", "voice": "call", "to": "villager", "look": "villager", "before": 0.6, "gesture": "none", "shot": "wide" },
+    "06_halvard": { "mood": "warm", "voice": "plain", "to": "kael", "look": "sky", "before": 0.5, "after": 0.6, "gesture": "point", "shot": "over_shoulder" }
+  },
+  "a3_ascent": {
+    "_scene": { "wants": "Kael wants to deserve the horn.", "turns_on": "03_kael" },
+    "01_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "strained", "voice": "plain", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "quiet", "to": "sky", "look": "sky", "before": 0.7, "after": 1.0, "gesture": "none" },
+    "04_cadet": { "mood": "strained", "voice": "call", "to": "kael", "gesture": "none" },
+    "05_kael": { "mood": "awed", "voice": "quiet", "to": "vael", "before": 0.7, "gesture": "none" }
+  },
+  "a3_welcome": {
+    "_scene": { "wants": "Astrid wants Kael gone before anybody compares them. Soren wants to be sure of what he heard.", "turns_on": "06_soren" },
+    "01_cadet": { "mood": "proud", "voice": "call", "to": "away", "gesture": "none" },
+    "02_astrid": { "mood": "amused", "voice": "plain", "to": "kael", "look": "vael", "gesture": "none" },
+    "03_kael": { "mood": "proud", "voice": "quiet", "to": "astrid", "look": "astrid", "before": 0.6, "gesture": "none" },
+    "04_astrid": { "mood": "amused", "voice": "plain", "to": "kael", "look": "kael", "gesture": "shrug" },
+    "05_soren": { "mood": "strained", "voice": "quiet", "to": "astrid", "look": "vael", "before": 0.4, "gesture": "none" },
+    "06_soren": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "vael", "before": 0.9, "after": 0.6, "gesture": "none" },
+    "07_soren": { "mood": "calm", "voice": "plain", "to": "kael", "look": "kael", "before": 0.6, "gesture": "none" },
+    "08_soren": { "mood": "strained", "voice": "quiet", "to": "kael", "look": "kael", "before": 0.4, "after": 0.5, "gesture": "none" },
+    "09_astrid": { "mood": "amused", "voice": "call", "to": "soren", "look": "soren", "gesture": "none" },
+    "10_soren": { "mood": "proud", "voice": "plain", "to": "kael", "look": "kael", "gesture": "nod" },
+    "11_kael": { "mood": "proud", "voice": "quiet", "to": "soren", "look": "soren", "before": 0.8, "after": 0.4, "gesture": "none" }
+  },
+  "a3_trials": {
+    "_scene": { "wants": "Soren wants to see whether Kael listens to the dragon or to the applause.", "turns_on": "04_soren" },
+    "01_soren": { "mood": "calm", "voice": "plain", "to": "kael", "look": "kael", "gesture": "none" },
+    "02_soren": { "mood": "warm", "voice": "quiet", "to": "kael", "look": "kael", "before": 0.5, "gesture": "nod" },
+    "03_cadet": { "mood": "awed", "voice": "call", "to": "away", "gesture": "none" },
+    "04_soren": { "mood": "proud", "voice": "call", "to": "kael", "gesture": "none" },
+    "05_soren": { "mood": "proud", "voice": "call", "to": "kael", "gesture": "none" }
+  },
+  "a3_armory": {
+    "_scene": { "wants": "Kael wants the gear. Soren wants Kael to know what it is for.", "turns_on": "03_kael" },
+    "01_soren": { "mood": "calm", "voice": "plain", "to": "kael", "look": "kael", "gesture": "none" },
+    "02_soren": { "mood": "strained", "voice": "plain", "to": "kael", "look": "kael", "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.6, "gesture": "none" },
+    "04_soren": { "mood": "proud", "voice": "quiet", "to": "kael", "look": "vael", "before": 0.4, "gesture": "nod" }
+  },
+  "a3_spar": {
+    "_scene": { "wants": "Astrid wants to win, and begins to enjoy that she might not.", "turns_on": "03_astrid" },
+    "01_astrid": { "mood": "amused", "voice": "call", "to": "kael", "look": "kael", "gesture": "none" },
+    "02_kael": { "mood": "amused", "voice": "call", "to": "astrid", "look": "astrid", "gesture": "none" },
+    "03_astrid": { "mood": "amused", "voice": "shout", "to": "kael", "gesture": "none" },
+    "04_soren": { "mood": "strained", "voice": "shout", "to": "astrid", "gesture": "none" },
+    "05_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none", "overlap": true }
+  },
+  "a3_awakening": {
+    "_scene": { "wants": "Astrid wants nobody to die for her. Kael has already decided.", "turns_on": "03_kael" },
+    "01_kael": { "mood": "afraid", "voice": "shout", "to": "vael", "gesture": "none" },
+    "02_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none" },
+    "03_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none", "overlap": true },
+    "04_kael": { "mood": "awed", "voice": "plain", "to": "vael", "before": 1.0, "gesture": "none" },
+    "05_astrid": { "mood": "awed", "voice": "quiet", "to": "kael", "look": "vael", "before": 1.0, "after": 0.6, "gesture": "none" },
+    "06_soren": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "vael", "before": 0.8, "after": 0.8, "gesture": "none" }
+  },
+  "a4_maelstrom": {
+    "_scene": { "wants": "Everybody wants somebody else to stay safe.", "turns_on": "04_astrid" },
+    "01_soren": { "mood": "grieving", "voice": "quiet", "to": "kael", "look": "vael", "gesture": "none", "shot": "two" },
+    "02_soren": { "mood": "strained", "voice": "plain", "to": "kael", "look": "sky", "gesture": "point" },
+    "03_astrid": { "mood": "strained", "voice": "plain", "to": "kael", "look": "vael", "before": 0.6, "gesture": "none" },
+    "04_astrid": { "mood": "afraid", "voice": "quiet", "to": "kael", "look": "away", "before": 0.9, "after": 0.7, "gesture": "arms_crossed", "shot": "face" },
+    "05_kael": { "mood": "warm", "voice": "quiet", "to": "astrid", "look": "astrid", "before": 0.5, "gesture": "nod", "shot": "close" }
+  },
+  "a4_beacon_1": {
+    "_scene": { "wants": "Kael wants to know what the two of them have become.", "turns_on": "02_kael" },
+    "01_kael": { "mood": "strained", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "proud", "voice": "call", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "proud", "voice": "shout", "to": "vael", "gesture": "none" },
+    "04_soren": { "mood": "awed", "voice": "call", "to": "kael", "gesture": "none" }
+  },
+  "a4_beacon_2": {
+    "_scene": { "wants": "Kael wants to go faster than the fear.", "turns_on": "03_kael" },
+    "01_kael": { "mood": "awed", "voice": "call", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "proud", "voice": "shout", "to": "vael", "gesture": "none" },
+    "04_astrid": { "mood": "awed", "voice": "call", "to": "kael", "gesture": "none" }
+  },
+  "a4_beacon_3": {
+    "_scene": { "wants": "Kael wants it to be over. It is about to begin.", "turns_on": "04_soren" },
+    "01_kael": { "mood": "strained", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "strained", "voice": "shout", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "call", "to": "vael", "gesture": "none", "after": 0.8 },
+    "04_soren": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none" }
+  },
+  "a4_apex": {
+    "_scene": { "wants": "Kael wants to stay in the quiet a moment longer.", "turns_on": "03_kael" },
+    "01_kael": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "sky", "before": 1.5, "gesture": "none" },
+    "02_kael": { "mood": "awed", "voice": "quiet", "to": "vael", "before": 0.8, "gesture": "none" },
+    "03_kael": { "mood": "awed", "voice": "whisper", "to": "vael", "before": 1.5, "after": 1.0, "gesture": "none" },
+    "04_soren": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none" }
+  },
+  "a4_ignis": {
+    "_scene": { "wants": "Kael wants to drive it off, and not to hate it.", "turns_on": "06_kael" },
+    "01_kael": { "mood": "afraid", "voice": "quiet", "to": "vael", "gesture": "none" },
+    "02_kael": { "mood": "strained", "voice": "shout", "to": "vael", "gesture": "none" },
+    "03_kael": { "mood": "strained", "voice": "shout", "to": "vael", "gesture": "none" },
+    "04_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none" },
+    "05_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none" },
+    "06_kael": { "mood": "strained", "voice": "quiet", "to": "vael", "before": 0.8, "gesture": "none" },
+    "07_kael": { "mood": "awed", "voice": "plain", "to": "vael", "before": 1.0, "gesture": "none" }
+  },
+  "a4_dawn": {
+    "_scene": { "wants": "Nobody wants to be the first to say how afraid they were.", "turns_on": "06_astrid" },
+    "01_kael": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "sky", "before": 1.5, "after": 0.8, "gesture": "none" },
+    "02_villager": { "mood": "awed", "voice": "shout", "to": "away", "look": "sky", "gesture": "point" },
+    "03_halvard": { "mood": "proud", "voice": "quiet", "to": "kael", "look": "sky", "before": 0.8, "after": 0.6, "gesture": "hand_to_chest" },
+    "04_astrid": { "mood": "amused", "voice": "call", "to": "kael", "gesture": "none" },
+    "05_kael": { "mood": "amused", "voice": "call", "to": "astrid", "gesture": "none" },
+    "06_astrid": { "mood": "warm", "voice": "quiet", "to": "kael", "before": 0.9, "after": 0.7, "gesture": "none" },
+    "07_soren": { "mood": "awed", "voice": "quiet", "to": "away", "look": "sky", "gesture": "none" },
+    "08_soren": { "mood": "proud", "voice": "plain", "to": "kael", "look": "kael", "gesture": "nod" },
+    "09_soren": { "mood": "warm", "voice": "quiet", "to": "kael", "look": "vael", "before": 0.5, "gesture": "none" },
+    "10_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 1.2, "gesture": "none" },
+    "11_kael": { "mood": "warm", "voice": "whisper", "to": "vael", "look": "sky", "before": 0.7, "after": 1.2, "gesture": "none" }
+  },
+  "a4_open_sky": {
+    "_scene": { "wants": "Nothing. For once, nobody wants anything.", "turns_on": "02_kael" },
+    "01_kael": { "mood": "calm", "voice": "quiet", "to": "vael", "look": "sky", "before": 1.0, "gesture": "none" },
+    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.8, "after": 1.4, "gesture": "none" }
+  }
+}

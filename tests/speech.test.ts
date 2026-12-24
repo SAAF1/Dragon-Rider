@@ -37,7 +37,9 @@ describe('speech from letters', () => {
     expect(Object.values(talk.at(talk.seconds + 1)).every((v) => v === 0)).toBe(true);
     const stop = Array.from({ length: 400 }, (_, i) => (i / 400) * talk.seconds).filter((t) => (talk.at(t).jaw ?? 0) < 0.3);
     expect(stop.length).toBeGreaterThan(20);
-    expect(talk.pauses(0, talk.seconds)).toBe(true);
+    expect(talk.ends(0, talk.seconds * 0.7)).toBe(1);
+    expect(talk.ends(0, 0.05)).toBe(0);
+    expect(new Speech('Oh, no', 5).ends(0.05, 0.25)).toBe(0.4);
   });
   it('does not read stage directions aloud, and survives odd text', () => {
     expect(new Speech('(whispers)', 2).seconds).toBe(0);

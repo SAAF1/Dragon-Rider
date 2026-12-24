@@ -31,3 +31,7 @@ export const THRIFT = {
     } else if (triangles < most * 0.845) this.share = Math.min(1, this.share + GROWS * seconds);
   },
 };
+
+/** talk: people talk and their faces fill the picture, so what stands round them needs fewer shadows and less of the distance. Set once per picture.
+ * cut: the picture has just jumped to another view, where nobody notices a pause of a few hundredths of a second. */
+export const FILM = { talk: false, cut: false };
