@@ -21,6 +21,8 @@ export const FOOT_KEYS = {
   tool: ['KeyF', 'Mouse0'],
   burst: ['KeyR', 'Mouse2'],
 } as const;
+/** The four direction keys in the order they lie under the hand. */
+export const STEER_KEYS = [FOOT_KEYS.up[0], FOOT_KEYS.left[0], FOOT_KEYS.down[0], FOOT_KEYS.right[0]] as const;
 type FootAction = keyof typeof FOOT_KEYS;
 const KNOWN = new Set<string>([...Object.values(KEYS), ...Object.values(FOOT_KEYS)].flat());
 const PAUSE: readonly string[] = KEYS.pause;
@@ -137,7 +139,7 @@ export class Controls {
   }
 
   /** The gamepad, after acting on its start button and on being unplugged. */
-  private poll(): Gamepad | undefined {
+  poll(): Gamepad | undefined {
     const pad = this.pad();
     const start = !!pad?.buttons[PAD.pause]?.pressed;
     if (start && !this.pausePressed) this.onPause();

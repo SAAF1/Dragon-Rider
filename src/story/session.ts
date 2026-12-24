@@ -1,0 +1,106 @@
+import type { Vec3 } from '../physics/flightModel';
+import { idleFeet, type Controls } from '../play/controls';
+import { StoryHud, type Mark } from '../ui/storyHud';
+import { ACT_ONE } from './actOne';
+import { FIGHT } from './lynxFight';
+import { LEDGE } from './places';
+import { Runner, type Scene } from './runner';
+import { saveProgress } from './save';
+import type { Stage } from './stage';
+import * as THREE from 'three/webgpu';
+
+/** Every scene that is built, by its name in docs/STORY_SCRIPT.md. */
+export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE };
+export const FIRST_SCENE = 'a1_hum';
+
+/** How long the closing card stays, in seconds. */
+const CARD = 4.5;
+const STILL = idleFeet();
+
+/** The story being played: joins the runner, the stage, the controls and the screen. */
+export class StorySession {
+  readonly runner: Runner<Stage>;
+  private readonly hud: StoryHud;
+  private closing = 0;
+  private readonly marks: Mark[] = [];
+  private readonly mark: Mark = { at: new THREE.Vector3(), kind: 'goal' };
+
+  constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
+    this.hud = stage.hud = new StoryHud(ui);
+    stage.setActive(true);
+    this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
+      world: stage,
+      say: (lines) => stage.say(lines),
+      hush: () => this.hud.hush(),
+      started: (id, { place, objective }) => {
+        saveProgress({ scene: id });
+        this.hud.scene(place, objective);
+        if (id === FIRST_SCENE) this.hud.title('story.act_1_title', CARD);
+        else this.hud.tell('hud.objective_new');
+      },
+      checkpoint: () => this.hud.tell('hud.checkpoint'),
+      finished: (next) => {
+        saveProgress({ scene: next });
+        this.hud.title('story.act_1_title', CARD);
+        this.hud.tell('hud.checkpoint');
+        this.closing = CARD;
+      },
+    });
+  }
+
+  get done(): boolean {
+    return this.runner.phase === 'over';
+  }
+
+  update(controls: Controls, invertPitch: boolean, time: number, dt: number): void {
+    const { stage, runner, hud } = this;
+    const flying = stage.hero.mode === 'glide';
+    const pilot = flying ? controls.read(dt, invertPitch) : undefined;
+    // Behind the curtain nothing moves
+    const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
+    stage.update(dt, time, feet, pilot);
+    runner.update(dt);
+
+    const step = this.done ? undefined : runner.scene.steps[runner.step];
+    this.marks.length = 0;
+    this.marks.push(...stage.dangers());
+    const goal: Vec3 | undefined = runner.phase === 'closing' ? undefined : step?.goal?.(stage);
+    if (goal) {
+      this.mark.at.set(goal.x, goal.y, goal.z);
+      this.marks.push(this.mark);
+    }
+    const { fight, flying: state } = stage;
+    hud.update({
+      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: runner.curtain,
+      tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
+      flying: state && { speed: state.airspeed, height: state.position.y },
+    }, this.camera, dt);
+    if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
+  }
+
+  /** For tests/story.play.mjs: what is going on, in plain numbers. */
+  report(): object {
+    const { stage, runner, camera } = this;
+    const { hero, fight } = stage;
+    const flat = ({ x, y, z }: Vec3) => ({ x, y, z });
+    const site = LEDGE.local(hero.position);
+    const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
+    return {
+      scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: hero.mode,
+      at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
+      flight: hero.flight && { speed: hero.flight.state.airspeed, pitch: hero.flight.state.pitch, heading: hero.flight.state.heading, lift: hero.lift },
+      goal: goal && flat(goal),
+      fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
+      chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants } } : null,
+      cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking,
+    };
+  }
+
+  retry(): void {
+    this.runner.retry();
+  }
+
+  dispose(): void {
+    this.stage.setActive(false);
+  }
+}

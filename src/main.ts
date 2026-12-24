@@ -8,7 +8,10 @@ import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
 import { FlightSession, gatherSolids } from './play/session';
 import type { Collider } from './physics/collider';
-import { flightHud, pauseDialog } from './ui/flightScreens';
+import { FIRST_SCENE, SCENES, StorySession } from './story/session';
+import { loadProgress } from './story/save';
+import { Stage } from './story/stage';
+import { controlList, flightHud, footControlList, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
 import { ZONES, type ZoneId } from './world/zones';
@@ -23,7 +26,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STORY__?: () => object | undefined }
 }
 
 const params = new URLSearchParams(location.search);
@@ -83,7 +86,7 @@ async function main(): Promise<void> {
   await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
 }
 
-interface Stage {
+interface Shell {
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -96,13 +99,18 @@ interface Stage {
   show: (view: View) => void;
 }
 
-/** The title screen and the flights that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Stage): Promise<void> {
+/** The title screen, and the flights and the story that start from it. */
+async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
   let view = viewById(ZONES[zone].view)!;
-  let flight: { session: FlightSession; controls: Controls; hud: ReturnType<typeof flightHud>; pause?: HTMLDialogElement } | undefined;
+  /** What the player is in the middle of. */
+  interface Game { kind: 'flight' | 'story'; controls: Controls; pause?: HTMLDialogElement; step(dt: number): void; end?(): void }
+  let game: Game | undefined;
+  let flight: FlightSession | undefined;
+  let story: StorySession | undefined;
+  let stage: Stage | undefined;
   let rocks: Collider | undefined;
 
   const look = (id: ZoneId) => {
@@ -111,36 +119,85 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
     show(view);
   };
   const title = () => {
-    flight?.controls.dispose();
-    flight = undefined;
+    game?.controls.dispose();
+    game?.end?.();
+    game = flight = story = undefined;
     look(zone);
-    titleScreen(ui, settings, zone, {
+    const saved = loadProgress();
+    titleScreen(ui, settings, zone, saved === undefined ? 'new' : saved === null ? 'broken' : saved.scene in SCENES ? 'going' : 'ahead', {
       zone: look,
       settings: (s) => {
         saveSettings(s);
         applySettings(s);
       },
       fly: take,
+      begin: () => void tell(FIRST_SCENE),
+      resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
     });
+  };
+  /** Keys that can be paused. list shows what they do, and retry goes back to a checkpoint. */
+  const listen = (list: () => HTMLElement, retry?: () => void): Controls => {
+    const controls: Controls = new Controls(canvas, () => {
+      if (!game) return;
+      if (game.pause) return game.pause.close(); // the gamepad's start button, or a key that got through
+      const resume = () => {
+        game!.pause = undefined;
+        controls.setActive(true);
+        stage?.sounds.setActive(!!story);
+      };
+      controls.setActive(false);
+      stage?.sounds.setActive(false);
+      game.pause = pauseDialog(ui, list(), { resume, title, ...(retry && { retry: () => { resume(); retry(); } }) });
+    });
+    return controls;
   };
   const take = () => {
     rocks ??= gatherSolids(world);
-    const session = new FlightSession(camera, vael, rocks, still.matches);
-    const controls = new Controls(canvas, () => {
-      if (!flight) return;
-      if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
-      controls.setActive(false);
-      flight.pause = pauseDialog(ui, settings.invertPitch, {
-        resume: () => {
-          flight!.pause = undefined;
-          controls.setActive(true);
-        },
-        title,
-      });
-    });
-    flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
+    const session = flight = new FlightSession(camera, vael, rocks, still.matches);
+    const controls = listen(() => controlList(settings.invertPitch));
+    const hud = flightHud(ui, settings.invertPitch);
+    game = {
+      kind: 'flight', controls,
+      step: (dt) => {
+        const wishes = controls.read(dt, settings.invertPitch);
+        // Reading the gamepad can pause or leave the flight
+        if (!game || game.pause) return;
+        clock += Math.min(dt, 0.1);
+        session.update(wishes, clock, dt);
+        hud.show(session.state, session.notice);
+      },
+    };
     controls.setActive(true);
   };
+  /** Play the story from a scene. The first time, its cast and sets have to be loaded. */
+  const tell = async (first: string) => {
+    if (loading) return;
+    loading = true;
+    bootScreen(ui, 'ui.boot.loading');
+    vael.place(undefined, undefined, false);
+    try {
+      if (!stage) {
+        stage = await Stage.load({ renderer, scene, camera, atmosphere, vael, world }, still.matches);
+        stage.setActive(true);
+        await renderer.compileAsync(scene, camera);
+      }
+    } finally {
+      loading = false;
+    }
+    const session = story = new StorySession(stage, camera, ui, first, title);
+    const controls = listen(() => (stage!.hero.mode === 'glide' ? controlList(settings.invertPitch) : footControlList()), () => session.retry());
+    game = {
+      kind: 'story', controls,
+      step: (dt) => {
+        const passed = Math.min(dt, 0.1);
+        clock += passed;
+        session.update(controls, settings.invertPitch, clock, passed);
+      },
+      end: () => session.dispose(),
+    };
+    controls.setActive(true);
+  };
+  let loading = false;
 
   look(zone);
   await renderer.compileAsync(scene, camera);
@@ -149,9 +206,13 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   if (params.has('probe')) {
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
-      ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
-      camera: { ...camera.position, fov: camera.fov, clear: flight.session.clearance(camera.position), sea: camera.position.y - swellHeight(camera.position.x, camera.position.z, clock) },
-      clear: flight.session.clearance(flight.session.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
+      ...structuredClone(flight.state), paused: !!game?.pause, notice: { ...flight.notice }, log: { ...flight.log }, clock,
+      camera: { ...camera.position, fov: camera.fov, clear: flight.clearance(camera.position), sea: camera.position.y - swellHeight(camera.position.x, camera.position.z, clock) },
+      clear: flight.clearance(flight.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
+    };
+    // For tests/story.play.mjs
+    window.__STORY__ = () => story && stage && {
+      ...story.report(), paused: !!game?.pause, clock, triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
     };
   }
 
@@ -162,15 +223,9 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   let clock = 0;
   /** Move the game on, without drawing. */
   const advance = (dt: number) => {
-    if (flight) {
-      const wishes = flight.controls.read(dt, settings.invertPitch);
-      // Reading the gamepad can pause or leave the flight
-      if (flight && !flight.pause) {
-        clock += Math.min(dt, 0.1);
-        flight.session.update(wishes, clock, dt);
-        flight.hud.show(flight.session.state, flight.session.notice);
-      }
-    } else {
+    if (game?.pause) game.controls.poll();
+    else if (game) game.step(dt);
+    else if (!loading) {
       if (!still.matches) clock += dt;
       // A slow drift around the view, so the title feels alive.
       offset.set(Math.sin(clock * 0.05) * 45, Math.sin(clock * 0.037) * 14, 0);
@@ -185,7 +240,9 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
     last = ms / 1000;
     if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
     else advance(dt);
-    atmosphere.update(camera, clock, vael.object.position);
+    if (loading) return;
+    if (story) stage!.draw();
+    atmosphere.update(camera, clock, story ? stage!.hero.position : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     renderer.render(scene, camera);
   });

@@ -4,9 +4,19 @@ import type { CopyKey } from '../core/copy';
  * Plays scenes one after another. A scene is a list of steps, and each step waits for something the player does.
  * Nothing here draws or knows about the game, so it can be tested with a make-believe world W.
  */
+export interface Hint {
+  /** May hold {key}, which becomes the keys. */
+  text: CopyKey;
+  /** Key codes, as in play/controls.ts. */
+  keys: readonly string[];
+}
+
 export interface Step<W> {
   /** Lines spoken when the step begins. */
   say?: readonly CopyKey[];
+  /** Which key to press now, and where to go. Asked in every frame. */
+  hint?(w: W): Hint | undefined;
+  goal?(w: W): { x: number; y: number; z: number } | undefined;
   /** What the step sets up. Runs again when the player restarts at this step. */
   enter?(w: W): void;
   update?(w: W, dt: number, seconds: number): void;

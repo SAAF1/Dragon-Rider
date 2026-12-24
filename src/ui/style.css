@@ -37,3 +37,39 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .gauges { display: flex; gap: 2.5rem; margin-top: 1rem; }
 .gauges span { margin-right: .6rem; font-size: .8rem; letter-spacing: .1em; color: var(--dim); }
 .gauges strong { display: inline-block; min-width: 3ch; font-weight: 400; font-size: 1.3rem; font-variant-numeric: tabular-nums; text-align: left; }
+
+/* The story's screen, after plates 23 and 25: smoked slate, thin brass */
+.story { --brass: #d9b871; --slate: #1a2128d1; position: absolute; inset: 0; pointer-events: none; font: 1rem/1.45 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+#ui > .story { pointer-events: none; }
+.story [hidden] { display: none; }
+.story p { margin: 0; color: var(--ink); }
+.goal { position: absolute; top: 4vh; left: 3vw; max-width: min(24rem, 60vw); padding: .7rem 1.1rem .8rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; }
+.goal h3 { margin: 0 0 .4rem; padding-bottom: .35rem; border-bottom: 1px solid #d9b87140; font-size: .85rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--brass); }
+.goal h3::before { content: ''; display: inline-block; width: .5rem; height: .5rem; margin: 0 .7rem .08rem .15rem; border: 1px solid var(--brass); box-shadow: inset 0 0 0 1px var(--slate), inset 0 0 0 1rem var(--brass); transform: rotate(45deg); }
+.goal.fresh { animation: fresh 2.4s; }
+@keyframes fresh { 0% { border-color: #fff; box-shadow: 0 0 2rem #d9b871cc; } 100% { box-shadow: none; } }
+.story .notice { position: absolute; top: 14vh; left: 0; right: 0; text-align: center; }
+.low { position: absolute; left: 0; right: 0; bottom: 5vh; display: flex; flex-direction: column; align-items: center; gap: .9rem; padding: 0 1.5rem; text-align: center; }
+.story .speech { max-width: 46rem; padding: .3rem 1rem; font-size: 1.22rem; text-shadow: 0 1px 3px #000, 0 0 12px #000c; background: #14181c73; border-radius: 4px; }
+.speech b { margin-right: .7rem; font-weight: 600; color: var(--brass); }
+.story .key { padding: .55rem 1.2rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; font-size: 1.05rem; }
+.story kbd { display: inline-block; min-width: 1.7rem; margin: 0 .3rem; padding: .05rem .5rem; font: inherit; font-size: .95rem; font-weight: 600; text-align: center; color: #fff; background: #0006; border: 1px solid #f7efe0a6; border-radius: 4px; }
+.story .gauges { position: absolute; right: 3vw; bottom: 5vh; margin: 0; }
+.story .gauges span { color: var(--brass); }
+.curtain { position: absolute; inset: 0; background: #0b0e11; }
+.card { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 2rem; text-align: center; font: 400 clamp(1.6rem, 4.4vw, 3.2rem)/1.2 Georgia, serif; letter-spacing: .04em; color: var(--brass); text-shadow: 0 2px 18px #000; }
+.mark { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.mark i { position: absolute; width: .85rem; height: .85rem; margin: -.42rem; border: 2px solid #ffe2a0; background: #d9b87199; box-shadow: 0 0 10px #000a; rotate: 45deg; }
+.mark small { position: absolute; top: .8rem; width: 6rem; margin-left: -3rem; text-align: center; font-weight: 600; color: #ffe9bd; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums; }
+.mark.danger i { width: 1.5rem; height: 1.5rem; margin: -.75rem; border-color: #fff; background: #e2452b; animation: alarm .32s infinite alternate; }
+@keyframes alarm { to { scale: 1.4; box-shadow: 0 0 22px #ff5a35; } }
+.tally { position: absolute; top: 4vh; right: 3vw; display: grid; gap: .55rem; justify-items: end; padding: .8rem 1rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; }
+.tally > span { display: flex; align-items: center; gap: .5rem; }
+.lynxes i { width: 1.15rem; height: 1rem; background: #f0c25a; clip-path: polygon(0 0, 28% 34%, 72% 34%, 100% 0, 92% 68%, 50% 100%, 8% 68%); }
+.eggs i { width: .95rem; height: 1.2rem; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(#d5efff, #3f9be6); box-shadow: 0 0 8px #4fb0ffb0; }
+.tally i.off { background: none; box-shadow: inset 0 0 0 2px #f7efe040; }
+.lynxes i.off { box-shadow: none; background: #f7efe030; }
+.bar { width: 7rem; height: .5rem; border: 1px solid #d9b871a0; border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #8c5a30; }
+.bar i.full { background: linear-gradient(90deg, #ff8d2e, #ffe08a); }
+@media (prefers-reduced-motion: reduce) { .mark.danger i, .goal.fresh { animation: none; } }

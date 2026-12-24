@@ -158,6 +158,19 @@ export class Dragon implements WorldPart {
     this.pose(this.body.update(motion, dt));
   }
 
+  /** Put the dragon on the ground in a pose of its own, from the first call until the next place(). */
+  stand(stage: Stage, at: THREE.Vector3, heading: number, turns: Turns): void {
+    if (this.placement || this.body || !this.object.visible) {
+      this.place(undefined, undefined, true);
+      this.object.visible = true;
+      this.grow(stage);
+      this.levels.forEach((node, i) => { node.visible = i === 0; });
+    }
+    this.object.position.copy(at);
+    this.object.rotation.set(0, heading, 0, 'YXZ');
+    this.pose(turns);
+  }
+
   update(camera: THREE.Camera, time: number): void {
     if (this.body) this.chooseLevel(camera);
     if (!this.placement) return;

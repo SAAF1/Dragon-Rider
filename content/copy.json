@@ -108,6 +108,7 @@
       "move": "Walk / Run",
       "jump": "Jump",
       "torch": "Swing Flare-Torch",
+      "spark": "[GEMINI_COPY: control label for the torch's spark burst; max 24 chars]",
       "pause": "Pause"
     },
     "saves": {
