@@ -5,6 +5,7 @@ import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
 import { chain, curve } from '../play/rail';
+import { LETS_GO } from './person';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -98,7 +99,7 @@ function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly Copy
   let thrown = new THREE.Vector3(), from = new THREE.Vector3();
   const beg = (w: Stage, t: number) => {
     const { chick, hero } = w, palm = w.palm(), gap = Math.hypot(chick.at.x - hero.position.x, chick.at.z - hero.position.z), want = chick.nose + 0.9;
-    w.fishAt = palm;
+    w.offerFish();
     chick.watch = palm;
     // Close, but never on Kael's toes
     if (!chick.walking && gap > want + 0.7) chick.goal = hero.position.clone().lerp(chick.at, want / gap).setY(chick.at.y);
@@ -112,7 +113,6 @@ function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly Copy
       say: before,
       enter(w) {
         w.chick.age = AGES[n - 1]!;
-        w.fish.rotation.set(0.1, 0, 0);
       },
       update(w, dt, t) {
         w.dim = Math.max(0, w.dim - dt / 0.7);
@@ -126,21 +126,25 @@ function meal(n: 1 | 2 | 3 | 4, before: readonly CopyKey[], after: readonly Copy
       say: after,
       enter(w) {
         const { chick, hero } = w;
-        from = w.palm();
         // Off to one side, so that Vael has to jump for it, but clear of the walls
         const a = hero.heading + (n % 2 ? 0.75 : -0.75), long = 2.2 + chick.nose;
         thrown = hero.position.clone().add(new THREE.Vector3(Math.sin(a) * long, 0, Math.cos(a) * long));
         const middle = g(0, 0, 0.6), out = thrown.distanceTo(middle);
         if (out > 3.6) thrown.lerp(middle, 1 - 3.6 / out);
         thrown.y = GROTTO.origin.y + 0.05;
-        audio.play('step_grass', from);
+        hero.still = 'throw';
       },
       update(w, dt, t) {
-        const { chick } = w;
+        const { chick, hero } = w;
+        if (t < LETS_GO.throw) { w.offerFish(); from = w.palm(); chick.watch = from; chick.wants.crouch = 0.8; return; }
+        if (t < LETS_GO.throw + dt) audio.play('step_grass', from);
+        if (t > 1) hero.still = undefined;
+        t -= LETS_GO.throw;
+        chick.wants.crouch = 0;
         const k = Math.min(t / 0.75, 1);
         const mouth = chick.mouth(new THREE.Vector3());
         w.fishAt = t < 0.75 ? from.clone().lerp(thrown, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 1.5, 0)) : t < 2 ? mouth : undefined;
-        w.fish.rotation.x = t < 0.75 ? t * 8 : 0.2;
+        w.fish.rotation.set(t < 0.75 ? t * 8 : 0.2, hero.heading, 0);
         chick.watch = t < 0.75 ? w.fishAt : w.hero.middle.clone();
         if (t >= 0.3 && t - dt < 0.3) {
           // Lands with its jaws, not its middle, on the fish
@@ -209,9 +213,36 @@ const a2_growing: Scene<Stage> = {
       },
       until: (_, t) => t > 7,
     },
-    { say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'], update: (w) => { w.chick.wants.tilt = 0.4; }, until: (w, t) => t > 2 && !w.hud.speaking },
+    {
+      // Vael comes over, and for the first time a hand lies on that muzzle
+      say: ['dialogue.a2_growing.05_kael', 'dialogue.a2_growing.06_kael'],
+      enter(w) {
+        const { chick, hero } = w, way = chick.at.clone().sub(hero.position).setY(0).normalize();
+        chick.age = 1;
+        hero.walker.put(hero.position.clone(), Math.atan2(way.x, way.z));
+        chick.goal = hero.position.clone().addScaledVector(way, chick.nose + 0.9).setY(chick.at.y);
+        const side = new THREE.Vector3(way.z, 0, -way.x), middle = hero.position.clone().addScaledVector(way, 0.7);
+        hero.camera.shot = { from: middle.clone().addScaledVector(side, 3.4).addScaledVector(way, -0.9).setY(hero.position.y + 1.5), at: middle.setY(hero.position.y + 1.2) };
+      },
+      update(w, dt, t) {
+        const { chick, hero } = w, muzzle = chick.mouth(new THREE.Vector3());
+        hero.gaze = muzzle.clone();
+        if (t < 0.5) return;
+        // The head comes down to the height of a shoulder, and then the last short steps. ahead: from Kael to the muzzle, along Vael's own line
+        const line = chick.at.clone().sub(hero.position).setY(0), far = line.length(), way = muzzle.clone().sub(hero.position).setY(0), ahead = way.dot(line.normalize());
+        chick.wants.bow = THREE.MathUtils.clamp(chick.wants.bow + dt * 0.8 * (muzzle.y - hero.position.y - 1.32), 0, 1.6);
+        chick.watch = hero.middle.clone();
+        if (chick.walking) return;
+        if (Math.abs(ahead - 0.6) > 0.12 && t > 2.4) chick.goal = hero.position.clone().addScaledVector(line, far - ahead + 0.6).setY(chick.at.y);
+        if (way.length() > 0.85 || muzzle.y > hero.position.y + 1.6) return;
+        hero.still = 'touch';
+        // The wrist stays short of it, and the palm lies on it
+        hero.reach = muzzle.addScaledVector(way.normalize(), -0.09).add(new THREE.Vector3(0, 0.05, 0));
+      },
+      until: (w, t) => t > 9 && !w.hud.speaking,
+    },
   ],
-  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+  end: (w) => { w.hero.still = w.hero.camera.shot = w.hero.gaze = w.hero.reach = undefined; },
 };
 
 const a2_lanterns: Scene<Stage> = {

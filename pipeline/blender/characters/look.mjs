@@ -34,6 +34,11 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   columns = 3;
   [width, height] = [640, 640];
   views = [[25, 'noon'], [90, 'noon'], [160, 'noon'], [250, 'noon'], [40, 'behind'], [60, 'storm']].map(([a, light]) => ({ from: [Math.sin((a * Math.PI) / 180) * far, high * 0.75, Math.cos((a * Math.PI) / 180) * far], at: [0, high / 2, 0], lens: 28, light }));
+} else if (kind === 'pack') { // the folded glider on the back, by day
+  columns = 3;
+  [width, height] = [640, 640];
+  const worn = (clip, time, from, at = [0, 1.15, 0], lens = 30, light = 'noon') => ({ clip, time, wear: ['kael_glider', 'folded', 0], from, at, lens, light });
+  views = [worn('idle', 0, [1.2, 1.7, -3.2]), worn('idle', 0, [0, 1.6, -3.4]), worn('idle', 0, [3.4, 1.4, -0.4]), worn('idle', 0, [0.7, 1.5, -1.6], [0, 1.25, -0.1], 34), worn('walk', 0.3, [-1.6, 1.8, -3.0]), worn('run', 0.2, [1.4, 1.7, -3.2], [0, 1.1, 0], 30, 'gold')];
 } else if (kind === 'glider') {
   columns = 3;
   [width, height] = [640, 480];

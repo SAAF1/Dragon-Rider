@@ -159,6 +159,8 @@ const LEGS = {
     await page.keyboard.press('KeyE');
     s = await watch(2, (n) => n.step === 5);
     check(s.step === 5, 'throws the fish');
+    await watch(0.55);
+    await picture('hatch_toss');
     s = await watch(12, (n) => n.chick?.wants.curl > 0);
     await watch(2);
     await picture('hatch_curl');
@@ -259,11 +261,16 @@ const LEGS = {
       await hold();
       check(s.step === n * 2 + 1 && s.grown > before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
       before = s.grown;
-      if (n === 1) { await watch(0.7); await picture('growing_leap'); }
+      if (n === 1) { await watch(0.4); await picture('growing_throw'); await watch(0.7); await picture('growing_leap'); }
       s = await watch(25, (m) => m.step === n * 2 + 2);
     }
     await watch(5);
     await picture('growing_scout');
+    s = await watch(30, (n) => n.step === 9);
+    s = await watch(9, (n) => n.still === 'touch');
+    check(s.still === 'touch', 'and lays a hand on Vael');
+    await watch(1.6);
+    await picture('growing_touch');
     s = await watch(30, (n) => n.scene !== 'a2_growing');
     check(s.scene === 'a2_lanterns', `goes on to ${s.scene}`);
   },

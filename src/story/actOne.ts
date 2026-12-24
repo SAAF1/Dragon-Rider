@@ -3,6 +3,7 @@ import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { CLEFT, DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
 import { audio } from '../audio';
 import { STORY_MOODS } from '../light/moods';
+import { LETS_GO } from './person';
 import type { Hint, Scene } from './runner';
 import { GAP, HORN, LANDING } from './sets';
 import type { Stage } from './stage';
@@ -264,16 +265,18 @@ const a1_hatch: Scene<Stage> = {
     },
     {
       update(w, _, t) {
-        // Up in an arc and into its mouth
-        const k = Math.min(t / 0.65, 1);
+        // A toss from the open hand, up in an arc and into its mouth
+        if (t < LETS_GO.toss) { w.hero.still = 'toss'; w.offerFish(); w.chick.wants.gape = t / LETS_GO.toss; return; }
+        t -= LETS_GO.toss;
+        const k = Math.min(t / 0.5, 1);
         const mouth = w.chick.mouth(new THREE.Vector3());
         w.fishAt = k < 1 ? w.palm().lerp(mouth, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 0.3, 0)) : t < 2.1 ? mouth : undefined;
         w.fish.rotation.set(k < 1 ? t * 9 : 0.2, Math.PI, 0);
-        if (k === 1) w.hero.still = 'kneel';
+        if (t > 1) w.hero.still = 'kneel';
         w.chick.wants.crouch = w.chick.wants.tilt = 0;
-        w.chick.wants.gape = t < 0.68 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
-        w.chick.wants.peck = t > 0.45 && t < 0.8 ? 0.7 : 0;
-        w.chick.wants.flutter = t > 0.7 && t < 1.8 ? 0.7 : 0;
+        w.chick.wants.gape = t < 0.53 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
+        w.chick.wants.peck = t > 0.3 && t < 0.65 ? 0.7 : 0;
+        w.chick.wants.flutter = t > 0.55 && t < 1.65 ? 0.7 : 0;
       },
       until: (w, t) => {
         if (t > 2.9) w.fishAt = undefined;

@@ -1,14 +1,17 @@
 import * as THREE from 'three/webgpu';
+import { Reach } from '../characters/actor';
 import type { Figure } from '../characters/figure';
 
-export type Act = 'idle' | 'walk' | 'run' | 'rise' | 'fall' | 'land' | 'glide' | 'hook' | 'swing' | 'kneel' | 'offer' | 'stagger' | 'ride';
-export interface Showing { act: Act; /** Metres per second over the ground. */ pace: number; /** Holding the torch. */ armed: boolean; /** Counts up with every swing. */ swings: number; gaze?: THREE.Vector3 | undefined }
+export type Act = 'idle' | 'walk' | 'run' | 'rise' | 'fall' | 'land' | 'glide' | 'hook' | 'swing' | 'kneel' | 'offer' | 'toss' | 'throw' | 'touch' | 'stagger' | 'ride';
+export interface Showing { act: Act; /** Metres per second over the ground. */ pace: number; /** Holding the torch. */ armed: boolean; /** Counts up with every swing. */ swings: number; gaze?: THREE.Vector3 | undefined; /** Says something, so the hands join in. */ talking?: boolean; /** Counts up with every nod. */ nods?: number; /** Where the right hand goes, in the world. */ reach?: THREE.Vector3 | undefined }
 
 const eyes = new THREE.Vector3(), ahead = new THREE.Vector3(), inverse = new THREE.Matrix4(), aim = new THREE.Vector3(), turn = new THREE.Quaternion(), angles = new THREE.Euler();
 
 /** A character from src/characters, told what they do instead of which clip to play. */
 export class Person {
   private act = '';
+  private nods = 0;
+  private readonly arm: Reach | undefined;
   private time = 0;
   /** The bones that live() moves, as the clip has them. */
   private readonly posed = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -17,6 +20,7 @@ export class Person {
   private readonly bones: Partial<Record<'head' | 'neck' | 'spine_03' | 'spine_02' | 'clavicle_L' | 'clavicle_R', THREE.Object3D>> = {};
 
   constructor(private readonly figure: Figure) {
+    if (figure.object.getObjectByName('hand_R')) this.arm = new Reach(figure.object, 'R');
     for (const name of ['head', 'neck', 'spine_03', 'spine_02', 'clavicle_L', 'clavicle_R'] as const) {
       const bone = figure.object.getObjectByName(name);
       if (!bone) continue;
@@ -77,14 +81,19 @@ export class Person {
     this.figure.choose(camera);
   }
 
-  show({ act, pace, armed, swings, gaze }: Showing, dt: number): void {
+  show({ act, pace, armed, swings, gaze, talking = false, nods = 0, reach }: Showing, dt: number): void {
     const { figure } = this;
+    const nod = nods !== this.nods && act === 'idle' && !armed && !talking;
+    this.nods = nods;
     // Walking keeps its rate in step with the ground on every call; everything else starts once
-    const id = act === 'swing' ? `swing${swings}` : act === 'idle' ? `idle${armed}` : act;
+    const id = act === 'swing' ? `swing${swings}` : act === 'idle' ? (armed || !talking ? `idle${armed}` : 'talk') : act;
     if (act === 'walk' || act === 'run') figure.play(act, { fade: 0.18, rate: pace / figure.clips[act]!.speed! });
+    else if (nod) figure.play('nod', { fade: 0.2 });
+    // After a nod, back to standing about
+    else if (id === 'idlefalse' && figure.playing === 'nod' && figure.finished) figure.play('idle', { fade: 0.3 });
     else if (id !== this.act) {
       switch (act) {
-        case 'idle': figure.play(armed ? 'torch_idle' : 'idle', { fade: this.act === 'kneel' ? 0.6 : 0.22 }); break;
+        case 'idle': figure.play(armed ? 'torch_idle' : talking ? 'talk' : 'idle', { fade: ['kneel', 'touch'].includes(this.act) ? 0.6 : this.act === 'talk' || talking ? 0.4 : 0.22 }); break;
         case 'rise': figure.play('jump', { fade: 0.08, rate: 1.9 }); break;
         case 'fall': figure.play('fall', { fade: 0.25 }); break;
         case 'land': figure.play('land', { fade: 0.06, rate: 1.4 }); break;
@@ -92,8 +101,11 @@ export class Person {
         case 'hook': figure.play('hook_throw', { fade: 0.08, rate: 2.2 }); break;
         case 'swing': figure.play(swings % 2 ? 'torch_swing_right' : 'torch_swing_left', { fade: 0.06, rate: SWING_RATE }); break;
         // The arm goes back the way it came
-        case 'kneel': if (this.act === 'offer') figure.play('kneel_offer', { fade: 0, rate: -1.4 }); else figure.play('kneel', { fade: 0.3 }); break;
+        case 'kneel': if (this.act === 'toss') break; if (this.act === 'offer') figure.play('kneel_offer', { fade: 0, rate: -1.4 }); else figure.play('kneel', { fade: 0.3 }); break;
         case 'offer': figure.play('kneel_offer', { fade: 0.15 }); break;
+        case 'toss': figure.play('kneel_throw', { fade: 0.1 }); break;
+        case 'throw': figure.play('throw', { fade: 0.12, rate: THROW_RATE }); break;
+        case 'touch': figure.play('touch', { fade: 0.4 }); break;
         case 'stagger': figure.play('stagger', { fade: 0.06, rate: 1.4 }); break;
         case 'ride': figure.play('ride', { fade: 0.3 }); break;
       }
@@ -103,9 +115,17 @@ export class Person {
     for (const [bone, pose] of this.posed) bone.quaternion.copy(pose);
     figure.step(dt);
     for (const [bone, pose] of this.posed) pose.copy(bone.quaternion);
-    if (act === 'idle' || act === 'kneel' || act === 'offer' || act === 'walk') this.live(gaze, act !== 'walk', dt);
+    if (act === 'idle' || act === 'kneel' || act === 'offer' || act === 'touch' || act === 'walk') this.live(gaze, act !== 'walk', dt);
+    if (this.arm) {
+      this.arm.to = reach;
+      this.arm.update(dt);
+    }
   }
 }
 
+/** The clip lets go after 0.70 s. */
+const THROW_RATE = 1.5;
+/** Seconds until the hand lets go, standing and kneeling. */
+export const LETS_GO = { throw: 0.7 / THROW_RATE, toss: 0.42 };
 /** The torch clips take 0.87 s and strike after 0.36 s: slow for a player. */
 export const SWING_RATE = 1.8;
