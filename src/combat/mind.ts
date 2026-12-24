@@ -131,7 +131,7 @@ export class Mind {
     // It holds its breath until it is close enough to burn
     if (lasts && this.since > lasts[0] && !(this.plan === 'warn' && far > 54 && this.since < 2)) this.become(quarry ? lasts[1] : 'roam');
     if (this.plan === 'roam' && far < SIGHT) this.become('stalk');
-    if (far > LOST && this.plan !== 'flee' && this.plan !== 'lead') this.become('roam');
+    if (far > LOST && this.plan !== 'flee' && this.plan !== 'lead' && this.plan !== 'raze') this.become('roam');
 
     const { prey } = senses, down = prey && { x: prey.x - p.x, y: prey.y + 14 - p.y, z: prey.z - p.z }, drop = down ? size(down) : 0;
     this.idle = prey && !senses.turn && (this.plan === 'stalk' || this.plan === 'roam') ? this.idle + dt : 0;
@@ -143,7 +143,8 @@ export class Mind {
     this.scorching = this.plan === 'raze' && this.diving && drop < SCORCH_AT;
     if (this.plan === 'raze' && (!down || (this.diving && drop < PULL_OUT) || this.since > 20)) {
       if (this.scorching) this.razed++;
-      this.scorching = false;
+      this.scorching = this.diving = false;
+      this.idle = 0;
       this.become('peel');
     }
 
@@ -251,7 +252,8 @@ export class Mind {
     const long = Math.max(size(way), 1e-3);
     way.x /= long; way.y /= long; way.z /= long;
     if (p.y < FLOOR + 18) way.y = Math.max(way.y, (FLOOR + 18 - p.y) / 40);
-    this.avoid(s, senses, dt);
+    // What it dives on stands on rock, which is not in the way until it pulls out
+    this.avoid(s, senses, dt, this.diving ? Math.max(drop - 34, 20) : Infinity);
     const leaves = (this.plan === 'cross' && this.since < 1.2) || (this.plan === 'breathe' && this.since > 0.5), attacks = this.plan === 'warn' || this.plan === 'breathe' || this.diving;
     steer(s, this.dodging > 0 ? this.around : way, pace, pilot, attacks || leaves || (this.jinked > 0 && this.plan === 'evade' && this.jink === 'break') ? 1 : EASY, !leaves && (attacks || this.plan === 'evade'));
     if (this.plan === 'reel') {
@@ -305,12 +307,12 @@ export class Mind {
   }
 
   /** Look where it is going a few times a second, and choose the clearest way past rock. */
-  private avoid(s: FlightState, senses: Senses, dt: number): void {
+  private avoid(s: FlightState, senses: Senses, dt: number, atMost: number): void {
     this.dodging -= dt;
     this.looked -= dt;
     if (this.looked > 0) return;
     this.looked = 0.16 + this.random() * 0.06;
-    const { position: p, air } = s, { way, around, ahead } = this, reach = Math.max(size(air) * 2.3, 45);
+    const { position: p, air } = s, { way, around, ahead } = this, reach = Math.min(Math.max(size(air) * 2.3, 45), atMost);
     const share = (x: number, y: number, z: number) => {
       ahead.x = p.x + x * reach; ahead.y = p.y + y * reach; ahead.z = p.z + z * reach;
       return senses.open(p, ahead);

@@ -382,7 +382,7 @@ export class Skirmish implements WorldPart {
       if (n.kind === 'hit' && n.who === me) audio.vael('worry', n.at);
     }
     notice.downed = fight.down > 0;
-    notice.incoming = fight.rivals.some((r) => r.mind!.plan === 'warn' || (r.mind!.plan === 'breathe' && r.blowing)) || fight.bolts.some((b) => b.by !== me);
+    notice.incoming = fight.rivals.some((r) => r.mind!.plan === 'warn' || (r.mind!.plan === 'breathe' && r.blowing)) || fight.bolts.some((b) => b.by !== me && (me.state.position.x - b.at.x) * b.going.x + (me.state.position.y - b.at.y) * b.going.y + (me.state.position.z - b.at.z) * b.going.z > 0);
     notice.staggered = shown.staggered > 0;
     notice.cleared = shown.cleared > 0;
     notice.primed = shown.primed > 0;

@@ -187,6 +187,19 @@ describe('the rules', () => {
     expect(raid(false)).toMatchObject({ burnt: true, razed: 1 });
     expect(raid(true)).toEqual({ burnt: false, plan: 'reel', razed: 0 });
   });
+  it('burns one place per dive, even when the player is far away', () => {
+    const village = { x: 0, y: 300, z: 400 }, mind = new Mind(rng(3)), drake = startFlight({ x: 200, y: 360, z: 200 }, 0, 28), far = { x: 3000, y: 340, z: 0 };
+    let dives = 0, was = mind.plan;
+    for (let t = 0; t < 90; t += 1 / 60) {
+      const pilot = mind.think(drake, { quarry: { position: far, velocity: CALM }, turn: false, open: () => 1, home: village, prey: village }, 1 / 60);
+      for (let k = 0; k < 2; k++) stepFlight(drake, pilot, CALM, drake.position.y, WILD);
+      if (mind.plan === 'raze' && was !== 'raze') dives++;
+      was = mind.plan;
+    }
+    expect(mind.razed).toBeGreaterThanOrEqual(2);
+    expect(mind.razed).toBeLessThanOrEqual(dives);
+  });
+
   it('takes longer to beat a tough rival', () => {
     const vael = fighter(startFlight({ x: 0, y: 340, z: 0 }, 0, 26)), fight = new Fight(vael, open), rival = Object.assign(fighter(startFlight({ x: 0, y: 340, z: 60 }, 0, 26), new Mind(rng(2))), { tough: 2 });
     fight.add(rival);
