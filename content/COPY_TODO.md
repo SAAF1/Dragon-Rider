@@ -335,3 +335,9 @@ One line at the top left. The existing `story.act_*_objective_*` lines stay as t
 | `story.objectives.a4_ignis` | the three-stage fight with Ignis-Maw | 80 |
 | `story.objectives.a4_dawn` | the Maelstrom ends | 80 |
 | `story.objectives.a4_open_sky` | free flight afterwards | 80 |
+
+### Free flight, revision (requested by `@claude`, 2026-12-24): `OPEN`
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.title_screen.story_locked` | Says that flight is still being forged, but "Open Sky Free Flight" now works. Only the story ("Take Flight") is still locked | 70 | `REVISE` |

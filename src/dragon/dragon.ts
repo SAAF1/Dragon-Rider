@@ -4,7 +4,7 @@ import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
-import { flightPose, type Turns } from './flight';
+import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
 interface StageShape { size: number; bones: Record<string, number> }
@@ -27,6 +27,15 @@ export interface Placement {
 /** Distances in metres where lower levels of detail take over. */
 const LOD_AT = [45, 160] as const;
 const BEATS_PER_SECOND = 0.62;
+/** Height of the body's middle above its feet at tier 1: the point that the flight model moves and turns. */
+const MIDDLE = 1.45;
+
+/** Where the flight model has the dragon now. Angles in radians, as in physics/flightModel.ts. */
+export interface FlightAttitude { x: number; y: number; z: number; heading: number; pitch: number; bank: number }
+
+const turn = new THREE.Quaternion();
+const angles = new THREE.Euler();
+const lift = new THREE.Vector3();
 
 /** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
 function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }): THREE.Material {
@@ -47,11 +56,12 @@ function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: nu
 export class Dragon implements WorldPart {
   readonly object = new THREE.Group();
   private readonly levels: THREE.Object3D[];
-  private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion }>();
+  private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
   private readonly storm = { value: 0 };
   private placement?: Placement;
   private moving = false;
+  private body?: FlyingBody;
 
   static async load(name: string): Promise<Dragon> {
     return new Dragon(name, (await loadAsset(name)).scene);
@@ -72,7 +82,7 @@ export class Dragon implements WorldPart {
     model.traverse((node) => {
       if ((node as THREE.Bone).isBone) {
         const frame = node.parent!.getWorldQuaternion(new THREE.Quaternion());
-        this.bones.set(node.name, { bone: node, rest: node.quaternion.clone(), frame });
+        this.bones.set(node.name, { bone: node, rest: node.quaternion.clone(), frame, back: frame.clone().invert() });
       }
       if (!(node instanceof THREE.SkinnedMesh)) return;
       node.frustumCulled = false; // its bounds do not follow the wings
@@ -103,25 +113,24 @@ export class Dragon implements WorldPart {
   }
 
   pose(turns: Turns): void {
-    const turn = new THREE.Quaternion();
-    const angles = new THREE.Euler();
-    for (const [name, { bone, rest, frame }] of this.bones) {
+    for (const [name, { bone, rest, frame, back }] of this.bones) {
       const degrees = turns[name];
       bone.quaternion.copy(rest);
       if (!degrees) continue;
-      angles.set(...(degrees.map(THREE.MathUtils.degToRad) as [number, number, number]), 'YXZ');
+      angles.set(THREE.MathUtils.degToRad(degrees[0]), THREE.MathUtils.degToRad(degrees[1]), THREE.MathUtils.degToRad(degrees[2]), 'YXZ');
       // Turn about the dragon's axes instead of the bone's own, which differ from bone to bone
-      turn.setFromEuler(angles).premultiply(frame.clone().invert()).multiply(frame);
+      turn.setFromEuler(angles).premultiply(back).multiply(frame);
       bone.quaternion.premultiply(turn);
     }
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */
-  place(camera: THREE.Camera, placement: Placement | undefined, moving: boolean): void {
+  place(camera: THREE.Camera | undefined, placement: Placement | undefined, moving: boolean): void {
     this.placement = placement;
+    this.body = undefined;
     this.moving = moving;
     this.object.visible = !!placement;
-    if (!placement) return;
+    if (!placement || !camera) return;
     this.grow(placement.stage ?? 'tier_1_scout');
     const forward = camera.getWorldDirection(new THREE.Vector3());
     const level = new THREE.Vector3(forward.x, 0, forward.z).normalize();
@@ -135,10 +144,29 @@ export class Dragon implements WorldPart {
     );
   }
 
+  /** Follow the flight model, from the first call until the next place(). dt is the time since the last call. */
+  fly(at: FlightAttitude, motion: FlightMotion, dt: number): void {
+    if (!this.body) {
+      this.place(undefined, undefined, true);
+      this.object.visible = true;
+      this.grow('tier_1_scout');
+      this.body = new FlyingBody();
+    }
+    this.object.rotation.set(-at.pitch, at.heading, at.bank, 'YXZ');
+    lift.set(0, -MIDDLE * this.object.scale.y, 0).applyQuaternion(this.object.quaternion);
+    this.object.position.set(at.x, at.y, at.z).add(lift);
+    this.pose(this.body.update(motion, dt));
+  }
+
   update(camera: THREE.Camera, time: number): void {
+    if (this.body) this.chooseLevel(camera);
     if (!this.placement) return;
     const beat = this.moving ? time * BEATS_PER_SECOND : this.placement.beat;
     this.pose(flightPose({ beat, effort: this.placement.effort, time }));
+    this.chooseLevel(camera);
+  }
+
+  private chooseLevel(camera: THREE.Camera): void {
     const level = pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x, LOD_AT);
     this.levels.forEach((node, i) => { node.visible = i === level; });
   }

@@ -1,0 +1,97 @@
+import * as THREE from 'three/webgpu';
+import type { Collider } from '../physics/collider';
+import { wrap, type FlightState } from '../physics/flightModel';
+
+/** The camera's near plane is 1 m away and its corners reach about 2 m, so nothing solid may come closer than this. */
+export const CAMERA_RADIUS = 2.1;
+const DISTANCE = 13;
+const HEIGHT = 2.7;
+const FOV = { slow: 56, fast: 77 };
+/** Seconds in which the view travels from wherever it was to behind the dragon. */
+const ARRIVE = 1.6;
+
+const back = new THREE.Vector3(), goal = new THREE.Vector3(), eye = new THREE.Vector3(), focus = new THREE.Vector3();
+const matrix = new THREE.Matrix4();
+const facing = new THREE.Quaternion();
+const twist = new THREE.Quaternion();
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
+export type Attitude = Pick<FlightState, 'heading' | 'pitch' | 'bank'> & { x: number; y: number; z: number };
+
+/**
+ * Follows behind the dragon. Directions are damped and distances are not, so the dragon never slips away at speed.
+ * All damping is by elapsed time, so the path is the same at any frame rate.
+ */
+export class ChaseCamera {
+  private heading: number;
+  private pitch = 0;
+  private roll = 0;
+  private stretch = 0;
+  private reach = DISTANCE;
+  private shake = 0;
+  private age = 0;
+  private readonly from = new THREE.Vector3();
+  private readonly fromFacing = new THREE.Quaternion();
+  private readonly fromFov: number;
+
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, start: Attitude, private readonly calm: boolean) {
+    this.heading = start.heading;
+    this.from.copy(camera.position);
+    this.fromFacing.copy(camera.quaternion);
+    this.fromFov = camera.fov;
+  }
+
+  /** The wider view at speed makes the dragon look smaller, so the camera also moves in. at is the dragon as drawn this frame. impact is the hardest bump since the last frame, in m/s. */
+  update(at: Attitude, s: FlightState, impact: number, water: (x: number, z: number) => number, time: number, dt: number): void {
+    const { camera } = this;
+    const follow = (rate: number) => 1 - Math.exp(-rate * dt);
+    this.heading += wrap(at.heading - this.heading) * follow(3.6);
+    this.pitch += (at.pitch * 0.75 - this.pitch) * follow(3);
+    this.roll += (at.bank * 0.38 - this.roll) * follow(2.4);
+    const speed = THREE.MathUtils.smoothstep(s.airspeed, 18, 75);
+    this.stretch += (speed - this.stretch) * follow(1.8);
+
+    // Shake: a pull-out at speed rumbles, a collision jolts
+    const strain = THREE.MathUtils.smoothstep(s.load, 2.35, 3.4) * THREE.MathUtils.smoothstep(s.airspeed, 32, 60);
+    this.shake = Math.min(1, Math.max(this.shake * Math.exp(-4.5 * dt), strain * 0.6, impact > 3 ? impact / 30 : 0));
+
+    const level = Math.cos(this.pitch);
+    back.set(-Math.sin(this.heading) * level, -Math.sin(this.pitch), -Math.cos(this.heading) * level);
+    focus.set(at.x, at.y, at.z);
+    goal.copy(focus).addScaledVector(back, DISTANCE - this.stretch * 4);
+    goal.y += HEIGHT;
+    goal.y = Math.max(goal.y, water(goal.x, goal.z) + CAMERA_RADIUS + 0.4);
+
+    // Pull in at once when rock is in the way, and ease back out
+    const full = goal.distanceTo(focus);
+    const free = this.rocks.sweep(focus, goal, CAMERA_RADIUS) * full;
+    this.reach = Math.min(free, this.reach + (full - this.reach) * follow(1.6));
+    eye.copy(focus).lerp(goal, this.reach / full);
+
+    // Look past the dragon, so it sits a little below the middle of the picture
+    goal.copy(focus).addScaledVector(back, -14).y += 1.6;
+    facing.setFromRotationMatrix(matrix.lookAt(eye, goal, THREE.Object3D.DEFAULT_UP));
+    const tremble = this.calm ? 0 : this.shake;
+    facing.multiply(twist.setFromAxisAngle(FORWARD, -this.roll + tremble * 0.018 * Math.sin(time * 41)));
+    if (tremble > 0.001) {
+      const swing = tremble * 0.012;
+      facing.multiply(twist.set(swing * Math.sin(time * 53), swing * Math.sin(time * 47 + 2), 0, 1).normalize());
+    }
+
+    this.age += dt;
+    const arrived = THREE.MathUtils.smootherstep(this.age, 0, ARRIVE);
+    let fov = THREE.MathUtils.lerp(FOV.slow, this.calm ? 64 : FOV.fast, this.stretch);
+    if (arrived < 1) {
+      eye.lerpVectors(this.from, eye, arrived);
+      facing.slerpQuaternions(this.fromFacing, facing, arrived);
+      fov = THREE.MathUtils.lerp(this.fromFov, fov, arrived);
+    }
+    camera.position.copy(eye);
+    camera.quaternion.copy(facing);
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+  }
+}

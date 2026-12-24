@@ -4,9 +4,14 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { viewById, type View } from './core/shots';
 import { Dragon } from './dragon/dragon';
 import { Atmosphere } from './rendering/atmosphere';
+import { swellHeight } from './rendering/sea';
+import { Controls } from './play/controls';
+import { FlightSession, gatherSolids } from './play/session';
+import type { Collider } from './physics/collider';
+import { flightHud, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
-import { ZONES } from './world/zones';
+import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
 export interface Probe {
@@ -18,7 +23,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined }
 }
 
 const params = new URLSearchParams(location.search);
@@ -54,10 +59,8 @@ async function main(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
   };
-  let view: View;
   const target = new THREE.Vector3();
-  const show = (next: View) => {
-    view = next;
+  const show = (view: View) => {
     camera.fov = view.camera.fov;
     camera.position.set(...view.camera.position);
     camera.lookAt(target.set(...view.camera.target));
@@ -77,26 +80,113 @@ async function main(): Promise<void> {
     return;
   }
 
-  show(viewById(ZONES.arches.view)!);
-  await renderer.compileAsync(scene, camera);
-  titleScreen(ui, settings, 'arches', {
-    zone: (id) => show(viewById(ZONES[id].view)!),
-    settings: (s) => {
-      saveSettings(s);
-      applySettings(s);
-    },
-  });
+  await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
+}
 
+interface Stage {
+  renderer: THREE.WebGPURenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  atmosphere: Atmosphere;
+  parts: WorldPart[];
+  vael: Dragon;
+  world: THREE.Object3D;
+  settings: Settings;
+  applySettings: (s: Settings) => void;
+  show: (view: View) => void;
+}
+
+/** The title screen and the flights that start from it. */
+async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas = renderer.domElement;
+  let zone: ZoneId = 'arches';
+  let view = viewById(ZONES[zone].view)!;
+  let flight: { session: FlightSession; controls: Controls; hud: ReturnType<typeof flightHud>; pause?: HTMLDialogElement } | undefined;
+  let rocks: Collider | undefined;
+
+  const look = (id: ZoneId) => {
+    zone = id;
+    view = viewById(ZONES[id].view)!;
+    show(view);
+  };
+  const title = () => {
+    flight?.controls.dispose();
+    flight = undefined;
+    look(zone);
+    titleScreen(ui, settings, zone, {
+      zone: look,
+      settings: (s) => {
+        saveSettings(s);
+        applySettings(s);
+      },
+      fly: take,
+    });
+  };
+  const take = () => {
+    rocks ??= gatherSolids(world);
+    const session = new FlightSession(camera, vael, rocks, still.matches);
+    const controls = new Controls(canvas, () => {
+      if (!flight) return;
+      if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
+      controls.setActive(false);
+      flight.pause = pauseDialog(ui, settings.invertPitch, {
+        resume: () => {
+          flight!.pause = undefined;
+          controls.setActive(true);
+        },
+        title,
+      });
+    });
+    flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
+    controls.setActive(true);
+  };
+
+  look(zone);
+  await renderer.compileAsync(scene, camera);
+  title();
+
+  if (params.has('probe')) {
+    // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
+    window.__FLIGHT__ = () => flight && {
+      ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
+      camera: { ...camera.position, fov: camera.fov, clear: flight.session.clearance(camera.position), sea: camera.position.y - swellHeight(camera.position.x, camera.position.z, clock) },
+      clear: flight.session.clearance(flight.session.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
+    };
+  }
+
+  const target = new THREE.Vector3();
   const offset = new THREE.Vector3();
+  let last = 0;
+  /** The world's clock. It stops while paused, and on the title screen for players who asked for less motion. */
+  let clock = 0;
+  /** Move the game on, without drawing. */
+  const advance = (dt: number) => {
+    if (flight) {
+      const wishes = flight.controls.read(dt, settings.invertPitch);
+      // Reading the gamepad can pause or leave the flight
+      if (flight && !flight.pause) {
+        clock += Math.min(dt, 0.1);
+        flight.session.update(wishes, clock, dt);
+        flight.hud.show(flight.session.state, flight.session.notice);
+      }
+    } else {
+      if (!still.matches) clock += dt;
+      // A slow drift around the view, so the title feels alive.
+      offset.set(Math.sin(clock * 0.05) * 45, Math.sin(clock * 0.037) * 14, 0);
+      camera.position.set(...view.camera.position).add(offset);
+      camera.lookAt(target.set(...view.camera.target));
+    }
+  };
+  // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
+  const stepsPerPicture = Number(params.get('probe'));
   renderer.setAnimationLoop((ms: number) => {
-    const time = still.matches ? 0 : ms / 1000;
-    // A slow drift around the view, so the title feels alive without being a flight model.
-    offset.set(Math.sin(time * 0.05) * 45, Math.sin(time * 0.037) * 14, 0);
-    camera.position.set(...view.camera.position).add(offset);
-    camera.lookAt(target);
-    atmosphere.update(camera, time, vael.object.position);
-    for (const part of parts) part.update?.(camera, time);
+    const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
+    last = ms / 1000;
+    if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
+    else advance(dt);
+    atmosphere.update(camera, clock, vael.object.position);
+    for (const part of parts) part.update?.(camera, clock);
     renderer.render(scene, camera);
   });
 }
