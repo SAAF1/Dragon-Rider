@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { FIRES } from '../light/fires';
 import {
-  cameraPosition, clamp, color, dot, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3,
+  cameraPosition, clamp, color, dot, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { beaconFire, Buildings, fireMaterial, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
@@ -32,10 +32,11 @@ const dial = (value: number) => uniform(value);
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
   const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const d = length(uv().sub(vec2(0.5))).mul(2);
-  const soft = clamp(float(1).sub(d), 0, 1);
-  material.colorNode = color(0xffc070).mul(soft.pow(2.6).mul(0.75).add(soft.pow(9).mul(1.6))).mul(strength);
+  // Glare thins out with distance squared and has no edge
+  const glare = max(float(0.012).div(d.mul(d).add(0.012)).sub(0.0119), 0).mul(smoothstep(1, 0.5, d));
+  material.colorNode = color(0xffd3a0).mul(glare).mul(0.4).mul(strength);
   const sprite = new THREE.Sprite(material);
-  sprite.scale.setScalar(330);
+  sprite.scale.setScalar(620);
   return sprite;
 }
 
@@ -121,6 +122,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
     fire.add(sheath, ropes, glow);
     beaconFire.at.value.copy(mouth).setY(mouth.y + 12);
     FIRES.beacon.set(mouth.clone().setY(mouth.y + 60), mouth.clone().setY(mouth.y + PILLAR), 30);
+    FIRES.beacon.haze.value = 0.45; // it lights its own surroundings, and leaves the rest of the sky to the storm
     object.add(built, ice, fire);
     return built;
   }
@@ -138,7 +140,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
       flare.value = THREE.MathUtils.clamp(flare.value + Math.sign(goal - flare.value) * Math.min(passed / 3, Math.abs(goal - flare.value)), 0, 1);
       beaconFire.strength.value = flare.value * 5;
       // Fire is never still
-      FIRES.beacon.glow.value.setRGB(1, 0.5, 0.17).multiplyScalar(0.36 * flare.value * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
+      FIRES.beacon.glow.value.setRGB(1, 0.62, 0.3).multiplyScalar(0.13 * flare.value * (0.9 + 0.1 * Math.sin(time * 7.3) + 0.08 * Math.sin(time * 11.9 + 1)));
       fire.visible = flare.value > 0.001;
       ice.visible = flare.value < 0.5;
       if (spin) spin.rotation.y = -time * 0.5;

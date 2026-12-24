@@ -34,6 +34,8 @@ const contact: Contact = { distance: 0, x: 0, y: 0, z: 0 };
 const ball = { x: 0, y: 0, z: 0 };
 /** Longest move per step, so that nobody passes through a thin plank. */
 const STRIDE = 1 / 90;
+/** Metres of air left between a walker and whatever they touch. */
+const SKIN = 1e-4;
 
 export class Walker {
   /** Where the feet are. */
@@ -128,7 +130,7 @@ export class Walker {
         ball.x = p.x; ball.y = p.y + up; ball.z = p.z;
         if (!this.solids.nearest(ball, WALK.radius, contact)) continue;
         clear = false;
-        const out = WALK.radius - contact.distance + 1e-4;
+        const out = WALK.radius - contact.distance + SKIN;
         const ground = up === WALK.balls[0] && contact.y >= WALK.level;
         // Level ground only lifts, or everyone would creep down gentle slopes
         if (ground) p.y += out / contact.y;
@@ -170,7 +172,8 @@ export class Walker {
     if (share >= 1) return false;
     ball.x = p.x; ball.y = a.y + (b.y - a.y) * share; ball.z = p.z;
     if (!this.solids.nearest(ball, WALK.radius + 0.06, contact) || contact.y < WALK.level) return false;
-    p.y = ball.y - low;
+    // The sweep ends a little early. Stand right on the ground, and as far from it as pushOut() leaves everyone, or the two would play ball with the walker
+    p.y = ball.y - low - (contact.distance - WALK.radius - SKIN) / contact.y;
     this.grounded = true;
     return true;
   }

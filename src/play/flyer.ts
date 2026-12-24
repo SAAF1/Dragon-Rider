@@ -26,7 +26,7 @@ export class Flyer {
   private left = 0;
   flown = 0;
 
-  constructor(rocks: Collider, start: Vec3, heading: number, speed: number, private readonly tuning = TUNING) {
+  constructor(rocks: Collider, start: Vec3, heading: number, speed: number, readonly tuning = TUNING) {
     this.state = startFlight(start, heading, speed);
     this.bumper = new Bumper(rocks, start);
     this.remember();

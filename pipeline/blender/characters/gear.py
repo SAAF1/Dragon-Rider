@@ -1,8 +1,8 @@
-"""Vael's saddle, tail fin and winch with lantern, cut to fit Vael's body.
+"""Vael's saddle, tail fin and winch with lantern, cut to fit Vael's body, and the saddle again for Cinder-Blood.
 
-    .venv/bin/python pipeline/blender/characters/gear.py [saddle fin winch]
+    .venv/bin/python pipeline/blender/characters/gear.py [saddle fin winch cinder]
 
-Each model is made where it sits on Vael at rest, measured from the socket it hangs on, so the game only has to attach it.
+Each model is made where it sits on the dragon at rest, measured from the socket it hangs on, so the game only has to attach it.
 """
 import subprocess
 import sys
@@ -21,24 +21,24 @@ import sculpt
 from creatures import build as rigging
 from creatures.paint import Canvas, Noise, save, smooth, to_srgb
 
-PLAIN = sculpt.CACHE / "vael_plain.glb"
 SEAT_Y = -0.36          # just ahead of the wing roots: further forward the neck rises, further back the wings beat
 SCALE = 0.85            # saddle sculpt to metres
 SEAT = (0, SEAT_Y, 1.755)
 STIRRUP = (0.585, -0.475, 1.165)  # where the tread of the left stirrup hangs: under the ball of Kael's foot in her ride clip
 AXIS = (1.15, -0.12)    # height of the middle of Vael's trunk, and of the harness in the sculpt
+HIGHER = 0.30           # how much higher Cinder-Blood's back is than Vael's
 
 
-def vael():
-    """(vertices, triangles of the trunk alone, sockets) of the processed dragon at rest."""
-    source = common.PROCESSED / "vael.glb"
-    if not PLAIN.exists() or PLAIN.stat().st_mtime < source.stat().st_mtime:
-        subprocess.run(["node", str(Path(__file__).parent / "unpack.mjs"), str(source), str(PLAIN)], check=True)
+def dragon(name="vael"):
+    """(vertices, triangles of the trunk alone, sockets) of a processed dragon at rest."""
+    source, plain = common.PROCESSED / f"{name}.glb", sculpt.CACHE / f"{name}_plain.glb"
+    if not plain.exists() or plain.stat().st_mtime < source.stat().st_mtime:
+        subprocess.run(["node", str(Path(__file__).parent / "unpack.mjs"), str(source), str(plain)], check=True)
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(PLAIN))
+    bpy.ops.import_scene.gltf(filepath=str(plain))
     bpy.context.view_layer.update()
     new = [o for o in bpy.data.objects if o not in before]
-    skin = next(o for o in new if o.name.startswith("vael_LOD0"))
+    skin = next(o for o in new if o.name.startswith(f"{name}_LOD0"))
     trunk = {g.index for g in skin.vertex_groups if g.name.startswith(("spine", "pelvis", "neck", "tail", "root"))}
     on_trunk = np.array([sum(g.weight for g in v.groups if g.group in trunk) > 0.75 for v in skin.data.vertices])
     v, f = build.arrays(skin)
@@ -96,7 +96,7 @@ def fit_saddle(p, body):
     return out * (1 - share[:, None]) + hang * share[:, None]
 
 
-def make(name, sculpted, budgets, size, metal, glow=None):
+def make(name, sculpted, budgets, size, metal, glow=None, dye=(1, 1, 1)):
     """Reduce, bake and give levels of detail. metal(colour) tells how metallic each texel is."""
     v, f = sculpt.lighter(sculpted, budgets[0])
     uv, n, baked = sculpt.surface(name, sculpted, v, f, lambda c: np.ones(len(c)), size, 0.01)
@@ -106,6 +106,7 @@ def make(name, sculpted, budgets, size, metal, glow=None):
     noise = Noise(9)
     colour = colour * (1 + 0.12 * noise(canvas.p, 0.02, 3) + 0.08 * noise(canvas.p, 0.004, 2))[:, None]
     shiny = metal(colour, canvas.p)
+    colour = colour * (shiny[:, None] + (1 - shiny[:, None]) * dye)
     rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.4, 0.9) * (1 - 0.3 * shiny) + 0.08 * noise(canvas.p, 0.01, 2)
     orm = np.c_[np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1), np.clip(rough, 0.2, 1), 0.85 * shiny]
     folder = rigging.WORK
@@ -138,18 +139,18 @@ def warm_metal(c, p):
     return smooth(0.30, 0.42, r) * smooth(0.74, 0.82, g / r)
 
 
-def saddle():
-    v, f, at = vael()
+def saddle(name="gear_saddle", beast="vael", up=0.0, dye=(1, 1, 1)):
+    v, f, at = dragon(beast)
     o = sculpt.load("gear_saddle", None, -np.pi / 2)
     p, _ = build.arrays(o)
     p[:, 0] -= 0.03
-    sculpt.move(o, fit_saddle(p, (v, f)))
-    levels = make("gear_saddle", o, (15000, 4000), 2048, warm_metal)
-    ship("gear_saddle", levels, at["socket_saddle"], {"seat": SEAT, "horn": (0, SEAT_Y + 0.02 - 0.29 * SCALE, 1.90)})
+    sculpt.move(o, fit_saddle(p, (v - [0, 0, up], f)) + [0, 0, up])
+    levels = make(name, o, (15000, 4000), 2048, warm_metal, dye=dye)
+    ship(name, levels, at["socket_saddle"], {"seat": np.add(SEAT, [0, 0, up]), "horn": (0, SEAT_Y + 0.02 - 0.29 * SCALE, 1.90 + up)})
 
 
 def fin():
-    v, f, at = vael()
+    v, f, at = dragon()
     y = at["socket_tail_fin"][1] - 0.25
     ring = v[np.unique(f)]
     ring = ring[abs(ring[:, 1] - y) < 0.08]
@@ -166,7 +167,7 @@ def fin():
 
 
 def winch():
-    _, _, at = vael()
+    _, _, at = dragon()
     o = sculpt.load("gear_winch_lantern")
     p, f = build.arrays(o)
     c = p[f].mean(1)
@@ -182,6 +183,6 @@ def winch():
 
 
 if __name__ == "__main__":
-    for name in [n for n in ("saddle", "fin", "winch") if n in sys.argv] or ("saddle", "fin", "winch"):
+    for name in [n for n in ("saddle", "fin", "winch", "cinder") if n in sys.argv] or ("saddle", "fin", "winch", "cinder"):
         common.fresh()
-        {"saddle": saddle, "fin": fin, "winch": winch}[name]()
+        {"saddle": saddle, "fin": fin, "winch": winch, "cinder": lambda: saddle("gear_saddle_cinder", "cinder_blood", HIGHER, (0.95, 0.62, 0.55))}[name]()
