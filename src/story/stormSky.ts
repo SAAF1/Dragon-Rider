@@ -87,7 +87,8 @@ export class NightWindow {
     const first = curtain(0.75, 3), later = curtain(1.35, 11);
     const light = vec3(0.1, 0.95, 0.55).mul(first).add(vec3(0.5, 0.18, 0.85).mul(first.mul(smoothstep(0.5, 1.2, far)))).add(vec3(0.12, 0.7, 0.75).mul(later.mul(0.7)));
     const deep = mix(vec3(0.012, 0.02, 0.062), vec3(0.05, 0.06, 0.15), smoothstep(0.2, 2.2, far));
-    material.colorNode = deep.add(light.mul(0.17)).add(vec3(0.85, 0.92, 1).mul(star).mul(1.1));
+    // The eye has got used to the dark of a storm at night, so all of it is faint
+    material.colorNode = deep.add(light.mul(0.17)).add(vec3(0.85, 0.92, 1).mul(star).mul(1.1)).mul(0.2);
     material.opacityNode = clamp(smoothstep(0.1, 0.42, up).mul(this.open), 0, 1);
     this.object = new THREE.Mesh(new THREE.SphereGeometry(13000, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), material);
     this.object.frustumCulled = false;

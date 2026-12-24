@@ -116,9 +116,14 @@ export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: b
   }
   const age = struck ? clock - struck.at : -1;
   if (struck && age >= 0 && age < 0.9) {
+    FIRES.lightning.haze.value = 0.16;
     FIRES.lightning.set(struck.from, struck.to, struck.size).glow.value.copy(VIOLET).multiplyScalar((calm ? Math.exp(-(((age - 0.4) / 0.25) ** 2)) * 0.25 : flash(age)) * 1.5 * struck.power);
     placed = -1;
     return;
+  }
+  if (struck) {
+    struck = undefined;
+    FIRES.lightning.haze.value = 1;
   }
   const { lightning } = FIRES, turn = Math.floor(clock / TURN), falls = chance(turn) < (storm - 0.45) * 1.7;
   const since = clock - turn * TURN - chance(turn + 0.3) * (TURN - 2);
