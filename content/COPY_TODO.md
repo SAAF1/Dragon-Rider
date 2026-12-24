@@ -353,3 +353,21 @@ One line at the top left. The existing `story.act_*_objective_*` lines stay as t
 | Key | Screen / Context | Max Length | Status |
 |---|---|---|---|
 | `tutorial.glider_open` | Whistle-catch trial, and any time Kael has jumped off Vael and falls: which key snaps the glider open in mid-air. Holds `{key}`. Until it is written the game shows `hud.vault_prompt` | 70 | `OPEN` |
+
+### Menus and credits (requested by `@claude`, 2026-12-24): `OPEN`
+
+Until these are written, the game leaves the words out (the sliders have icons, the numbers stand alone) or uses the older key named below.
+"Wind & World" (`ui.settings.volume_effects`) labels the slider for wind, sea and village, and "Music Volume" the one for music.
+
+| Key | Screen / Context | Max Length | Status |
+|---|---|---|---|
+| `ui.settings.volume_creatures` | Settings, third volume slider: wingbeats, footsteps, Vael's calls, fire, lynx and drakes. Stands between "Music Volume" and "Wind & World" | 20 | `OPEN` |
+| `ui.settings.text_size` | Settings: the size of all text, not only subtitles. Until then "Subtitle Size" is shown | 20 | `OPEN` |
+| `hud.unit_speed` | Behind the speed at the lower right, small: kilometres per hour, as on plate 23 | 5 | `OPEN` |
+| `hud.unit_height` | Behind the height at the lower right, small: metres, as on plate 23 | 3 | `OPEN` |
+| `ui.credits.music` | Credits heading over the pieces of music | 24 | `OPEN` |
+| `ui.credits.sounds` | Credits heading over the recorded sounds | 24 | `OPEN` |
+| `ui.credits.scans` | Credits heading over scanned rock, wood and plants (Poly Haven) | 24 | `OPEN` |
+| `ui.credits.models` | Credits heading over the tools that made the 3D sculpts | 24 | `OPEN` |
+| `ui.credits.fonts` | Credits heading over the typefaces | 24 | `OPEN` |
+| `ui.credits.tools` | Credits heading over the software that the game is built with | 24 | `OPEN` |

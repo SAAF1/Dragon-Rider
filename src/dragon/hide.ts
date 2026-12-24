@@ -18,6 +18,7 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
+  material.userData.hero = true;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
@@ -45,6 +46,7 @@ const ofMesh = (what: keyof WingRest) => uniform(new THREE.Vector3()).onObjectUp
 export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const material = new THREE.MeshStandardNodeMaterial({ map: source.map, metalness: 0 });
+  material.userData.hero = true;
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());

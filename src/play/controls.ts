@@ -27,11 +27,47 @@ export const FOOT_KEYS = {
 } as const;
 /** The four direction keys in the order they lie under the hand. */
 export const STEER_KEYS = [FOOT_KEYS.up[0], FOOT_KEYS.left[0], FOOT_KEYS.down[0], FOOT_KEYS.right[0]] as const;
-/** Both hands of the foot keys that strike also make Vael spit. */
-const SPIT = ['KeyF', 'KeyR'] as const;
 type FootAction = keyof typeof FOOT_KEYS;
 const KNOWN = new Set<string>([...Object.values(KEYS), ...Object.values(FOOT_KEYS)].flat());
 const PAUSE: readonly string[] = KEYS.pause;
+
+/** Every list of keys that can be changed, as air.beat or foot.jump. The directions are the same lists on both sides. */
+const LISTS = Object.fromEntries([
+  ...Object.entries(KEYS).filter(([name]) => name !== 'pause').map(([name, codes]) => [`air.${name}`, codes]),
+  ...Object.entries(FOOT_KEYS).filter(([, codes]) => !Object.values<readonly string[]>(KEYS).includes(codes)).map(([name, codes]) => [`foot.${name}`, codes]),
+]) as unknown as Record<string, string[]>;
+const FIRST_KEYS = structuredClone(LISTS);
+
+/** Take over the keys that the player chose, as saved by changedKeys(). The lists change in place, so prompts that hold one follow. */
+export function bindKeys(keys: Readonly<Record<string, readonly string[]>>): void {
+  for (const [name, list] of Object.entries(LISTS)) list.splice(0, list.length, ...(keys[name] ?? FIRST_KEYS[name]!));
+  (STEER_KEYS as unknown as string[]).splice(0, 4, KEYS.up[0], KEYS.left[0], KEYS.down[0], KEYS.right[0]);
+  KNOWN.clear();
+  for (const code of [...Object.values(LISTS).flat(), ...PAUSE]) KNOWN.add(code);
+}
+export const changedKeys = (): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(LISTS).filter(([name, list]) => list.join() !== FIRST_KEYS[name]!.join()).map(([name, list]) => [name, [...list]]));
+
+/** Give an action another first key. Whatever had that key before gets the old one, so nothing is ever left without. */
+export function rebind(name: string, code: string): void {
+  const list = LISTS[name];
+  if (!list || PAUSE.includes(code) || list[0] === code) return;
+  const before = structuredClone(LISTS), old = list[0]!, [ground] = name.split('.');
+  // The directions steer both in the air and on foot
+  const shared = ['air.up', 'air.down', 'air.left', 'air.right'];
+  for (const [other, codes] of Object.entries(LISTS)) {
+    if (codes === list || !(other.startsWith(ground!) || shared.includes(name) || shared.includes(other))) continue;
+    const at = codes.indexOf(code);
+    if (at >= 0) codes.splice(at, 1, ...(codes.includes(old) ? [] : [old]));
+  }
+  list.splice(0, list.length, code, ...list.slice(1).filter((c) => c !== code));
+  // A key of the directions, asked for on foot, may leave its old holder with a key that is taken in the air. Then nothing changes
+  const clash = ['air', 'foot'].some((side) => {
+    const all = Object.entries(LISTS).filter(([other]) => other.startsWith(side) || shared.includes(other)).flatMap(([, codes]) => codes);
+    return new Set(all).size < all.length;
+  });
+  bindKeys(structuredClone(clash ? before : LISTS));
+}
 
 /** What the player wants while walking. x is right and y forwards, as seen by the camera. Turns of the view in radians. */
 export interface FootWish { x: number; y: number; run: boolean; jump: boolean; use: boolean; tool: boolean; burst: boolean; turn: number; tilt: number }
@@ -42,8 +78,8 @@ const ARROWS: Record<string, string> = { ArrowUp: '\u2191', ArrowDown: '\u2193',
 export const keyCap = (code: string): string => ARROWS[code] ?? code.replace(/^Key/, '').replace(/(?<=.)(Left|Right)$/, '').replace(/^Escape$/, 'Esc');
 
 /** Standard gamepad layout. */
-const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], pause: 9 } as const;
-const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
+export const PAD = { beat: [0, 7], flare: [1, 5], tuck: [6], gust: [2], breath: [3], lock: [11], vault: [10], pause: 9 } as const;
+export const FOOT_PAD: Record<Exclude<FootAction, 'up' | 'down' | 'left' | 'right'>, readonly number[]> = { run: [4, 6, 10], jump: [0], use: [2], tool: [5, 7], burst: [3] };
 /** Radians per pixel of mouse travel, and per second with the stick held over. */
 const LOOK = { mouse: 0.0024, stick: 2.8 };
 const DEAD = 0.14;
@@ -80,8 +116,6 @@ export class Controls {
   hooking = false;
   /** Wings are held spread. */
   spread = false;
-  /** Vael should spit embers, for as long as the key is down. */
-  spitting = false;
   private readonly mouse = { x: 0, y: 0, beat: false, tuck: false };
   /** Keys ramp up instead of jumping, so a tap is a nudge. */
   private readonly keys = { x: 0, y: 0 };
@@ -200,7 +234,6 @@ export class Controls {
     const pad = this.poll();
     const pressed = !!pad?.buttons[2]?.pressed;
     this.hooked = FOOT_KEYS.tool.some((code) => this.tapped.has(code)) || (pressed && !this.padHeld.has('hook'));
-    this.spitting = this.active && (SPIT.some((code) => this.held.has(code) || this.tapped.has(code)) || !!pad?.buttons[3]?.pressed);
     if (pressed) this.padHeld.add('hook');
     else this.padHeld.delete('hook');
     const locks = PAD.lock.some((i) => pad?.buttons[i]?.pressed);

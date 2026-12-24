@@ -38,7 +38,7 @@ export interface PlayOptions {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [5, 28] as const;
+const LOD_AT = [4.6, 24] as const;
 /** What `playing` says while mix() is in charge. */
 const MIXED = 'mix';
 
@@ -104,7 +104,7 @@ export class Figure {
       node.material = made.get(source)!;
     });
     const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
-    if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 3 : 7)); node.parent!.add(this.hair[level]!); });
+    if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 2 : 7)); node.parent!.add(this.hair[level]!); });
     this.show(0);
   }
 

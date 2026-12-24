@@ -70,12 +70,12 @@ export function netMaterial(loose: boolean): THREE.MeshStandardNodeMaterial {
   return material;
 }
 
-/** Cloth and nets on a line: the wind fills them from below, and they swing back in a lull. */
-export function swaying(slack: THREE.Node<'float'>): THREE.Node<'vec3'> {
+/** Cloth and nets on a line: the wind fills them from below, and they swing back in a lull. light: 1 for linen, less for what is heavy. */
+export function swaying(slack: THREE.Node<'float'>, light = 1): THREE.Node<'vec3'> {
   const wind = AIR.blow(positionLocal as unknown as THREE.Node<'vec3'>).toVar();
   const wave = sin(windTime.mul(3.1).add(positionLocal.x.mul(2.1)).add(positionLocal.z.mul(1.7)).sub(slack.mul(2.2)));
-  const push = slack.mul(min(slack, 1.2)).mul(wave.mul(0.35).add(0.75)).mul(0.042);
-  return positionLocal.add(vec3(wind.x.mul(push), slack.mul(slack).mul(wind.length()).mul(0.006), wind.y.mul(push))) as unknown as THREE.Node<'vec3'>;
+  const push = slack.mul(min(slack, 1.2)).mul(wave.mul(0.35).add(0.75)).mul(0.042 * light);
+  return positionLocal.add(vec3(wind.x.mul(push), slack.mul(slack).mul(wind.length()).mul(0.006 * light * light), wind.y.mul(push))) as unknown as THREE.Node<'vec3'>;
 }
 
 // --- the cranes ------------------------------------------------------------------------------------------------------
@@ -110,11 +110,12 @@ export class Cranes extends THREE.Group {
   constructor(near: Kit, props: Kit, private readonly at: readonly THREE.Matrix4[]) {
     super();
     const n = at.length, own = (piece: string) => mergePieces(near, [placed(piece, v(0, 0, 0))], 0, v(0, 0, 0));
-    const several = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    const several = (geometry: THREE.BufferGeometry, material: THREE.Material, shades = false) => {
       const mesh = new THREE.InstancedMesh(geometry, material, n);
-      mesh.receiveShadow = mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      mesh.layers.enable(HERO_LAYER);
+      mesh.castShadow = shades;
+      if (shades) mesh.layers.enable(HERO_LAYER);
       this.add(mesh);
       return mesh;
     };
@@ -128,7 +129,7 @@ export class Cranes extends THREE.Group {
     const fall = ropeTube(1, 0.022, 0).rotateX(Math.PI);
     for (const g of [line, fall]) g.setAttribute('run', this.runs);
     this.parts = {
-      drum: several(own('drum'), near.material), sheave: several(own('sheave'), near.material), load: several(own('load'), near.material), cargo: several(cargo, props.material),
+      drum: several(own('drum'), near.material, true), sheave: several(own('sheave'), near.material), load: several(own('load'), near.material, true), cargo: several(cargo, props.material),
       line: several(line, strand), fall: several(fall, strand),
     };
   }
