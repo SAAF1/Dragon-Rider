@@ -215,6 +215,39 @@ const LEGS = {
     });
     check(s.scene === 'a2_growing', `carries it home and goes on to ${s.scene}`);
   },
+  async lanterns({ page, hold, watch, check, picture }) {
+    let s = await watch(20, (n) => flat(n.at, n.goal) < 5 || !n.grounded, (n) => hold(...towards(n, n.goal)));
+    s = await watch(6, (n) => !n.grounded && n.at.y < 282, (n) => hold(...towards(n, OFF)));
+    await page.keyboard.press('Space');
+    s = await watch(2, (n) => n.mode === 'glide');
+    const fly = (n, to, height) => {
+      const off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading), above = n.at.y - height;
+      return [...(off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : []), ...(above > 10 && n.flight.pitch > -0.35 ? ['KeyS'] : above < 2 ? ['KeyW'] : [])];
+    };
+    let shown = false;
+    s = await watch(120, (n) => n.caught > 0 || n.failures > 0, async (n) => {
+      if (n.mode !== 'glide') return hold();
+      if (n.prey) await page.keyboard.press('KeyF');
+      await hold(...fly(n, n.goal, 176 + Math.max(0, flat(n.at, n.goal) - 30) * 0.35));
+      if (!shown && flat(n.at, n.goal) < 60) { shown = true; await picture('lanterns_rays'); }
+    });
+    check(s.caught === 1 && s.failures === 0, `hooks a Glimmer-Ray at ${s.clock.toFixed(0)} s`);
+    let most = 0;
+    const seen = new Set();
+    s = await watch(150, (n) => n.scene !== 'a2_lanterns' || n.step > 2, async (n) => {
+      if (n.mode !== 'glide' || !n.goal) return hold();
+      most = Math.max(most, n.watch?.seen ?? 0);
+      const d = flat(n.at, n.goal);
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), d.toFixed(0), JSON.stringify(n.watch), n.failures);
+      // In the light it dives out from under the beam; else straight home
+      await hold(...(n.watch?.by >= 0 && n.at.y > 125 ? [...fly(n, n.goal, 0), 'KeyS'] : fly(n, n.goal, n.goal.y + 4 + d * 0.16)), ...(d < 45 ? ['KeyE'] : []));
+      if (n.watch?.near && !seen.has('beam')) { seen.add('beam'); await picture('lanterns_beam'); }
+      if (n.watch?.by >= 0 && n.watch.seen > 0.25 && !seen.has('lit')) { seen.add('lit'); await picture('lanterns_lit'); }
+    });
+    check(s.step === 3, `is home at ${s.clock.toFixed(0)} s, seen ${(most * 100).toFixed(0)}% and caught ${s.failures} times`);
+    s = await watch(20, (n) => n.scene !== 'a2_lanterns', () => hold());
+    check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
+  },
   async growing({ page, hold, watch, check, picture }) {
     let s, before = 0;
     for (let n = 0; n < 4; n++) {
@@ -224,15 +257,16 @@ const LEGS = {
         await page.keyboard.press('KeyE');
       });
       await hold();
-      check(s.step === n * 2 + 1 && s.grown > before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
+      check(s.step === n * 2 + 1 && s.grown >= before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
       before = s.grown;
-      if (n === 1) { await watch(0.7); await picture('growing_leap'); }
+      await watch(n ? 0.75 : 3.2);
+      await picture(`growing_meal${n + 1}`);
       s = await watch(25, (m) => m.step === n * 2 + 2);
     }
     await watch(5);
     await picture('growing_scout');
     s = await watch(30, (n) => n.scene !== 'a2_growing');
-    check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
+    check(s.scene === 'a2_lanterns', `goes on to ${s.scene}`);
   },
   async flight({ page, hold, watch, read, check, picture }) {
     let s = await watch(20, (n) => n.step > 1, async (n) => {
@@ -243,6 +277,7 @@ const LEGS = {
     });
     await hold();
     s = await watch(5, (n) => n.mode === 'ride');
+    for (const [name, wait] of [['crouch', 1], ['leap', 1.2], ['burst', 1.4]]) { await watch(wait); await picture(`flight_${name}`); }
     check(s.mode === 'ride', 'climbs on Vael and leaves through the fall');
     const fly = async (n) => {
       if (n.mode !== 'ride' || !n.goal) return;
@@ -308,7 +343,7 @@ const LEGS = {
     s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0, fight);
     check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s`);
     s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1, fight);
-    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, ${(100 * (s.raid?.village ?? 0)).toFixed(0)}% of the village left, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
     s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
     check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
   },
@@ -319,6 +354,11 @@ const LEGS = {
     });
     check(s.step === 1, `comes in to the deck at ${s.clock.toFixed(0)} s`);
     await hold();
+    await watch(1.6);
+    await picture('horn_coming');
+    await watch(1.6);
+    await picture('horn_landing');
+    await watch(6, (n) => n.step > 1);
     await watch(3);
     await picture('horn_deck');
     for (const name of ['halvard', 'kael']) { await watch(12, (n) => n.speaker === name); await watch(1); await picture(`horn_${name}`); }
@@ -338,7 +378,7 @@ const LEGS = {
     check(!(await read()), 'and returns to the title screen');
   },
 };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
+const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

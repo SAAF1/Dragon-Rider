@@ -20,7 +20,9 @@ export interface HudState {
   /** Somebody has not finished an answer without words. */
   wait?: boolean;
   tally?: Tally;
-  flying?: { speed: number; height: number };
+  flying?: { speed: number; height: number } | false | undefined;
+  /** On the sly: whether light is about, and how sure the watch is, 0..1. */
+  watch?: { near: boolean; seen: number } | undefined;
 }
 
 const NOTICE_FOR = 3.2;
@@ -79,6 +81,9 @@ export class StoryHud {
   private readonly marks: WorldMark[] = [];
   private readonly tally = el('div', 'tally');
   private readonly tallyFade: Fade;
+  private readonly wary = new Meter('wary', 'hud.stealth_alert');
+  private readonly eye = el('div', 'eye', undefined, el('span', 'calm', 'hud.hidden'), el('span', 'alert', 'hud.stealth_alert'), this.wary.node);
+  private readonly eyeFade: Fade;
   private readonly charge = new Meter('charge', 'hud.stamina_label', 'flame');
   private readonly counts = el('div', 'counts');
   private readonly spark = el('div', 'spark');
@@ -107,10 +112,11 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.notices.node, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.notices.node, low, side, this.curtain, this.card));
     this.missionFade = new Fade(this.mission);
     this.speechFade = new Fade(this.speech);
     this.tallyFade = new Fade(this.tally);
+    this.eyeFade = new Fade(this.eye);
     this.cardFade = new Fade(this.card);
     this.curtain.style.opacity = '1';
     this.curtain.classList.toggle('misty', misty);
@@ -215,7 +221,12 @@ export class StoryHud {
     this.prompt.show(covered || later ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
     this.prompt.tick(dt);
     this.showTally(quiet ? undefined : state.tally);
-    this.instruments.show(quiet || covered ? undefined : state.flying, dt);
+    this.eyeFade.set(!!state.watch && !quiet && !covered);
+    if (state.watch) {
+      this.eye.classList.toggle('near', state.watch.near || state.watch.seen > 0);
+      this.wary.set(state.watch.seen);
+    }
+    this.instruments.show(quiet || covered || !state.flying ? undefined : state.flying, dt);
     this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
   }
 

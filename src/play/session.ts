@@ -14,6 +14,7 @@ import { WORLD_SIZE } from '../world/zones';
 import { ChaseCamera } from './chaseCamera';
 import type { FlightEffects } from './flightEffects';
 import { Flyer } from './flyer';
+import type { Rail } from './rail';
 
 /** A slow frame may advance the flight by this much at most; beyond it the game slows down instead of jumping. */
 const LONGEST_FRAME = 0.1;
@@ -119,7 +120,7 @@ export class FlightSession {
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
-    while (flyer.step(wish, (at) => windAt(at, air, THERMALS, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
+    if (!flyer.glide(passed)) while (flyer.step(wish, (at) => windAt(at, air, THERMALS, this.jets).wind, (x, z) => swellHeight(x, z, time))) {
       this.impact = Math.max(this.impact, bumper.impact);
       if (bumper.impact > CRASH && !bumper.wet) this.crashed = flyer.flown;
       if (bumper.impact > 3) this.log[bumper.wet ? 'wet' : 'hits']++;
@@ -170,6 +171,16 @@ export class FlightSession {
     takeBlow(this.state, x, y, z, strength);
     this.impact = Math.max(this.impact, strength * 20);
     this.shaken(jolt.set(x, y, z), strength);
+  }
+
+  /** Fly along a rail, such as a landing. See Flyer.follow. */
+  follow(way: Rail | undefined): void {
+    this.flyer.follow(way);
+  }
+
+  /** Seconds left on the rail, or undefined when the pilot flies. */
+  get guided(): number | undefined {
+    return this.flyer.guided;
   }
 
   /** Keep something else in view as well. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { length, normalView, positionLocal, positionView, smoothstep, vec3 } from 'three/tsl';
 import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { Dragon } from '../dragon/dragon';
@@ -27,6 +28,8 @@ import { Actor } from '../characters/actor';
 import { Director } from '../play/director';
 import { Performance } from './performance';
 import { Barker } from './talk';
+import { RaySchool } from './rays';
+import { aim, Watch, WATCH, type Lamp } from './watch';
 import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
@@ -107,12 +110,12 @@ export class Stage {
   private lickNew = true;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young] = await Promise.all([
-      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Dragon.load('vael_hatchling'),
+    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young, rays] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Dragon.load('vael_hatchling'), RaySchool.load(),
     ]);
     if (!kael) throw new Error('No model of Kael');
     const solids = gatherSolids(parts.world);
-    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young, rays);
   }
 
   /** Films a scene when asked to, and then gives the camera back. */
@@ -139,16 +142,18 @@ export class Stage {
   readonly horn = new Horn();
 
   private constructor(
-    private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
+    readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    readonly shoal: Shoal, private readonly calm: boolean, folk: readonly Figure[], young: Dragon,
+    readonly shoal: Shoal, private readonly calm: boolean, folk: readonly Figure[], young: Dragon, readonly rays: RaySchool,
   ) {
     this.chick = new Hatchling(parts.vael, young);
     this.people = new Map(folk.map((figure) => [figure.object.name, new Actor(figure, (p) => this.ground(p).y)]));
     this.performance = new Performance(hero, this.chick, this.director, solids, egg);
+    this.ray.add(rays.one());
+    this.ray.visible = false;
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object, rays, this.ray, ...this.lampBeams,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -208,15 +213,16 @@ export class Stage {
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
     // At home in the glade Kael puts the wings down
-    this.hero.glider.object.visible = outside;
-    this.hero.glider.finest = 0;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = this.horn.object.visible = false;
     this.fight = undefined;
     this.director.drop();
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
-    this.shoal.visible = this.gate.visible = false;
+    this.shoal.visible = this.rays.visible = this.gate.visible = false;
+    this.watch = undefined;
+    this.embers = [];
+    this.director.drop();
     this.gather();
     this.dim = this.caught = 0;
     this.reeling = Infinity;
@@ -272,14 +278,14 @@ export class Stage {
   }
 
   /** Where rising air is, both to feel and to see. */
-  blowUp(thermals: readonly Thermal[]): void {
+  blowUp(thermals: readonly Thermal[], shown = true): void {
     this.hero.thermals = thermals;
-    this.columns.show(thermals);
+    this.columns.show(shown ? thermals : []);
   }
 
   /** A leaping fish that the hook could reach from the glider. */
   get prey(): THREE.Vector3 | undefined {
-    return this.hero.mode === 'glide' && this.caught === 0 && this.reeling > 1 ? this.shoal.near(this.hero.position, REACH)?.at : undefined;
+    return this.hero.mode === 'glide' && this.caught === 0 && this.reeling > 1 ? (this.rays.visible ? this.rays : this.shoal).near(this.hero.position, REACH)?.at : undefined;
   }
 
   /** Metres above the waves. */
@@ -288,13 +294,40 @@ export class Stage {
     return y - swellHeight(x, z, this.time);
   }
 
+  /** The caught ray under the glider, the lanterns on watch, and the beams that show them. */
+  private readonly ray = new THREE.Group();
+  watch?: Watch | undefined;
+  private readonly lampBeams = [0, 1, 2].map(() => lampBeam());
+
+  /** The village looks out over the bay. */
+  keepWatch(lamps: readonly Lamp[]): void {
+    this.watch = new Watch(lamps, (a, b) => this.solids.sweep(a, b, 0.4));
+  }
+
+  private lookOut(dt: number): void {
+    const { watch, hero } = this;
+    watch?.update(hero.position, this.time, dt);
+    this.lampBeams.forEach((beam, i) => {
+      const lamp = watch?.lamps[i];
+      beam.visible = !!lamp;
+      if (!lamp) return;
+      beam.position.copy(lamp.at as THREE.Vector3);
+      beam.lookAt(v.copy(aim(lamp, this.time) as THREE.Vector3));
+    });
+    if (!watch) return;
+    const lamp = watch.lamps[watch.by];
+    // The light falls on Kael from where the lamp is
+    this.glow = lamp && { at: hero.position.clone().lerp(v.copy(lamp.at as THREE.Vector3), 0.03), colour: GOLD, strength: 70, size: 3, haze: 0.01 };
+  }
+
   private fishing(dt: number): void {
     const { prey, hero } = this;
     this.reeling += dt;
     if (this.feet.tool && prey) {
       this.from.copy(prey);
       this.reeling = 0;
-      this.shoal.take();
+      if (this.rays.visible) this.rays.take(this.rays.near(hero.position, REACH)!.index);
+      else this.shoal.take();
       audio.play('hook_throw', hero.position);
     }
     if (this.reeling > 0.5) {
@@ -324,7 +357,7 @@ export class Stage {
   crowded(): void {
     // Half a kilometre away and round the corner
     this.ledge.object.visible = false;
-    this.parts.vael.finest = this.hero.glider.finest = 1;
+    this.parts.vael.finest = 1;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
@@ -394,8 +427,6 @@ export class Stage {
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
-    // Nobody fights with wings on the back: they lie with the pack
-    this.hero.glider.object.visible = false;
     this.hero.armed = !at;
     this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
@@ -486,6 +517,9 @@ export class Stage {
 
   private cuts = 0;
 
+  /** Places that still burn a little. */
+  embers: readonly THREE.Vector3[] = [];
+
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
     this.time = time;
@@ -511,8 +545,10 @@ export class Stage {
     // After a cut the old view must not melt into the new one
     if (this.cuts !== hero.camera.cuts) this.parts.picture.restart();
     this.cuts = hero.camera.cuts;
-    if (this.shoal.visible) this.fishing(dt);
+    if (this.shoal.visible || this.rays.visible) this.fishing(dt);
     this.shoal.update(time);
+    this.rays.update(time);
+    this.lookOut(dt);
     if (this.fight) {
       const at = LEDGE.local(hero.position, v);
       this.fight.update(dt, { x: at.x, z: at.z });
@@ -545,14 +581,17 @@ export class Stage {
     for (const actor of this.people.values()) actor.update(dt, time);
     this.sparks.update(dt);
     this.flames.begin(time);
+    for (const place of this.embers) this.flames.torch(place, place, place, 0.12, dt);
     if (this.torch.visible) {
       const tip = this.torch.tip(way);
       this.flames.torch(this.torch, this.lickNew ? tip : this.lickAt, tip, hero.armed ? Math.max(this.flare, hero.swinging < 0.45 ? 0.5 : 0) : 0, dt);
       this.lickAt.copy(tip);
     }
     this.lickNew = !this.torch.visible;
-    if (this.fishAt) this.fish.position.copy(this.fishAt);
-    this.fish.visible = !!this.fishAt;
+    if (this.fishAt) (this.rays.visible ? this.ray : this.fish).position.copy(this.fishAt);
+    this.fish.visible = !!this.fishAt && !this.rays.visible;
+    this.ray.visible = !!this.fishAt && this.rays.visible;
+    this.ray.rotation.set(0.15, hero.heading, 0.1 * Math.sin(time * 2));
     if (this.horn.object.visible) this.horn.hold(this.people.get('halvard')!);
     if (this.director.update(this.parts.camera, dt, this.calm)) {
       this.parts.picture.restart();
@@ -579,9 +618,17 @@ export class Stage {
     if (!ride || this.raid) return !!this.raid;
     this.crowded();
     skirmish.enter(ride, this.solids);
-    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.2, finest: 1 });
+    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.4, bite: 1.7, finest: 1 });
     this.raid = skirmish;
     return true;
+  }
+
+  /** Dives that the village can stand before it burns down. */
+  static readonly STANDS = 5;
+
+  /** What is left of the village, 1 to 0. */
+  get village(): number {
+    return this.raid ? Math.max(0, 1 - this.raid.razings / Stage.STANDS) : 1;
   }
 
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */
@@ -725,6 +772,17 @@ export class Stage {
   get flying(): FlightState | undefined {
     return this.ride?.state ?? this.hero.flight?.state;
   }
+}
+
+/** The beam of a lantern in misty air: bright near the lamp, soft at its edge. It lies along +z. */
+function lampBeam(): THREE.Mesh {
+  const long = WATCH.reach, material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const along = positionLocal.z.div(long), edge = normalView.z.abs().pow(2.6), away = length(positionView);
+  material.colorNode = vec3(1, 0.62, 0.24).mul(edge).mul(along.oneMinus().pow(1.3).mul(0.3).add(0.035)).mul(smoothstep(12, 90, away).mul(0.93).add(0.07)).mul(smoothstep(0.0, 0.02, along)).mul(smoothstep(1, 0.8, along));
+  const shape = new THREE.ConeGeometry(Math.tan(WATCH.wide) * long, long, 40, 12, true).translate(0, -long / 2, 0).rotateX(-Math.PI / 2);
+  const beam = new THREE.Mesh(shape, material);
+  beam.visible = beam.frustumCulled = false;
+  return beam;
 }
 
 /** Where the lynx come down the wall and go up again, in the ledge's own metres. */

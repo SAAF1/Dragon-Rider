@@ -63,6 +63,7 @@ export class Hero {
   private readonly ropeFrom = new THREE.Vector3();
   private readonly air = stillAir();
   private readonly line: THREE.Mesh;
+  private spread = 0.5;
   private strode = 0;
   private stepped = 0;
   private swings = 0;
@@ -108,6 +109,15 @@ export class Hero {
     this.position.set(this.walker.position.x, this.walker.position.y, this.walker.position.z);
     this.camera.cut(heading);
     this.camera.wary = false;
+  }
+
+  /** Begin in the air, under open wings. */
+  launch(at: THREE.Vector3, heading: number, time: number): void {
+    this.put(at, heading);
+    this.mayGlide = true;
+    this.walker.velocity.x = Math.sin(heading) * 14;
+    this.walker.velocity.z = Math.cos(heading) * 14;
+    this.open(time);
   }
 
   knock(from: { x: number; z: number }): void {
@@ -275,6 +285,12 @@ export class Hero {
     figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze }, dt, this.view);
 
     const { object: body } = figure;
+    // Folded it lies low on the back, and only when Kael means to fly. It grows to its size as it snaps open
+    const spread = this.flight ? 1 : 0.5;
+    this.spread += (spread - this.spread) * (1 - Math.exp(-(this.flight ? 9 : 14) * dt));
+    glider.object.scale.setScalar(this.spread);
+    glider.object.position.y = (this.spread - 1) * 0.62;
+    glider.object.visible = this.mayGlide || !!this.flight;
     if (glider.finished && glider.playing === 'open') glider.play(this.flight ? 'soar' : 'folded', { fade: this.flight ? 0.3 : 0 });
     glider.update(dt, this.view);
     if (this.flight) {

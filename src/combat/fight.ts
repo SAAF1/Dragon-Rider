@@ -19,6 +19,8 @@ export interface Fighter {
   unhurt: number;
   /** Blows hurt it this many times less. */
   tough?: number;
+  /** Its fire hurts this many times as much. */
+  bite?: number;
   /** Rivals only. */
   mind?: Mind;
 }
@@ -212,7 +214,7 @@ export class Fight {
     if (dot(way, from.aim) / Math.max(far, 0.1) < Math.cos(arc.wide + 4 / Math.max(far, 6))) return;
     if (this.ground.open(from.mouth, to.state.position) < 1) return;
     if (to === this.vael && to.state.spinSide !== 0) return this.parry(from);
-    this.hurt(to, (to === this.vael ? arc.hurtsVael : arc.hurts) * (1 - (0.5 * far) / arc.reach) * dt, along({ x: 0, y: 0, z: 0 }, from.aim, 9 * dt), 0, 'scorch');
+    this.hurt(to, (from.bite ?? 1) * (to === this.vael ? arc.hurtsVael : arc.hurts) * (1 - (0.5 * far) / arc.reach) * dt, along({ x: 0, y: 0, z: 0 }, from.aim, 9 * dt), 0, 'scorch');
   }
 
   /** Vael's wings throw the fire back, and the attacker with it. */
@@ -288,7 +290,7 @@ export class Fight {
           break;
         }
         if (near > bolt.reach) continue;
-        this.hurt(who, who === vael ? bolt.hurtsVael : bolt.hurts, along({ x: 0, y: 2, z: 0 }, unit(b.going), 8), 0.45, 'hit');
+        this.hurt(who, (b.by.bite ?? 1) * (who === vael ? bolt.hurtsVael : bolt.hurts), along({ x: 0, y: 2, z: 0 }, unit(b.going), 8), 0.45, 'hit');
         if (who.vigour > 0 && (who.mind?.plan === 'warn' || who.mind?.plan === 'raze')) who.mind.become('reel'); // a hit in time stops the breath
         done = true;
       }
