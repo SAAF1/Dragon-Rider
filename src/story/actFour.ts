@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { clash } from './clash';
 import { audio } from '../audio';
+import { beside as near } from './film';
 import type { CopyKey } from '../core/copy';
 import { written } from '../core/copy';
 import { FOOT_KEYS, KEYS } from '../play/controls';
@@ -69,6 +70,23 @@ const heading = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - fr
 const circling = (w: Stage, i: number, wide = 125, up = 40): NonNullable<Shot['fly']> => (pilot) => {
   const { mouth } = act(w).beacons[i]!, { position: p } = w.ride!.state, a = Math.atan2(p.x - mouth.x, p.z - mouth.z) + 0.7;
   flyTo(pilot, w.ride!.state, { x: mouth.x + Math.sin(a) * wide, y: mouth.y + up, z: mouth.z + Math.cos(a) * wide }, 0.7);
+};
+
+/** Kael in the saddle, close by. side: 1 looks from their right. */
+const onKael = (w: Stage, side: 1 | -1, seconds: number, fly: Shot['fly']): Shot => ({
+  seconds, fov: 30, ...(fly && { fly }),
+  pose(t, eye, at) {
+    // Vael's horns reach back to Kael's face, so it is seen almost from the side
+    const { face } = w.parts.rider!;
+    eye.copy(near(face, w.ride!.state.heading, side * (2.9 - t * 0.1), 0.18, 0.5));
+    at.copy(face).y -= 0.08;
+  },
+});
+/** The head of Ignis-Maw from close before it, a little below, so that its crown stands against the light behind. */
+const onMaw = (w: Stage, eye: THREE.Vector3, at: THREE.Vector3, ahead: number, right: number, up: number) => {
+  const { who: { mouth }, puppet: { attitude: { heading: h } } } = act(w).tyrant!, head = new THREE.Vector3(mouth.x, mouth.y, mouth.z);
+  eye.copy(near(head, h, right, up, ahead));
+  at.copy(near(head, h, 0, 1.4, -2.5));
 };
 
 /** The hearth catches: from close under the lantern, looking up as the pillar goes, then out and back until the torn sky is all in the picture. */
@@ -200,7 +218,7 @@ function cloudAhead(w: Stage): THREE.Vector3 {
 }
 
 /** From the south into the ring of beacons, past the great tower and round to the western one: the way that the first drake leads. */
-const CHASE = [[-560, 2210, -1850], [-790, 2150, -2060], [-1130, 2260, -2110], [-1330, 2190, -2330], [-1450, 2320, -2560], [-1560, 2290, -2870], [-1750, 2300, -2810]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+const CHASE = [[-1130, 2260, -2110], [-1330, 2190, -2330], [-1450, 2320, -2560], [-1560, 2290, -2870], [-1750, 2300, -2810]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
 const a4_beacon_1: Scene<Stage> = {
   place: 'hud.altitude_crown', objective: 'story.objectives.a4_beacon_1', next: 'a4_beacon_2', begin, failed: beaten, update: lift,
@@ -209,15 +227,15 @@ const a4_beacon_1: Scene<Stage> = {
     {
       // A chase: it knows the storm, and leads
       from: () => undefined,
-      say: ['dialogue.a4_beacon_1.01_kael'],
       enter(w) {
-        const s = enterStorm(w, 0), at = new THREE.Vector3(-330, 2210, -1640), h = heading(at, CHASE[0]!);
+        const s = enterStorm(w, 0), at = new THREE.Vector3(-960, 2190, -2085), h = heading(at, CHASE[0]!);
         s.ride(at, h, [], 0.35);
         s.strikes = 1.9;
         const { mouth } = s.beacons[WEST]!;
         s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { course: CHASE, tough: 1.25, at: { at: at.clone().add(new THREE.Vector3(Math.sin(h) * 74, 7, Math.cos(h) * 74)), heading: h } });
       },
-      goal: (w) => w.storm && ORDER(w, WEST),
+      // Named once it stands before their eyes, and not one of the others
+      update(w, dt) { const s = act(w), before = s.held; s.held = w.near(ORDER(w, WEST), 620) ? s.held + dt : s.held; if (!before && s.held) w.say(['dialogue.a4_beacon_1.01_kael']); },
       hint: (w) => (act(w).skirmish.fight!.storm.here > 0.12 && act(w).skirmish.fight!.storm.charge < 0.9 ? SIPHON : { text: 'tutorial.flap', keys: KEYS.beat }),
       until: (w) => w.near(ORDER(w, WEST), 210) || act(w).skirmish.left === 0 || !act(w).skirmish.fight!.rivals.some((r) => r.mind!.plan === 'lead'),
     },
@@ -458,9 +476,10 @@ const a4_beacon_3: Scene<Stage> = {
         s.openEye();
         audio.play('ignis_roar', EYE);
       },
-      update(w, _, t) {
+      update(w, dt, t) {
         const s = act(w);
-        if (t > 6 && !s.filming) s.film({
+        if (t > 6 && t - dt <= 6) return s.film(onKael(w, -1, 3.2, circling(w, SUMMIT, 170, 60)));
+        if (t > 9 && !s.filming) s.film({
           // All three pillars, and the eye opening above them
           seconds: 7.5, fov: 64, fly: circling(w, SUMMIT, 170, 60),
           pose(u, eye, at) {
@@ -470,7 +489,7 @@ const a4_beacon_3: Scene<Stage> = {
           },
         });
       },
-      until: (w, t) => t > 13.4 && quiet(w),
+      until: (w, t) => t > 16.6 && quiet(w),
     },
   ],
 };
@@ -568,8 +587,22 @@ const a4_apex: Scene<Stage> = {
     },
     {
       say: ['dialogue.a4_apex.03_kael'],
-      enter(w) { act(w).drinks = false; act(w).pace = 1; act(w).skirmish.fight!.storm.charge = 1; },
-      until: (w, t) => t > 3.5 && quiet(w) && !!act(w).tyrant,
+      enter(w) {
+        const s = act(w);
+        s.drinks = false;
+        s.pace = 1;
+        s.skirmish.fight!.storm.charge = 1;
+        // Along Vael, from the glowing throat back to Kael
+        s.film({
+          seconds: 60, fov: 38, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: EYE.x, y: EYE.y + 30, z: EYE.z + 600 }, 0.4),
+          pose(t, eye, at) {
+            const { position: p } = w.parts.vael.object, h = w.ride!.state.heading, on = smootherstep(t, 0.6, 4.4), { face } = w.parts.rider!;
+            eye.copy(near(p, h, 8, -0.6, 8.5)).lerp(near(face, h, 3.4, 0.2, 0.7), on);
+            at.copy(near(p, h, 0, 0.9, 2.2)).lerp(face, on);
+          },
+        });
+      },
+      until: (w, t) => t > 4.6 && quiet(w) && !!act(w).tyrant,
     },
     {
       // The wall glows from within, bulges, and lets it through
@@ -582,8 +615,10 @@ const a4_apex: Scene<Stage> = {
         s.stagePlace = wall;
         audio.play('ignis_roar', wall);
         s.film({
-          seconds: 8.6, in: 0.9, fov: 46, fly: (pilot) => flyTo(pilot, w.ride!.state, wall, 0.2),
+          seconds: 11, in: 0.9, fov: 46, fly: (pilot) => flyTo(pilot, w.ride!.state, wall, 0.2),
           pose(t, eye, at) {
+            // Then its face: crown and scars against the lightning behind it, while it roars
+            if (t > 4.9 && t < 8.2) return onMaw(w, eye, at, 15 - (t - 4.9) * 0.7, 6.5, -2.6);
             const { position: q } = w.ride!.state, side = a + Math.PI / 2;
             eye.set(q.x - out.x * 19 + Math.sin(side) * 6, q.y + 3.6 - t * 0.25, q.z - out.z * 19 + Math.cos(side) * 6);
             at.copy(t < 2.6 ? wall : s.tyrant!.puppet.at).lerp(wall, clamp(3.4 - t, 0, 1));
@@ -597,10 +632,11 @@ const a4_apex: Scene<Stage> = {
         tyrant.heat = Math.max(tyrant.heat, 0.9);
         const near = new THREE.Vector3().subVectors(wall, p).normalize();
         if (t > 1.7) tyrant.perform({ at: p.clone().addScaledVector(near, 50).add(new THREE.Vector3(0, 14, 0)), face: heading(tyrant.puppet.at, p), fast: 74, grip: 30 }, w.time, dt);
+        if (t > 4.6 && t < 8 && (s.beatAt -= dt) < 0) { s.beatAt = 0.42; const { x, y, z } = tyrant.puppet.at; s.thunder(new THREE.Vector3(x + near.x * 330 + (Math.random() - 0.5) * 260, y - 130, z + near.z * 330 + (Math.random() - 0.5) * 260)); }
         if (t > 5.6 && t - dt <= 5.6) { tyrant.dragon.act('bellow'); audio.play('ignis_roar', tyrant.puppet.at); }
         if (t > 5.7 && t < 7.4) s.skirmish.flames.gather(tyrant, tyrant.who.mouth, tyrant.who.aim, tyrant.puppet.going, 1, dt, 3);
       },
-      until: (w, t) => t > 8.6 && quiet(w),
+      until: (w, t) => t > 11 && quiet(w),
     },
   ],
 };
@@ -644,10 +680,12 @@ function battle(w: Stage, phase: 1 | 2 | 3): void {
     tyrant.put(new THREE.Vector3(EYE.x + 10, EYE.y + 14, EYE.z - 80), 0);
   } else if (phase === 2) {
     w.set(ARCH_STORM, 2.4, 'last_fight');
+    s.carries = false;
     follow(w, THROUGH_ARCHES, 0.985, ARCH_TIRES);
     s.gale = 0.3;
   } else {
     w.set(SEA_STORM, 2.7, 'last_fight');
+    s.carries = false;
     follow(w, OVER_SEA, 0.995, SEA_TIRES);
     s.gale = 0.25;
   }
@@ -672,7 +710,7 @@ const tyrantHint = (w: Stage): Hint | undefined => {
   // Rolling cuts through its wind and under its tail as well
   if (skirmish.notice.incoming || (tyrant!.threat > 0 && (tyrant!.move === 'gale' || tyrant!.move === 'lash'))) return GUST;
   if (storm.charge > 0.3 && tyrant!.spent) return BREATH;
-  return storm.charge < 0.5 ? SIPHON : undefined;
+  return storm.charge < 0.5 && storm.here > 0.1 ? SIPHON : undefined;
 };
 const FETCH_TYRANT: Step<Stage> = { ...FETCH, until: (w) => { if (!w.fetchStorm()) return false; void act(w).callTyrant(); return !!act(w).tyrant; } };
 
@@ -683,7 +721,12 @@ const a4_ignis: Scene<Stage> = {
     {
       from: () => undefined,
       say: ['dialogue.a4_ignis.01_kael', 'dialogue.a4_ignis.02_kael'],
-      enter(w) { battle(w, 1); w.hud.title('combat.boss_phase_1', 3.5); },
+      enter(w) {
+        battle(w, 1);
+        w.hud.title('combat.boss_phase_1', 3.5);
+        // What Kael sees: the broken crown, and the scars that glow
+        act(w).film({ seconds: 4.4, out: 1.3, fov: 38, fly: (pilot) => { pilot.beat = 0.4; }, pose: (t, eye, at) => onMaw(w, eye, at, 15 - t * 0.5, -7, -1.8) });
+      },
       update: (w, dt) => lightning(w, dt, 6.5),
       hint: tyrantHint,
       until: (w) => act(w).tyrant!.who.vigour <= 0.661,
@@ -923,6 +966,7 @@ function calm(w: Stage): StormStage {
   s.skirmish.ember = 0.32;
   s.strikes = 0;
   s.gale = 0;
+  s.carries = false;
   s.closeNight();
   return s;
 }
