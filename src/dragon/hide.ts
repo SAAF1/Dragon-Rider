@@ -23,8 +23,9 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Co
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
   const horn = texture(source.map!).rgb, grey = dot(horn, vec3(0.2126, 0.7152, 0.0722));
-  // Charcoal: the colours that it seems to have are those of the light
-  material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, 0.45).mul(mix(float(0.5), float(1.75), worn)).mul(wet.mul(0.35).oneMinus());
+  // Vael is charcoal: the colours that his hide seems to have are those of the light. The rivals wear their own
+  const vael = source.name.startsWith('vael');
+  material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, vael ? 0.45 : 1).mul(mix(float(vael ? 0.5 : 0.6), float(vael ? 1.75 : 1.25), worn)).mul(wet.mul(0.35).oneMinus());
   if (tint) material.colorNode = (material.colorNode as Vec3).mul(uniform(tint) as unknown as Vec3);
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
   material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.74), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);

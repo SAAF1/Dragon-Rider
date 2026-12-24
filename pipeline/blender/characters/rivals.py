@@ -24,6 +24,7 @@ import dragon_skin as skin
 import import_sculpt as importer
 import sculpt
 from creatures.paint import Canvas, smooth
+from weights import Volume
 from photo import Camera, Projection, canvas_blur, matched
 
 SIZE = 4096  # of the raw sculpt's texture once the picture is on it
@@ -42,6 +43,9 @@ TIPS = {
     "crimson_drake": ((0.4676, -0.2648, 0.1503), (0.4352, -0.2263, 0.1276), (0.4973, -0.1648, 0.0088), (0.3580, -0.1038, -0.0198), (0.2376, -0.0905, -0.0187)),
     "cinder_blood": ((0.3715, -0.3552, 0.2378), (0.4984, -0.3218, 0.1801), (0.4773, -0.2614, 0.0613), (0.3494, -0.2501, -0.0122), (0.2376, -0.2519, -0.0375)),
 }
+# Middle of the painted left eye, seen from the side in the sculpt's own coordinates (y, z), and the radius of the eyeball in metres. It
+# lies deep under a brow that serves as its lid. Others get the eyes and lids that the importer makes.
+EYES = {"cinder_blood": ((-0.4531, 0.0985), 0.030)}
 read = importer.load
 
 
@@ -172,6 +176,10 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
         rough = np.clip(baked["ROUGHNESS"], 0.45, 0.9) - 0.8 * fine[..., None]
         changed = {**baked, "DIFFUSE": np.clip(colour * 1.12, 0, 1), "NORMAL": slope / np.linalg.norm(slope, axis=2, keepdims=True) / 2 + 0.5, "ROUGHNESS": np.clip(rough, 0.3, 1)}
         return plain(changed, uv, v, f, n, deep, slot, folder, None)
+    # Torn spots of the sculpt measure as thin as wing skin and would glow with the light behind them. An arm is never thin
+    for a, z in ARM:
+        t = np.clip((v - a) @ (z - a) / ((z - a) @ (z - a)), 0, 1)
+        deep = np.maximum(deep, 1.2 * importer.THIN[1] * smooth(0.30, 0.17, np.linalg.norm(v - a - t[:, None] * (z - a), axis=1)))
     paths = plain(baked, uv, v, f, n, deep, slot, folder, None)  # for its veins, thickness and surface
     dark, vein_colour = LOOK[rival]
     size = len(baked["DIFFUSE"])
@@ -191,6 +199,65 @@ def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
     return paths
 
 
+BLUR = {"spine": 0.16, "pelvis": 0.16, "tail": 0.16, "leg_front": 0.11, "leg_rear": 0.13, "leg_front_lower": 0.07, "leg_rear_lower": 0.08, "leg_rear_hock": 0.06, "leg_front_foot": 0.05, "leg_rear_foot": 0.05, "talon": 0.03}
+
+
+ARM = []  # upper arm and forearm of the left wing in the rest pose, from reweigh()
+
+
+def reweigh(v, n, f, w, bones, rig):
+    """Weights of trunk and legs, measured through the body. Taken from the nearest point of the template, the thighs got hold of the belly
+    and tore it when the legs fold back. Neck, head, wings and the rest of the tail keep theirs."""
+    joints = [np.asarray(bones[f"wing_{b}_L"][0], float) for b in ("shoulder", "elbow", "wrist")]
+    ARM[:] = zip(joints, joints[1:])
+    ours = [b for b in rig.names if b.startswith(("spine", "pelvis", "leg_", "talon_", "tail_01"))]
+    lines = {b: [bones[b][:2]] for b in ours}
+    other = np.flatnonzero(v[:, 0] > 0)
+    index = np.arange(len(v))
+    index[other] = len(v) + np.arange(len(other))
+    whole = np.concatenate([v, v[other] * [-1, 1, 1]]), np.concatenate([f, index[f][:, ::-1]])
+    # The trunk is far wider than its bones: ribs, belly and back get lines of their own
+    trunk = [b for b in ours if b.startswith(("spine", "pelvis", "tail_01"))]
+    middle = v[(v[:, 0] < 0.08)]
+    for b in trunk:
+        a, z = np.asarray(bones[b][0], float), np.asarray(bones[b][1], float)
+        ends = []
+        for p in (a, z):
+            here = middle[abs(middle[:, 1] - p[1]) < 0.12]
+            low = np.percentile(here[:, 2], 3) if len(here) else p[2] - 0.4
+            ends.append((p, max(p[2] - low, 0.1)))
+        for x, down in ((0, 0.75), (0.30, 0.70), (0.50, 0.40), (0, -0.30), (0.25, -0.22)):
+            for side in (1, -1):
+                lines[b].append(tuple(p + np.array([side * x * deep, 0, -down * deep]) for p, deep in ends))
+    kind = lambda b: next(BLUR[k] for k in sorted(BLUR, key=len, reverse=True) if b.startswith(k))
+    volume = Volume(*whole, lines, {b: kind(b) for b in lines}, cell=0.032, gaps=2)
+    new, col = volume.at(v, n), [rig.column[b] for b in volume.names]
+    out = w.copy()
+    out[:, col] = w[:, col].sum(1, keepdims=True) * new / np.maximum(new.sum(1, keepdims=True), 1e-6)
+    return out
+
+
+def narrow_eyes(name):
+    """Put the eyeballs where the picture has the eyes, without lids."""
+    (y, z), radius = EYES[name]
+    seen, fitted, parts = {}, importer.fitted, importer.eye_parts
+
+    def remember(rig, data, v, *rest):
+        seen["v"] = v / Fit.unit + Fit.middle
+        return fitted(rig, data, v, *rest)
+
+    def find(v, n, *_):
+        at = seen["v"]
+        near = np.flatnonzero((np.hypot(at[:, 1] - y, at[:, 2] - z) < 0.004) & (at[:, 0] > 0))
+        near = near[at[near, 0] > at[near, 0].max() - 0.006]
+        middle, way = v[near].mean(0), n[near].mean(0)
+        print(f"  eye at {middle.round(3)} from {len(near)} points")
+        return middle, way / np.linalg.norm(way), radius / 1.25
+
+    importer.fitted, importer.find_eye = remember, find
+    importer.eye_parts = lambda dragon, middle, way, size: (part for part in parts(dragon, middle - way * size * 0.45, way, size) if part[0] == "eye")
+
+
 def make(name):
     for path in (common.RAW / f"{name}_base.glb", common.RAW / f"{name}_head_base.glb"):
         if path.exists():
@@ -203,6 +270,9 @@ def make(name):
     importer.Fit, importer.Graft = Fit, Grin
     importer.WingBones = None  # their pictures already show slender, painted fingers
     importer.load = load
+    importer.reweigh = reweigh
+    if name in EYES:
+        narrow_eyes(name)
     importer.scaly = lambda *_: None
     importer.paint = lambda *rest, **more: paint(name, *rest, **more)
     if "--draft" in sys.argv:

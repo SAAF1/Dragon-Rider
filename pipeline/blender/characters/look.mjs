@@ -67,6 +67,10 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
       { from: [2.6, 1.0, 1.9], at: SEAT }, { from: [0.4, 1.3, 3.2], at: SEAT }, { from: [-2.4, 1.6, -1.6], at: SEAT },
       { from: [0.01, 3.6, 0.3], at: SEAT, lens: 34 }, { from: [1.6, 0.2, 2.0], at: [0.2, 0.1, 0.5], lens: 34 }, { from: [2.2, 1.1, -3.4], at: [0, -0.4, -2.6], lens: 48 },
     ],
+    shoulder: [
+      { from: [2.2, 1.9, 2.6], at: [0.7, 0.2, 0.1], lens: 34 }, { from: [2.4, -1.0, 1.8], at: [0.5, 0.0, 0.1], lens: 34 }, { from: [1.6, 1.5, -2.6], at: [0.6, 0.2, -0.3], lens: 34 },
+      { from: [1.3, 0.75, 3.2], at: [0, 0.35, 1.7], lens: 30 }, { from: [0, 0.9, 3.6], at: [0, 0.35, 1.7], lens: 30 }, { from: [2.4, -1.6, -1.0], at: [0.4, -0.2, -0.2], lens: 34 },
+    ],
     moves: [
       { from: [-4, 3, -9], at: [0, 0.4, 0.5], lens: 40 },
       { from: [-1.5, 3, -9.5], lens: 40, still: true, at: [0, 0.6, 0.5], motion: { bank: 45, turnRate: 40, wishRoll: 0.8, load: 1.6, effort: 0.3, beat: 0.2 } },
