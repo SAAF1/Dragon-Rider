@@ -38,10 +38,12 @@ All 13 plates below define the **canonical photorealistic live-action VFX target
 | `20_silverfin_ortho.jpg` | **Silverfin Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Act II leaping Cloudsea fish prey (metallic chrome-silver body, slate-blue dorsal back, iridescent ice-blue lateral line, forked tail). Side, front, and top-down at identical shared scale. |
 | `21_crag_ram_ortho.jpg` | **Basalt Crag-Ram Canonical 3-View** | **CANONICAL (2560×1440, pixel-locked scale)** — Nordic cliffside mountain ram (shaggy charcoal-heather wool, weathered ridged spiral horns, cloven basalt hooves). Side, front, and top-down at identical shared scale. |
 
-### Shared-Scale Single-View Turnarounds (`/art_bible/turnarounds/`)
+### Shared-Scale Single-View Turnarounds & 3D Factory Inputs (`/art_bible/turnarounds/`)
 * `vael_{front,side,top,underside}.jpg` & `crimson_drake_{front,side,top,underside}.jpg` — 1280×1280 pixel-locked single views.
 * `vael_head_{front,side,top}.jpg` — 1024×1024 macro head & upper-neck orthographic close-ups at shared scale (`REQ-007`).
-* `vael_three_quarter.jpg` — Full-body 3/4 studio view (all 4 feet, spread wings, open tail fin unobstructed) optimized for single-image Image-to-3D (`REQ-007`).
+* `vael_legs_sheet.jpg` — Front & hind leg anatomical close-up sheet (side & front views at shared scale, muscle flow & overlapping scale ridges clearly lit — answers `[MSG-010]`).
+* `vael_three_quarter.jpg`, `crimson_drake_three_quarter.jpg`, `hatchling_three_quarter.jpg` — Full-body 3/4 studio shots on neutral grey (all 4 feet, spread wings, open tail fin unobstructed) prepped for `TRELLIS.2` (`pipeline/colab/asset_queue.json`).
+* `gear_saddle.jpg`, `gear_tail_fin.jpg`, `gear_winch_lantern.jpg` — 836×836 clean isolated crops from Plate `07_modular_gear.jpg` prepped for `TRELLIS.2` (`pipeline/colab/asset_queue.json`).
 
 ## Canonical Consistency Authority (Precedence Rules)
 Whenever an earlier atmospheric look-dev plate (`01`–`13`) differs slightly from a technical production sheet (`14`–`21`) or the Bible:

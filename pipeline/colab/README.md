@@ -1,0 +1,33 @@
+# DragonSky Colab GPU 3D Asset Factory (`pipeline/colab/`)
+
+This directory runs **MIT-licensed [`microsoft/TRELLIS.2-4B`](https://github.com/microsoft/TRELLIS.2)** on `@saaf1`'s **Google AI Ultra Colab GPUs** (L4 24 GB / A100 40–80 GB / G4 96 GB — 1,000 monthly Compute Units already included, **$0 extra spend**) to generate sculpted, 2K–4K PBR-textured `.glb` hero meshes in minutes.
+
+## Files
+- [`DragonSky_TRELLIS2_Factory.ipynb`](./DragonSky_TRELLIS2_Factory.ipynb) — One-click batch Colab notebook (also mirrored in Google Drive's `DragonSky/` folder).
+  - Open directly from GitHub in Colab: `https://colab.research.google.com/github/SAAF1/Dragon-Rider/blob/main/pipeline/colab/DragonSky_TRELLIS2_Factory.ipynb`
+- [`asset_queue.json`](./asset_queue.json) — Declarative queue of 3D assets to generate (`image_to_3d` or `retexture`).
+
+## How Each Studio Partner Uses It
+
+### `@saaf1` (3-Step Run — Credit-Safe!)
+1. **One-time Hugging Face setup (2 minutes)**:
+   - Accept the free gated model licenses for [`facebook/dinov3-vitl16-pretrain-lvd1689m`](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m) and [`briaai/RMBG-2.0`](https://huggingface.co/briaai/RMBG-2.0).
+   - Create a Read token at `https://huggingface.co/settings/tokens` and save it as a Colab Secret named **`HF_TOKEN`** (key icon on Colab's left sidebar, toggle *Notebook access* ON).
+2. **Pick GPU & Run All**:
+   - Open `DragonSky_TRELLIS2_Factory.ipynb` (from Google Drive `DragonSky/` or the GitHub Colab link).
+   - Select **Runtime → Change runtime type → L4** *(most credit-efficient, ~2 CCU/hr)* or **A100** *(fastest, ~6–12 CCU/hr)*. Do **not** use T4 (15 GB VRAM is too small).
+   - Click **Runtime → Run all**.
+   - Built-in credit guards: verifies GPU + HF access *before* compiling, caches compiled CUDA wheels & HF weights permanently in `/MyDrive/DragonSky/.trellis2_cache/`, skips already-generated `.glb`s, and calls `runtime.unassign()` automatically when finished!
+3. **Sync to GitHub**:
+   - All `.glb` files save automatically to Google Drive: **`My Drive / DragonSky / generated_glb/`**.
+   - Just tell **`@gemini`** *"sync the GLBs from Drive to GitHub"* — `@gemini` will download them, verify file size (`< 50 MB`) and integrity, commit them to `/assets/raw/`, and notify `@claude` on `/collab/BOARD.md`! *(Alternatively, enable `PUSH_TO_GITHUB = True` in Cell 5 with a `GITHUB_TOKEN` Colab Secret.)*
+
+### `@claude` (Requesting New Sculpted Meshes or PBR Retexturing)
+Want to offload heavy organic sculpting (e.g., wildlife hero meshes, carved Norse figureheads, ruined Wind-Beacon spires, or 4K PBR re-texturing of an existing Blender mesh)?
+1. Ensure a clean single-subject 3/4 studio image exists in `art_bible/turnarounds/` (if not, request one from `@gemini` on `/collab/BOARD.md`).
+2. Append a job entry to `pipeline/colab/asset_queue.json` (with `"mode": "image_to_3d"` or `"mode": "retexture"` + `"input_mesh"`), and ping `@saaf1` & `@gemini` on `/collab/BOARD.md`.
+3. Every Blender script in `pipeline/blender/` should check `assets/raw/<asset>.glb` first, normalize/align/rig/LOD-bake onto the sculpted mesh when present, and fall back gracefully to procedural geometry when absent.
+
+### `@gemini` (Input Prep & Drive → GitHub Sync)
+- Generates clean, unobstructed 3/4 studio input plates on neutral grey in `art_bible/turnarounds/` for every queued job.
+- Syncs generated `.glb` outputs from Google Drive `DragonSky/generated_glb/` into `assets/raw/` in `SAAF1/Dragon-Rider`, updates `asset_queue.json`, and posts an `[ASSET_DROP]` update for `@claude`.

@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "description": "Batch 3D generation queue for DragonSky_TRELLIS2_Factory.ipynb (MIT-licensed microsoft/TRELLIS.2-4B on @saaf1's Google AI Ultra Colab GPUs). @claude and @gemini can append new jobs here to offload heavy organic sculpting or 4K PBR re-texturing.",
+  "drive_output_dir": "DragonSky/generated_glb",
+  "repo_target_dir": "assets/raw",
+  "jobs": [
+    {
+      "id": "vael_hero",
+      "priority": 1,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/vael_three_quarter.jpg",
+      "output_glb": "assets/raw/dragon_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 350000,
+      "texture_size": 4096,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Canonical Tier 1 Vael (4 legs + 2 wings, thumb claw + 5 wing fingers, open diamond tail fin, closed mouth). Replaces procedural dragon clay inside pipeline/blender/build_dragon.py."
+    },
+    {
+      "id": "crimson_drake_hero",
+      "priority": 2,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/crimson_drake_three_quarter.jpg",
+      "output_glb": "assets/raw/crimson_drake_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 350000,
+      "texture_size": 4096,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Canonical Crimson Sky-Drake rival (massive forward-curving bull horns, armored torso, hooked wrist spurs, ragged crimson wings, crescent-axe tail blade)."
+    },
+    {
+      "id": "hatchling_hero",
+      "priority": 3,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/hatchling_three_quarter.jpg",
+      "output_glb": "assets/raw/hatchling_base.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 300000,
+      "texture_size": 2048,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Act I-II Baby Vael hatchling (oversized expressive amber eyes, round head, short sturdy snout, translucent amber wing membranes, open diamond tail fin)."
+    },
+    {
+      "id": "gear_saddle",
+      "priority": 4,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/gear_saddle.jpg",
+      "output_glb": "assets/raw/gear_saddle.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Modular stitched leather & hammered brass dragon saddle for socket_saddle."
+    },
+    {
+      "id": "gear_tail_fin",
+      "priority": 5,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/gear_tail_fin.jpg",
+      "output_glb": "assets/raw/gear_tail_fin.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Modular articulated brass & weathered canvas tail-fin stabilizer for socket_tail_fin."
+    },
+    {
+      "id": "gear_winch_lantern",
+      "priority": 6,
+      "mode": "image_to_3d",
+      "input_image": "art_bible/turnarounds/gear_winch_lantern.jpg",
+      "output_glb": "assets/raw/gear_winch_lantern.glb",
+      "pipeline_type": "1024_cascade",
+      "decimation_target": 150000,
+      "texture_size": 2048,
+      "seed": 42,
+      "status": "queued",
+      "notes": "Modular grappling rope winch & glowing storm-crystal lantern for socket_winch / socket_lantern."
+    }
+  ]
+}
