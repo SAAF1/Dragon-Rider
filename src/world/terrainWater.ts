@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, cross, dot, exp, float, floor, Fn, fract, instancedBufferAttribute, int, ivec2, length, max, min, mix, mx_noise_float, normalize, positionWorld, pow, smoothstep, sqrt,
-  texture, textureLoad, uniform, uv, varying, varyingProperty, vec2, vec3, vec4,
+  attribute, cameraPosition, clamp, cross, dot, exp, float, floor, Fn, fract, instancedBufferAttribute, int, ivec2, length, max, min, mix, normalize, positionWorld, pow, smoothstep, sqrt,
+  texture, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fireOn } from '../light/fires';
 import { AIR } from '../light/worldField';
@@ -13,7 +13,7 @@ import { fallCourse, STEPS, type Course } from './fallCourse';
 import type { Shore } from './shore';
 import { LIGHT } from '../light/surroundings';
 import { SUN } from '../rendering/sun';
-import { SWELL } from '../rendering/sea';
+import { surge } from '../rendering/surge';
 
 type Vec2 = THREE.Node<'vec2'>;
 type Vec3 = THREE.Node<'vec3'>;
@@ -276,45 +276,89 @@ function looseMaterial(known: Courses, torn: THREE.Texture, vapours: THREE.Textu
 }
 
 /** Metres of waterline for each spot where waves break. */
-const BREAK_EVERY = 13;
+const BREAK_EVERY = 6;
 
-/** Spray thrown up where swells hit the rocks. Each spot bursts, hangs and falls back in its own time. */
-export function buildSurf({ line }: Shore): Water {
-  const time = uniform(0);
-  const random = rng(83);
-  const where: number[] = [], look: number[] = [];
+/** Water thrown up where swells strike the rocks: a torn sheet that shoots up by as much as the wave has force, falls back, and leaves mist to the wind. */
+export function buildSurf(shore: Shore): Water {
+  const time = uniform(0), random = rng(83), { line, cells, size, span, centre } = shore;
+  const spots: number[] = [], looks: number[] = [];
+  const cell = span / size, far = (x: number, z: number) => {
+    const c = Math.min(Math.max(Math.round((x - centre[0]) / cell + size / 2 - 0.5), 0), size - 1), r = Math.min(Math.max(Math.round((z - centre[1]) / cell + size / 2 - 0.5), 0), size - 1);
+    return cells[(r * size + c) * 2]!;
+  };
+  const taken = new Set<string>();
   let left = random() * BREAK_EVERY;
   for (let i = 0; i < line.length; i += 4) {
-    const dx = line[i + 2]! - line[i]!, dz = line[i + 3]! - line[i + 1]!;
-    const run = Math.hypot(dx, dz);
-    for (; left < run; left += BREAK_EVERY * (0.4 + random() * 1.2)) {
-      const out = 1.5 + random() * 3;
-      where.push(line[i]! + (dx * left - dz * out) / run, 0, line[i + 1]! + (dz * left + dx * out) / run);
-      // Size, seed, seconds between bursts, height. Most are small; a few are tall.
-      const power = 0.35 + random() ** 3;
-      look.push(11 + power * 13, random() * 60, 4.5 + random() * 4, 2 + power * 8);
+    const dx = line[i + 2]! - line[i]!, dz = line[i + 3]! - line[i + 1]!, run = Math.hypot(dx, dz);
+    for (; left < run; left += BREAK_EVERY * (0.5 + random())) {
+      const x = line[i]! + (dx * left) / run, z = line[i + 1]! + (dz * left) / run;
+      // The way out as the whole coast has it, not one small stone. In a cleft there is none
+      const ox = x - (dz / run) * 14, oz = z + (dx / run) * 14, gx = far(ox + 9, oz) - far(ox - 9, oz), gz = far(ox, oz + 9) - far(ox, oz - 9), steep = Math.hypot(gx, gz);
+      // Rocks stand inside each other: only where there is open water before them, and once in each place
+      const key = `${Math.round(x / 4)},${Math.round(z / 4)}`;
+      if (steep < 5 || far(ox, oz) < 6 || taken.has(key)) continue;
+      taken.add(key);
+      for (const kind of random() < 0.35 ? [0, 1] : [0]) {
+        spots.push(x + (gx / steep) * (0.8 + random() * 1.6), z + (gz / steep) * (0.8 + random() * 1.6), random(), kind);
+        looks.push(gx / steep, gz / steep, 3.6 + random() * 5.4, 0.35 + random() ** 1.6 * 1.05);
+      }
     }
     left -= run;
   }
-  const at = instancedBufferAttribute<'vec3'>(new THREE.InstancedBufferAttribute(new Float32Array(where), 3), 'vec3');
-  const spot = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(new Float32Array(look), 4), 'vec4');
-  const age = time.add(spot.y.mul(7)).div(spot.z).fract();
-  const material = overSolid(new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false }));
-  // Up fast, down slowly, spreading as it goes
-  const lift = smoothstep(0, 0.14, age).mul(float(1).sub(smoothstep(0.2, 0.75, age).mul(0.85)));
-  material.positionNode = at.add(vec3(0, lift.mul(spot.w).mul(SWELL).mul(0.75), 0));
-  material.scaleNode = vec2(spot.x.mul(age.mul(0.7).add(0.55)), spot.x.mul(lift.mul(0.4).add(0.3)));
-  const now = varying(age), seed = varying(spot.y);
-  const from = uv().sub(0.5);
-  const drops = mx_noise_float(vec3(uv().mul(vec2(6.5, 5)).add(vec2(seed, now.mul(1.6))), seed)).mul(0.6)
-    .add(mx_noise_float(vec3(uv().mul(17).add(seed), now.mul(4))).mul(0.4)).add(0.5);
-  const shape = float(1).sub(smoothstep(0, 0.5, length(from)));
-  const strength = smoothstep(0, 0.06, now).mul(float(1).sub(smoothstep(0.22, 0.8, now)));
-  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
-  material.opacityNode = smoothstep(0.12, 0.95, drops.mul(shape).mul(1.5)).mul(strength).mul(0.72);
-  const spray = new THREE.Sprite(material);
-  spray.count = where.length / 3;
-  spray.frustumCulled = false;
-  spray.renderOrder = 3;
-  return { object: spray, update: (t) => void (time.value = t) };
+  const quad = new THREE.InstancedBufferGeometry();
+  quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  quad.instanceCount = spots.length / 4;
+  const mesh = new THREE.Mesh(quad, surfMaterial(time, new Float32Array(spots), new Float32Array(looks)));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  return { object: mesh, update: (t) => void (time.value = t) };
+}
+
+function surfMaterial(time: THREE.UniformNode<'float', number>, spots: Float32Array, looks: Float32Array): THREE.MeshBasicNodeMaterial {
+  const material = overSolid(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const torn = tornWater(), vapours = vapour();
+  const spot = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(spots, 4), 'vec4'), look = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(looks, 4), 'vec4');
+  const place = varyingProperty('vec4', 'surfPlace'), state = varyingProperty('vec4', 'surfState'), across = varyingProperty('vec3', 'surfAcross'), light = varyingProperty('vec4', 'surfLight');
+  material.positionNode = Fn(() => {
+    const corner = attribute<'vec3'>('position', 'vec3').xy, out = vec3(look.x, 0, look.y).toVar(), mist = spot.w;
+    const { since, force } = surge(spot.xy as Vec2, look.xy as Vec2);
+    // Water that is thrown to a height takes this long to reach it
+    const high = force.mul(force).mul(25).add(force.mul(5)).mul(look.w).toVar(), rising = sqrt(high.mul(2 / 9.81)).toVar(), age = since.sub(spot.z.mul(0.5)).toVar();
+    const lasts = mix(rising.mul(2).add(0.7), float(5.5), mist).toVar(), share = clamp(age.div(lasts), 0, 1).toVar();
+    const top = mix(high.mul(float(1).sub(pow(age.div(max(rising, 0.1)).sub(1), 2))).max(0), high.mul(0.75).add(age.mul(0.6)), mist).toVar();
+    const tall = mix(high.mul(1.2).add(1.2), high.mul(0.8).add(3).add(age.mul(1.1)), mist);
+    const wide = look.z.mul(force.mul(0.7).add(0.55)).mul(share.mul(0.7).add(0.75)).mul(mist.mul(0.9).add(1));
+    const foot = vec3(spot.x, -0.6, spot.y).add(out.mul(age.mul(mist.oneMinus().mul(1.1).add(0.4)))).toVar();
+    const middle = foot.add(vec3(0, top.mul(0.5), 0)).add(AIR.carried(foot as Vec3, age.mul(mist.mul(0.55).add(0.12)) as Float)).toVar();
+    const view = normalize(middle.sub(cameraPosition)).toVar(), right = normalize(cross(vec3(0, 1, 0), view)).toVar();
+    // Seen from above it still has a body
+    const up = normalize(vec3(0, 1, 0).sub(view.mul(view.y).mul(0.8))).toVar();
+    const alive = age.greaterThan(0).and(age.lessThan(lasts)).and(force.greaterThan(0.16));
+    const reach = alive.select(float(1), float(0));
+    place.assign(vec4(corner, spot.z, mist));
+    state.assign(vec4(top.div(tall), share, wide.div(tall), force));
+    across.assign(right);
+    light.assign(lightOn(vec3(spot.x, 6, spot.y), out as Vec3));
+    const lift = up.mul(corner.y.sub(mist.mul(0.35)).mul(tall)).add(vec3(0, mist.mul(top).mul(0.45), 0));
+    return middle.sub(vec3(0, top.mul(0.5), 0)).add(right.mul(corner.x).mul(wide).add(lift).add(out.mul(corner.y).mul(tall).mul(0.16)).mul(reach));
+  })();
+  const u = place.x, v = place.y, seed = place.z, mist = place.w, top = state.x, share = state.y, ratio = state.z, force = state.w;
+  const sideways = u.mul(ratio), across01 = u.mul(u).oneMinus().max(0);
+  // Each part of the sheet flies to a height of its own, so its upper edge is torn into fingers
+  const finger = texture(vapours, vec2(sideways.mul(0.21).add(seed.mul(3.7)), seed.mul(9.1))).x.mul(1.1).add(texture(vapours, vec2(sideways.mul(0.75).add(seed.mul(5.9)), seed.mul(2.3))).y.mul(0.5));
+  const edge = top.mul(finger.mul(0.85).add(0.16)).mul(across01.mul(0.65).add(0.35));
+  const water = texture(torn, vec2(sideways.mul(0.24).add(seed.mul(7.3)), v.sub(top).mul(-0.3).add(seed.mul(4.1)))).toVar();
+  const cloud = texture(vapours, vec2(sideways, v).mul(0.34).add(vec2(seed.mul(6.7), seed.mul(2.9).sub(time.mul(0.03))))).toVar();
+  const sheet = smoothstep(edge.add(0.03), edge.sub(0.24), v).mul(smoothstep(0, 0.35, across01));
+  const dense = smoothstep(share.mul(0.65).add(v.mul(0.35)), share.mul(0.65).add(v.mul(0.35)).add(share.mul(0.6).add(0.45)), water.x.mul(0.75).add(water.y.mul(0.35)).add(cloud.x.mul(0.35)).add(0.36));
+  const burst = sheet.mul(dense).mul(smoothstep(0.96, 0.5, share));
+  const off = length(vec2(u, v.sub(0.5).mul(2))), hanging = smoothstep(1, 0.1, off).mul(cloud.x.mul(0.9).add(cloud.y.mul(0.3)).sub(0.2).max(0)).mul(smoothstep(0, 0.2, share)).mul(smoothstep(1, 0.4, share)).mul(force.mul(0.6).min(0.55));
+  const body = mix(burst, hanging, mist).toVar();
+  const lean = mix(water.zw, cloud.zw, mist).sub(0.5).mul(1.3);
+  const eye = normalize(cameraPosition.sub(positionWorld));
+  const n = normalize(across.mul(u.mul(0.5).add(lean.x)).add(vec3(0, lean.y.negate().add(0.35), 0)).add(eye.mul(0.7))) as Vec3;
+  material.colorNode = foamLight(light as unknown as Vec4, n, body.oneMinus().clamp(0, 1) as Float);
+  material.opacityNode = clamp(body, 0, 1).mul(0.95).mul(softly(mix(float(0.7), float(3), mist) as Float)).mul(smoothstep(3, 12, length(positionWorld.sub(cameraPosition))));
+  return material;
 }

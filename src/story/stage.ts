@@ -515,11 +515,6 @@ export class Stage {
     return true;
   }
 
-  /** Out of the chasm, nobody sees the way in to the grotto any more. */
-  leaveChasm(): void {
-    this.porch.object.visible = false;
-  }
-
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */
   get routed(): number {
     return this.raid ? 2 - this.raid.left : 0;

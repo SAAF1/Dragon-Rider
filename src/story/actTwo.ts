@@ -326,7 +326,6 @@ const a2_raid: Scene<Stage> = {
     },
     {
       say: ['dialogue.a2_raid.04_kael'],
-      enter: (w) => w.leaveChasm(),
       hint: (w) => (w.raid!.notice.incoming ? PARRY : w.worn < 0.2 ? SPIT : ARC),
       until: (w) => w.routed > 0,
     },
