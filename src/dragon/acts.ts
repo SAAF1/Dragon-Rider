@@ -5,7 +5,7 @@ import { Spring } from './spring';
  * where parts of the body want to be. Springs carry the body from one to the next, so a move can start, be cut short
  * by a hit or run into another at any time, and the body always goes on from wherever it is and however fast it moves.
  */
-export type Act = 'strike' | 'breath' | 'gust';
+export type Act = 'strike' | 'breath' | 'gust' | 'ember' | 'blow' | 'roar';
 
 /** Every part that a move can use. 0 is the normal flight pose. */
 export interface Limbs {
@@ -32,6 +32,18 @@ export const ACTS: Record<Act, Moment[]> = {
   breath: [
     { lasts: 0.32, to: { coil: 0.9, jaw: 0.1, reach: -0.2, raise: 0.35, tip: 7 } },
     { lasts: 0.85, to: { coil: -0.75, jaw: 0.85, raise: -0.15, tip: -3 } },
+  ],
+  // One bolt: the head snaps forwards
+  ember: [
+    { lasts: 0.07, to: { coil: 0.55, jaw: 0.3 } },
+    { lasts: 0.2, to: { coil: -0.85, jaw: 0.9 } },
+  ],
+  // As long as flame pours out: begin it anew in every frame
+  blow: [{ lasts: 0.2, to: { coil: -0.75, jaw: 1, raise: -0.1 } }],
+  // The warning before a breath: the head drawn back, the throat open
+  roar: [
+    { lasts: 0.55, to: { coil: 1, jaw: 0.9, reach: 0.3, raise: 0.5, tip: 10 } },
+    { lasts: 0.4, to: { coil: 1.2, jaw: 0.35, reach: 0.3, raise: 0.3, tip: 7 } },
   ],
   gust: [
     { lasts: 0.14, to: { coil: 0.35, raise: 0.6 } },

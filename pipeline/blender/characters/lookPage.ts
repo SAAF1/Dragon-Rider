@@ -13,7 +13,7 @@ export interface View { clip?: string; time?: number; from: [number, number, num
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
 export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean }
 declare global {
-  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -104,10 +104,9 @@ window.drawViews = async (name, views, columns, width, height) => {
   document.body.replaceChildren(sheet);
 };
 
-window.drawRides = async (rides, columns, width, height) => {
-  const vael = await Dragon.load('vael');
-  const rider = await Rider.load(vael);
-  if (!rider) throw new Error('no rider');
+window.drawRides = async (rides, columns, width, height, name = 'vael') => {
+  const vael = await Dragon.load(name);
+  const rider = name === 'vael' ? await Rider.load(vael) : undefined;
   scene.add(vael.object);
   floor.visible = false;
   const sheet = document.createElement('canvas');
@@ -130,7 +129,7 @@ window.drawRides = async (rides, columns, width, height) => {
       const where = { ...PLACE, x: PLACE.x, y: PLACE.y, z: PLACE.z, heading: 0, pitch: THREE.MathUtils.degToRad(pitch), bank: THREE.MathUtils.degToRad(m.bank) };
       vael.fly(where, m, step);
       vael.object.updateMatrixWorld(true);
-      rider.fly(where, m, step);
+      rider?.fly(where, m, step);
     };
     for (let n = 0; n < 90; n++) fly(all);
     const then = { ...all, ...motion };
@@ -145,7 +144,7 @@ window.drawRides = async (rides, columns, width, height) => {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     vael.update(camera, 0);
-    rider.update(camera);
+    rider?.update(camera);
     atmosphere.update(camera, 40, target);
     await new Promise<void>((done) => {
       let frame = 0;

@@ -79,3 +79,28 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 @media (prefers-reduced-motion: reduce) { .mark.is-danger i, .goal { transition: opacity .6s; }
 .goal.away { opacity: 0; }
 .goal.fresh { animation: none; } }
+
+/* A fight: thin marks, so that the dragons stay the thing to look at */
+.fight { position: absolute; inset: 0; font: .85rem/1.3 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+#ui > .fight { pointer-events: none; }
+.fight[hidden], .fight [hidden] { display: none; }
+.rival { position: absolute; width: 0; height: 0; }
+.rival i { position: absolute; left: -.3rem; top: -.3rem; width: .6rem; height: .6rem; border: 2px solid #ffb48a; background: #7a231899; rotate: 45deg; box-shadow: 0 0 6px #000a; }
+.rival b { position: absolute; left: -1.6rem; top: .8rem; width: 3.2rem; height: 3px; background: linear-gradient(90deg, #ffb06a var(--left), #0008 var(--left)); opacity: 0; }
+.rival.target b { opacity: 1; }
+.rival.target i { left: -.45rem; top: -.45rem; width: .9rem; height: .9rem; border-color: #ffe2a0; }
+.rival.locked i { outline: 1px solid #ffe2a0; outline-offset: 5px; }
+.rival.angry i { background: #ff4a22; border-color: #fff; animation: alarm .32s infinite alternate; }
+.rival.edge i { width: 0; height: 0; left: -.5rem; top: -.5rem; border: .5rem solid transparent; border-bottom: .8rem solid #ffb48a; background: none; box-shadow: none; rotate: var(--turn); }
+.rival.edge b { opacity: 0; }
+.alarm { position: absolute; top: 17vh; left: 0; right: 0; margin: 0; text-align: center; font-size: 1.05rem; letter-spacing: .12em; }
+.alarm span { display: inline-block; padding: .3rem 1.1rem; color: var(--ink); background: #14181cb3; border-radius: 3px; }
+.alarm .incoming { background: #a32c16e0; font-weight: 600; }
+.alarm .downed { letter-spacing: .02em; }
+.bars { position: absolute; left: 3vw; top: 5vh; display: grid; gap: .5rem; padding: .6rem .9rem; background: #1a2128b8; border-radius: 6px; }
+.bars p { display: grid; grid-template-columns: 8.5rem 9rem; align-items: center; margin: 0; letter-spacing: .06em; color: #e9d3a4; }
+.bars .bar { width: 9rem; }
+.bars .bar i { background: linear-gradient(90deg, #7fb86a, #cfe08a); }
+.bars .bar i.low { background: #e2452b; }
+.bars .bar.fire i { background: linear-gradient(90deg, #d9541e, #ffc65a); }
+@media (prefers-reduced-motion: reduce) { .rival.angry i { animation: none; } }

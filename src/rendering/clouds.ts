@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, Break, clamp, dot, exp, float, Fn, getScreenPosition, getViewPosition, If, int, interleavedGradientNoise, length, Loop, max, min, mix, normalize,
+  abs, Break, clamp, dot, exp, float, fract, Fn, getScreenPosition, getViewPosition, If, int, interleavedGradientNoise, length, Loop, max, min, mix, normalize,
   pow, screenCoordinate, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
@@ -274,7 +274,8 @@ export class Clouds {
       // Light bounces again and again inside a cloud. Each time it is weaker, gets through more easily, and has forgotten more of where it came from
       const once = lobe(0.74).mul(0.6).add(lobe(-0.22).mul(0.5)).add(0.05).toVar(), twice = lobe(0.4).mul(0.5).add(lobe(-0.12).mul(0.35)).toVar(), often = float(0.25);
 
-      const dither = interleavedGradientNoise(screenCoordinate.xy.add(u.frame.mul(5.588238)));
+      // Every pixel steps through its own even series. A pattern that slides over the screen instead leaves stripes along its path
+      const dither = fract(interleavedGradientNoise(screenCoordinate.xy).add(u.frame.mul(0.6180339)));
       const t = start.add(dither.mul(start.mul(0.05).add(50))).toVar();
       const empty = int(9).toVar(); // steps since the last cloud: far from any, take long ones
       Loop(u.steps, () => {

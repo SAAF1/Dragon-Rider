@@ -46,6 +46,11 @@ class Camera:
         """What it sees of a picture in art_bible/turnarounds, 1024 wide, as 0..1 screen values."""
         x, y, times = self.crop
         image = Image.open(common.ROOT / "art_bible/turnarounds" / name).convert("RGB")
+        if image.width != image.height:  # the camera looks at a square, so the missing strips get the colour of the backdrop
+            wide = max(image.size)
+            square = Image.new("RGB", (wide, wide), image.getpixel((2, 2)))
+            square.paste(image, ((wide - image.width) // 2, (wide - image.height) // 2))
+            image = square
         k, half = image.width / 1024, 512 / times
         image = image.resize((1024, 1024), Image.LANCZOS, box=((x - half) * k, (y - half) * k, (x + half) * k, (y + half) * k))
         return np.array(image, np.float32) / 255
@@ -239,7 +244,7 @@ def guessed(obj, picture, yaws, pitches=(-5, 0, 5, 10, 15), far=2.6):
     return best[1]
 
 
-def fitted(name, obj, picture, start, rounds=3, pixel=(0, 1024, 0, 1024), hold=0.05):
+def fitted(name, obj, picture, start, rounds=3, pixel=(0, 1024, 0, 1024), hold=0.05, grey_backdrop=False):
     """The camera of a picture, starting from that of a similar one: render, see how far each feature is off, move the camera, repeat.
 
     pixel: the part of the picture (left, right, top, bottom) to go by."""
@@ -250,6 +255,8 @@ def fitted(name, obj, picture, start, rounds=3, pixel=(0, 1024, 0, 1024), hold=0
     part = np.zeros((1024, 1024), bool)
     part[pixel[2]:pixel[3], pixel[0]:pixel[1]] = True
     backdrop = ((raw[..., 2] - raw[..., 0]) > 0.012) & (ndimage.gaussian_gradient_magnitude(raw.mean(2), 2) < 0.02)
+    if grey_backdrop:
+        backdrop = np.abs(raw - raw[:8].mean((0, 1))).max(2) < 0.07
     figure = ndimage.binary_opening(~backdrop, iterations=2) & part
     grey = lambda im: (im @ np.float32([0.3, 0.59, 0.11]))[::2, ::2]
     # What tells most is the outline, so the backdrop of the picture is made as black as that of the render

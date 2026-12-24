@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
@@ -57,7 +58,14 @@ export class Dragon implements WorldPart {
     return new Dragon(name, (await loadAsset(name)).scene);
   }
 
-  private constructor(name: string, model: THREE.Group) {
+  /** Several of a kind that share their shapes and pictures. They are not the hero, and cast plain shadows. */
+  static async flock(name: string, count: number): Promise<Dragon[]> {
+    const { scene } = await loadAsset(name);
+    const models = Array.from({ length: count - 1 }, () => clone(scene) as THREE.Group);
+    return [scene, ...models].map((model) => new Dragon(name, model, false));
+  }
+
+  private constructor(name: string, model: THREE.Group, hero = true) {
     this.object.add(model);
     this.object.visible = false;
     model.updateMatrixWorld(true);
@@ -92,8 +100,8 @@ export class Dragon implements WorldPart {
       node.frustumCulled = false; // its bounds do not follow the wings
       // Nobody would miss the shadow of an eye
       node.receiveShadow = true;
-      node.castShadow = !(node.material as THREE.Material).name.endsWith('_eye');
-      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
+      if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air) : source.name.endsWith('_skin') ? () => hideMaterial(source) : undefined;
       if (!make) return;
@@ -185,6 +193,11 @@ export class Dragon implements WorldPart {
     this.breathe(motion.beat, motion.effort * (1 - motion.tuck));
     this.air.time += dt;
     this.air.speed = Math.min(motion.speed / 30, 2);
+  }
+
+  /** Out of sight until the next fly() or stand(). */
+  hide(): void {
+    this.place(undefined, undefined, false);
   }
 
   /** Begin a move, such as an attack. Only while flying. */
