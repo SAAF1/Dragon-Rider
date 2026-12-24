@@ -57,7 +57,9 @@ function go(way: Way): void {
   }
   // Of a row of choices, only the chosen one can be reached
   const others = all.filter((n) => n !== now && !(n instanceof HTMLInputElement && n.type === 'radio' && (!n.checked || (now instanceof HTMLInputElement && n.name === now.name))));
-  const next = nextBox(now.getBoundingClientRect(), others.map((n) => n.getBoundingClientRect()), way);
+  // In a list of settings one goes from row to row, wherever in its row the control stands
+  const box = (n: HTMLElement) => ((way === 'up' || way === 'down') && (n.closest('.settings .row') ?? n.closest('.settings .choices')) || n).getBoundingClientRect();
+  const next = nextBox(box(now), others.map(box), way);
   if (next >= 0) {
     others[next]!.focus();
     others[next]!.scrollIntoView({ block: 'nearest' });

@@ -248,7 +248,7 @@ export class Foley {
     this.due.set('ignored', begs ? (this.due.get('ignored') ?? 0) + dt : 0);
     if (!begs && this.turns('wonders', Math.abs(wants.tilt) > 0.55) && !talks && this.often('asks', 0, 6, dt)) audio.vael('question', at);
     // A stranger with a horn. Not a friend yet
-    if (this.scene === 'a2_horn' && this.turns('wary', wants.crouch > 0.2)) audio.vael('hiss', at);
+    if (this.scene === 'a2_horn' && this.turns('wary', wants.crouch > 0.2 && !w.horn.object.visible)) audio.vael('hiss', at);
   }
 
   /** Lynx, fish, rays, and gulls where there is open sea. */

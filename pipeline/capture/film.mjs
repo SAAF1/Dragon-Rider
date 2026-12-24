@@ -41,6 +41,16 @@ const SHOTS = {
       return {};
     },
   },
+  // Past the foot of a great fall, thirty metres before it
+  fall: {
+    before: [[[], 0.4]], during: [],
+    put: ({ fallCourses }) => {
+      const c = fallCourses().filter((f) => f.arrives).sort((a, b) => b.half[0] - a.half[0])[1], p = c.points[47], far = 30, back = 75;
+      return { x: p.x + c.out.x * far - c.out.z * back, y: 24, z: p.z + c.out.z * far + c.out.x * back, heading: Math.atan2(c.out.z, -c.out.x) + 0.12, pace: 24 };
+    },
+  },
+  // Towards a column of warm air of the free sky, and round in it
+  soar: { before: [[[], 0.3]], during: ['KeyD'], put: () => ({ x: 480 + 27, y: 760, z: 220 - 8, heading: 0, pace: 24 }) },
   // Low over the top of the nearest island
   hover: {
     before: [[['Space', 'KeyE'], 0.4]], during: ['Space', 'KeyE'],
@@ -102,7 +112,7 @@ await step(1 / fps, 6); // the clouds and shadows settle at the new size
 const count = Math.round(Number(args.seconds) * fps);
 for (let i = 0; i < count; i++) {
   state = await step(1 / fps);
-  if (i % 6 === 0) { const f = await page.evaluate(() => { const s = window.__FLIGHT__(); return `${s.load.toFixed(2)} g  ${s.airspeed.toFixed(0)} m/s  y ${s.position.y.toFixed(0)}  cloud ${window.__EFFECTS__.EFFECTS.cloudAt(s.position).toFixed(2)}  ${s.drawCalls} draws`; }); console.log(f); }
+  if (i % 6 === 0) { const f = await page.evaluate((s) => { return `${s.load.toFixed(2)} g  ${s.airspeed.toFixed(0)} m/s  y ${s.position.y.toFixed(0)}  cloud ${window.__EFFECTS__.EFFECTS.cloudAt(s.position).toFixed(2)}  ${s.drawCalls} draws`; }, state); console.log(f); }
   await page.screenshot({ path: join(frames, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: 180_000 });
 }
 await browser.close();

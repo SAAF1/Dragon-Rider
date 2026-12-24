@@ -29,6 +29,10 @@ import { Person } from './person';
 import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
+import { Horn } from './horn';
+import { Actor } from '../characters/actor';
+import { Performance } from './performance';
+import { Barker } from './talk';
 import { LAMPS } from '../world/lamps';
 import { Troupe } from './troupe';
 import { Gates } from './gates';
@@ -155,6 +159,10 @@ export class Stage {
 
   /** Films a scene when asked to, and then gives the camera back. */
   readonly director = new Director();
+  /** Whoever is on stage, while lines are spoken. */
+  readonly performance: Performance;
+  /** The people of the village, by the names of their models. */
+  readonly people: ReadonlyMap<string, Actor>;
   /** The people and dragons of the Aether Ring, once prepare() has fetched them. */
   troupe!: Troupe;
   /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
@@ -207,6 +215,7 @@ export class Stage {
     await renderer.compileAsync(troupe.object, camera, whole);
     troupe.clear();
     this.troupe = troupe;
+    this.performance.invite([{ name: 'astrid', actor: troupe.astrid }, { name: 'soren', actor: troupe.soren }]);
   }
 
   private readonly gate = gateRing();
@@ -223,18 +232,21 @@ export class Stage {
 
   readonly torch = new Torch();
   readonly bundle = riggingPack();
+  readonly horn = new Horn();
 
   private constructor(
     readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], young: Dragon, readonly rays: RaySchool,
+    readonly shoal: Shoal, readonly calm: boolean, folk: readonly Figure[], young: Dragon, readonly rays: RaySchool,
   ) {
     this.chick = new Hatchling(parts.vael, young);
+    this.people = new Map(folk.map((figure) => [figure.object.name, new Actor(figure, (p) => this.ground(p).y)]));
+    this.performance = new Performance(hero, this.chick, this.director, solids, egg);
     this.ray.add(rays.one());
     this.ray.visible = false;
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
     );
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);
@@ -274,6 +286,7 @@ export class Stage {
     this.lit.colour.setRGB(0, 0, 0);
     this.quiet();
     this.stormy = false;
+    this.performance.stop();
     this.troupe?.clear();
     this.director.drop();
     this.dismount();
@@ -320,7 +333,7 @@ export class Stage {
     this.smoke(false);
     this.columns.hide();
     this.shone = undefined;
-    this.beam.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
+    this.beam.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = this.horn.object.visible = false;
     this.fight = undefined;
     this.stormy = false;
     this.troupe?.clear();
@@ -371,7 +384,7 @@ export class Stage {
     const { camera, vael, effects, rider } = this.parts;
     const { gear } = this.winnings;
     if (rider) {
-      rider.wear({ saddle: true, fin: gear.includes('fin'), winch: gear.includes('winch') });
+      this.gird(rider);
       rider.seated = true;
     }
     vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
@@ -426,11 +439,17 @@ export class Stage {
     audio.flight(null);
   }
 
+  /** What has been bought, and the makeshift harness for want of a saddle. */
+  private gird(rider: Rider): void {
+    const { gear } = this.winnings, saddle = gear.includes('saddle');
+    rider.wear({ saddle, harness: !saddle, fin: gear.includes('fin'), winch: gear.includes('winch') });
+  }
+
   /** Vael on the ground wears what has been bought, with Kael on foot. */
   dress(): void {
-    const { rider } = this.parts, { gear } = this.winnings;
+    const { rider } = this.parts;
     if (!rider) return;
-    rider.wear({ saddle: gear.includes('saddle'), fin: gear.includes('fin'), winch: gear.includes('winch') });
+    this.gird(rider);
     rider.seated = false;
   }
 
@@ -535,19 +554,18 @@ export class Stage {
   /** Whoever was brought on is there only while the camera can see them, from so many metres. */
   crowdSeen(camera: THREE.Camera, reach: number): void {
     camera.getWorldDirection(way);
-    for (const { object } of this.folk) object.visible = v.subVectors(object.position, camera.position).length() < reach && v.dot(way) > 0;
+    for (const { figure: { object } } of this.people.values()) object.visible = v.subVectors(object.position, camera.position).length() < reach && v.dot(way) > 0;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
   gather(...places: readonly { who: string; at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
-    this.folk.forEach((figure) => {
-      const place = places.find((p) => p.who === figure.object.name);
-      figure.object.visible = !!place;
-      if (!place) return;
-      figure.object.position.copy(this.ground(place.at));
-      figure.object.rotation.y = Math.atan2(place.facing.x - place.at.x, place.facing.z - place.at.z);
-      figure.play(place.clip, { fade: 0 });
-    });
+    for (const actor of this.people.values()) actor.hide();
+    this.performance.bring(places.flatMap(({ who, at, facing, clip }) => {
+      const actor = this.people.get(who);
+      actor?.put(this.ground(at), Math.atan2(facing.x - at.x, facing.z - at.z), clip);
+      // villager_a and villager_b both speak as villager
+      return actor ? [{ name: who.replace(/_[a-z]$/, ''), actor }] : [];
+    }));
   }
 
   /** The updrafts and boards of the first scene. */
@@ -635,7 +653,26 @@ export class Stage {
   }
 
   say(lines: readonly CopyKey[] = NO_LINES): void {
-    this.hud.say(lines);
+    if (lines.length) this.performance.begins();
+    this.hud.say(lines, this.ride ? undefined : this.performance.cast);
+  }
+
+  private readonly barker = new Barker();
+  private vigour = 1;
+
+  /** Kael calls out about something that has just happened, unless somebody is speaking or has just called. */
+  bark(about: string): void {
+    const line = this.barker.pick(about, this.hud.speaking);
+    if (line) this.hud.say([line]);
+  }
+
+  /** Being hit is worth a word, and more so when Vael is in a bad way. */
+  private feel(dt: number): void {
+    this.barker.update(dt);
+    const vigour = this.raid?.fight?.vael.vigour ?? 1;
+    if (vigour < this.vigour - 0.04) this.bark(vigour < 0.45 ? 'vael_hurt' : 'kael_hit');
+    // Small losses add up, and getting better is no news
+    if (vigour < this.vigour - 0.04 || vigour > this.vigour) this.vigour = vigour;
   }
 
   near(p: Vec3, reach: number): boolean {
@@ -703,37 +740,9 @@ export class Stage {
     EFFECTS.sneeze(() => this.chick.mouth(new THREE.Vector3()), way.set(Math.sin(heading), -0.42, Math.cos(heading)), 0.25 + size * 1.1);
   }
 
-  /**
-   * Film people who talk: whoever speaks is seen close, first from one side and then from the other, and the rest look at them. cast: who stands
-   * where, by the name under which they speak.
-   */
-  converse(cast: Readonly<Record<string, string>>, lamp: number, wide?: () => void): void {
-    const { speaker, left } = this.hud, who = cast[speaker];
-    if (!who) return wide?.();
-    const kael = who === 'kael', figure = this.folk.find((f) => f.object.name === who), face = kael ? this.hero.figure.face(new THREE.Vector3()) : this.face(who);
-    if (!kael && !figure) return;
-    const heading = kael ? this.hero.heading : figure!.object.rotation.y, side = left % 2 ? 1 : -1;
-    if (!kael) this.hero.gaze = face;
-    this.film(`${speaker}${left}`, face, { turn: heading + side * 0.5, up: -0.03, far: left % 3 ? 1.5 : 2.1, fov: 30, aside: side * 0.16, lamp });
-    for (const f of this.folk) if (f.object.visible && f.playing !== 'horn') f.play(f === figure ? 'talk' : 'listen', { fade: 0.4 });
-  }
-
-  /** The face of somebody on stage. */
-  face(who: string): THREE.Vector3 {
-    const figure = this.folk.find((f) => f.object.name === who)?.object, head = figure?.getObjectByName('head');
-    figure?.updateWorldMatrix(true, true);
-    return head ? new THREE.Vector3(0, 0.08, 0.06).applyMatrix4(head.matrixWorld) : this.hero.middle.clone();
-  }
-
-  /** Back to the player's own view. */
-  cutBack(): void {
-    this.hero.camera.shot = this.hero.gaze = this.hero.still = undefined;
-    this.filmed = '';
-  }
-
   /** Somebody who is on stage starts something else. */
   has(who: string, clip: string): void {
-    this.folk.find((f) => f.object.name === who)?.play(clip);
+    this.people.get(who)?.gesture(clip);
   }
 
   private cuts = 0;
@@ -741,28 +750,6 @@ export class Stage {
   /** Places that still burn a little. */
   embers: readonly THREE.Vector3[] = [];
   private scars: { at?: readonly THREE.Vector3[]; fires: Blaze[] } = { fires: [] };
-  private filmed = '';
-  /** The lamp that lights the face in a film shot. */
-  private key?: Glow | undefined;
-
-  /**
-   * A shot of a film. subject is what it is about, turn the side to look from (a heading, from the subject to the camera), up and far in metres, fov the lens.
-   * Asking again with the same name changes nothing, so scenes may ask on every step. It cuts, unless glide is set.
-   */
-  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0, lamp = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number; /** Strength of a warm light on the subject, from beside the camera. */ lamp?: number }): void {
-    const { camera } = this.hero;
-    if (this.filmed === name && camera.shot) return;
-    this.filmed = name;
-    const at = subject.clone().add(new THREE.Vector3(Math.cos(turn) * aside, 0, -Math.sin(turn) * aside));
-    const from = subject.clone().add(new THREE.Vector3(Math.sin(turn) * far, up, Math.cos(turn) * far));
-    // Rock is in the way: stand closer
-    const share = this.solids.sweep(subject.clone().setY(subject.y + 0.5), from.clone().setY(from.y + 0.3), 0.25);
-    if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.6));
-    camera.shot = { from, at, fov, push, cut: !glide };
-    const side = turn + (aside > 0 ? -0.95 : 0.95);
-    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.17 } : undefined;
-    this.snap ||= !glide;
-  }
 
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
@@ -784,11 +771,14 @@ export class Stage {
       if (skirmish?.fight) skirmish.guide(wishes, dt);
       this.ride.update(wishes, time, dt);
       this.raid?.play(this.breathing, time, dt);
+      this.feel(dt);
       if (skirmish?.fight) skirmish.play(!!this.pressed?.fire && !this.director.showing, time, dt);
       const { x, y, z } = this.ride.kael.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
-    } else hero.update(dt, time, feet, pilot);
+    } else {
+      hero.update(dt, time, feet, pilot);
+    }
     // After a cut the old view must not melt into the new one
     if (this.cuts !== hero.camera.cuts) this.parts.picture.restart();
     this.cuts = hero.camera.cuts;
@@ -830,13 +820,14 @@ export class Stage {
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     if (this.chick.shown) this.chick.floor = this.ground(this.chick.at).y;
     this.chick.update(dt, time);
+    this.performance.update(this.hud.talk, dt, time);
+    for (const actor of this.people.values()) actor.update(dt, time);
     if (this.mounted) {
       const { vael, rider } = this.parts, { x, y, z } = vael.object.position;
       vael.object.updateMatrixWorld(true);
       rider?.fly({ x, y, z, heading: this.chick.heading, pitch: 0, bank: 0 }, Object.assign(this.resting, { speed: 0, time }), dt);
     }
     if (this.stormy) this.storm!.update(dt, time);
-    for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
     if (this.embers !== this.scars.at) {
       for (const fire of this.scars.fires) fire.out();
       this.scars = { at: this.embers, fires: this.embers.map((place) => new Blaze([place], 0.4, 0.8)) };
@@ -850,16 +841,22 @@ export class Stage {
     this.fish.visible = !!this.fishAt && !this.rays.visible;
     this.ray.visible = !!this.fishAt && this.rays.visible;
     this.ray.rotation.set(0.15, hero.heading, 0.1 * Math.sin(time * 2));
+    if (this.horn.object.visible) this.horn.hold(this.people.get('halvard')!);
     const { camera, picture } = this.parts;
     const line = this.hud?.line;
-    hero.talking = !!line?.endsWith('_kael');
-    // A nod to what somebody else has said, unless the answer comes at once
-    if (this.heard && !line) hero.nods++;
-    this.heard = !!line && !hero.talking;
+    hero.talking = this.performance.handsTalk;
+    // A nod to the last word that somebody else has said, unless Kael answers
+    if (line) this.heard = !line.endsWith('_kael');
+    else if (this.heard && !this.hud?.speaking) { hero.nods++; this.heard = false; }
     this.troupe?.update(dt, time, line);
     if (this.troupe?.kael.at) hero.gaze = this.troupe.kael.at;
     const flyers = [this.ride?.flyer, ...(this.troupe?.wings.map((wing) => wing.flyer) ?? []), ...(this.skirmish?.flyers ?? [])];
-    if (asDrawn(flyers, () => this.director.update(camera, dt, this.calm))) picture.restart();
+    if (asDrawn(flyers, () => this.director.update(camera, dt, this.calm))) {
+      picture.restart();
+      this.snap = true;
+    }
+    // The walker's own camera may stand close by, but it is not the one that looks
+    if (this.director.showing && hero.mode === 'walk') hero.figure.object.visible = true;
   }
 
   /** Act IV is on. */
@@ -978,7 +975,7 @@ export class Stage {
     if (this.shone) this.aimShaft(this.shone);
     this.shone = undefined;
     this.beam.update(dt);
-    for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
+    for (const { figure } of this.people.values()) if (figure.object.visible) figure.choose(camera);
     this.hero.figure.choose(camera);
     this.troupe?.draw(camera, this.time);
     this.gates?.draw(dt);
@@ -993,14 +990,15 @@ export class Stage {
       near.haze.value = 1;
       return void (this.snap = true);
     }
-    let glow = this.hero.camera.shot && this.key ? this.key : this.glow;
+    const { key } = this.performance;
+    let glow = this.director.showing && key ? { colour: LAMP, size: 0.7, haze: 0.02, ...key } : this.glow;
     near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
       // Most of its light goes to what is near, as a lamp's does. A little is left for the mist round it, unless a film lamp needs that place
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05, strength = 6.5 * flicker + this.flare * 12;
       const at = torch.tip(v).setY(v.y + 0.2);
       LAMPS.shine(at, FIRELIGHT, strength * 0.8, torch);
-      if (!(this.hero.camera.shot && this.key)) {
+      if (!(this.director.showing && key)) {
         glow = { at, colour: FLAME, strength: strength * 0.2, size: 0.5 };
         near.haze.value = 0.38;
       }
@@ -1019,7 +1017,7 @@ export class Stage {
 
   /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
   cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
-    const heads = this.folk.filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const heads = [...this.people.values()].map(({ figure }) => figure).filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
     const { x, y, z } = this.hero.position;
     heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
     if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });

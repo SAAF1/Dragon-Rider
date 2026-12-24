@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Spring } from '../dragon/spring';
 import { wrap } from '../physics/flightModel';
 import type { Figure } from './figure';
+import { Acting } from './acting';
 
 const { clamp, degToRad, radToDeg } = THREE.MathUtils;
 const [a, b, c, goal, axis, away] = Array.from({ length: 6 }, () => new THREE.Vector3());
@@ -101,6 +102,8 @@ export class Actor {
   readonly gaze: Gaze;
   readonly right: Reach;
   readonly left: Reach;
+  /** Mood, gestures and the small movements of speaking and listening. */
+  readonly acting: Acting;
   /** Where to walk, and the heading to end with. */
   goal?: { to: THREE.Vector3; facing?: number; run?: boolean } | undefined;
   /** The clip for standing about, such as idle or listen. */
@@ -114,6 +117,7 @@ export class Actor {
     this.gaze = new Gaze(figure.object, 1.5 + Math.random() * 0.2);
     this.right = new Reach(figure.object, 'R');
     this.left = new Reach(figure.object, 'L');
+    this.acting = new Acting(figure.object, figure.expression, this.gaze, this.right, this.left);
     figure.object.visible = false;
   }
 
@@ -125,7 +129,11 @@ export class Actor {
     this.pace = this.once = 0;
     this.shown = '';
     this.speaking = false;
+    this.acting.rest();
     this.figure.object.visible = true;
+    this.figure.object.position.copy(at);
+    this.figure.object.rotation.set(0, heading, 0);
+    this.figure.object.updateMatrixWorld(true);
   }
 
   hide(): void {
@@ -185,9 +193,6 @@ export class Actor {
     figure.object.position.copy(at);
     figure.object.rotation.set(0, this.heading, 0);
     figure.step(dt);
-    figure.object.updateMatrixWorld(true);
-    this.gaze.update(this.heading, dt, time);
-    this.right.update(dt);
-    this.left.update(dt);
+    this.acting.update(this.heading, dt, time);
   }
 }

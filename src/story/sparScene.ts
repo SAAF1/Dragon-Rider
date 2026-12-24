@@ -11,6 +11,7 @@ import { HIGH_MOODS } from './aether';
 import { beside, talk } from './film';
 import type { Hint, Scene } from './runner';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const spot = (s: FlightState) => v(s.position.x, s.position.y, s.position.z);
@@ -84,7 +85,7 @@ export const a3_spar: Scene<Stage> = {
     if (hersToo) hersToo.glance = near ? mine!.face : undefined;
   },
   steps: [
-    talk(['dialogue.a3_spar.01_astrid', 'dialogue.a3_spar.02_kael'], {
+    talk(lines('a3_spar', 1, 2), {
       '01': (w) => rider(w.troupe.wings[0]!.state!, () => w.troupe.wings[0]!.rider!.face, -1, 34, 4.4),
       '02': (w) => rider(w.flying!, () => w.parts.rider!.face, 1, 34, 4.4),
     }, {
@@ -127,7 +128,7 @@ export const a3_spar: Scene<Stage> = {
         pair(w, { x: 1700, y: 1790, z: -1050, heading: -2.2 });
         w.set(BREWING, SUN, 'fight');
       },
-      say: ['dialogue.a3_spar.03_astrid'],
+      say: lines('a3_spar', 3, 3),
       enter(w) {
         w.gates.show([]);
         w.run = undefined;
@@ -163,7 +164,7 @@ export const a3_spar: Scene<Stage> = {
     },
     {
       // The sky turns on them
-      say: ['dialogue.a3_spar.04_soren', 'dialogue.a3_spar.05_astrid'],
+      say: lines('a3_spar', 4),
       enter(w) {
         const wing = w.troupe.wings[0]!, s = astrid?.state;
         w.score = undefined;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Expression } from '../characters/expression';
 import { Reach } from '../characters/actor';
 import type { Figure } from '../characters/figure';
 
@@ -66,6 +67,19 @@ export class Person {
     this.yaw += (THREE.MathUtils.clamp(yaw, -1.15, 1.15) - this.yaw) * share;
     this.nod += (THREE.MathUtils.clamp(nod, -0.6, 0.5) - this.nod) * share;
     for (const [bone, part] of [[neck, 0.4], [head, 0.6]] as const) bone.quaternion.premultiply(turn.setFromEuler(angles.set(this.nod * part, this.yaw * part, 0, 'YXZ')));
+  }
+
+  /** The finest level of detail to draw. */
+  set finest(level: number) {
+    this.figure.finest = level;
+  }
+
+  set filmed(yes: boolean) {
+    this.figure.filmed = yes;
+  }
+
+  get expression(): Expression {
+    return this.figure.expression;
   }
 
   get object(): THREE.Object3D {
