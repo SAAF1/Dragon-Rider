@@ -51,6 +51,8 @@ export class Skirmish implements WorldPart {
   private now = 0;
   /** Places that burn. */
   readonly burning = new Set<Vec3>();
+  /** Dives on a prey that were carried out. */
+  razings = 0;
 
   static async load(vael: Dragon, count: number): Promise<Skirmish> {
     return new Skirmish(vael, count ? await Dragon.flock(hasAsset('crimson_drake') ? 'crimson_drake' : 'vael', count) : []);
@@ -78,6 +80,7 @@ export class Skirmish implements WorldPart {
     this.fight = undefined;
     this.sounds.end();
     this.burning.clear();
+    this.razings = 0;
     this.flames.clear();
     this.object.visible = false;
     Object.assign(this.notice, { downed: false, incoming: false, staggered: false, cleared: false });
@@ -100,15 +103,15 @@ export class Skirmish implements WorldPart {
 
   /**
    * Wild dragons that circle a place, as far as there are dragons to spare. prey: places that those who wait for their turn dive on and
-   * set on fire. tough: how many times as much they can take. finest: the finest level of detail to draw them at.
+   * set on fire. tough: how many times as much they can take, and bite how much more their fire hurts. finest: the finest level of detail to draw them at.
    */
-  raise(home: Vec3, count: number, { prey = [], tough = 1, finest = 0 }: { prey?: readonly Vec3[]; tough?: number; finest?: number } = {}): void {
+  raise(home: Vec3, count: number, { prey = [], tough = 1, bite = 1, finest = 0 }: { prey?: readonly Vec3[]; tough?: number; bite?: number; finest?: number } = {}): void {
     const { fight, rocks } = this;
     if (!fight || !rocks) return;
     const spare = this.dragons.filter((d) => !this.rivals.some((r) => r.dragon === d)).slice(0, count);
     spare.forEach((dragon, i) => {
       const angle = (i / spare.length) * Math.PI * 2 + 0.7, at = { x: home.x + Math.sin(angle) * 210, y: home.y + 18 * i, z: home.z + Math.cos(angle) * 210 };
-      const flyer = new Flyer(rocks, at, angle + Math.PI / 2, 26, WILD), who = Object.assign(fighter(flyer.state, new Mind(this.random)), { tough });
+      const flyer = new Flyer(rocks, at, angle + Math.PI / 2, 26, WILD), who = Object.assign(fighter(flyer.state, new Mind(this.random)), { tough, bite });
       dragon.finest = finest;
       this.rivals.push({ dragon, flyer, who, home, aim: 'roam', prey, first: i, razed: 0 });
       fight.add(who);
@@ -160,6 +163,7 @@ export class Skirmish implements WorldPart {
       if (mind.razed !== undefined && mind.razed > r.razed) {
         r.razed = mind.razed;
         this.burning.add(prey!);
+        this.razings++;
         flames.burst(prey!, { x: 0, y: 4, z: 0 }, 1.6);
       }
       flyer.begin(passed);

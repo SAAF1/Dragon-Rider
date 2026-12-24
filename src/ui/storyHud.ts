@@ -24,7 +24,7 @@ export interface HudState {
   /** Who is ahead in a friendly bout, and how much each has left, 0..1. */
   bars?: readonly Bar[];
   /** On the sly: whether light is about, and how sure the watch is, 0..1. */
-  watch?: { near: boolean; seen: number };
+  watch?: { near: boolean; seen: number } | undefined;
 }
 export interface Bar { name: CopyKey; left: number; foe: boolean }
 

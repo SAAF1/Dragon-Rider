@@ -279,6 +279,10 @@ dialog.covered::backdrop { display: none; }
 .storm .half { position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; }
 .storm .half svg { width: 200%; stroke: var(--storm); stroke-width: 6; filter: drop-shadow(0 0 4px #4fb0ff); transform-origin: 50% 50%; }
 
+.eye { position: absolute; top: var(--edge); left: 50%; width: 13rem; translate: -50% 0; text-align: center; font-size: .85rem; letter-spacing: .08em; text-shadow: 0 1px 4px #000; color: #b5d6e2; transition: opacity .55s; }
+.eye .alert, .eye.near .calm { display: none; }
+.eye.near .alert { display: inline; color: #ffcf7a; }
+.eye .bar { width: 100%; }
 .tally { position: absolute; right: var(--spine); top: var(--edge); display: grid; gap: .6rem; justify-items: end; color: #f6e3b4; }
 .counts { display: flex; gap: 1.3rem; }
 .counts .icon { width: 1.75rem; height: 1.75rem; filter: drop-shadow(0 0 2px #0b0f12) drop-shadow(0 0 .4rem #0b0f12a0); }

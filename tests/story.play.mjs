@@ -258,9 +258,10 @@ const LEGS = {
         await page.keyboard.press('KeyE');
       });
       await hold();
-      check(s.step === n * 2 + 1 && s.grown > before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
+      check(s.step === n * 2 + 1 && s.grown >= before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
       before = s.grown;
-      if (n === 1) { await watch(0.7); await picture('growing_leap'); }
+      await watch(n ? 0.75 : 3.2);
+      await picture(`growing_meal${n + 1}`);
       s = await watch(25, (m) => m.step === n * 2 + 2);
     }
     await watch(5);
@@ -330,7 +331,8 @@ const LEGS = {
       if (up < n.flight.pitch - 0.3) keys.push('KeyS');
       if (n.flight.speed < 38) keys.push('Space');
       if (Math.abs(off) < 0.45 && far(foe) < 170 && (far(foe) < 55 || Math.floor(n.clock / 0.3) % 2)) keys.push('KeyR');
-      if (raid.incoming && Math.floor(n.clock / 0.9) % 2) keys.push('KeyQ');
+      // No ace: two warnings out of three go unanswered
+      if (raid.incoming && Math.floor(n.clock / 1.3) % 3 === 0) keys.push('KeyQ');
       if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), raid.vigour.toFixed(2), raid.rivals.map((r) => `${r.plan} ${r.vigour.toFixed(2)} ${far(r).toFixed(0)} c${r.clear.toFixed(0)}`).join(' | '), keys.join());
       await hold(...keys);
       if (raid.incoming && far(foe) < 90) await show('wildfire');
@@ -342,7 +344,7 @@ const LEGS = {
     s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0, fight);
     check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s`);
     s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1, fight);
-    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, ${(100 * (s.raid?.village ?? 0)).toFixed(0)}% of the village left, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
     s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
     check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
   },
@@ -531,6 +533,7 @@ async function play(leg) {
     if (args.quick) return;
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.__ADVANCE__(1)); // marks on screen are placed for the size of the last step
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });

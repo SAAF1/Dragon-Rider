@@ -371,3 +371,4 @@ Until these are written, the game leaves the words out (the sliders have icons, 
 | `ui.credits.models` | Credits heading over the tools that made the 3D sculpts | 24 | `OPEN` |
 | `ui.credits.fonts` | Credits heading over the typefaces | 24 | `OPEN` |
 | `ui.credits.tools` | Credits heading over the software that the game is built with | 24 | `OPEN` |
+| `hud.village_lost` | Shown for three seconds in `a2_raid` when the drakes have set the decks on fire five times and the fight starts again. Same voice as `hud.spotted` | 40 | `OPEN` |
