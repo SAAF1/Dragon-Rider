@@ -236,12 +236,20 @@ def model():
         lines[f"forearm_{name}"] = [(bones[f"forearm_{name}"][0], bones[f"forearm_twist_{name}"][0])]
         a, b = np.array([0.50 * side, -0.02, 0.975]), np.array([0.535 * side, -0.045, 0.925])
         lines[f"hand_{name}"] += [(a, b)]
-    points, faces = build.arrays(whole)
-    volume = Volume(points, faces, lines, {b: BLUR[b.removesuffix("_L").removesuffix("_R")] for b in lines})
+    solid = sculpt.load("kael_base", HEIGHT, clean=False)  # still has its inner walls, so it is watertight
+    points, faces = build.arrays(solid)
+    bpy.data.objects.remove(solid)
+    volume = Volume(points, faces, lines, {b: BLUR[b.removesuffix("_L").removesuffix("_R")] for b in lines}, gaps=1)
     rig = rigging.armature("kael_rig", bones)
 
     def weigh(v, n, bust):
         w = volume.at(v, n)
+        # The thighs nearly touch. Below the crotch neither leg may pull at the other, or the trousers web between them
+        free = smooth(0.79, 0.87, v[:, 2])
+        for j, bone in enumerate(volume.names):
+            if bone.startswith(("thigh", "shin", "foot", "toe")):
+                own = smooth(-0.006, 0.006, v[:, 0] * (1 if bone.endswith("L") else -1))
+                w[:, j] *= free + (1 - free) * own
         stiff = np.where(bust, smooth(-0.02, 0.0, collar(v)), 0)  # helmet and face are rigid
         stiff = stiff[:, None]
         return rigging.trim(w * (1 - stiff) + stiff * np.eye(len(volume.names))[volume.names.index("head")])

@@ -14,8 +14,8 @@ STEPS = (3, 8, 18, 36, 72)
 
 
 class Volume:
-    def __init__(self, v, f, segments, blur, cell=0.007):
-        """segments: {bone: [(start, end), ...]}. blur: {bone: metres over which it blends into its neighbours}."""
+    def __init__(self, v, f, segments, blur, cell=0.007, gaps=2):
+        """segments: {bone: [(start, end), ...]}. blur: {bone: metres over which it blends into its neighbours}. gaps: cells of leak to close."""
         self.names = list(segments)
         low = v.min(0) - 4 * cell
         shape = np.ceil((v.max(0) - low) / cell).astype(int) + 4
@@ -23,7 +23,7 @@ class Volume:
         points = sculpts.scatter(v, f, int(area / cell ** 2 * 12))[2]
         wall = np.zeros(shape, bool)
         wall[tuple(((points - low) / cell).astype(int).T)] = True
-        wall = ndimage.binary_closing(wall, iterations=2)
+        wall = ndimage.binary_closing(wall, iterations=gaps)
         free = ndimage.label(~wall)[0]
         solid = free != free[0, 0, 0]
         self.solid, self.low = solid, low
