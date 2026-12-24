@@ -232,6 +232,9 @@ dialog.covered::backdrop { display: none; }
 .notice { position: absolute; left: 0; right: 0; top: 7vh; display: flex; justify-content: center; align-items: center; gap: .9rem; padding: 0 var(--spine); font: 1.22rem/1.3 Carved, serif; color: #f6e3b4; text-align: center; }
 .notice.danger { color: #ffc9b4; }
 .notice.danger span { padding: .15rem 1.5rem .2rem; background: linear-gradient(90deg, transparent, #7e1f10d9 16%, #7e1f10d9 84%, transparent); }
+/* Something else is being read: the chevrons alone have to do */
+.notice span { transition: opacity .2s; }
+.notice.wordless span { opacity: 0; }
 .chevrons { width: 2.5rem; height: 1.5rem; fill: none; stroke: #ff7a55; stroke-width: 2.4; animation: urge .5s infinite alternate; }
 .chevrons:last-child { transform: scaleX(-1); }
 @keyframes urge { to { opacity: .35; } }
@@ -249,9 +252,12 @@ dialog.covered::backdrop { display: none; }
 .instruments { display: flex; gap: 1.5rem; }
 .counter { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; column-gap: .3rem; }
 .counter .name { grid-column: 1 / 3; justify-self: end; font-size: .84rem; font-weight: 500; line-height: 1; letter-spacing: .05em; color: #f0d49a; }
-.wheels { display: flex; height: 1.1em; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; overflow: hidden; contain: strict; justify-content: flex-end; width: 1.62em; }
-.counter + .counter .wheels { width: 2.16em; }
-.wheels span { width: .54em; height: 1.1em; }
+.wheels { display: flex; height: 1.1em; font: 700 1.85rem/1.1 Hand, sans-serif; font-feature-settings: 'lnum', 'tnum'; overflow: hidden; contain: strict; justify-content: flex-end; width: 1.72em; }
+.counter + .counter .wheels { width: 2.28em; }
+/* The window of each wheel would cut a text shadow into a box, so digits have an outline and the shadow falls from the whole counter */
+.wheels { text-shadow: none; filter: drop-shadow(0 0 1px #0b0f12) drop-shadow(0 0 .3rem #0b0f12cc); }
+.wheels i, .counter .name, .unit, .mark small { -webkit-text-stroke: .13em #10161a; paint-order: stroke fill; }
+.wheels span { width: .56em; height: 1.1em; }
 .wheels i { display: block; font-style: normal; text-align: center; white-space: pre; will-change: transform; }
 .unit { font-size: .9rem; }
 
@@ -288,11 +294,11 @@ dialog.covered::backdrop { display: none; }
 /* Speech: no slab, only a breath of shade that hugs the words and has no edge */
 .speech { position: relative; max-width: 40rem; font-size: 1.38rem; font-weight: 500; line-height: 1.34; text-wrap: balance; }
 .speech::before { content: ''; position: absolute; inset: -1.1rem -3.4rem; z-index: -1; background: radial-gradient(closest-side, #0b0f128a, #0b0f126b 38%, #0b0f1229 72%, transparent); }
-.prompt::before, .card::before { content: ''; position: absolute; inset: -1.2rem 0; z-index: -1; background: radial-gradient(closest-side, #0b0f1270, #0b0f1252 40%, #0b0f121f 72%, transparent); }
+.prompt::before, .card::before { content: ''; position: absolute; inset: -1.2rem 0; z-index: -1; background: radial-gradient(closest-side, #0b0f128c, #0b0f1268 40%, #0b0f1226 72%, transparent); }
 /* In the corners the shade grows out of the edge of the picture, as a lens would darken it */
 .corner .mission::before, .side .instruments::before { content: ''; position: absolute; z-index: -1; }
 .corner .mission::before { inset: calc(-1 * var(--edge)) -13rem -7rem calc(-1 * var(--spine)); background: radial-gradient(farthest-side at 0 0, #0b0f129e, #0b0f1280 32%, #0b0f1238 66%, transparent); }
-.side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f1294, #0b0f1273 34%, #0b0f122e 68%, transparent); }
+.side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f12b0, #0b0f1294 34%, #0b0f123d 68%, transparent); }
 .prompt, .instruments, .corner .mission { position: relative; }
 .speech b { margin-right: .55em; font: 400 .86em/1 Carved, serif; color: #f5d492; }
 .curtain { position: absolute; inset: 0; background: #0b0e11; }

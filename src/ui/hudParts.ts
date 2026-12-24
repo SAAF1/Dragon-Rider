@@ -186,18 +186,21 @@ export class Notices {
   readonly node = el('p', 'notice');
   private readonly fade: Fade;
   private shown?: CopyKey | undefined;
+  private worded = true;
 
   constructor() {
     this.node.setAttribute('role', 'status');
     this.fade = new Fade(this.node);
   }
 
-  show(key: CopyKey | undefined, tone: 'news' | 'danger' = 'news'): void {
-    this.fade.set(!!key);
+  /** words: false leaves only the chevrons of a danger, for when something else is being read. */
+  show(key: CopyKey | undefined, tone: 'news' | 'danger' = 'news', words = true): void {
+    this.fade.set(!!key && (words || tone === 'danger'));
+    if (key && words !== this.worded) this.node.classList.toggle('wordless', !(this.worded = words));
     if (!key || key === this.shown) { this.shown = key; return; }
     this.shown = key;
     const chevrons = () => svg('0 0 40 24', 'chevrons', { d: 'M4 4L12 12L4 20M15 4L23 12L15 20M26 4L34 12L26 20' }) as Element as HTMLElement;
-    this.node.className = `notice ${tone}`;
+    this.node.className = `notice ${tone}${words ? '' : ' wordless'}`;
     this.node.replaceChildren(...(tone === 'danger' ? [chevrons(), el('span', '', key), chevrons()] : [el('span', '', key)]));
   }
 }

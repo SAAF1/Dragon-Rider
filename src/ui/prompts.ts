@@ -111,22 +111,24 @@ export class Prompt {
     this.age = 0;
     this.args = text ? [text, keys, ground] : undefined!;
     if (text) this.write(text, keys, ground);
-    this.fade();
   }
 
-  tick(dt: number): void {
-    this.age += dt;
-    this.fade();
-  }
-
-  private lit = false;
-  private fade(): void {
+  /** Whether it would like to be read now. */
+  get wanted(): boolean {
     // Eleven seconds to read and do it, then twenty of peace
-    const lit = !!this.shown && this.age % 31 < 11;
+    return !!this.shown && this.age % 31 < 11;
+  }
+
+  /** may: it has the floor. Until then it waits, without losing any of its time. */
+  tick(dt: number, may: boolean): void {
+    if (may || !this.wanted) this.age += dt;
+    const lit = may && this.wanted;
     if (lit === this.lit) return;
     this.lit = lit;
     this.node.style.opacity = lit ? '1' : '0';
   }
+
+  private lit = false;
 
   /** The keys stand inside the sentence, or in front of a bare label. */
   private write(text: CopyKey, keys: readonly string[], ground: Ground): void {

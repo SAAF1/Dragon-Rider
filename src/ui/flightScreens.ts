@@ -4,6 +4,7 @@ import { KEYS } from '../play/controls';
 import type { FlightNotice } from '../play/session';
 import { ZONES, type ZoneId } from '../world/zones';
 import { el } from './dom';
+import { floor } from './floor';
 import { Fade, Instruments, Notices } from './hudParts';
 import { Prompt } from './prompts';
 
@@ -54,7 +55,8 @@ export function flightHud(root: HTMLElement): FlightHud {
       instruments.show({ speed: state.airspeed, height: state.position.y }, dt);
       let told: (typeof NOTICES)[number] | undefined;
       if (!hunted) for (const one of NOTICES) if (notice[one[0]]) { told = one; break; }
-      notices.show(told?.[1], told?.[2]);
+      const danger = told?.[2] === 'danger', warned = floor.ask('warning', danger), news = floor.ask('news', !!told && !danger);
+      notices.show(told && (danger || news) ? told[1] : undefined, told?.[2], danger ? warned : news);
 
       // The name of a reach, on the way in
       if ((look -= dt) <= 0) {
@@ -66,8 +68,9 @@ export function flightHud(root: HTMLElement): FlightHud {
           placeLeft = 4.2;
         }
       }
-      placeLeft -= dt;
-      placeFade.set(placeLeft > 0 && !told && !hunted);
+      const named = floor.ask('place', placeLeft > 0 && !hunted);
+      if (named) placeLeft -= dt;
+      placeFade.set(named);
 
       quiet -= dt;
       if (lesson?.done(state)) {
@@ -82,9 +85,11 @@ export function flightHud(root: HTMLElement): FlightHud {
       }
       if (lesson && quiet <= 0 && !hunted) prompt.show(lesson.text, lesson.keys());
       else prompt.show();
-      prompt.tick(dt);
+      prompt.tick(dt, floor.ask('prompt', prompt.wanted));
+      floor.settle(dt);
     },
     dispose() {
+      floor.clear();
       prompt.dispose();
       node.remove();
     },

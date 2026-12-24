@@ -7,6 +7,7 @@ import { bindKeys, changedKeys, FOOT_KEYS, KEYS, rebind, STEER_KEYS } from '../s
 import { byAuthor, CREDITS } from '../src/ui/credits';
 import { zoneAt } from '../src/ui/flightScreens';
 import { nowhere, project, view } from '../src/ui/hudParts';
+import { Floor } from '../src/ui/floor';
 import { nextBox, type Box } from '../src/ui/menus';
 import { hasRoost, journalText, roostOf, sceneIndex } from '../src/ui/roostState';
 import { ACTS, SCENES } from '../src/story/session';
@@ -74,6 +75,36 @@ describe('moving through a menu', () => {
   it('prefers what lies straight ahead', () => {
     const from = box(0, 100), all = [box(200, 40), box(260, 100)];
     expect(nextBox(from, all, 'right')).toBe(1);
+  });
+});
+
+describe('one thing to read at a time', () => {
+  it('gives the floor to what matters most, after a breath', () => {
+    const floor = new Floor();
+    floor.ask('mission', true);
+    floor.settle(0.1);
+    expect(floor.has('mission')).toBe(true);
+    floor.ask('speech', true);
+    floor.settle(0.1);
+    expect([floor.has('mission'), floor.has('speech')]).toEqual([false, false]);
+    floor.settle(0.4);
+    expect(floor.has('speech')).toBe(true);
+    floor.ask('speech', false);
+    floor.settle(0.1);
+    floor.settle(0.4);
+    expect(floor.has('mission')).toBe(true);
+  });
+  it('lets danger speak at once, but not over people', () => {
+    const floor = new Floor();
+    floor.ask('prompt', true);
+    floor.settle(0.1);
+    floor.ask('danger', true);
+    floor.settle(0.1);
+    expect(floor.has('danger')).toBe(true);
+    floor.ask('speech', true);
+    floor.settle(0.5);
+    floor.settle(0.5);
+    expect([floor.has('danger'), floor.has('speech')]).toEqual([false, true]);
   });
 });
 

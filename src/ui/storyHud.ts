@@ -3,6 +3,7 @@ import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
 import { el, svg, words } from './dom';
+import { floor } from './floor';
 import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
 import { icon } from './icons';
 import { caps, perDevicePrompt, Prompt } from './prompts';
@@ -22,7 +23,9 @@ export interface HudState {
 
 const NOTICE_FOR = 3.2;
 /** How long the mission stays in the corner before it steps back, in seconds. */
-const MISSION_FOR = 9;
+const MISSION_FOR = 6;
+/** News that could not be told for this long is old. */
+const STALE = 8;
 /** Reading time for a line of speech, in seconds. */
 export const lineSeconds = (text: string): number => 1.6 + text.length * 0.052;
 const DANGERS: ReadonlySet<CopyKey> = new Set<CopyKey>(['combat.incoming', 'hud.stall_warning', 'hud.pull_up_warning', 'hud.downdraft_warning', 'hud.spotted', 'hud.stealth_alert']);
@@ -68,7 +71,7 @@ export class StoryHud {
   private readonly missionFade: Fade;
   private missionLeft = 0;
   private readonly notices = new Notices();
-  private readonly news: { key: CopyKey; left: number }[] = [];
+  private readonly news: { key: CopyKey; left: number; waited: number }[] = [];
   private readonly speech = el('p', 'speech');
   private readonly speechFade: Fade;
   private readonly prompt = new Prompt();
@@ -109,6 +112,7 @@ export class StoryHud {
   }
 
   dispose(): void {
+    floor.clear();
     this.stopSpark();
     this.prompt.dispose();
     this.shy.dispose();
@@ -128,15 +132,14 @@ export class StoryHud {
   title(key: CopyKey, seconds: number): void {
     this.card.textContent = t(key);
     this.cardLeft = seconds;
-    // The mission waits until the title has gone
-    this.missionLeft = MISSION_FOR + seconds;
+    this.missionLeft = MISSION_FOR;
   }
 
   tell(key: CopyKey): void {
     // The mission in the corner already says that it is new
     if (key === 'hud.objective_new') return;
     if (DANGERS.has(key)) this.news.length = 0;
-    if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR });
+    if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR, waited: 0 });
   }
 
   /** Lines wait for each other. */
@@ -164,10 +167,14 @@ export class StoryHud {
 
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     const { curtain, quiet } = state, covered = curtain > 0.5;
-    this.lineLeft -= dt;
+    // One thing to read at a time: whoever has the floor is seen, and only then does its time run
+    const titled = floor.ask('card', this.cardLeft > 0);
+    if (titled) this.cardLeft -= dt;
+    this.cardFade.set(titled && this.cardLeft > 0);
+
+    if (this.lineLeft > 0 && floor.has('speech')) this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
-      this.speechFade.set(!!next);
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
@@ -175,19 +182,24 @@ export class StoryHud {
         this.lineLeft = lineSeconds(t(next));
       }
     }
-    const [news] = this.news;
-    this.notices.show(quiet ? undefined : news?.key, news && DANGERS.has(news.key) ? 'danger' : 'news');
-    if (news && (news.left -= dt) <= 0) this.news.shift();
-    this.cardLeft -= dt;
-    this.cardFade.set(this.cardLeft > 0);
-    if (!covered && !quiet && this.cardLeft <= 0) this.missionLeft -= dt;
-    this.missionFade.set(this.missionLeft > 0 && !quiet && !covered && this.cardLeft <= 0);
+    this.speechFade.set(floor.ask('speech', this.lineLeft > 0));
+
+    const [news] = this.news, danger = !!news && DANGERS.has(news.key);
+    const warned = floor.ask('warning', danger && !quiet), told = floor.ask('news', !!news && !danger && !quiet);
+    this.notices.show(news && !quiet && (danger || told) ? news.key : undefined, danger ? 'danger' : 'news', danger ? warned : told);
+    if (news && (danger || told ? (news.left -= dt) <= 0 : (news.waited += dt) > STALE)) this.news.shift();
+
+    const guided = floor.ask('mission', this.missionLeft > 0 && !quiet && !covered);
+    if (guided) this.missionLeft -= dt;
+    this.missionFade.set(guided);
+
     this.curtain.style.opacity = curtain.toFixed(2);
     if (this.misty && curtain < 0.55) this.card.classList.remove('dark');
     if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
     const { hint } = state;
     this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
-    this.prompt.tick(dt);
+    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted));
+    floor.settle(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.instruments.show(quiet || covered ? undefined : state.flying, dt);
     this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
