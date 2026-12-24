@@ -248,7 +248,7 @@ export class StoryHud {
     const { does } = state;
     if (does?.walk) learn('walk');
     if (does?.look) learn('look');
-    const teach = !does || covered || quiet || this.cardLeft > 0 ? undefined : !knows('walk') ? 'walk' : !knows('look') ? 'look' : undefined;
+    const teach = !does || covered || quiet || this.cardLeft > 0 ? undefined : !knows('walk') ? 'walk' : !knows('look') && !hint ? 'look' : undefined; // whoever steers with keys alone must not wait for it
     if (teach) this.lesson.show(teach === 'walk' ? 'ui.controls.move' : 'ui.controls.look', teach === 'walk' ? STEER_KEYS : ['MouseMove'], 'foot');
     else this.lesson.show();
     this.lesson.tick(dt, floor.ask('lesson', this.lesson.wanted), floor.talking);
