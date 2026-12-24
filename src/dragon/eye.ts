@@ -63,7 +63,7 @@ function drawn(sight: Sight, { inner, outer }: Iris): Look {
 export function eyeMaterial(source: THREE.MeshStandardMaterial, alive?: { sight: Sight; iris: Iris }): THREE.Material {
   const { paint, living, glow } = alive ? drawn(alive.sight, alive.iris) : painted(source);
   const material = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04 });
-  material.userData.hero = true;
+  material.userData.hero = true; // a soft fill in deep shade, as the hide around it gets
   const toCamera = normalize(cameraPosition.sub(positionWorld)) as Vec3;
   const up = vec3(0, 1, 0);
   // The window or sky that lights the scene, seen from here a little above and to the side of whoever looks

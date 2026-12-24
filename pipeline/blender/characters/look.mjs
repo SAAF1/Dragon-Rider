@@ -106,6 +106,7 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     { from: [6, 1.5, 5], at: [0, 0.2, 0], metres: 60, lens: 40, light, motion: { effort: 0.9, beat: 0.5 } }, { from: [-5, 3, -7], at: [0, 0.2, 0], metres: 15 * big ** 0.6, lens: 45, light },
   ];
   const FULL = {
+    eyes: [{ lids: 0 }, { lids: 0.5 }, { lids: 1 }, { pupil: 0.9, light: 'storm' }].map((v) => ({ from: [2.4, 0.9, 3.2], at: [0.1, 0.62, 1.7], metres: 1.5 * big, lens: 30, ...v })),
     sun: met('noon'), storm: met('storm').map((v) => ({ ...v, heat: 0.45 })),
     near: [
       { from: [2.4, 0.5, 3.6], at: HEAD, metres: 1.9 * big, lens: 40 }, { from: [2.6, 0.2, 3.2], at: HEAD, metres: 1.9 * big, lens: 40, act: 'bellow', since: 1.7, heat: 1 },
