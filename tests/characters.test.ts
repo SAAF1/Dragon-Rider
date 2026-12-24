@@ -29,7 +29,7 @@ const CAST: Record<string, Cast> = {
 };
 
 const VILLAGER = {
-  triangles: [20_000, 7100, 1100], megabytes: 4, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
+  triangles: [20_000, 7100, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
   sockets: ['hand_R', 'hand_L'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'haul', 'hammer'],
 };
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
