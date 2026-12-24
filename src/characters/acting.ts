@@ -40,6 +40,8 @@ export class Acting {
   mood: Mood = 'calm';
   /** 0 to 1, for example less for those who only listen. */
   strength = 1;
+  /** What the eyes rest on, for a body whose head is turned by somebody else. */
+  eyes?: THREE.Vector3 | undefined;
   /** 0 to 1, from Talk.mouth. */
   speaking = 0;
   line: Expression['line'];
@@ -80,7 +82,7 @@ export class Acting {
   rest(): void {
     this.mood = 'calm';
     this.speaking = 0;
-    this.line = this.lead = this.toward = this.right.to = this.left.to = undefined;
+    this.line = this.eyes = this.lead = this.toward = this.right.to = this.left.to = undefined;
     this.open = false;
     this.gesture = 'none';
     if (this.gaze) this.gaze.at = undefined;
@@ -155,7 +157,7 @@ export class Acting {
     if (up1 > 0.02) { this.turnUp('R', up1); if (gesture === 'shrug') this.turnUp('L', up1); }
 
     const { face } = this;
-    face.mood = this.mood; face.strength = this.strength; face.speaking = this.speaking; face.line = this.line; face.look = this.gaze?.at;
+    face.mood = this.mood; face.strength = this.strength; face.speaking = this.speaking; face.line = this.line; face.look = this.gaze ? this.gaze.at : this.eyes;
   }
 
   /** Turn an open hand so that something could lie on it. */

@@ -60,6 +60,7 @@ export async function buildTerrain(): Promise<WorldPart> {
   const falls: { fall: Fall; at: Placement }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
     const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod), rockMaterial(baked, grain, sod, true));
+    lods.name = name;
     plants.addHosts(dressing.plants, lods.instances);
     for (const at of layout[name]) for (const fall of dressing.falls) falls.push({ fall, at });
     object.add(lods);

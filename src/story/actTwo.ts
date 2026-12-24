@@ -365,6 +365,7 @@ const onDeck = (w: Stage) => {
   w.egg.visible = false;
   w.timber = true;
   w.crowded();
+  w.hero.glider.object.visible = false;
   w.hero.put(HERO_STANDS, facing(HERO_STANDS, ELDER));
   w.hero.still = 'idle';
   w.hero.glider.object.visible = false;

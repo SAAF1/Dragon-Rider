@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
-import { Actor, Gaze, Reach } from '../characters/actor';
+import { Reach, type Actor } from '../characters/actor';
 import { Acting } from '../characters/acting';
 import type { Collider } from '../physics/collider';
 import { wrap } from '../physics/flightModel';
@@ -29,6 +29,8 @@ export interface Filming {
   shots?: Readonly<Record<string, (cue: Cue) => Shot | undefined>>;
   /** What happens with a line, once, as its words begin. */
   acts?: Readonly<Record<string, (cue: Cue) => void>>;
+  /** Strength of the lamp beside the camera that lights whoever is filmed. 0 for daylight. */
+  lamp?: number;
   /** The scene goes on using the camera when nobody speaks any more. */
   hold?: boolean;
 }
@@ -47,7 +49,7 @@ class KaelParty implements Party {
   constructor(readonly hero: Hero) {
     const body = hero.figure.object;
     this.head = body.getObjectByName('head')!;
-    this.acting = new Acting(body, hero.figure.expression, new Gaze(body, 1.58), new Reach(body, 'R'), new Reach(body, 'L'));
+    this.acting = new Acting(body, hero.figure.expression, undefined, new Reach(body, 'R'), new Reach(body, 'L'));
   }
 
   get heading(): number { return this.hero.heading; }
@@ -92,6 +94,9 @@ export class Performance {
   /** What everybody looks at, so that eyes follow whoever moves. */
   private readonly eyes = new Map<Party, () => THREE.Vector3>();
   private readonly spoke = new Map<string, number>();
+
+  /** The lamp of the present picture. */
+  key?: { at: THREE.Vector3; strength: number } | undefined;
 
   constructor(hero: Hero, chick: Hatchling, private readonly director: Director, private readonly solids: Collider, private readonly egg: THREE.Object3D) {
     this.kael = new KaelParty(hero);
@@ -141,7 +146,7 @@ export class Performance {
 
   /** Forget everything, when the stage is cleared. */
   stop(): void {
-    this.filming = this.answer = undefined;
+    this.filming = this.answer = this.key = undefined;
     this.turns = [];
     this.eyes.clear();
     this.spoke.clear();
@@ -218,6 +223,8 @@ export class Performance {
       acting.speaking = party === speaker ? talk.mouth : 0;
       acting.line = party === speaker ? { text: line!.text, seconds: line!.seconds, at: talk.t } : undefined;
       if (acting.gaze) acting.gaze.at = look;
+      // Kael's head is turned by Person, which knows more poses
+      else if (this.spoke.size || look) { acting.eyes = look; kael.hero.gaze = look; }
       if (party instanceof ActorParty) party.actor.speaking = party === speaker && acting.gesture === 'none' && line!.voice !== 'whisper';
     }
     // Kael's feet follow when the neck cannot
@@ -231,6 +238,8 @@ export class Performance {
 
     this.quiet = talk.speaking ? 0 : this.quiet + dt;
     if (this.filming && !this.filming.hold && this.quiet > 0.25) this.release();
+    // In the end everybody looks after their own business again
+    if (!this.filming && this.quiet > 2.5 && this.eyes.size) this.eyes.clear();
   }
 
   private get kaelActs(): boolean {
@@ -385,6 +394,12 @@ export class Performance {
     this.takeSide(s, p);
     const eyes = this.eyes.get(s)?.(), face = s.face;
     const toward = p ? headingTo(face, p.face) : eyes ? headingTo(face, eyes) : s.heading;
+    // The lamp stands on the side to which the face looks, so that it models the face instead of flattening it
+    const light = (shot: Shot) => {
+      const eye = typeof shot.from === 'function' ? shot.from(0) : shot.from, seen = headingTo(face, eye), side = seen + (wrap(toward - seen) < 0 ? -0.8 : 0.8), far = 1.9 * Math.max(s.size, 0.6);
+      this.key = { at: face.clone().add(b.set(Math.sin(side) * far, 0.75 * Math.max(s.size, 0.5), Math.cos(side) * far)), strength: (filming.lamp ?? 1.5) * Math.max(s.size, 0.5) ** 2 };
+      return shot;
+    };
     const show = (): Shot => {
       switch (cue.shot) {
         case 'wide': if (filming.wide) return filming.wide; return two(this.parties, this.flank, 44, 0.7, (eye, at) => this.solids.sweep(at, eye, 0.3));
@@ -401,6 +416,6 @@ export class Performance {
       }
       return this.portrait(s, toward, 0.6, 1.75, 28);
     };
-    this.director.show(show());
+    this.director.show(light(show()));
   }
 }

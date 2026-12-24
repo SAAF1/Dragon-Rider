@@ -78,8 +78,7 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Its build in flight, and the finest level of detail it is worth. */
-  private build: Stage = 'tier_1_scout';
+  /** The finest level of detail to draw, for scenes with much else to draw. */
   finest = 0;
 
   private constructor(name: string, model: THREE.Group, hero = true) {
@@ -210,7 +209,7 @@ export class Dragon implements WorldPart {
     if (!this.body) {
       this.place(undefined, undefined, true);
       this.object.visible = true;
-      this.grow(this.build);
+      this.grow('tier_1_scout');
       this.body = new FlyingBody();
     }
     this.pose(this.body.update(motion, dt));

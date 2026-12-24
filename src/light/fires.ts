@@ -12,6 +12,8 @@ export class Fire {
   readonly glow = uniform(new THREE.Color(0, 0, 0));
   /** Metres from its middle to its edge. A point gives as much as a line this long. */
   readonly size = uniform(10);
+  /** How much the mist round it glows. Small flames light things, not the air. */
+  readonly haze = uniform(1);
 
   set(from: THREE.Vector3, to: THREE.Vector3, size: number): this {
     this.from.value.copy(from);
@@ -45,7 +47,7 @@ export class Fire {
     const aside = max(length(middle.sub(eye.add(way.mul(along)))), this.size.mul(0.7)).toVar();
     const long = max(length(this.to.sub(this.from)), this.size);
     const caught = atan(far.sub(along).div(aside)).add(atan(along.div(aside))).div(aside);
-    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside)))) as Vec3;
+    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside)))).mul(this.haze) as Vec3;
   }
 }
 

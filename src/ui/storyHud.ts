@@ -138,11 +138,12 @@ export class StoryHud {
     this.showHint(state.curtain > 0.5 || later ? undefined : state.hint);
     this.showTally(state.tally);
     this.gauges.hidden = !state.flying;
+    this.tally.style.opacity = state.quiet ? '0' : '';
     if (state.flying) {
       this.speed.set(state.flying.speed);
       this.height.set(state.flying.height);
     }
-    this.showMarks(state.curtain > 0.3 ? [] : state.marks, camera);
+    this.showMarks(state.curtain > 0.3 || state.quiet ? [] : state.marks, camera);
   }
 
   private showHint(hint: Hint | undefined): void {
@@ -191,6 +192,8 @@ export class StoryHud {
       // Things out of view sit at the edge, on the side where they are
       const reach = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.8);
       const outside = behind || reach > 1;
+      // Never under the lines in the corner
+      if (x < -0.3 && y > 0.68) y = 0.68;
       if (outside && reach > 0) { x /= reach; y /= reach; }
       node.className = `mark is-${mark.kind}${outside ? ' edge' : ''}`;
       node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;
