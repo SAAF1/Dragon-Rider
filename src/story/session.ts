@@ -143,7 +143,7 @@ export class StorySession {
 
     const step = this.done ? undefined : runner.scene.steps[runner.step];
     this.marks.length = 0;
-    const filmed = stage.director.showing || !!stage.storm?.filming;
+    const filmed = !!stage.hero.camera.shot || stage.director.showing || !!stage.storm?.filming;
     if (!filmed) this.marks.push(...stage.dangers());
     const goal: Vec3 | undefined = runner.phase === 'closing' || filmed ? undefined : step?.goal?.(stage);
     if (goal) {
@@ -153,7 +153,7 @@ export class StorySession {
     const { fight } = stage, state = stage.ride?.kael ?? stage.flying, tyrant = stage.stormy && !filmed ? stage.storm!.tyrant : undefined;
     const boss = tyrant && stage.storm!.skirmish.fight?.rivals.includes(tyrant.who) ? tyrant.who : undefined;
     hud.update({
-      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: !!stage.hero.camera.shot || filmed,
+      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: Math.max(runner.curtain, stage.dim), quiet: filmed, wait: stage.performance.busy,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
       boss: boss && { name: 'combat.boss_ignis_maw', left: boss.vigour },
       bars: stage.score,
@@ -182,13 +182,14 @@ export class StorySession {
       flight: flown && { speed: flown.airspeed, pitch: flown.pitch, heading: flown.heading, bank: flown.bank, lift: hero.lift },
       goal: goal && flat(goal), hint: this.done ? undefined : runner.scene.steps[runner.step]?.hint?.(stage)?.keys, filmed: stage.director.showing, line: this.hud.line,
       wings: stage.troupe?.wings.map((wing) => wing.state && flat(wing.state.position)),
+      cue: this.hud.talk.cue && { ...this.hud.talk.cue, part: this.hud.talk.part, t: this.hud.talk.t, count: this.hud.talk.count },
       fight: fight && { jostles: fight.jostles, repelled: fight.repelled, charge: fight.charge, pack: fight.pack.map(({ x, z, mood, hits, time }) => ({ x, z, mood, hits, time })) },
       raid: stage.raid && { village: stage.village, vigour: stage.raid.fight!.vael.vigour, breath: stage.raid.fight!.vael.breath, down: stage.raid.fight!.down, routed: stage.routed, burning: stage.raid.burning.size, incoming: stage.raid.notice.incoming, target: stage.raid.fight!.target?.state.position, rivals: stage.raid.fight!.rivals.map((r) => ({ ...flat(r.state.position), plan: r.mind!.plan, vigour: r.vigour, clear: stage.clearance(r.state.position) })) },
       storm: stage.stormy ? stage.storm!.report() : null,
       chick: stage.chick.shown ? { ...flat(stage.chick.at), wants: { ...stage.chick.wants }, floor: stage.ground(stage.chick.at).y, paws: stage.chick.paws } : null,
       // For pipeline/capture/shake.mjs: whatever a player would see tremble
       seen: Object.fromEntries(Object.entries({ KaelFace: stage.hero.away ? undefined : stage.hero.figure.object.getObjectByName('head'), Soren: stage.troupe?.soren.figure.object.visible && stage.troupe.soren.figure.object.getObjectByName('head'), Astrid: stage.troupe?.astrid.figure.object.visible && stage.troupe.astrid.figure.object.getObjectByName('head'), VaelHead: stage.parts.vael.object.getObjectByName('head'), Cinder: stage.troupe?.wings[0]?.dragon.object.getObjectByName('head') }).filter(([, node]) => node).map(([who, node]) => [who, flat((node as THREE.Object3D).getWorldPosition(new THREE.Vector3()))])),
-      camera: flat(LEDGE.local(camera.position)), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking, left: this.hud.left, speaker: this.hud.speaker || null, cast: stage.cast(camera), feet: stage.soles,
+      camera: flat(LEDGE.local(camera.position)), eye: flat(camera.position), cameraClear: stage.clearance(camera.position), speaking: this.hud.speaking, left: this.hud.left, speaker: this.hud.speaker || null, cast: stage.cast(camera), feet: stage.soles,
     };
   }
 

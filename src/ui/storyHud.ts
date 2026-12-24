@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS, STEER_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
+import { stage, Talk } from '../story/talk';
 import { el, named, svg, words } from './dom';
 import { floor } from './floor';
 import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
@@ -18,6 +19,8 @@ export interface HudState {
   curtain: number;
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
+  /** Somebody has not finished an answer without words. */
+  wait?: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number } | false | undefined;
   /** Where rivals are on the screen, from FightHud. */
@@ -38,8 +41,6 @@ const NOTICE_FOR = 3.2;
 const MISSION_FOR = 6;
 /** News that could not be told for this long is old. */
 const STALE = 8;
-/** Reading time for a line of speech, in seconds. */
-export const lineSeconds = (text: string): number => 1.6 + text.length * 0.052;
 const DANGERS: ReadonlySet<CopyKey> = new Set<CopyKey>(['combat.incoming', 'hud.stall_warning', 'hud.pull_up_warning', 'hud.downdraft_warning', 'hud.spotted', 'hud.stealth_alert']);
 
 /** A place to go, or something that is about to strike. */
@@ -120,10 +121,12 @@ export class StoryHud {
   private readonly cardFade: Fade;
   private readonly shy = new Shy();
   private readonly seen: Seen[] = [];
-  private readonly queue: CopyKey[] = [];
-  private lineLeft = 0;
+  /** What is being said, and when. */
+  readonly talk = new Talk();
   /** The line that is being spoken. Its end says by whom. */
   line?: CopyKey | undefined;
+  /** Whose name was shown last. */
+  private spoke = '';
   private readonly bout = el('div', 'bout');
   private readonly boutFade: Fade;
   private boutBars: Meter[] = [];
@@ -193,39 +196,40 @@ export class StoryHud {
     if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR, waited: 0 });
   }
 
-  /** Lines wait for each other. */
-  say(lines: readonly CopyKey[]): void {
+  /** Lines wait for each other. cast: who is there to hear them. */
+  say(lines: readonly CopyKey[], cast?: ReadonlySet<string>): void {
     // What the last step still had to say is out of date by now
-    if (lines.length && !this.held) this.queue.length = 0;
+    const cues = stage(lines, cast);
+    if (this.held) this.talk.add(cues);
+    else if (cues.length) this.talk.play(cues);
     this.held = lines.length > 0 && this.cardLeft > 0;
-    this.queue.push(...lines);
   }
 
   /** On to the next line. */
   next(): void {
-    this.lineLeft = Math.min(this.lineLeft, 0);
+    this.talk.next();
   }
 
   hush(): void {
-    this.queue.length = 0;
-    this.lineLeft = 0;
+    this.talk.hush();
     this.line = undefined;
-    this.speaker = '';
     this.speechFade.set(false);
   }
 
   /** True while someone speaks or is about to. */
   get speaking(): boolean {
-    return this.lineLeft > 0 || this.queue.length > 0;
+    return this.talk.speaking;
   }
 
   /** Lines still to be heard, with the one being spoken. Shots change with it. */
   get left(): number {
-    return this.queue.length + (this.lineLeft > 0 ? 1 : 0);
+    return this.talk.left;
   }
 
   /** Who is speaking, as in names.*, or nobody. */
-  speaker = '';
+  get speaker(): string {
+    return this.talk.line?.who ?? '';
+  }
 
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
     const { curtain, quiet } = state, covered = curtain > 0.5;
@@ -234,21 +238,22 @@ export class StoryHud {
     if (titled) this.cardLeft -= dt;
     this.cardFade.set(titled && this.cardLeft > 0);
 
-    if (this.lineLeft > 0 && floor.has('speech')) this.lineLeft -= dt;
-    if (this.lineLeft <= 0) {
-      // Nobody begins to speak before the title of the act has gone: shots and gestures follow the speaker
-      const next = this.cardLeft > 0 ? undefined : this.queue.shift();
-      this.line = next;
-      this.speaker = '';
-      if (next) {
-        // The end of a line's key says who speaks: 01_kael
-        const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
-        this.speech.replaceChildren(el('b', '', who), el('span', '', next));
-        this.lineLeft = lineSeconds(t(next));
-        this.speaker = who.slice(who.indexOf('.') + 1);
+    // Nobody begins to speak before the title of the act has gone: shots and gestures follow the speaker. The floor stays theirs between two lines
+    const heard = floor.ask('speech', this.cardLeft <= 0 && this.talk.speaking);
+    if (heard && curtain < 0.7) this.talk.update(dt, state.wait);
+    const { line, speaking } = this.talk;
+    if (!speaking) this.spoke = '';
+    if (line?.key !== this.line) {
+      this.line = line?.key as CopyKey | undefined;
+      this.speechFade.set(!!line);
+      if (line) {
+        this.speech.classList.remove('is-whisper', 'is-quiet', 'is-plain', 'is-call', 'is-shout');
+        this.speech.classList.add(`is-${line.voice}`);
+        // The name stands there when somebody else begins
+        this.speech.replaceChildren(...(line.who === this.spoke ? [] : [el('b', '', `names.${line.who}` as CopyKey)]), el('span', '', this.line));
+        this.spoke = line.who;
       }
     }
-    this.speechFade.set(floor.ask('speech', this.lineLeft > 0));
 
     const [news] = this.news, danger = !!news && DANGERS.has(news.key);
     const warned = floor.ask('warning', danger && !quiet), told = floor.ask('news', !!news && !danger && !quiet);
@@ -263,7 +268,8 @@ export class StoryHud {
     if (this.misty && curtain < 0.55) this.card.classList.remove('dark');
     if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
     const { hint } = state;
-    this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
+    // In a filmed talk nothing stands beside the words
+    this.prompt.show(covered || (quiet && speaking) ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
     // The very first steps: how to walk, and then how to look around
     const { does } = state;
     if (does?.walk) learn('walk');

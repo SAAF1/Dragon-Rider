@@ -318,6 +318,9 @@ kbd.mouse .icon { width: 1.8em; height: 1.8em; stroke-width: 1.8; filter: drop-s
 .corner .mission::before { inset: calc(-1 * var(--edge)) -13rem -7rem calc(-1 * var(--spine)); background: radial-gradient(farthest-side at 0 0, #0b0f129e, #0b0f1280 32%, #0b0f1238 66%, transparent); }
 .side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f12b0, #0b0f1294 34%, #0b0f123d 68%, transparent); }
 .prompt, .instruments, .corner .mission { position: relative; }
+.speech.is-whisper span, .speech.is-quiet span { opacity: .86; font-size: .94em; }
+.speech.is-whisper span { font-style: italic; }
+.speech.is-shout span { font-weight: 700; }
 .speech b { margin-right: .55em; font: 400 .86em/1 Carved, serif; color: #f5d492; }
 .curtain { position: absolute; inset: 0; background: #0b0e11; }
 .curtain.misty { background: var(--mist); }

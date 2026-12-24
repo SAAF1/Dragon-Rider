@@ -18,7 +18,7 @@ const SOARER = 1.12;
 /** Bones along its back, and metres from each to the skin above it on a scout. */
 const CREST = [['head', 0.42], ['neck_04', 0.34], ['neck_03', 0.34], ['neck_02', 0.38], ['neck_01', 0.44], ['spine_04', 0.55], ['spine_03', 0.6], ['spine_02', 0.55], ['tail_01', 0.36], ['tail_03', 0.24], ['tail_05', 0.16]] as const;
 
-const spot = new THREE.Vector3();
+const spot = new THREE.Vector3(), ahead = new THREE.Vector3();
 
 /** Newly hatched Vael on the ground: walks to places, looks at things and shows feelings. */
 export class Hatchling {
@@ -102,6 +102,23 @@ export class Hatchling {
   mouth(out: THREE.Vector3): THREE.Vector3 {
     const socket = this.dragon.socket('socket_breath_origin');
     return socket ? socket.getWorldPosition(out) : out.copy(this.at).setY(this.at.y + 0.2);
+  }
+
+  /** Between the eyes, for the camera and for whoever looks at Vael. */
+  face(out: THREE.Vector3): THREE.Vector3 {
+    const head = this.dragon.object.getObjectByName('head')!, { size, isYoung } = this;
+    head.getWorldPosition(out);
+    return this.mouth(ahead).sub(out).multiplyScalar(isYoung ? 0.35 : 0.3).add(out).setY(out.y + (isYoung ? 0.62 : 0.12) * size);
+  }
+
+  /** 0 is the finest model. */
+  detail(level: number): void {
+    this.dragon.detail(level);
+  }
+
+  /** How big the head is beside a person's. */
+  get headSize(): number {
+    return this.isYoung ? 0.74 : 2.6 * this.size;
   }
 
   /** Two places on its crest, from the horns down the neck and back, that static leaps between. */

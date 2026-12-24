@@ -1,3 +1,4 @@
+import { FILM } from './thrift';
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
 import {
@@ -265,6 +266,7 @@ export class Buildings extends THREE.Group {
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
   private readonly caster?: THREE.Mesh;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
+  private filmed = false;
 
   private readonly far?: Far;
   private readonly hideAt: number;
@@ -369,12 +371,14 @@ export class Buildings extends THREE.Group {
 
   /** The simple models that cast sharp shadows, for what stands near enough. */
   private cast(eye: THREE.Vector3): void {
-    if (!this.sharp.size || eye.distanceTo(this.shaded) < 1) return;
+    if (!this.sharp.size || (eye.distanceTo(this.shaded) < 1 && this.filmed === FILM.talk)) return;
     this.shaded.copy(eye);
+    this.filmed = FILM.talk;
+    const reach = this.filmed ? SHARP * 0.25 : SHARP;
     for (const twin of this.sharp.values()) twin.count = 0;
     for (const p of this.pieces) {
       const twin = this.sharp.get(p.model);
-      if (twin && p.centre.distanceTo(eye) < p.radius + SHARP) twin.setMatrixAt(twin.count++, p.matrix);
+      if (twin && p.centre.distanceTo(eye) < p.radius + reach) twin.setMatrixAt(twin.count++, p.matrix);
     }
     for (const twin of this.sharp.values()) {
       twin.visible = twin.count > 0;
@@ -386,10 +390,11 @@ export class Buildings extends THREE.Group {
     this.cast(camera.position);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
+    const hideAt = this.hideAt * (FILM.talk ? 0.2 : 1);
     if (this.caster) this.caster.visible = this.caster.position.distanceTo(camera.position) - this.caster.geometry.boundingSphere!.radius < SHADED;
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
-      const seen = distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
+      const seen = distance <= p.radius * hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
       const level = !seen ? -1 : distance < p.within ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
 import { THRIFT } from './thrift';
 import { facingOf, Gaze, turnedAway, type Facing } from './gaze';
@@ -17,6 +18,8 @@ const CELL = 12;
 export const CLOSE_REACH = 125;
 /** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
 const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
+/** share: less than 1 lets coarser rock take over sooner, while people fill the picture. reach: metres to which rock is rebuilt at all. */
+export const CLOSE = { share: 1, reach: uniform(CLOSE_REACH) };
 /** Room for this many corners in all, and at most this many in one cell. */
 const ROOM = 108_000, CELL_ROOM = 2600;
 /** x y z, normal, uv, colour, turn, rise, lay. */
@@ -146,8 +149,9 @@ export class CloseRock extends THREE.Group {
 
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
-    if (moved < 1.5 && !this.busy && Math.abs(THRIFT.share - this.share) < 0.12) return;
-    this.share = THRIFT.share;
+    const share = THRIFT.share * CLOSE.share;
+    if (moved < 1.5 && !this.busy && Math.abs(share - this.share) < 0.12) return;
+    this.share = share;
     // After a cut to another place everything is built at once
     const until = moved > 40 ? Infinity : performance.now() + PATIENCE;
     this.at.copy(eye);
@@ -157,7 +161,7 @@ export class CloseRock extends THREE.Group {
     const hollow = hollowRound(eye, this.rocks.map((r) => r.instance));
     for (const rock of this.rocks) {
       if (hollow && rock.instance !== hollow) continue;
-      if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE_REACH) continue;
+      if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE.reach.value) continue;
       if (!rock.cells) {
         if (performance.now() > until) {
           this.busy = true;
@@ -167,7 +171,7 @@ export class CloseRock extends THREE.Group {
       }
       for (const cell of rock.cells!) {
         const far = cell.centre.distanceTo(eye) - cell.radius;
-        if (far < CLOSE_REACH) near.push({ cell, far });
+        if (far < CLOSE.reach.value) near.push({ cell, far });
       }
     }
     near.sort((a, b) => a.far - b.far);
