@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Footprint } from './terrainMeadow';
 import { ROCK, type Quality, type RockDetail } from '../core/settings';
-import { THRIFT } from './thrift';
+import { FILM, THRIFT } from './thrift';
 import { Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
@@ -34,6 +34,9 @@ export const CLOSE = {
 const CUT = 1600;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
+/** Milliseconds of building right after a cut to another view of the same place. Where a picture takes long anyway, this share of it, or a wall would
+ * stay coarse for a minute. The setting says how long it may take otherwise. */
+const AT_A_CUT = 70, PART = 0.1, MOST_PATIENCE = 500;
 
 interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
 /** Coarse triangles with longer edges than this are cut into pieces, which are sorted into cells one by one: a cliff has triangles of thirty metres, and
@@ -172,6 +175,8 @@ export class CloseRock extends THREE.Group {
   private readonly gaze = new Gaze();
   private settled = false;
   private frames = 0;
+  /** When it was last called. */
+  private before = performance.now();
 
   constructor(lods: readonly RockLods[], private readonly heights: Uint8Array, private readonly prints: readonly Near[]) {
     super();
@@ -240,10 +245,13 @@ export class CloseRock extends THREE.Group {
   private gather(eye: THREE.Vector3): void {
     const moved = eye.distanceTo(this.at);
     const share = THRIFT.share * CLOSE.share;
+    const { cut: jumped } = FILM, now = performance.now(), patience = THREE.MathUtils.clamp((now - this.before) * PART, detail.patience, MOST_PATIENCE);
+    FILM.cut = false;
+    this.before = now;
     if (moved < 1.5 && !this.busy && Math.abs(share - this.share) < 0.12) return;
     this.share = share;
     // After a cut to another place as much as possible is built at once, the nearest first. The rest follows as usual
-    const until = performance.now() + (moved > 40 ? CUT : detail.patience);
+    const until = now + (moved > 40 ? CUT : jumped ? Math.max(AT_A_CUT, patience) : patience);
     this.at.copy(eye);
     this.busy = false;
     if (this.job && this.goOn(until) === 'later') return;

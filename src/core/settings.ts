@@ -51,6 +51,11 @@ export const ROCK: Record<Quality, RockDetail> = {
   ultra: { edges: [0.1, 0.22, 0.5, 1], handOver: [6, 40, 100], reach: 230, room: 640_000, cell: [24_000, 12_000, 6000, 3600], patience: 5 },
 };
 
+/** Fire, spray, sparks, straw and what warm air carries. share: how many of them, where 1 is as made. reach: from how much further away they are seen. falls: great waterfalls that throw up spray at once. */
+export const SMALL_THINGS: Record<Quality, { share: number; reach: number; falls: number }> = {
+  performance: { share: 0.6, reach: 1, falls: 2 }, balanced: { share: 0.85, reach: 1, falls: 2 }, cinematic: { share: 1, reach: 1, falls: 2 }, ultra: { share: 1.8, reach: 1.7, falls: 4 },
+};
+
 /** Slider positions from 0 to 1. */
 export interface Volumes { music: number; effects: number; ambience: number }
 

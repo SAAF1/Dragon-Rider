@@ -9,6 +9,8 @@ import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { overSolid, softly } from '../rendering/behind';
+import { vapour } from '../rendering/froth';
+import { leafMaterial } from './litter';
 
 type Float = THREE.Node<'float'>;
 type V2 = THREE.Node<'vec2'>;
@@ -16,8 +18,8 @@ type V3 = THREE.Node<'vec3'>;
 type V4 = THREE.Node<'vec4'>;
 
 /** Things in the air at once: those that stay (chimneys, updrafts, everything that burns on), and those that come and go. */
-const STAY = 460, PASS = 800, ROOM = STAY + PASS;
-const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3, DROPS = 4;
+const STAY = 700, PASS = 2400, ROOM = STAY + PASS;
+const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3, DROPS = 4, TRAIL = 5;
 /** Groups of four numbers for each. */
 const GROUPS = 5;
 /** Brightness of a thick, hot flame, on the scale of the sun's light. More, and film shows it white. */
@@ -59,16 +61,29 @@ export interface Ember {
   /** Metres that it dances about. */
   dance?: number;
 }
-export interface Leaf { size: number; life: number; colour: THREE.Color; /** Metres round the middle of its way up. */ round: number; high: number; again: number; turn: number }
 
 /** Something that stays until it is let go. */
 export interface Hold { readonly slots: number[] }
 
 const f = (n: unknown) => n as Float, v3 = (n: unknown) => n as V3;
 
+/** One picture out of a film of 64, 8 by 8, the top row first. */
+const frame = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
+  const row = floor(n.div(8));
+  return texture(map, vec2(n.sub(row.mul(8)).add(cell.x), row.add(cell.y.oneMinus())).div(8)).level(level as never) as unknown as V4;
+};
+export const film = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
+  const first = floor(n), kept = clamp(cell, 0.012, 0.988) as V2;
+  return mix(frame(map, first as Float, kept, level), frame(map, mod(first.add(1), 64) as Float, kept, level), fract(n)) as unknown as V4;
+};
+
 /** All that burns, glows, smokes and drifts, in one draw. The graphics chip moves everything by itself from the moment and the speed it was given. */
 export class Pool {
   readonly object: THREE.Mesh;
+  /** Straw. */
+  readonly litter: THREE.Mesh;
+  /** When the last of it will have come down. */
+  private leafless = 0;
   /** Kept apart, so that each sends only what has changed to the graphics chip. */
   private readonly groups = Array.from({ length: GROUPS }, () => new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4));
   private readonly time = shared(0);
@@ -103,6 +118,10 @@ export class Pool {
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;
     this.object.visible = false;
+    this.litter = new THREE.Mesh(shape, this.solid());
+    this.litter.name = 'litter';
+    this.litter.frustumCulled = false;
+    this.litter.visible = false;
   }
 
   get now(): number {
@@ -117,6 +136,7 @@ export class Pool {
     while (this.wide && this.ends[this.wide - 1]! < time) this.wide--;
     this.shape.instanceCount = this.wide ? STAY + this.wide : this.highest;
     this.object.visible = this.shape.instanceCount > 0;
+    this.litter.visible = time < this.leafless;
   }
 
   /** Everything that comes and goes is gone. */
@@ -175,14 +195,19 @@ export class Pool {
     this.write(this.pass(life - before), [at.x, at.y, at.z, this.now - before, going.x, going.y, going.z, size, DROPS, life, 9.8 / fast, Math.random() * 9, grow, 0, 0, cover, wet.x, wet.y, wet.z, 0.35]);
   }
 
-  /** A leaf or a blade of straw that a gust throws up from the ground, and that sinks again. */
-  chaff(at: Vec3, going: Vec3, { size, life, colour, high }: { size: number; life: number; colour: THREE.Color; high: number }): void {
-    this.write(this.pass(life), [at.x, at.y, at.z, this.now, going.x, high, going.z, size, LEAF, life, 2.2, Math.random() * 9, colour.r, colour.g, colour.b, 0, Math.random() * 6 - 3, 1, 1, 0]);
+  /**
+   * One piece of a trail that something fast leaves in the air: a ribbon of mist along its way, not a ball. Neighbours overlap by half and share one
+   * ragged pattern, so that the whole trail is one torn band. at: its middle. way: the way flown, one metre long. long: metres between two pieces.
+   * run: metres flown so far. of: a number of its own for each trail.
+   */
+  trail(at: Vec3, way: Vec3, going: Vec3, { long, run, of, wide, life, grow = 4, cover = 0.5, white = 1, carried = 0.5 }: { long: number; run: number; of: number; wide: number; life: number; grow?: number; cover?: number; white?: number; carried?: number }, before = 0): void {
+    if (before >= life) return;
+    this.write(this.pass(life - before), [at.x, at.y, at.z, this.now - before, way.x * long, way.y * long, way.z * long, wide, TRAIL, life, run, of, grow, white, cover, 0, going.x, going.y, going.z, carried]);
   }
 
-  /** A leaf that rides up in warm air, round and round. at: the foot of its way. */
-  leaf(at: Vec3, { size, life, colour, round, high, again, turn }: Leaf, slot: number): void {
-    this.write(slot, [at.x, at.y, at.z, -again, 0, high, 0, size, LEAF, -life, 0, Math.random() * 9, colour.r, colour.g, colour.b, round, turn, 0.3, 0, 0]);
+  /** A leaf or a blade of straw that a gust throws up from the ground, and that sinks again. */
+  chaff(at: Vec3, going: Vec3, { size, life, colour, high }: { size: number; life: number; colour: THREE.Color; high: number }): void {
+    this.write(this.pass(life), [at.x, at.y, at.z, this.now, going.x, high, going.z, size, LEAF, life, 2.2, Math.random() * 9, colour.r, colour.g, colour.b, 0, 2 + Math.random() * 5, 0, 0, 0]);
   }
 
   private pass(life: number): number {
@@ -197,6 +222,10 @@ export class Pool {
   }
 
   private write(slot: number, numbers: number[]): void {
+    if (numbers[8] === LEAF) {
+      this.leafless = Math.max(this.leafless, numbers[3]! + numbers[9]!);
+      this.litter.visible = true;
+    }
     this.groups.forEach((group, k) => {
       for (let i = 0; i < 4; i++) group.array[slot * 4 + i] = numbers[k * 4 + i] ?? 0;
       group.addUpdateRange(slot * 4, 4);
@@ -206,8 +235,24 @@ export class Pool {
 
   // ---- Drawing them
 
+  private solid(): THREE.Material {
+    const [from, speed, look, own, more] = this.read();
+    // Straw that a gust throws up and out, and that sinks again
+    return leafMaterial(() => {
+      const life = look.y.max(1e-3).toVar(), age = max(this.time.sub(from.w), 0).toVar(), share = age.div(life).toVar(), seed = f(look.w);
+      const slowed = age.mul(look.z.max(1e-3)).negate().exp().oneMinus().div(look.z.max(1e-3));
+      const spot = from.xyz.add(vec3(speed.x, 0, speed.z).mul(slowed)).add(vec3(0, speed.y.mul(share).mul(share.oneMinus()).mul(4), 0)).toVar() as unknown as V3, away = length(spot.sub(cameraPosition));
+      const size = max(speed.w, away.mul(0.006)).mul(smoothstep(0, 0.06, share)).mul(smoothstep(1, 0.9, share)).mul(smoothstep(0.4, 1.2, away)) as Float;
+      return { spot, size, spin: age.mul(more.x).add(seed.mul(9)) as Float, colour: own.xyz as unknown as V3, alive: speed.w.greaterThan(0).and(share.lessThan(1)).and(look.x.sub(LEAF).abs().lessThan(0.5)) };
+    });
+  }
+
+  private read(): [V4, V4, V4, V4, V4] {
+    return this.groups.map((group) => instancedBufferAttribute(group, 'vec4')) as unknown as [V4, V4, V4, V4, V4];
+  }
+
   private shaders(flames: THREE.Texture, smoke: THREE.Texture): [V3, V4] {
-    const [from, speed, look, own, more] = this.groups.map((group) => instancedBufferAttribute(group, 'vec4')) as unknown as [V4, V4, V4, V4, V4];
+    const [from, speed, look, own, more] = this.read();
     /** Kind, share of its life, seed, and brightness or cover. */
     const what = varyingProperty('vec4', 'fxWhat') as unknown as V4;
     /** Across -1..1 and along 0..1, picture of the film, and how small its details get. */
@@ -227,7 +272,7 @@ export class Pool {
     const place = Fn(() => {
       const kind = f(look.x), life = look.y.abs().max(1e-3).toVar(), since = this.time.sub(from.w).toVar();
       const age = max(select(look.y.lessThan(0), mod(since, life), since), 0).toVar(), share = f(age.div(life)).toVar();
-      const alive = speed.w.greaterThan(0).and(share.lessThan(1)).toVar();
+      const alive = speed.w.greaterThan(0).and(share.lessThan(1)).and(kind.sub(LEAF).abs().greaterThan(0.5)).toVar();
       const drag = look.z.max(1e-3), slowed = age.mul(drag).negate().exp().oneMinus().div(drag).toVar();
       const seed = f(look.w), spot = from.xyz.toVar(), out = vec3(0).toVar();
       above.assign(vec3(0)); below.assign(vec3(0)); sunny.assign(vec3(0)); way.assign(vec4(0, 0, 0, 1));
@@ -307,19 +352,21 @@ export class Pool {
         const cool = pow(share.oneMinus(), 1.4).mul(sin(age.mul(31).add(seed.mul(20))).mul(0.18).add(0.82));
         above.assign(own.xyz.mul(cool).mul(speed.w.div(size)).mul(size.mul(2.4).div(long.add(size.mul(1.6)))));
         way.x.assign(long.div(size));
-      }).ElseIf(kind.lessThan(LEAF + 0.5), () => {
-        const turn = more.x.mul(age).add(seed.mul(6.28)), round = own.w.mul(sin(share.mul(3).add(seed)).mul(0.3).add(0.8));
-        const drift = AIR.wind.mul(age).mul(more.y).mul(0.12);
-        const thrown = more.z, climbs = mix(share, share.mul(share.oneMinus()).mul(4), thrown);
-        spot.addAssign(vec3(speed.x, 0, speed.z).mul(slowed).mul(thrown));
-        spot.addAssign(vec3(cos(turn).mul(round).add(drift.x), speed.y.mul(climbs).add(sin(age.mul(0.9).add(seed.mul(4))).mul(mix(float(2), float(0.12), thrown))), sin(turn).mul(round).add(drift.y)));
-        const spin = age.mul(seed.mul(0.3).add(1.4)).add(seed), size = max(speed.w, eye(spot).mul(0.0024));
-        out.assign(spot.add(right.mul(across.mul(cos(spin)).mul(0.62)).add(over.mul(up.sub(0.5)).mul(sin(spin.mul(0.7)).mul(0.35).add(0.75))).add(right.mul(up.sub(0.5)).mul(sin(spin.mul(0.6)))).mul(size)));
-        const ends = smoothstep(0, 0.08, share).mul(smoothstep(1, 0.85, share)), hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus();
-        above.assign(own.xyz.div(Math.PI).mul(hides).mul(v3(LIGHT.fill(v3(spot), vec3(0, 1, 0) as V3)).add(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(sin(spin).abs().mul(0.7).add(0.3)))));
+      }).ElseIf(kind.greaterThan(DROPS + 0.5), () => {
+        const calm = age.negate().mul(2).exp().oneMinus().div(2), blown = AIR.wind.mul(more.w).mul(age.sub(calm));
+        const wide = speed.w.mul(mix(float(1), own.x, pow(share, 0.6))).toVar(), long = length(speed.xyz).toVar(), along = speed.xyz.div(long.max(1e-3)).toVar();
+        spot.addAssign(more.xyz.mul(calm).add(vec3(blown.x, 0, blown.y)));
+        const toEye = normalize(cameraPosition.sub(spot)).toVar(), side = normalize(cross(along, toEye).add(right.mul(1e-3)));
+        // Seen from behind, its length shrinks to nothing, but not the hole that it has torn
+        out.assign(spot.add(along.mul(up.sub(0.5)).mul(2).mul(long)).add(side.mul(across.mul(2)).mul(wide)).add(over.mul(up.sub(0.5)).mul(2).mul(wide).mul(smoothstep(0.7, 0.98, along.dot(toEye).abs()))));
+        const sight = toEye.negate(), hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus().toVar(), white = own.y.mul(hides).div(Math.PI).toVar();
+        above.assign(v3(LIGHT.fill(v3(spot), vec3(0, 1, 0) as V3)).mul(1.2).add(v3(fireOn(v3(spot))).mul(0.3)).mul(white));
+        sunny.assign(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(pow(max(sight.dot(LIGHT.sun), 0), 5).mul(1.6).add(0.55)).mul(white));
+        // Metres along the whole trail, so that the next piece goes on where this one ends
+        at.assign(vec4(across.mul(2), up.mul(2).sub(1), look.z.add(up.sub(0.5).mul(2).mul(long)), log2(eye(spot).mul(0.0012 * 0.055 * 256).max(1))));
         way.w.assign(hides);
-        what.w.assign(ends);
-      }).Else(() => {
+        what.w.assign(own.z.mul(smoothstep(0, 0.05, share)).mul(pow(share.oneMinus(), 1.3)).mul(smoothstep(wide.mul(0.4), wide.mul(1.6), eye(spot))));
+      }).ElseIf(kind.greaterThan(LEAF + 0.5), () => {
         // Air slows every drop until it falls no faster
         const sinks = float(9.8).div(drag), blown = AIR.wind.mul(more.w).mul(age.sub(slowed)), brakes = age.mul(drag).negate().exp();
         spot.addAssign(speed.xyz.mul(slowed).add(vec3(blown.x, sinks.mul(age.sub(slowed)).negate(), blown.y)));
@@ -337,16 +384,6 @@ export class Pool {
       });
       return select(alive, out, vec3(0, -1e5, 0));
     })() as unknown as V3;
-
-    /** One picture out of a film of 64, 8 by 8, the top row first. */
-    const frame = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
-      const row = floor(n.div(8));
-      return texture(map, vec2(n.sub(row.mul(8)).add(cell.x), row.add(cell.y.oneMinus())).div(8)).level(level as never) as unknown as V4;
-    };
-    const film = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
-      const first = floor(n), kept = clamp(cell, 0.012, 0.988) as V2;
-      return mix(frame(map, first as Float, kept, level), frame(map, mod(first.add(1), 64) as Float, kept, level), fract(n)) as unknown as V4;
-    };
 
     const sight = normalize(positionWorld.sub(cameraPosition)) as unknown as V3;
     /** The colours that the sun throws back out of drops, 42 degrees round the shadow of one's own head. */
@@ -384,10 +421,13 @@ export class Pool {
         const long = way.x.mul(0.5).add(1), end = max(at.y.sub(0.5).abs().mul(2).mul(long).sub(long.sub(1)), 0), off = at.x.mul(at.x).add(end.mul(end));
         const spot = exp(off.mul(-5)).sub(0.0067).max(0);
         light.assign(vec4(above.mul(spot), 0));
-      }).ElseIf(kind.lessThan(LEAF + 0.5), () => {
-        const a = at.x, b = at.y.mul(2).sub(1), edge = b.mul(b).oneMinus().mul(0.85).sub(a.abs());
-        const cover = smoothstep(0, 0.12, edge).mul(what.w);
-        light.assign(vec4(above.mul(a.abs().mul(0.5).add(0.7)).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
+      }).ElseIf(kind.greaterThan(DROPS + 0.5), () => {
+        // Two pieces lie over each other everywhere, one coming and one going, and together they always cover the same
+        const torn = texture(vapour(), vec2(at.z.mul(0.055).add(seed.mul(0.37)), at.x.mul(0.16).add(seed.mul(0.71)).add(share.mul(0.1)))).level(at.w as never).toVar(), fine = texture(vapour(), vec2(at.z.mul(0.21).add(seed), at.x.mul(0.3).add(seed.mul(1.7)))).level(at.w.add(1.9) as never).toVar();
+        const off = at.x.add(torn.z.sub(0.5).mul(share.mul(1.6).add(0.35))), body = off.mul(off).oneMinus().max(0);
+        const thick = clamp(body.mul(1.15).add(torn.x.mul(0.9).add(fine.x.mul(0.5)).sub(0.75).mul(share.mul(1.6).add(1.05))).sub(share.mul(0.4)), 0, 1).mul(smoothstep(1, 0.7, at.x.abs()));
+        const cover = thick.mul(at.y.abs().oneMinus()).mul(what.w).mul(softly(0.8)).toVar();
+        light.assign(vec4(above.add(sunny.mul(torn.w.mul(0.7).add(0.6))).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
       }).Else(() => {
         // Each lane has streaks of its own, at its own height
         const lane = floor(at.x), lot = fract(sin(lane.mul(12.99).add(seed.mul(78.2))).mul(437.5)).toVar(), high = at.y.add(lot.mul(7)).add(share.mul(lot.sub(0.5)).mul(5)), n = floor(high);

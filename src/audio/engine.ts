@@ -1,14 +1,19 @@
 import { DEFAULTS, type Volumes } from '../core/settings';
 import { echoOf } from './echo';
-import { SOUNDS, TAKES, track, type Call, type LoopName, type Mood, type OnceName, type Stage } from './bank';
+import { MUSIC, SOUNDS, TAKES, track, type Call, type LoopName, type Mood, type OnceName, type Stage } from './bank';
 import {
-  busGains, canvasFor, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, overWind, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
+  busGains, canvasFor, decibels, distanceTo, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, letGo, muffled, overWind, panOf, pickTake, placeFor, ROOMS, untilBar, windFor,
   type Bus, type Ear, type Fall, type Motion, type Place, type Playing, type Space,
 } from './mixer';
 
 /** Most one-off sounds at once, and most placed loops at once. */
 export const VOICES = 24;
 const PLACED_LOOPS = 8;
+/** Decoded sound is large: eight bytes for every moment of stereo. This much is kept of effects, and of music fetched ahead, in bytes. What plays comes on top. */
+const KEEP = { effects: 80e6, music: 50e6 };
+/** Seconds after which wind and water that nobody hears are taken down. */
+const IDLE = 15;
+const sizeOf = (b: AudioBuffer) => b.length * b.numberOfChannels * 4;
 /** Seconds between two starts of the same small sound. */
 const BETWEEN = 0.14;
 /** Brings a scene up to about -18 LUFS; found with `npm run story -- --record` and pipeline/audio/check_mix.py. */
@@ -58,8 +63,10 @@ function ceilingCurve(): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+const isMusic = (url: string) => MUSIC.has(url);
+
 /** What the engine plays by itself, wherever the listener is. */
-interface Bed { gain: GainNode; pan?: StereoPannerNode; started: boolean; name: LoopName }
+interface Bed { gain: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode | undefined; /** When it was last heard. */ heard: number; name: LoopName }
 
 export class AudioEngine {
   /** How big Vael is, and so which voice he has. */
@@ -72,7 +79,10 @@ export class AudioEngine {
   private paused = false;
   private buses?: Record<Bus, GainNode>;
   private readonly buffers = new Map<string, Promise<AudioBuffer | undefined>>();
+  /** Decoded sounds, the longest unused first. */
   private readonly ready = new Map<string, AudioBuffer>();
+  /** What plays, and how many times over. */
+  private readonly inUse = new Map<AudioBuffer, number>();
   private voices: Voice[] = [];
   private readonly lastTake = new Map<string, number>();
   private readonly strands = new Set<Strand>();
@@ -180,7 +190,7 @@ export class AudioEngine {
     const go = (buffer: AudioBuffer | undefined) => {
       if (buffer && !this.paused && ctx.currentTime - asked < LATE[sound.priority] + delay) this.voice(buffer, sound.priority, level * decibels(sound.gain), (options.speed ?? 1) * (1 + (Math.random() * 2 - 1) * sound.vary), sound.bus, at, asked + delay, name);
     };
-    const buffer = this.ready.get(url);
+    const buffer = this.take(url);
     if (buffer) go(buffer);
     else void this.load(url).then(go);
   }
@@ -240,14 +250,14 @@ export class AudioEngine {
   /** A sound that goes on until it is stopped. */
   loop(name: LoopName, position?: Place, level = 1): Lasting {
     const { gain, near, far } = SOUNDS[name];
-    return this.last({ name, position: position && { ...position }, level, near, far, gain: decibels(gain), begin: (out, ctx) => {
+    return this.last({ name, position: position && { ...position }, level, near, far, gain: decibels(gain), begin: (out) => {
       const url = TAKES.get(name)?.[0];
-      const buffer = url && this.ready.get(url);
+      const buffer = url && this.take(url);
       if (!buffer) {
         if (url) void this.load(url);
         return undefined;
       }
-      const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+      const source = this.source({ buffer, loop: true }, () => undefined);
       source.connect(out);
       source.start(0, Math.random() * buffer.duration);
       return { end: () => source.stop(), rate: source.playbackRate };
@@ -381,7 +391,7 @@ export class AudioEngine {
   report(): object {
     const level = this.meter ? this.meter() : 0;
     return { state: this.ctx?.state ?? 'none', music: this.music?.mood ?? null, voices: this.voices.length, loops: [...this.strands].filter((s) => s.live).length,
-      beds: this.beds?.filter((b) => b.started).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), wanted: this.wanted, stand: this.stand && +this.stand.gain.value.toFixed(2), space: this.room, cloud: +this.cloud.toFixed(2), heard: Object.fromEntries(this.log), trace: this.trace, now: this.ctx?.currentTime, loaded: this.ready.size, falls: hearFalls(this.falls, this.ear), level };
+      beds: this.beds?.filter((b) => b.source).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), wanted: this.wanted, stand: this.stand && +this.stand.gain.value.toFixed(2), space: this.room, cloud: +this.cloud.toFixed(2), heard: Object.fromEntries(this.log), trace: this.trace, now: this.ctx?.currentTime, loaded: this.ready.size, held: Math.round(this.held), falls: hearFalls(this.falls, this.ear), level };
   }
   private meter?: () => number;
   private out?: AudioNode;
@@ -449,7 +459,7 @@ export class AudioEngine {
       const gain = new GainNode(ctx, { gain: 0 });
       const pan = name === 'waterfall' ? new StereoPannerNode(ctx) : undefined;
       (pan ? gain.connect(pan) : gain).connect(this.buses!.ambience);
-      return { name, gain, pan, started: false };
+      return { name, gain, ...(pan && { pan }), heard: 0 };
     });
     this.playWanted();
   }
@@ -470,6 +480,7 @@ export class AudioEngine {
         if (!response.ok) return undefined;
         const buffer = await this.ctx!.decodeAudioData(await response.arrayBuffer());
         this.ready.set(url, buffer);
+        this.tidy();
         return buffer;
       })().catch(() => undefined).then((buffer) => {
         if (!buffer) this.buffers.delete(url);
@@ -478,6 +489,44 @@ export class AudioEngine {
       this.buffers.set(url, loading);
     }
     return loading;
+  }
+
+  /** Keep within the budget. */
+  private tidy(): void {
+    for (const kind of ['music', 'effects'] as const) {
+      const mine = [...this.ready].filter(([url]) => isMusic(url) === (kind === 'music')).map(([url, b]) => [url, sizeOf(b)] as const);
+      for (const url of letGo(mine, KEEP[kind])) if (!this.loading || track(this.loading).url !== url) this.forget(url);
+    }
+  }
+
+  /** A decoded sound, if it is there, which then counts as just used. */
+  private take(url: string): AudioBuffer | undefined {
+    const buffer = this.ready.get(url);
+    if (buffer) {
+      this.ready.delete(url);
+      this.ready.set(url, buffer);
+    }
+    return buffer;
+  }
+
+  /** Every source goes through here, so that it lets go of everything when it ends. */
+  private source(options: AudioBufferSourceOptions & { buffer: AudioBuffer }, ended: () => void): AudioBufferSourceNode {
+    const { buffer } = options, source = new AudioBufferSourceNode(this.ctx!, options);
+    this.inUse.set(buffer, (this.inUse.get(buffer) ?? 0) + 1);
+    source.onended = () => {
+      const left = this.inUse.get(buffer)! - 1;
+      if (left) this.inUse.set(buffer, left);
+      else this.inUse.delete(buffer);
+      source.disconnect();
+      source.buffer = null;
+      ended();
+    };
+    return source;
+  }
+
+  /** Megabytes of decoded sound, playing or kept. */
+  private get held(): number {
+    return [...new Set([...this.ready.values(), ...this.inUse.keys()])].reduce((sum, b) => sum + sizeOf(b), 0) / 1e6;
   }
 
   private forget(url: string): void {
@@ -495,15 +544,19 @@ export class AudioEngine {
       old.gain.gain.setTargetAtTime(0, now, 0.01);
       old.source.stop(now + 0.05);
     }
-    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: speed });
+    const source = this.source({ buffer, playbackRate: speed }, () => {
+      gain.disconnect();
+      side.disconnect();
+      this.voices = this.voices.filter((v) => v !== voice);
+    });
     const gain = new GainNode(ctx, { gain: level });
     const pan = at ? panOf(this.ear, at) : 0, spoken = name.startsWith('vael_');
-    source.connect(gain).connect(new StereoPannerNode(ctx, { pan })).connect(spoken ? this.speech! : this.buses![bus]);
+    const side = new StereoPannerNode(ctx, { pan });
+    source.connect(gain).connect(side).connect(spoken ? this.speech! : this.buses![bus]);
     if (spoken && level > 0.05) this.speaks = Math.max(this.speaks, next.ends);
     this.trace?.push({ name, time: begins, pan, level, speed });
     const voice: Voice = { ...next, source, gain, starts: begins };
     this.voices[place] = voice;
-    source.onended = () => void (this.voices = this.voices.filter((v) => v !== voice));
     source.start(begins);
   }
 
@@ -530,6 +583,7 @@ export class AudioEngine {
     live.gain.gain.setTargetAtTime(0, this.ctx!.currentTime, fade / 4);
     setTimeout(() => {
       live.end();
+      live.gain.disconnect();
       live.pan.disconnect();
     }, fade * 1500);
   }
@@ -541,6 +595,8 @@ export class AudioEngine {
       strand.update?.(dt);
       if (level < 0.002 || i >= PLACED_LOOPS) return this.hush(strand, 0.5);
       if (!strand.live) {
+        const url = strand.name && TAKES.get(strand.name)?.[0];
+        if (url && !this.ready.has(url)) return void this.load(url);
         const gain = new GainNode(this.ctx!, { gain: 0 }), pan = new StereoPannerNode(this.ctx!);
         const begun = strand.begin(gain, this.ctx!);
         if (!begun) return;
@@ -561,18 +617,23 @@ export class AudioEngine {
     const levels: Partial<Record<LoopName, number>> = { sea: hearSea(this.ear.y), skim: this.motion ? hearSkim(this.motion.position.y, this.motion.airspeed) : 0, waterfall: falls.level, village_day: night ? 0 : village, village_night: night ? village : 0 };
     for (const bed of this.beds!) {
       const level = levels[bed.name]!;
-      if (!bed.started && level > 0.004 && this.volumes.ambience > 0) {
+      if (level > 0.004) bed.heard = now;
+      if (!bed.source && level > 0.004 && this.volumes.ambience > 0) {
         const url = TAKES.get(bed.name)?.[0];
-        const buffer = url && this.ready.get(url);
+        const buffer = url && this.take(url);
         if (buffer) {
-          const source = new AudioBufferSourceNode(this.ctx!, { buffer, loop: true });
-          source.connect(bed.gain);
-          source.start();
-          bed.started = true;
+          bed.source = this.source({ buffer, loop: true }, () => undefined);
+          bed.source.connect(bed.gain);
+          bed.source.start();
           this.note(bed.name);
         } else if (url) void this.load(url);
       }
-      if (!bed.started) continue;
+      if (!bed.source) continue;
+      if (now - bed.heard > IDLE) {
+        bed.source.stop();
+        bed.source = undefined;
+        continue;
+      }
       bed.gain.gain.setTargetAtTime(level * decibels(SOUNDS[bed.name].gain), now, 0.25);
       if (bed.pan && level > 0) bed.pan.pan.setTargetAtTime(falls.pan, now, 0.25);
     }
@@ -661,8 +722,8 @@ export class AudioEngine {
       // The old piece ends with a bar, and the new one begins with one
       const old = music && track(music.mood), line = now + (old && !change.now ? untilBar(now - music.zero, old.bar, old.first) : 0);
       this.endMusic(fade, line);
-      const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: from, loopEnd: Math.min(to, buffer.duration) });
       const gain = new GainNode(ctx, { gain: 0 });
+      const source = this.source({ buffer, loop: true, loopStart: from, loopEnd: Math.min(to, buffer.duration) }, () => gain.disconnect());
       const starts = change.from === undefined ? Math.max(now, line - first) : line, offset = change.from ?? (old ? Math.max(0, first - (line - now)) % bar : 0);
       gain.gain.setTargetAtTime(1, starts, music ? fade / 4 : Math.min(fade / 4, 0.25));
       source.connect(gain).connect(this.stand!);

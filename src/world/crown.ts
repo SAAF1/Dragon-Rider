@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { FIRES } from '../light/fires';
 import {
-  cameraPosition, clamp, color, dot, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
+  cameraPosition, clamp, color, dot, exp, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SUN } from '../rendering/sun';
 import { shines } from '../rendering/behind';
 import { beaconFire, Buildings, fireMaterial, type Kit, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
@@ -65,13 +66,18 @@ export function crystals(count = 74, seed = 41): THREE.BufferGeometry {
 }
 
 
+/** How far away this bit of a pillar is. */
+const away = () => length(positionWorld.sub(cameraPosition));
+/** Daylight drowns a far fire: under a high sun a pillar is seen from close by only. In the storm and at dusk it stands out for many kilometres. */
+const outshone = () => mix(float(1), exp(away().div(-1300)), smoothstep(0.04, 0.16, SUN.direction.y));
+
 /** The round glow at the mouth of the pillar. A sprite, so it faces the camera from every side. */
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {
   const material = new THREE.SpriteNodeMaterial();
   const d = length(uv().sub(vec2(0.5))).mul(2);
   // Glare thins out with distance squared and has no edge
   const glare = max(float(0.012).div(d.mul(d).add(0.012)).sub(0.0119), 0).mul(smoothstep(1, 0.5, d));
-  shines(material, color(0xffd3a0).mul(glare).mul(0.4).mul(strength) as unknown as THREE.Node<'vec3'>, false);
+  shines(material, color(0xffd3a0).mul(glare).mul(0.4).mul(strength).mul(outshone()) as unknown as THREE.Node<'vec3'>, false);
   const sprite = new THREE.Sprite(material);
   sprite.scale.setScalar(620);
   return sprite;
@@ -119,8 +125,10 @@ function braidMaterial(strength: ReturnType<typeof dial>): THREE.MeshBasicNodeMa
   const view = normalize(cameraPosition.sub(positionWorld));
   const core = clamp(dot(normalWorldGeometry, view), 0, 1);
   const pulse = mx_noise_float(vec3(uv().x.floor().mul(7.3), uv().y.mul(26).sub(windTime.mul(1.7)), 0)).mul(0.6).add(0.75);
+  // From far off single ropes would be threads that wobble: only the glow round them is left
+  const single = smoothstep(4200, 1800, away());
   const ends = smoothstep(0, 0.01, uv().y).mul(smoothstep(1, 0.45, uv().y));
-  shines(material, mix(color(0xff9a35), color(0xfff0cc), core.pow(3)).mul(core.pow(1.5)).mul(pulse).mul(ends).mul(strength).mul(1.5) as unknown as THREE.Node<'vec3'>, false);
+  shines(material, mix(color(0xff9a35), color(0xfff0cc), core.pow(3)).mul(core.pow(1.5)).mul(pulse).mul(ends).mul(strength).mul(1.5).mul(outshone()).mul(single) as unknown as THREE.Node<'vec3'>, false);
   return material;
 }
 
@@ -183,7 +191,7 @@ export class Beacon {
       fireMaterial({ low: 0xffd08a, high: 0xff8a2a, blue: 0, speed: 1.5, twist: 1, turns: 30, tall: 14 }),
     );
     const shot = smoothstep(this.rise, this.rise.sub(0.06), uv().y);
-    sheath.material.colorNode = vec3(sheath.material.colorNode as unknown as ReturnType<typeof vec3>).mul(this.flare).mul(shot).mul(0.3);
+    sheath.material.colorNode = vec3(sheath.material.colorNode as unknown as ReturnType<typeof vec3>).mul(this.flare).mul(shot).mul(mix(float(0.3), float(0.5), smoothstep(1800, 4200, away()))).mul(outshone());
     const rope = braidMaterial(this.flare);
     rope.colorNode = vec3(rope.colorNode as unknown as ReturnType<typeof vec3>).mul(shot);
     const ropes = this.ropes = new THREE.Mesh(braid(PILLAR), rope);

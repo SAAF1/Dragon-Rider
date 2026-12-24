@@ -13,6 +13,9 @@ export function track(mood: Mood): Track {
   return { url: musicUrls[`/assets/raw/music/${mood}.ogg`]!, from, to, bar, first };
 }
 
+/** The files that are music. */
+export const MUSIC: ReadonlySet<string> = new Set(MOODS.map((mood) => track(mood).url));
+
 export const STAGES = ['hatchling', 'scout', 'grown'] as const;
 export type Stage = (typeof STAGES)[number];
 export const CALLS = ['chirp', 'question', 'joy', 'worry', 'anger', 'roar', 'hiss', 'beg', 'sulk', 'sigh'] as const;

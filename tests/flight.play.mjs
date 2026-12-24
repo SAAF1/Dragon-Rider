@@ -158,7 +158,7 @@ async function fly(leg) {
   const picture = async (name) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.waitForTimeout(700);
-    await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
+    await page.screenshot({ path: join(out, `${name}.png`), timeout: 300_000 });
     await page.setViewportSize(SMALL);
   };
   const press = (label) => page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), label);

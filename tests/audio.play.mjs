@@ -69,17 +69,26 @@ const LEGS = {
   },
 };
 /** Opens scenes one after another and listens for a few seconds. What each must bring: its music, the space it is in, and sounds. */
-async function scenes({ page, check, until }, wanted) {
+async function scenes({ page, check, hear }, wanted) {
   await page.mouse.click(5, 5);
   for (const [scene, [music, space, ...sounds]] of Object.entries(wanted)) {
     const before = await page.evaluate(() => window.__AUDIO__().heard);
     await page.evaluate((id) => window.__TELL__(id), scene);
-    // Two steps for each picture: without a graphics card the game would crawl
-    await page.evaluate(() => Object.assign(window.__PACE__, { steps: 3, turns: 1 }));
+    // Play on without drawing: the software renderer freezes the page for minutes otherwise, and hoards gigabytes. A few pictures come first, as everything is placed on them
+    await page.evaluate(async () => {
+      Object.assign(window.__PACE__, { steps: 0, turns: 1 });
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      window.__PACE__.turns = 1e9;
+    });
     const heard = (r, name) => name.split('|').some((n) => (r.heard[n] ?? 0) > (before[n] ?? 0));
-    const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && sounds.every((n) => heard(r, n));
-    const r = await until(good);
-    check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);
+    const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && r.held < 250 && sounds.every((n) => heard(r, n));
+    // At the speed of the clock, for so many seconds of the game
+    let r;
+    for (let i = 0; i < 300 && !good(r = await hear()); i++) {
+      await page.evaluate(() => void window.__ADVANCE__(2));
+      await page.waitForTimeout(90);
+    }
+    check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${r.held} MB, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);
   }
 }
 async function quiet({ page, check, hear }, state) {
@@ -122,6 +131,15 @@ async function run(leg) {
   try {
     await page.addInitScript(() => localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' })));
     await page.addInitScript(SETUP[leg]);
+    // The software renderer falls behind without a word and hoards what it still has to draw, gigabytes of it. Wait for it on every frame
+    await page.addInitScript(() => {
+      const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
+      window.requestAnimationFrame = (call) => later((t) => {
+        call(t);
+        const gl = window.__STORY__ && document.querySelector('canvas')?.getContext('webgl2');
+        gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      });
+    });
     if (leg === 'broken') await page.route('**/*.ogg', (r) => r.fulfill({ body: 'not a sound', contentType: 'audio/ogg' }));
     page.setDefaultTimeout(150_000);
     await page.goto(`${server.resolvedUrls.local[0]}?probe&renderer=webgl`);
@@ -129,14 +147,15 @@ async function run(leg) {
     await page.waitForTimeout(500);
     await LEGS[leg]({ page, check, until, hear, files });
   } catch (e) {
-    problems.push(`${leg}: ${e}`);
+    // Loading a scene can take 8 GB without a graphics card, with sound or without: look for "out of memory" in dmesg
+    problems.push(`${leg}: ${/crashed/.test(e) ? 'the page crashed, which here has meant that the machine ran out of memory. ' : ''}${e}`);
   }
   await context.close();
 }
 
-// Two at a time: more than that and the software renderer starves the rest
+// One at a time: a page with the whole world in it takes 3 to 6 GB without a graphics card, and this machine has room for one
 const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
-await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
+await Promise.all([0].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nsound test failed:\n${problems.join('\n')}` : '\nsound test passed');

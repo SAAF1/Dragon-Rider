@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { atan, clamp, dot, float, Fn, length, max, sqrt, vec3 } from 'three/tsl';
+import { atan, clamp, dot, float, Fn, length, max, normalize, smoothstep, sqrt, vec3 } from 'three/tsl';
 import { shared } from './shared';
 
 type Vec3 = THREE.Node<'vec3'>;
@@ -39,14 +39,6 @@ export class Fire {
     return vec3(this.glow as unknown as Vec3).mul(strength.mul(long)).mul(facing) as Vec3;
   }
 
-  /** Where a line of sight passes it closest: how far along the line, and how far beside the fire. */
-  passes(eye: Vec3, way: Vec3): { along: Float; aside: Float } {
-    let at = max(dot(this.nearest(eye).sub(eye), way), 0) as Float;
-    for (let i = 0; i < 3; i++) at = max(dot(this.nearest(eye.add(way.mul(at)) as Vec3).sub(eye), way), 0) as Float;
-    const p = eye.add(way.mul(at)).toVar() as unknown as Vec3;
-    return { along: at, aside: length(this.nearest(p).sub(p)) as Float };
-  }
-
   /** Light that thin mist between the eye and a point catches from it: the glow round a fire. */
   halo(eye: Vec3, way: Vec3, far: Float): Vec3 {
     // Where the line of sight passes nearest: twice from one line to the other is close enough
@@ -58,7 +50,9 @@ export class Fire {
     const caught = atan(far.sub(along).div(aside)).add(atan(along.div(aside))).div(aside);
     // A torch lights a small ball of mist, a burning ship half the bay
     const reach = clamp(this.size.div(7), 0.12, 1).mul(this.haze);
-    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside))).mul(reach)) as Vec3;
+    // Mist passes light on mostly the way it was going: bright towards the fire, faint with the fire at one's back
+    const toward = dot(way, normalize(middle.sub(eye).add(way.mul(0.01))));
+    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside))).mul(reach)).mul(smoothstep(-0.2, 0.96, toward).mul(0.85).add(0.15)) as Vec3;
   }
 }
 

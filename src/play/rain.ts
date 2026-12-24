@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, float, fract, instancedBufferAttribute, length, positionGeometry, smoothstep, uv, varying, vec3 } from 'three/tsl';
 import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
+import { aloft } from '../rendering/behind';
 
 const DROPS = 2600, BOX = 34;
 
@@ -23,7 +24,7 @@ export class Rain {
     for (let i = 0; i < DROPS * 4; i++) at[i] = Math.random();
     geometry.instanceCount = DROPS;
     const seed = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(at, 4), 'vec4');
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const material = aloft(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     // Every drop falls through a box that moves with the eye, and comes in again on the far side
     const place = fract(seed.xyz.add(this.fallen.div(BOX)).sub(cameraPosition.div(BOX))).sub(0.5).mul(BOX), long = seed.w.mul(0.9).add(0.7);
     const toEye = place.negate().normalize(), side = this.way.cross(toEye).normalize();

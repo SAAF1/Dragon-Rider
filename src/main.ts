@@ -4,7 +4,7 @@ import { audio } from './audio';
 import { fallCourses } from './world/terrainWater';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
-import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
+import { FINE_REACH, loadSettings, PACE, SMALL_THINGS, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
@@ -13,6 +13,7 @@ import { FINE } from './world/assets';
 import { FILM, THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { Flames } from './combat/flames';
 import { RisingAir, Shaft } from './effects/air';
 import { dustRing } from './effects/wash';
 import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
@@ -113,7 +114,7 @@ async function main(): Promise<void> {
     picture.setQuality(s.quality);
     setGrass(s.quality);
     setCloseRock(s.quality);
-    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
+    EFFECTS.scale(SMALL_THINGS[s.quality]);
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -222,7 +223,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses, Flames };
     return;
   }
 
@@ -534,6 +535,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    if (stage?.stormy) stage.storm!.frame(camera); // a filmed moment is heard from where it is filmed
     camera.updateMatrixWorld();
     audio.listen(camera);
     return window.__STORY__?.();
