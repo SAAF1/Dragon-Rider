@@ -16,7 +16,8 @@ const gpu = process.argv.includes('--webgpu');
 const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
 const beast = ['crimson_drake', 'cinder_blood', 'vael'].includes(name);
 const riding = name === 'ride' || beast;
-const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
+const chick = name === 'chick';
+const file = readFileSync(`${ROOT}assets/processed/${riding || chick ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
 const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`)?.extras.clips ?? '{}');
 const animal = name.startsWith('crag_');
@@ -40,7 +41,18 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     ...[0.12, 0.25, 0.38].map((t) => on('jump', 0.3 + t, ['kael_glider', 'open', t], [2.2, 1.8, -4.0], [0, 1.1, 0], 40)),
   ];
 } else
-if (riding) {
+if (chick) {
+  columns = 3;
+  [width, height] = [640, 520];
+  const face = [[0.42, 0.42, 1.25], [0, 0.32, 0.36]], whole = [[1.5, 0.75, 1.7], [0, 0.2, 0.02]];
+  const view = ([from, at], more, lens = 24) => ({ from, at, lens, watch: [0.3, 0.45, 1.6], ...more });
+  const SETS = {
+    look: [view(face, {}), view([[0, 0.36, 1.35], [0, 0.32, 0.36]], {}), view(face, { light: 'gold' }), view(whole, {}), view([[2.3, 0.4, 0.1], [0, 0.22, 0]], {}), view([[-1.3, 0.9, -1.8], [0, 0.2, 0]], {})],
+    feel: [view(face, { wants: { gape: 1 } }), view(face, { blink: 1 }), view(face, { wants: { tilt: 1 } }), view(whole, { wants: { flutter: 1 }, after: 2.03 }), view(whole, { wants: { crouch: 1 } }), view(whole, { wants: { curl: 1 }, watch: undefined, after: 4 })],
+    walk: [1.00, 1.08, 1.16, 1.24, 1.32, 1.40].map((after) => view([[2.2, 0.35, 0.05], [0, 0.2, 0]], { walk: true, after, watch: undefined })),
+  };
+  views = SETS[kind];
+} else if (riding) {
   columns = 3;
   [width, height] = [640, 480];
   const SEAT = [0, 0.55, 0.36];
@@ -57,10 +69,25 @@ if (riding) {
       { from: [7, 1.2, 2], lens: 34, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } },
       { from: [5, 1.6, 5], lens: 34, motion: { effort: 1, beat: 0.02, speed: 24 } },
     ],
+    wings: [
+      { from: [3.4, 3.2, 1.6], at: [2.6, 0.3, -0.6], lens: 46, motion: { speed: 24 } }, { from: [3.2, -3.4, 1], at: [2.6, 0.2, -0.4], lens: 46, motion: { speed: 24 } }, { from: [3.2, -3.4, 1], at: [2.6, 0.2, -0.4], lens: 46, light: 'behind', motion: { speed: 24 } },
+      { from: [4, 3, 1], at: [1.4, 0.3, -1.4], lens: 46, motion: { speed: 48, tuck: 1 } }, { from: [4.4, 2.6, 1], at: [1.8, 0.3, -1.2], lens: 46, motion: { speed: 40, tuck: 0.55 } }, { from: [2.6, 1.4, 2.6], at: [1.7, 0.4, 0.2], lens: 40, motion: { speed: 24 } },
+    ],
+    legs: [
+      ...[{ speed: 14, load: 1 }, { speed: 45, load: 1 }, { speed: 9, flare: 1, load: 1.5 }].map((motion) => ({ from: [4.4, -0.5, 0.8], at: [0, -0.2, -0.2], lens: 46, motion })),
+      ...[{ speed: 14, load: 1 }, { speed: 45, load: 1 }, { speed: 9, flare: 1, load: 1.5 }].map((motion) => ({ from: [2.6, -2.2, 5], at: [0, -0.2, 0], lens: 42, motion })),
+      { from: [-3, -3.4, -4], at: [0, -0.1, -0.4], lens: 46, motion: { speed: 45 } }, { from: [0, -6, 0.1], at: [0, 0, -0.3], lens: 40, motion: { speed: 45 } }, { from: [4.4, -0.5, 0.8], at: [0, -0.2, -0.2], lens: 46, motion: { speed: 50, tuck: 1 } },
+    ],
     dragon: [
       { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42 }, { from: [9, 0.6, 0], at: [0, 0, -0.5], lens: 48, motion: { effort: 1, beat: 0.25 } }, { from: [1.6, 0.9, 5.4], at: [0, 0.6, 2.2], lens: 30 },
       { from: [-4, 4, -9], at: [0, 0, 0], lens: 48 }, { from: [2, -6, 6], at: [0, 0, 0], lens: 52, light: 'behind' }, { from: [0.5, 12, -0.5], at: [0, 0, -0.6], lens: 50 },
       { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } }, { from: [7, 1.2, 4], at: [0, 0, 0], lens: 50, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } }, { from: [5, 1.5, 9], at: [0, 0.2, 0], lens: 42, light: 'storm' },
+    ],
+    speed: [
+      ...[14, 26, 42].map((speed) => ({ from: [2.7, 1.0, 1.6], at: [0, 0.75, 0.5], lens: 34, motion: { speed } })),
+      { from: [1.0, 1.5, -1.6], at: [0, 1.0, 0.5], lens: 34, motion: { speed: 26 } }, { from: [0.6, 1.2, 3.2], at: [0, 0.9, 0.5], lens: 26, motion: { speed: 26 } },
+      { from: [0.3, 1.6, -3.4], at: [0, 0.8, 0.5], lens: 34, motion: { speed: 26, wishRoll: 1 }, after: 0.35 },
+{ from: [1.3, 1.15, 0.1], at: [0, 0.98, 0.45], lens: 34, motion: { speed: 24 } }, { from: [1.2, 1.3, -0.4], at: [0, 1.0, 0.45], lens: 34, motion: { speed: 24 }, after: 3.15 }, { from: [-0.9, 1.5, -0.7], at: [0, 1.0, 0.4], lens: 34, motion: { speed: 24 } },
     ],
     light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
   };
@@ -108,7 +135,8 @@ page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && co
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
 await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
-if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
+if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);
+else if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;

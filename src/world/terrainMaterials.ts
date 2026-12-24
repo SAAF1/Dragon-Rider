@@ -124,10 +124,12 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   // Wet at the waterline and wherever a waterfall passes.
   const sprayed = vertexColor().g.mul(smoothstep(0.2, 0.6, stain.add(0.12)));
   // Rain still runs down some of the dark stains
+  // Hollows that never dry: moss closes over the ground and climbs the walls, and grass hardly gets a hold
+  const hollow = vertexColor().b.toVar();
   const seeping = smoothstep(0.56, 0.76, stain).mul(float(1).sub(weight.y)).mul(0.34);
   // Waves climb it, white at first, and run back in threads
   const wave = washOver(positionWorld as Vec3, normalWorldGeometry as unknown as Vec3, grain.fine);
-  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(washed(SWELL, drift), wave.wet)), max(sprayed.mul(1.15), seeping));
+  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(washed(SWELL, drift), wave.wet)), max(sprayed.mul(1.15), max(seeping, hollow.mul(smoothstep(0.38, 0.62, stain)).mul(0.62))));
 
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
@@ -138,9 +140,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
-  const mossShare = max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9));
-  const soilShare = breaks(smoothstep(0.35, 0.8, hold), soil.a);
-  const turfShare = breaks(swardShare(hold), sward.a);
+  const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)))).toVar();
+  const mossShare = max(max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9)), breaks(climbing, mossy.a.mul(1.1)));
+  const soilShare = breaks(smoothstep(0.35, 0.8, hold).mul(hollow.mul(0.62).oneMinus()), soil.a);
+  const turfShare = breaks(swardShare(hold).mul(hollow.mul(0.85).oneMinus()), sward.a);
   // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
   const canopy = smoothstep(5, 70, range);
   // Tussocks and hollows, seen from the air: the same scan, five times as large.
@@ -148,7 +151,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const lawn = texture(grain.turf, positionWorld.xz.div(61)).g.mul(4.6).add(0.45).mul(mix(float(1), tussock.a.mul(1.1).add(0.45), canopy.mul(0.8).add(0.2)));
   const hue = turfHue(positionWorld, grain, inFragment);
   const turf = hue.mul(pow(sward.rgb.mul(2), vec3(1.5))).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
-  const cushion = MOSS.mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
+  const cushion = MOSS.mul(mix(vec3(1), vec3(1.3, 1.5, 0.95), hollow)).mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
   let ground = mix(stone, cushion, mossShare.mul(0.92));
   ground = mix(ground, SOIL.mul(soil.rgb.mul(2)), soilShare);
   ground = mix(ground, turf, turfShare);

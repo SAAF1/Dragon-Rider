@@ -19,6 +19,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `motion.py`, `kael_clips.py` | Poses from hand, foot and gaze targets; Kael's clips |
 | `people.py`, `people_clips.py` | Everybody else, on Kael's skeleton. `photo.fitted()` finds the camera of a new picture by itself |
 | `animal_clips.py` | Clips of the lynx and ram, on top of `../creatures/gaits.py` |
+| `hatchling.py` | Vael just hatched: own stance, cut mouth, real eyes and lids |
 | `props.py` | Storm egg, folding glider, carved prow |
 | `rivals.py` | Crimson drake and Cinder-Blood on Vael's skeleton, by way of `../import_sculpt.py` |
 | `gear.py` | Saddle, tail fin and winch with lantern, fitted to Vael's body. Run it again when `vael.glb` changes shape |
@@ -33,7 +34,7 @@ In the game, `src/characters/figure.ts` loads and plays them, and `src/character
 
 | What | From | Licence |
 |---|---|---|
-| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
+| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 

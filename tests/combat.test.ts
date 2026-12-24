@@ -146,4 +146,35 @@ describe('the rules', () => {
     expect(rival.vigour).toBe(1);
     expect(RULES.bolt.reach).toBeGreaterThan(0);
   });
+
+  it('lets a rival that waits for its turn set the village on fire, unless it is hit in time', () => {
+    const village = { x: 0, y: 300, z: 400 };
+    const raid = (strike: boolean) => {
+      const vael = fighter(startFlight({ x: 0, y: 340, z: 0 }, 0, 26)), fight = new Fight(vael, open), mind = new Mind(rng(5)), rival = fighter(startFlight({ x: 60, y: 360, z: 200 }, 0, 28), mind);
+      fight.add(rival);
+      let burnt = false, hit = false;
+      for (let t = 0; t < 30 && !mind.razed; t += 1 / 60) {
+        const pilot = mind.think(rival.state, { quarry: { position: vael.state.position, velocity: vael.state.air }, turn: false, open: () => 1, home: village, prey: village }, 1 / 60);
+        for (let k = 0; k < 2; k++) stepFlight(rival.state, pilot, CALM, rival.state.position.y);
+        Object.assign(rival.mouth, rival.state.position);
+        if (strike && !hit && mind.plan === 'raze') {
+          hit = true;
+          fight.bolts.push({ at: { ...rival.state.position }, going: { x: 0, y: 0, z: 1 }, by: vael, age: 0 });
+        }
+        fight.update(false, 1 / 60);
+        burnt ||= rival.blowing;
+        if (hit) return { burnt, plan: mind.plan, razed: mind.razed };
+      }
+      return { burnt, plan: mind.plan, razed: mind.razed };
+    };
+    expect(raid(false)).toMatchObject({ burnt: true, razed: 1 });
+    expect(raid(true)).toEqual({ burnt: false, plan: 'reel', razed: 0 });
+  });
+  it('takes longer to beat a tough rival', () => {
+    const vael = fighter(startFlight({ x: 0, y: 340, z: 0 }, 0, 26)), fight = new Fight(vael, open), rival = Object.assign(fighter(startFlight({ x: 0, y: 340, z: 60 }, 0, 26), new Mind(rng(2))), { tough: 2 });
+    fight.add(rival);
+    fight.bolts.push({ at: { ...rival.state.position }, going: { x: 0, y: 0, z: 1 }, by: vael, age: 0 });
+    fight.update(false, 1 / 60);
+    expect(rival.vigour).toBeCloseTo(1 - RULES.bolt.hurts / 2);
+  });
 });
