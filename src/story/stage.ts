@@ -4,7 +4,7 @@ import { audio, type Egg as Hum, type Lasting, type Mood as Tune } from '../audi
 import type { CopyKey } from '../core/copy';
 import { Dragon } from '../dragon/dragon';
 import { steadyMotion } from '../dragon/flight';
-import type { Collider } from '../physics/collider';
+import type { Collider, Contact } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
@@ -84,6 +84,7 @@ const REACH = 17;
 
 const v = new THREE.Vector3(), way = new THREE.Vector3();
 const shade = new THREE.Color();
+const under: Contact = { distance: 0, x: 0, y: 0, z: 0 };
 
 /** The cast, the sets and everything that scenes can ask of them. Built once, the first time the story starts. */
 export class Stage {
@@ -556,7 +557,11 @@ export class Stage {
   ground(at: THREE.Vector3): THREE.Vector3 {
     const from = { x: at.x, y: at.y + 1, z: at.z }, to = { x: at.x, y: at.y - 3, z: at.z };
     const share = this.solids.sweep(from, to, 0.05);
-    return at.clone().setY(share < 1 ? from.y - 4 * share - 0.05 : at.y);
+    if (share >= 1) return at.clone();
+    // The sweep ends up to two centimetres early
+    from.y -= 4 * share;
+    const early = this.solids.nearest(from, 0.1, under) && under.y > 0.3 ? (under.distance - 0.05) / under.y : 0;
+    return at.clone().setY(from.y - 0.05 - early);
   }
 
   say(lines: readonly CopyKey[] = NO_LINES): void {
@@ -718,6 +723,7 @@ export class Stage {
     this.burning?.move(this.torch.getWorldPosition(v));
     this.purr?.move(this.chick.at);
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
+    if (this.chick.shown) this.chick.floor = this.ground(this.chick.at).y;
     this.chick.update(dt, time);
     if (this.mounted) {
       const { vael, rider } = this.parts, { x, y, z } = vael.object.position;

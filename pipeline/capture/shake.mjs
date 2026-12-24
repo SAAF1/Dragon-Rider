@@ -15,7 +15,7 @@ import { preview } from 'vite';
 import { towards } from '../../tests/story.play.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const { values: args } = parseArgs({ options: Object.fromEntries(Object.entries({ scene: 'a1_hatch', jump: '', fps: '60', seconds: '8', keys: '', pictures: '0', at: '2', on: '0', dist: 'dist', out: 'renders/shake', width: '640', look: 'pictures', quality: 'performance' }).map(([k, d]) => [k, { type: 'string', default: d }])) });
+const { values: args } = parseArgs({ options: Object.fromEntries(Object.entries({ scene: 'a1_hatch', jump: '', fps: '60', seconds: '8', keys: '', pictures: '0', at: '2', on: '0', dist: 'dist', out: 'renders/shake', width: '640', look: 'pictures', feet: '', quality: 'performance' }).map(([k, d]) => [k, { type: 'string', default: d }])) });
 const out = join(ROOT, args.out), fps = Number(args.fps), copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -66,6 +66,7 @@ for (let i = 0; i < total && !(pictures && taken >= pictures); i++) {
   if (i % 6 === 0) await hold(args.keys ? args.keys.split(',') : s.goal && !s.still && s.mode === 'walk' && Math.hypot(s.goal.x - s.at.x, s.goal.z - s.at.z) > 2 ? towards(s, s.goal, false) : []);
   before = s;
   track.push({ drawn: shown, triangles: s.triangles, drawCalls: s.drawCalls, step: s.step, still: s.still, scene: s.scene, Kael: s.at, camera: s.camera, Vael: s.chick && { x: s.chick.x, y: s.chick.y, z: s.chick.z } });
+  if (args.feet && i % (fps * 2) === 0 && s.chick) console.log(`step ${s.step}: Vael ${((s.chick.y - s.chick.floor) * 100).toFixed(1)} cm above the ground, lowest toe ${((Math.min(...s.chick.paws) - s.chick.floor) * 100).toFixed(1)} cm, Kael ${((s.at.y - s.chick.floor) * 100).toFixed(1)} cm`);
 }
 await browser.close();
 await server.close();
