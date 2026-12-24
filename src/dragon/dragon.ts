@@ -5,6 +5,7 @@ import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
 import { hideMaterial, membraneMaterial, type WingAir, type WingRest } from './hide';
+import { eyeMaterial } from './eye';
 import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
@@ -38,6 +39,8 @@ const turn = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
 
+const LIDS = [['eyelid_L', 1], ['eyelid_R', -1]] as const;
+const HINGE = new THREE.Vector3(0, 1, 0);
 const closed = (wrist?: Turns[string]) => (wrist ? Math.min(Math.abs(wrist[1]) / 92, 1) : 0);
 
 /** Files store positions packed into -1..1. The skeleton holds what unpacks them. */
@@ -129,7 +132,7 @@ export class Dragon implements WorldPart {
       if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.name.endsWith('_membrane')) node.userData.rest = restOf(node, rig);
-      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : undefined;
+      const make = source.name.endsWith('_membrane') ? () => membraneMaterial(source, this.storm, this.air, tint) : source.name.endsWith('_skin') ? () => hideMaterial(source, tint) : source.name.endsWith('_hatchling_eye') ? () => eyeMaterial(source) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
@@ -183,6 +186,14 @@ export class Dragon implements WorldPart {
     }
     // A closed wing has its wrist turned by about 90 degrees
     [this.air.foldLeft, this.air.foldRight] = [closed(turns.wing_wrist_L), closed(turns.wing_wrist_R)];
+  }
+
+  /** Close the eyes: 0 is open, 1 shut. Each lid turns about its own bone, which lies along the hinge. */
+  blink(shut: number): void {
+    for (const [name, sign] of LIDS) {
+      const lid = this.bones.get(name);
+      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(HINGE, sign * shut * THREE.MathUtils.degToRad(94)));
+    }
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */
