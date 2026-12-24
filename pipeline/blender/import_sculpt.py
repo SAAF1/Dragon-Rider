@@ -122,7 +122,8 @@ def drop_lining(obj):
     mesh.color_attributes.remove(light)
     _, f = build.arrays(obj)
     first, index = welded(*build.arrays(obj))
-    inside = tidy(lit.reshape(-1, 3, 4)[..., 0].mean(1) < 0.012, index[f])
+    lit = lit.reshape(-1, 3, 4)[..., 0].mean(1)
+    inside = tidy(lit < 0.012, index[f]) & (lit < 0.03)
     work = bmesh.new()
     work.from_mesh(mesh)
     work.faces.ensure_lookup_table()
@@ -344,13 +345,58 @@ def vertex_colours(obj):
     return out
 
 
-def patch(baked, uv, f, v, points, colours):
-    """Where the two surfaces are too far apart for the bake, take the colour of the nearest bit of sculpt and leave the surface smooth."""
+def find_eye(v, n, colours, near, radius):
+    """Middle, facing and radius of a sculpted eye, which shows as a white or amber spot close to where the template has its own."""
+    light, dull = colours.max(1), colours.max(1) - colours.min(1) < 0.12
+    amber = (colours[:, 0] > 0.45) & (colours[:, 0] - colours[:, 2] > 0.25)
+    spot = np.flatnonzero((np.linalg.norm(v - near, axis=1) < 6 * radius) & (v[:, 0] > 0.3 * near[0]) & (dull & (light > 0.55) | amber))
+    if len(spot) < 8:
+        log("no eye found on the sculpt, using the template's")
+        middle = v[np.linalg.norm(v - near, axis=1).argmin()]
+        spot = np.flatnonzero(np.linalg.norm(v - middle, axis=1) < radius)
+    for reach in (4, 2.5, 1.8):
+        middle = np.median(v[spot], axis=0)
+        spot = spot[np.linalg.norm(v[spot] - middle, axis=1) < reach * radius]
+    out = n[spot].mean(0)
+    size = np.percentile(np.linalg.norm(v[spot] - middle, axis=1), 92)
+    log(f"eye at {middle.round(3)}, radius {size:.3f} m, facing {(out / np.linalg.norm(out)).round(2)}, {np.linalg.norm(middle - near):.2f} m from the template's")
+    return middle, out / np.linalg.norm(out), size
+
+
+def eye_parts(dragon, middle, facing, size):
+    """An eyeball that sits in the sculpted socket, and its two lids. Each is vertices, triangles, normals and picture coordinates."""
+    was, r = dragon.eyeball
+    axes = dragon.eye_axes()
+    gaze = axes[0] + facing
+    gaze /= np.linalg.norm(gaze)
+    corner = np.cross([0, 0, 1.0], gaze)
+    corner /= np.linalg.norm(corner)
+    turned = np.array([gaze, corner, np.cross(gaze, corner)])
+    ball = size * 1.25
+    centre = middle - facing * ball * 0.45
+    place = lambda p: centre + (p - was) @ axes.T @ turned * ball / r
+    v, f, way = dragon.shell(1.0, (-np.pi, np.pi), (0.02, np.pi - 0.02), 21, 13)
+    yield "eye", place(v), f, way @ axes.T @ turned, 0.5 + 0.5 * (way @ axes.T)[:, 1:]
+    for v, f, name in dragon.eyelids():
+        n = (v - was) @ axes.T @ turned
+        yield name, place(v), f, n / np.linalg.norm(n, axis=1, keepdims=True), (v - was) @ axes.T[:, 1:] / r
+
+
+def patch(baked, uv, f, v, points, colours, eye):
+    """Where the two surfaces are too far apart for the bake, take the colour of the nearest bit of sculpt and leave the surface smooth.
+
+    The painted eye goes the same way, since a real eyeball takes its place.
+    """
     covering, corner = skin.rasterise(uv, len(baked["seen"]))
     lost = (covering >= 0) & ~baked["seen"]
     log(f"{lost.sum() / (covering >= 0).sum():.1%} of the skin was missed by the bake")
+    middle, _, size = eye
+    share = np.c_[1 - corner[covering >= 0].sum(1), corner[covering >= 0]]
+    lost[covering >= 0] |= np.linalg.norm((v[f[covering[covering >= 0]]] * share[..., None]).sum(1) - middle, axis=1) < 1.5 * size
+    around = np.linalg.norm(points - middle, axis=1) > 1.6 * size
+    points, colours = points[around], colours[around]
     if lost.any():
-        known = (covering >= 0) & baked["seen"]
+        known = (covering >= 0) & ~lost
         share = np.c_[1 - corner[lost].sum(1), corner[lost]]
         where = (v[f[covering[lost]]] * share[..., None]).sum(1)
         far, near = cKDTree(points).query(where, k=6)
@@ -410,7 +456,7 @@ def main(name, path):
     folder.mkdir(parents=True, exist_ok=True)
     notes = path.with_suffix(".marks.json")  # joints placed by eye, in the sculpt file's own coordinates, z up
     common.fresh()
-    *_, rig, data = build.model({"vael": VAEL}[name], textured=False)
+    dragon, *_, rig, data = build.model({"vael": VAEL}[name], textured=False)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     log("template ready")
@@ -455,6 +501,10 @@ def main(name, path):
     sculpt.data.update()
     log(f"in the rest pose it measures {np.ptp(rest, axis=0).round(2)} m")
 
+    head = rig.column["head"]
+    near = joints[head] + (dragon.eyeball[0] - rig.bones["head"][0]) * sizes[head]
+    eye = find_eye(rest, rn, colours, near, dragon.eyeball[1] * sizes[head])
+
     # One light side, with every property taken from the nearest point of the full sculpt
     half = one_side(rest, wf)
     hv, hf = reduced(half, TARGET)
@@ -484,7 +534,7 @@ def main(name, path):
         low.data.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.ravel())
         low.data.polygons.foreach_set("use_smooth", np.ones(len(pf), bool))
         low.data.normals_split_custom_set_from_vertices(hn[used].tolist())
-        baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours)
+        baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours, eye)
         bpy.data.objects.remove(low)
         maps.append(paint(baked, uv, pf, deep[used], slot, folder))
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
@@ -497,6 +547,24 @@ def main(name, path):
             move[mid, 0] = 0
             out[stage].append(np.r_[move, move[~mid] * flip])
         start += len(mv)
+    # Eyes and lids, which grow with the skin around them
+    close = np.flatnonzero(np.linalg.norm(hv - eye[0], axis=1) < 3 * eye[2])
+    grid = np.c_[hv[close] - eye[0], np.ones(len(close))]
+    grow = np.linalg.lstsq(grid, hg[close, :3 * len(STAGES)], rcond=None)[0]
+    above = parts[0][0][np.linalg.norm(hv[parts[0][0]] - eye[0] - [0, 0, 2.2 * eye[2]], axis=1).argmin()]
+    skin_uv = out["uv"][0][(hv[parts[0][0]][parts[0][1]] == hv[above]).all(2).any(1).argmax()].mean(0)
+    for part, pv, pf, pn, at in eye_parts(dragon, *eye):
+        slot, bone = (2, "head") if part == "eye" else (0, "eyelid_L" if part == "lid_upper" else "head")
+        uv = at if slot else skin_uv + at * 0.002
+        mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv[pf], pn)
+        pw = rig.only(pv, bone)
+        move = np.c_[pv - eye[0], np.ones(len(pv))] @ grow
+        for k, x in (("v", mv), ("f", mf + start), ("uv", mu), ("n", mn), ("w", np.r_[pw, pw[~mid][:, rig.mirror]]), ("slot", np.full(len(mf), slot)), ("slot_v", np.full(len(mv), slot)),
+                     *((s, np.r_[move[:, 3 * i:3 * i + 3], move[~mid, 3 * i:3 * i + 3] * flip]) for i, s in enumerate(STAGES))):
+            out[k].append(x)
+        start += len(mv)
+        if part == "eye":
+            joints[col["eyelid_L"]] = (pv.min(0) + pv.max(0)) / 2
     out = {k: np.concatenate(x) for k, x in out.items()}
 
     # The skeleton with the sculpt's own proportions, taken from the left and mirrored
@@ -509,7 +577,8 @@ def main(name, path):
     bones["root"] = rig.bones["root"]
     sockets = {s: (b, bones[b][0] + (np.array(at) - rig.bones[b][0]) * sizes[col[b]]) for s, (b, at) in rig.sockets().items()}
     skeleton = SimpleNamespace(bones=bones, names=rig.names, sockets=lambda: sockets)
-    build.finish(name, skeleton, out, [build.material(f"{name}_skin", maps[0]), build.material(f"{name}_membrane", maps[1], True)])
+    build.finish(name, skeleton, out, [build.material(f"{name}_skin", maps[0]), build.material(f"{name}_membrane", maps[1], True),
+                                       build.material(f"{name}_eye", [build.save(folder, "eye", skin.paint_eye())])])
 
 
 if __name__ == "__main__":
