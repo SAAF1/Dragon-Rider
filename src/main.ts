@@ -273,11 +273,10 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
           // The crown belongs to wild dragons. Some time after they have been driven off, others come
           quiet -= dt;
           if (!skirmish.left && quiet <= 0) {
-            const [x, z] = ZONES.crown.centre, { position: p } = session.state;
-            if (Math.hypot(p.x - x, p.z - z) > 700) {
-              skirmish.raise({ x, y: 2150, z }, 3);
-              quiet = 150;
-            }
+            // Never out of thin air next to the player: on the far side of the crown if need be
+            const [x, z] = ZONES.crown.centre, { position: p } = session.state, dx = x - p.x, dz = z - p.z, far = Math.max(Math.hypot(dx, dz), 1), further = Math.max(620 - far, 0);
+            skirmish.raise({ x: x + (dx / far) * further, y: 2150, z: z + (dz / far) * further }, 3);
+            quiet = 150;
           }
           skirmish.guide(wishes, dt);
         }
@@ -336,6 +335,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.state), paused: !!game?.pause, notice: { ...flight.notice }, log: { ...flight.log }, clock,
       camera: { ...camera.position, fov: camera.fov, clear: flight.clearance(camera.position), sea: camera.position.y - swellHeight(camera.position.x, camera.position.z, clock) },
+      fight: skirmish?.fight && { vigour: skirmish.fight.vael.vigour, breath: skirmish.fight.vael.breath, down: skirmish.fight.down, target: skirmish.fight.target?.state.position, rivals: skirmish.fight.rivals.map((r) => ({ plan: r.mind!.plan, vigour: r.vigour, ...r.state.position })) },
       clear: flight.clearance(flight.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
     };
     // For tests/story.play.mjs
