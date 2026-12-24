@@ -27,8 +27,8 @@ const EDGE = WORLD_SIZE * 0.72;
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
 function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: number; but: string }): Solid[] {
   const solids: Solid[] = [];
-  const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
-    solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements });
+  const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, moves = false) => {
+    solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements, moves });
   };
   world.traverse((node) => {
     if (node instanceof RockLods) {
@@ -39,7 +39,7 @@ function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: numb
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
     } else if (node instanceof THREE.Mesh && node.userData.solid) {
       node.updateWorldMatrix(true, false);
-      add(node.geometry, node.matrixWorld);
+      add(node.geometry, node.matrixWorld, !!node.userData.moves);
     }
   });
   return solids;
@@ -54,7 +54,7 @@ export const gatherSolids = (world: THREE.Object3D, more: readonly { geometry: T
 
 /** Every rock and building as plain triangles where they stand, nine numbers each. */
 export function solidTriangles(world: THREE.Object3D): Float32Array {
-  const solids = solidsOf(world), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
+  const solids = solidsOf(world).filter((s) => !s.moves), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
   let at = 0;
   for (const { position, index, matrix: m } of solids) {
     for (let i = 0; i < index.length; i++) {

@@ -119,7 +119,8 @@ export class Gulls extends THREE.Group {
   update(time: number, camera: THREE.Camera): void {
     const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.1);
     this.last = time;
-    this.visible = camera.position.distanceTo(this.over) < 420;
+    // Once a raid has scattered them, nobody looks for gulls far off
+    this.visible = camera.position.distanceTo(this.over) < (HEED.raid ? 130 : 420);
     if (!this.visible) return;
     let up = 0, down = 0;
     for (const b of this.birds) {
@@ -135,7 +136,7 @@ export class Gulls extends THREE.Group {
       }
     }
     this.air.count = up;
-    this.still.count = down;
+    this.still.count = camera.position.distanceTo(this.over) > 130 ? 0 : down; // a dot on a post
     for (const mesh of [this.air, this.still]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
