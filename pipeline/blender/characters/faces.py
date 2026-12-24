@@ -572,6 +572,17 @@ def repaint(material, skin, shapes, eyes, marks, slot, paint):
     canvas = Canvas(size, skin.v, skin.n, skin.f[near], skin.uv[near])
     p, colour, is_skin = canvas.p, pixels[canvas.mask][:, :3].copy(), np.clip(pixels[canvas.mask][:, 3] * 2 - 1, 0, 1)
 
+    # Spots with a wrong colour take the one around them
+    if marks.mend:
+        apart = np.min([np.hypot(p[:, 0] - x * MM, p[:, 2] - z * MM) - wide * MM for x, z, wide in marks.mend], axis=0)
+        apart[p[:, 1] > (marks.front + 75) * MM] = 1
+        spot, around = np.flatnonzero(apart < 0.6 * MM), np.flatnonzero((apart > 0.6 * MM) & (apart < 3 * MM))[::3]
+        d, i = cKDTree(p[around]).query(p[spot], k=80)
+        w = 1 / (d + 0.4 * MM) ** 2
+        t = smooth(0.6 * MM, 0, apart[spot])[:, None]
+        colour[spot] = colour[spot] * (1 - t) + (colour[around][i] * w[..., None]).sum(1) / w.sum(1)[:, None] * t
+        is_skin[spot] = is_skin[spot] * (1 - t[:, 0]) + np.median(is_skin[around]) * t[:, 0]
+
     # Smears: too grey for skin, next to skin that is not. Brows, eyes and the mouth are left alone
     warm = (colour[:, 0] - colour[:, 2]) / np.maximum(colour[:, 0], 0.05)
     left_out = np.zeros(len(p), bool)
@@ -592,8 +603,6 @@ def repaint(material, skin, shapes, eyes, marks, slot, paint):
     pool = np.flatnonzero(open_skin & (is_skin > 0.8) & (warm > usual * 0.78))[::23]
     open_skin &= canvas.n[:, 1] < 0.1
     core = open_skin & (warm < usual * 0.62) & (grey > 0.16) | beneath & ((warm < usual * 0.62) | (grey < 0.30) | (is_skin < 0.4))
-    for x, z, wide in marks.mend:
-        core |= np.hypot(p[:, 0] - x * MM, p[:, 2] - z * MM) < wide * MM
     if core.sum() > 100:
         far = np.full(len(p), 1.0)
         close = np.flatnonzero(~left_out & (p[:, 1] < (marks.front + 72) * MM) | beneath | core)

@@ -41,6 +41,11 @@ CAST.astrid = { ...RIDER, triangles: [62_000, 15_500, 1200], megabytes: 16, tall
 CAST.soren = { ...RIDER, triangles: [42_000, 14_000, 1200], tall: ['head', 1.55, 1.68] };
 CAST.halvard = { ...VILLAGER, triangles: [45_000, 15_500, 1200], megabytes: 10, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
 
+/** In the background only, under goggles, so their faces never move. */
+const CADET = { ...RIDER, triangles: [10_100, 4300, 1200], megabytes: 4, clips: [...RIDER.clips, 'cheer'] };
+CAST.cadet_a = { ...CADET, tall: ['head', 1.55, 1.68] };
+CAST.cadet_b = { ...CADET, tall: ['head', 1.47, 1.58] };
+
 /** Plays a clip of a file without a renderer. */
 class Puppet {
   private readonly tracks = new Map<string, Map<Node, { path: string; times: Float32Array; read: (i: number) => number[] }[]>>();
@@ -118,7 +123,7 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
     expect(loose).toBe(0);
   });
   it('has a face with every shape that moods and speech use, if it is a person', () => {
-    if (name.startsWith('crag')) return;
+    if (/^(crag|cadet)/.test(name)) return;
     for (const level of [0, 1]) {
       const mesh = node(`${name}_FACE${level}`).getMesh()!;
       const shapes = mesh.getExtras().targetNames as string[];
