@@ -214,14 +214,10 @@ export class Talk {
     return this.queue.length + (this.cue ? 1 : 0);
   }
 
-  /** How far the mouth is open, 0 to 1: about five syllables a second, closed for commas and dots. */
-  get mouth(): number {
+  /** How loud the voice is now, 0 to 1. The mouth's shapes come from the letters, in characters/face.ts. */
+  get loud(): number {
     const { line, t } = this;
-    if (!line || t > line.spoken) return 0;
-    const at = Math.floor((t / line.spoken) * line.text.length), here = line.text.slice(Math.max(0, at - 1), at + 2);
-    if (/[.,!?—;:]/.test(here)) return 0.04;
-    const open = /[aeiouy]/i.test(here) ? 1 : 0.45, loud = { whisper: 0.35, quiet: 0.5, plain: 0.7, call: 0.9, shout: 1 }[line.voice];
-    return open * loud * (0.55 + 0.45 * Math.abs(Math.sin(t * 15.3 + Math.sin(t * 4.1) * 1.3)));
+    return line && t <= line.spoken ? { whisper: 0.4, quiet: 0.6, plain: 0.8, call: 0.95, shout: 1 }[line.voice] : 0;
   }
 
   /** The player has read enough. */

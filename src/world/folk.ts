@@ -262,7 +262,7 @@ export class Folk extends THREE.Group {
 }
 
 /** The people's own material, with clothes of every colour. Faces and hands keep theirs. The far model has its colours in its corners. */
-function look(source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>): THREE.Material {
+export function look(source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>): THREE.Material {
   if (source.userData.metres === undefined) {
     const far = new THREE.MeshStandardNodeMaterial().copy(source as never) as THREE.MeshStandardNodeMaterial;
     far.color.setRGB(1, 1, 1);

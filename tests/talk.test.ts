@@ -81,7 +81,7 @@ describe('playing a talk', () => {
       const { line } = talk;
       if (line && log.at(-1)?.id !== line.id) log.push({ id: line.id, from: t, to: t });
       if (line) log.at(-1)!.to = t;
-      expect(talk.mouth).toBeLessThanOrEqual(1);
+      expect(talk.loud).toBeLessThanOrEqual(1);
       talk.update(0.05);
     }
     return { log, t };

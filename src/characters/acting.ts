@@ -42,7 +42,7 @@ export class Acting {
   strength = 1;
   /** What the eyes rest on, for a body whose head is turned by somebody else. */
   eyes?: THREE.Vector3 | undefined;
-  /** 0 to 1, from Talk.mouth. */
+  /** 0 to 1, from Talk.loud. */
   speaking = 0;
   line: Expression['line'];
   /** Where a pointing finger goes. */
@@ -121,7 +121,7 @@ export class Acting {
     const long = GESTURE_FOR[gesture], live = long ? smoothstep(t, 0, 0.25) * (1 - smoothstep(t, long - 0.35, long)) : gesture === 'none' ? 0 : 1;
 
     // Words move the head a little: down on what is stressed, and never twice the same
-    this.beat += ((this.speaking > 0.5 ? 1 : 0) - this.beat) * (1 - Math.exp(-9 * dt));
+    this.beat += ((this.speaking) - this.beat) * (1 - Math.exp(-9 * dt));
     const words = this.beat * (Math.sin(time * 4.7) * 1.5 + Math.sin(time * 2.9 + 1) * 1.4), breath = Math.sin(time * now.breath * Math.PI * 2);
     let nod = now.nod + words + breath * 0.4, turn = Math.sin(time * 0.61) * now.sway * 1.4 + this.beat * Math.sin(time * 1.9) * 2, tilt = now.tilt + Math.sin(time * 0.43 + 2) * now.sway * 1.1, lift = now.lift * 7, bow = now.bow + this.leaning.toward(this.lean, dt);
     if (gesture === 'nod') nod += live * 9 * Math.sin(Math.min(t / long, 1) * Math.PI * 4) ** 2;

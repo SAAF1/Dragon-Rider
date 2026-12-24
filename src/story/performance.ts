@@ -274,8 +274,8 @@ export class Performance {
         continue;
       }
       if (!acting) continue;
-      acting.speaking = party === speaker ? talk.mouth : 0;
-      acting.line = party === speaker ? { text: line!.text, seconds: line!.seconds, at: talk.t } : undefined;
+      acting.speaking = party === speaker ? talk.loud : 0;
+      acting.line = party === speaker ? { text: line!.text, seconds: line!.spoken, at: talk.t } : undefined;
       if (party instanceof ActorParty && party.led) continue;
       if (acting.gaze) acting.gaze.at = look;
       // Kael's head is turned by Person, which knows more poses
