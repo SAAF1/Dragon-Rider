@@ -43,7 +43,9 @@ async function main(): Promise<void> {
   const shotId = params.get('shot');
   let shot = shotId ? viewById(shotId) : undefined;
   const stray = params.get('stray');
-  if (shotId && !shot && !stray) throw new Error(`Unknown or unavailable shot: ${shotId}`);
+  // ?eye=x,y,z,x,y,z looks from one place at another
+  const eye = params.get('eye')?.split(',').map(Number);
+  if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
   renderer.shadowMap.enabled = true;
@@ -95,6 +97,12 @@ async function main(): Promise<void> {
     for (let t = shot.time - 30; t < shot.time; t++) weather.update(x, y, z, t);
     atmosphere.follow(weather.now, weather.heading);
     atmosphere.light.become(weather.now, true);
+  }
+  if (eye) {
+    shot = {
+      id: 'eye', zone: 'arches', look: 'arches_golden', time: 60, dragon: { ahead: -90, right: 0, up: 0, heading: 0, pitch: 0, bank: 0, beat: 0, effort: 0 },
+      camera: { position: [eye[0]!, eye[1]!, eye[2]!], target: [eye[3]!, eye[4]!, eye[5]!], fov: 60 },
+    };
   }
   if (shot) {
     if (!stray) show(shot);

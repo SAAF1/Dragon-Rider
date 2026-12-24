@@ -14,9 +14,11 @@ const NOISE_SIZE = 64;
 const REACH = 11000;
 /** No cloud reaches below or above these heights. */
 const LOWEST = 440, HIGHEST = 1900;
+/** The high deck, far above everything: height of its underside, and how tall it stands. */
+const DECK = 3000, DECK_TALL = 1150;
 /** How many steps each ray may take, and how many times fewer pixels than the screen has the clouds get along each side. */
-export const CLOUD_DETAIL: Record<Quality, { steps: number; shrink: number }> = {
-  performance: { steps: 52, shrink: 3 }, balanced: { steps: 72, shrink: 2 }, cinematic: { steps: 110, shrink: 2 },
+export const CLOUD_DETAIL: Record<Quality, { steps: number; high: number; shrink: number }> = {
+  performance: { steps: 52, high: 9, shrink: 3 }, balanced: { steps: 72, high: 14, shrink: 2 }, cinematic: { steps: 110, high: 24, shrink: 2 },
 };
 
 type Float = THREE.Node<'float'>;
@@ -32,9 +34,12 @@ async function loadNoise(): Promise<THREE.Data3DTexture> {
   return noise;
 }
 
+interface Bank { floor: Float; tall: Float; cover: Float }
+
 /** Where the clouds are. Shared by the clouds themselves and the shadows they throw. */
 export class CloudField {
   readonly cover = uniform(0.5);
+  readonly storm = uniform(0);
   private readonly wind = uniform(new THREE.Vector3());
 
   constructor(private readonly noise: THREE.Data3DTexture) {}
@@ -53,7 +58,7 @@ export class CloudField {
   }
 
   /** The bank of cloud over or under a place: height of its floor, how tall it stands, and how much of the sky it fills. */
-  private bank(at: THREE.Node<'vec2'>): { floor: Float; tall: Float; cover: Float } {
+  bank(at: THREE.Node<'vec2'>): Bank {
     const near = (zone: 'arches' | 'academy' | 'crown', inner: number, outer: number) =>
       smoothstep(outer, inner, length(at.sub(vec2(...ZONES[zone].centre))));
     const arches = near('arches', 1350, 2100), academy = near('academy', 1000, 1700), crown = near('crown', 1300, 2300);
@@ -74,9 +79,12 @@ export class CloudField {
     return smoothstep(0.45, 0.85, cover).mul(smoothstep(0.1, 0.9, p.y.sub(floor).div(tall))) as Float;
   }
 
-  /** How thick the cloud is at a point, from 0 to 1. fine adds the wisps at the edges, and away, in metres, finer ones still when it is near. */
-  thickness(p: Vec3, fine: boolean, away?: Float): Float {
-    const { floor, tall, cover } = this.bank(p.xz as THREE.Node<'vec2'>);
+  /**
+   * How thick the cloud is at a point, from 0 to 1. fine adds the billows and wisps at the edges, and away, in metres, finer ones still when it is near.
+   * bank saves work where it is already known for a place close by.
+   */
+  thickness(p: Vec3, fine: boolean, away?: Float, bank?: Bank): Float {
+    const { floor, tall, cover } = bank ?? this.bank(p.xz as THREE.Node<'vec2'>);
     const level = p.y.sub(floor).div(tall);
     const profile = smoothstep(0, 0.26, level).mul(smoothstep(1, 0.3, level));
     const drift = p.add(this.wind);
@@ -84,21 +92,54 @@ export class CloudField {
     const base = billow.mul(profile).sub(cover.oneMinus()).div(max(cover, 0.05));
     if (!fine) return clamp(base.mul(1.6), 0, 1);
     // Billows grow on billows
-    const puff = texture3D(this.noise, drift.add(this.wind.mul(0.3)).div(vec3(415, 350, 415)), int(0)).g;
-    const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(170), int(0)).g.mul(0.55).add(puff.mul(0.45));
-    let worn = mix(wisp, wisp.oneMinus(), clamp(level.mul(4), 0, 1));
+    const puff = texture3D(this.noise, drift.add(this.wind.mul(0.3)).div(vec3(560, 480, 560)), int(0)).g;
+    const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(210), int(0)).g;
+    let bulge = puff.mul(0.52).add(wisp.mul(0.48));
     if (away) {
-      const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(61, 53, 61)), int(0)).g;
-      worn = worn.add(curl.oneMinus().sub(0.42).mul(smoothstep(4200, 300, away)).mul(0.7));
+      const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(67, 58, 67)), int(0)).g;
+      bulge = bulge.add(curl.sub(0.48).mul(smoothstep(3600, 250, away)).mul(0.62));
     }
-    return clamp(base.sub(worn.mul(0.52).mul(base.oneMinus())).mul(3), 0, 1);
+    // Rounded heads on top, torn threads underneath
+    const worn = mix(bulge, bulge.oneMinus(), clamp(level.mul(4), 0, 1));
+    return clamp(base.sub(worn.mul(0.62).mul(base.oneMinus())).mul(3.6), 0, 1);
+  }
+
+  /** The same for the high deck, which has no holes for anyone to fly through. In a storm it winds itself round the crown. fine: with its small billows. */
+  high(p: Vec3, fine: boolean): Float {
+    const level = p.y.sub(DECK).div(DECK_TALL);
+    const off = p.xz.sub(vec2(...ZONES.crown.centre)), far = length(off).toVar();
+    const fierce = smoothstep(0.45, 0.9, this.storm).toVar();
+    // Air streams towards the beacon faster the closer it comes, and draws the cloud out into arms
+    const turn = exp(far.div(-1700)).mul(3.4).add(exp(far.div(-6000)).mul(1)).mul(fierce).toVar();
+    const wound = vec2(off.x.mul(turn.cos()).sub(off.y.mul(turn.sin())), off.x.mul(turn.sin()).add(off.y.mul(turn.cos())));
+    const drift = vec3(wound.x, p.y, wound.y).add(this.wind.mul(1.6));
+    const broad = this.sample(drift.div(vec3(9400, 5200, 9400)) as Vec3).r, billow = this.sample(drift.div(vec3(2900, 2400, 2900)).add(0.37) as Vec3).r;
+    let form = broad.mul(0.6).add(billow.mul(0.4)) as Float;
+    if (fine) {
+      // The small billows form where they are, and are not drawn out
+      const fresh = p.add(this.wind.mul(1.6));
+      const puff = this.sample(fresh.div(vec3(1150, 900, 1150)).add(0.11) as Vec3).g, wisp = this.sample(fresh.div(410) as Vec3).g;
+      form = form.sub(puff.oneMinus().mul(0.2)).sub(wisp.oneMinus().mul(0.13)).add(0.15) as Float;
+    }
+    // Flat below, heaped above
+    const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.25, level));
+    const edge = float(0.6).sub(this.cover.mul(0.26));
+    const eye = mix(float(1), smoothstep(110, 520, far), fierce);
+    return clamp(form.mul(profile.mul(0.45).add(0.55)).sub(edge).mul(4.2), 0, 1).mul(profile).mul(eye) as Float;
+  }
+
+  /** What the high deck leaves of the sun at a place: wide patches of light and shade that wander over the whole world, starkest in a storm. */
+  patches(p: Vec3): Float {
+    const up = p.add(SUN.direction.mul(float(DECK + 260).sub(p.y).div(max(SUN.direction.y, 0.08)))) as Vec3;
+    const covered = smoothstep(0.05, 0.6, this.high(vec3(up.x, DECK + 260, up.z), false));
+    return mix(mix(mix(float(1.12), float(1.4), this.storm), mix(float(0.42), float(0.1), this.storm), covered), float(1), smoothstep(DECK - 400, DECK, p.y)) as Float;
   }
 
   /** Share of sunlight that reaches a point through the clouds above it. */
   sunlight(p: Vec3): Float {
     const rise = max(SUN.direction.y, 0.12);
     const at = (height: number) => this.thickness(p.add(SUN.direction.mul(max(float(height).sub(p.y), 0).div(rise))), false);
-    return smoothstep(0.02, 0.5, at(560).add(at(700)).mul(0.7)).mul(smoothstep(760, 420, p.y)).mul(0.8).oneMinus();
+    return smoothstep(0.02, 0.5, at(560).add(at(700)).mul(0.7)).mul(smoothstep(760, 420, p.y)).mul(0.8).oneMinus().mul(this.patches(p));
   }
 }
 
@@ -112,7 +153,7 @@ export class Clouds {
   private readonly u = {
     unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), eye: uniform(new THREE.Vector3()),
     lastView: uniform(new THREE.Matrix4()), lastProjection: uniform(new THREE.Matrix4()), lastEye: uniform(new THREE.Vector3()),
-    frame: uniform(0), keep: uniform(0), steps: uniform(72, 'int'), pixel: uniform(new THREE.Vector2()),
+    frame: uniform(0), keep: uniform(0), steps: uniform(72, 'int'), high: uniform(14, 'int'), pixel: uniform(new THREE.Vector2()),
   };
   private readonly target = (): THREE.RenderTarget => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly fresh = this.target();
@@ -140,6 +181,7 @@ export class Clouds {
 
   setQuality(quality: Quality): void {
     this.u.steps.value = CLOUD_DETAIL[quality].steps;
+    this.u.high.value = CLOUD_DETAIL[quality].high;
     this.shrink = CLOUD_DETAIL[quality].shrink;
   }
 
@@ -188,10 +230,12 @@ export class Clouds {
       const a = float(LOWEST).sub(u.eye.y).div(climb), b = float(HIGHEST).sub(u.eye.y).div(climb);
       const start = max(min(a, b), 0).toVar(), end = min(max(a, b), limit).toVar();
 
+      const patch = float(1).toVar(), patchAt = float(-1e5).toVar();
       const clear = float(1).toVar(), sunlit = float(0).toVar(), skylit = float(0).toVar(), depthSum = float(0).toVar();
       const toSun = dot(way, SUN.direction);
       const lobe = (g: number) => float((1 - g * g) / 4).div(pow(float(1 + g * g).sub(toSun.mul(2 * g)), 1.5));
-      const phase = lobe(0.72).mul(0.55).add(lobe(-0.18).mul(0.65)).add(0.12);
+      // Light bounces again and again inside a cloud. Each time it is weaker, gets through more easily, and has forgotten more of where it came from
+      const once = lobe(0.74).mul(0.6).add(lobe(-0.22).mul(0.5)).add(0.05).toVar(), twice = lobe(0.4).mul(0.5).add(lobe(-0.12).mul(0.35)).toVar(), often = float(0.25);
 
       const dither = interleavedGradientNoise(screenCoordinate.xy.add(u.frame.mul(5.588238)));
       const t = start.add(dither.mul(start.mul(0.05).add(50))).toVar();
@@ -201,23 +245,33 @@ export class Clouds {
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).toVar(), long = short.mul(4.5);
         // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
-        const thick = this.field.thickness(p, true, t).mul(smoothstep(0, 90, length(seen).sub(t))).toVar();
+        const place = this.field.bank(p.xz as THREE.Node<'vec2'>);
+        const bank = { floor: place.floor.toVar(), tall: place.tall.toVar(), cover: place.cover.toVar() } as unknown as Bank;
+        const thick = this.field.thickness(p, true, t, bank).mul(smoothstep(0, 90, length(seen).sub(t))).toVar();
         If(thick.greaterThan(0.004), () => {
           If(empty.greaterThan(4), () => {
             t.subAssign(long.mul(0.8)); // walked into it in one long stride: go back and enter slowly
           }).Else(() => {
-            const shade = float(0).toVar();
-            for (const [far, span] of [[14, 28], [52, 50], [130, 105], [290, 220]] as const) {
-              shade.addAssign(this.field.thickness(p.add(SUN.direction.mul(far)), far < 20).mul(span));
+            // The nearest billows shade each other, so they are read in full; further off the outline is enough
+            const near = this.field.thickness(p.add(SUN.direction.mul(9)) as Vec3, true, t, bank).toVar();
+            const shade = near.mul(18).toVar();
+            for (const [far, span, fine] of [[32, 34, true], [85, 72, false], [190, 150, false]] as const) {
+              shade.addAssign(this.field.thickness(p.add(SUN.direction.mul(far)) as Vec3, fine, undefined, bank).mul(span));
             }
             shade.mulAssign(DENSITY);
-            // Light that bounces many times inside a cloud gets further than light that goes straight
-            const arrives = exp(shade.negate()).mul(0.72).add(exp(shade.mul(-0.22)).mul(0.28));
+            const arrives = exp(shade.negate()).mul(once).add(exp(shade.mul(-0.32)).mul(twice).mul(0.5)).add(exp(shade.mul(-0.09)).mul(often).mul(0.24));
             // Sky light comes from above: the hollows between billows get little of it
-            const hollow = exp(this.field.thickness(p.add(vec3(0, 85, 0)) as Vec3, false).mul(-1.7)).mul(1.15);
-            const powder = exp(thick.mul(-3.2)).oneMinus().mul(0.6).add(0.4);
+            const over = this.field.thickness(p.add(vec3(0, 60, 0)) as Vec3, false, undefined, bank).toVar();
+            const hollow = exp(over.mul(-1.5).sub(near.mul(0.55))).mul(1.3);
+            // Seen with the sun behind the eye, thin edges have not gathered much light yet and look darker than the heart
+            const powder = mix(exp(thick.mul(-3.6)).oneMinus().mul(0.65).add(0.35), float(1), smoothstep(-0.2, 0.9, toSun));
             const stopped = clear.mul(exp(thick.mul(-DENSITY).mul(short)).oneMinus()).toVar();
-            sunlit.addAssign(stopped.mul(arrives).mul(powder).mul(phase));
+            // The high clouds' shadows are wide, so one look every few hundred metres will do
+            If(t.sub(patchAt).greaterThan(260), () => {
+              patch.assign(this.field.patches(p as Vec3));
+              patchAt.assign(t);
+            });
+            sunlit.addAssign(stopped.mul(arrives).mul(powder).mul(patch));
             skylit.addAssign(stopped.mul(smoothstep(LOWEST, 1000, p.y).mul(0.35).add(0.5)).mul(exp(thick.mul(-0.8))).mul(hollow));
             depthSum.addAssign(stopped.mul(t));
             clear.subAssign(stopped);
@@ -229,8 +283,39 @@ export class Clouds {
           t.addAssign(empty.greaterThan(4).select(long, short));
         });
       });
+      // Then on to the high deck, where nothing solid is in the way
+      const rise = smoothstep(0.004, 0.05, way.y).toVar();
+      If(rise.greaterThan(0).and(clear.greaterThan(0.02)).and(length(seen).greaterThan(9000)), () => {
+        const from = float(DECK).sub(u.eye.y).div(max(way.y, 0.004)).toVar(), stride = float(DECK_TALL).div(max(way.y, 0.05)).min(9000).div(float(u.high)).toVar();
+        const dense = mix(float(0.0042), float(0.0075), this.field.storm).toVar(), gone = float(1).toVar(), at = from.add(stride.mul(dither)).toVar();
+        const sun = float(0).toVar(), sky = float(0).toVar(), mean = float(0).toVar();
+        Loop(u.high, () => {
+          If(gone.lessThan(0.02), () => { Break(); });
+          const p = u.eye.add(way.mul(at)).toVar(), thick = this.field.high(p as Vec3, true).toVar();
+          If(thick.greaterThan(0.004), () => {
+            // The sun stands low, so its light comes in from the side: each heap shades the next, and the flat undersides glow at the rim
+            const shade = float(0).toVar();
+            for (const [far, span] of [[140, 260], [480, 520], [1300, 1200]] as const) shade.addAssign(this.field.high(p.add(SUN.direction.mul(far)) as Vec3, far < 200).mul(span));
+            shade.mulAssign(dense);
+            const arrives = exp(shade.negate()).mul(once).add(exp(shade.mul(-0.32)).mul(twice).mul(0.5)).add(exp(shade.mul(-0.09)).mul(often).mul(0.2));
+            const level = p.y.sub(DECK).div(DECK_TALL);
+            const stopped = gone.mul(exp(thick.mul(dense).mul(stride).negate()).oneMinus()).toVar();
+            sun.addAssign(stopped.mul(arrives));
+            // From below the deck shows the little light that the sea and lower clouds send up, and what seeps through its thin places
+            sky.addAssign(stopped.mul(level.mul(0.5).add(exp(thick.mul(-1.9)).mul(0.62)).add(0.16)).mul(mix(float(1), float(0.55), this.field.storm)));
+            mean.addAssign(stopped.mul(at));
+            gone.subAssign(stopped);
+          });
+          at.addAssign(stride);
+        });
+        const share = clear.mul(rise);
+        sunlit.addAssign(sun.mul(share));
+        skylit.addAssign(sky.mul(share));
+        depthSum.addAssign(mean.mul(share));
+        clear.subAssign(gone.oneMinus().mul(share));
+      });
       const filled = clear.oneMinus();
-      return vec4(sunlit, skylit, filled.greaterThan(0.004).select(depthSum.div(max(filled, 0.004)), REACH), clear);
+      return vec4(sunlit, skylit, filled.greaterThan(0.004).select(min(depthSum.div(max(filled, 0.004)), 60000), REACH), clear);
     })();
   }
 
@@ -244,7 +329,8 @@ export class Clouds {
       const low = now.toVar(), high = now.toVar(), sum = now.toVar(), count = float(1).toVar();
       const reach = (place: THREE.Node<'vec2'>) => length(getViewPosition(place, depth.sample(place).r, u.unproject));
       const far = reach(here).toVar();
-      for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      // Any nine neighbours hold nine evenly spread starting points of their rays, so together they are smooth
+      for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
         const place = here.add(u.pixel.mul(vec2(x, y))).toVar();
         const next = fresh.sample(place).toVar();
         low.assign(min(low, next));
@@ -260,7 +346,7 @@ export class Clouds {
       const place = getScreenPosition(before.xyz, u.lastProjection).toVar();
       const inside = place.x.greaterThan(0).and(place.x.lessThan(1)).and(place.y.greaterThan(0)).and(place.y.lessThan(1)).and(before.z.lessThan(0));
       const old = clamp(this.pastPicture.sample(place), low, high);
-      return mix(mix(now, sum.div(count), 0.6), old, inside.select(u.keep, 0));
+      return mix(mix(now, sum.div(count), smoothstep(0.03, 0.4, now.w).mul(0.5).add(0.4)), old, inside.select(u.keep, 0));
     })();
   }
 }

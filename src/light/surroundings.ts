@@ -44,6 +44,8 @@ export class Surroundings {
   readonly down = uniform(new THREE.Vector3());
   /** What cloud looks like where the sky lights it, before the sun does. */
   readonly cloudShade = uniform(new THREE.Vector3());
+  /** The same deep in a real cloud, which sees more of the blue overhead: its hollows are cool where its sunlit heads are warm. */
+  readonly cloudHollow = uniform(new THREE.Vector3());
   readonly mist = uniform(0.0001);
   /** Brightness, in stops, of a mid-grey thing standing in this light, as a light meter held up to the sky gives it. */
   readonly meter = uniform(0);
@@ -65,6 +67,8 @@ export class Surroundings {
   private readonly heading = new THREE.Vector2(0, 1);
   /** Share of cloud below a place, 0..1. Set by whoever knows where the clouds are. */
   cloudBelow: (p: Vec3) => Float = () => float(0);
+  /** What the high clouds leave of the sun at a place. */
+  cloudAbove: (p: Vec3) => Float = () => float(1);
 
   private readonly open = new THREE.Data3DTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1);
   private readonly sunlit = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1);
@@ -226,9 +230,11 @@ export class Surroundings {
     this.deck.set(deck);
     this.down.value.fromArray(ground);
     this.cloudShade.value.fromArray(arriving(above, 0, 1, 0).map((v, k) => (CLOUD / Math.PI) * (Math.max(v, 0) * 0.8 + ground[k]! * 0.12)));
+    const shade = this.cloudShade.value.toArray() as Rgb, blue = 0.75 * (1 - 0.45 * mood.veil), bright = luma(shade) / Math.max(luma(skyDown), 1e-6), deep = 1 + 1.3 * mood.storm;
+    this.cloudHollow.value.fromArray(shade.map((v, k) => (v + (skyDown[k]! * bright - v) * blue) * deep));
     this.sunlight.value.setRGB(sun[0], sun[1], sun[2]);
-    // Things stand as well as lie, so a low sun counts for more than it gives the ground
-    const all = ground.map((v, k) => v + sun[k]! * 0.3) as Rgb;
+    // Things stand as well as lie, so a low sun counts for more than it gives the ground. Under a storm most of the world lies in the shade of the high clouds
+    const seen = 1 - 0.72 * mood.storm, all = ground.map((v, k) => v + sun[k]! * (0.3 * seen - sunUp * (1 - seen))) as Rgb;
     this.meter.value = Math.log2(Math.max((luma(all) * 0.18) / Math.PI, 1e-5));
     this.tone.value.fromArray(all).divideScalar(Math.max(luma(all), 1e-5));
   }
@@ -298,9 +304,9 @@ export class Surroundings {
     return p.sub(this.gridLow).div(this.gridSpan) as Vec3;
   }
 
-  /** Share of the sun that reaches a place past the rocks, softly. For things too far or too thin for the shadow maps. */
+  /** Share of the sun that reaches a place past the rocks and the high clouds, softly. For things too far or too thin for the shadow maps. */
   sunShare(p: Vec3): Float {
-    return mix(float(1), texture3D(this.sunlit, clamp(this.inGrid(p), 0, 1), float(0)).r, this.known) as Float;
+    return mix(float(1), texture3D(this.sunlit, clamp(this.inGrid(p), 0, 1), float(0)).r, this.known).mul(this.cloudAbove(p)) as Float;
   }
 
   /** RGB: where the open world lies, A: the open share. */
