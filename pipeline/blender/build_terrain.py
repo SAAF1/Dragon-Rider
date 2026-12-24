@@ -3,6 +3,7 @@
     .venv/bin/python pipeline/blender/build_terrain.py                       everything
     .venv/bin/python pipeline/blender/build_terrain.py --only stack_mesa     one formation (names in terrain/shapes.py)
     .venv/bin/python pipeline/blender/build_terrain.py --only textures plants
+    add --dress to redo only the plants and waterfalls of the last build
     add --review for turntable stills, or --stills to render them from the last build without sculpting again
 
 Writes assets/processed/: <name>.glb (three LODs), terrain_<name>.webp (normal and occlusion), terrain_<name>.json
@@ -29,15 +30,7 @@ def formation(name, review):
     lods = s.lods()
     image = Image.fromarray(sculpt.bake(s, lods[0], s.shape.texture))
     image.save(common.PROCESSED / f"terrain_{name}.webp", quality=84, alpha_quality=80, method=6, exact=True)
-    co, no, _ = sculpt.arrays(lods[0])
-    plants = scatter.plants(s, co, no, s.seed)
-    falls = []
-    for start, degrees, width, drop in s.shape.falls:
-        path, heading = scatter.waterfall(s, start, np.radians(degrees), width, drop)
-        falls.append({"width": width, "path": [[x, z, -y] for x, y, z in path]})
-    # Game axes: (x, y, z) here is (x, z, -y) there.
-    rows = [[int(c), *(round(float(v), 1) for v in (x, z, -y, tall)), round(turn), round(float(b), 2)] for c, x, y, z, tall, turn, b in plants]
-    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": falls}, separators=(",", ":")) + "\n")
+    dress(s, lods[0])
     for o in lods:
         mesh = o.data
         where = np.empty(len(mesh.vertices) * 3, np.float32)
@@ -47,10 +40,36 @@ def formation(name, review):
         colour.data.foreach_set("color", np.stack([glow, glow, glow, np.ones_like(glow)], 1).ravel())
         o.data.materials.clear()
     common.export(lods, name)
-    sculpt.log(f"{name}: LODs {[common.triangles(o) for o in lods]}, {len(rows)} plants, {len(falls)} waterfalls")
+    sculpt.log(f"{name}: LODs {[common.triangles(o) for o in lods]}")
     bpy.ops.wm.save_as_mainfile(filepath=str(common.ROOT / ".cache" / f"{name}.blend"), compress=True)
     if review:
         stills(name)
+
+
+def dress(s, rock):
+    """Work out the plants and waterfalls for a finished LOD0."""
+    import numpy as np
+
+    from terrain import scatter, sculpt
+    name = s.name
+    co, no, _ = sculpt.arrays(rock)
+    plants = scatter.plants(s, co, no, s.seed)
+    falls = []
+    for start, degrees, width, drop in s.shape.falls:
+        path = scatter.waterfall(s, start, np.radians(degrees), width, drop)
+        falls.append({"width": width, "path": [[x, z, -y] for x, y, z in path]})
+    # Game axes: (x, y, z) here is (x, z, -y) there.
+    rows = [[int(c), *(round(float(v), 1) for v in (x, z, -y, tall)), round(turn), round(float(b), 2)] for c, x, y, z, tall, turn, b in plants]
+    (common.PROCESSED / f"terrain_{name}.json").write_text(json.dumps({"plants": rows, "falls": falls}, separators=(",", ":")) + "\n")
+    sculpt.log(f"{name}: {len(rows)} plants, {len(falls)} waterfalls")
+
+
+def redress(name):
+    import bpy
+
+    from terrain import sculpt
+    bpy.ops.wm.open_mainfile(filepath=str(common.ROOT / ".cache" / f"{name}.blend"))
+    dress(sculpt.Sculpt(name, mesh=False), bpy.data.objects[f"{name}_LOD0"])
 
 
 def stills(name):
@@ -63,10 +82,11 @@ def main():
     parser.add_argument("--only", nargs="+", default=["textures", "plants", *SHAPES])
     parser.add_argument("--review", action="store_true")
     parser.add_argument("--stills", action="store_true")
+    parser.add_argument("--dress", action="store_true")
     parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
     if args.jobs > 1:
-        flags = [f for f in ("--review", "--stills") if getattr(args, f[2:])]
+        flags = [f for f in ("--review", "--stills", "--dress") if getattr(args, f[2:])]
         with ThreadPoolExecutor(args.jobs) as pool:
             runs = list(pool.map(lambda n: subprocess.run(["nice", sys.executable, __file__, "--only", n, *flags]).returncode, args.only))
         sys.exit(max(runs))
@@ -79,8 +99,11 @@ def main():
             from terrain import plants
             plants.photograph()
             plants.assemble()
-        elif args.stills:
-            stills(name)
+        elif args.stills or args.dress:
+            if args.dress:
+                redress(name)
+            if args.stills or args.review:
+                stills(name)
         else:
             formation(name, args.review)
 

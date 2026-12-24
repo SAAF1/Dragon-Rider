@@ -117,7 +117,7 @@ def water_material():
     across, down = uv.outputs[0], uv.outputs[1]
     streaks = n.add("ShaderNodeTexNoise", {0: n.add("ShaderNodeCombineXYZ", {0: n.maths("MULTIPLY", across, 16), 1: n.maths("MULTIPLY", down, 0.045)}).outputs[0], 2: 1.0, 3: 6.0, 4: 0.65}).outputs[0]
     edge = n.ramp(n.maths("SUBTRACT", 0.5, n.maths("ABSOLUTE", n.maths("SUBTRACT", across, 0.5))), 0.0, 0.3)
-    alpha = n.ramp(n.maths("ADD", streaks, n.maths("MULTIPLY", edge, 0.42)), 0.55, 0.86)
+    alpha = n.ramp(n.maths("ADD", streaks, n.maths("MULTIPLY", edge, 0.24)), 0.5, 0.92)
     fade = n.add("ShaderNodeAttribute", attribute_name="fade").outputs["Fac"]
     n.shader.inputs["Base Color"].default_value = (0.78, 0.86, 0.87, 1)
     n.shader.inputs["Roughness"].default_value = 0.45
@@ -200,8 +200,8 @@ def stills(name, size=(960, 720), samples=32):
     bpy.context.scene.cycles.transparent_max_bounces = 24
     bpy.context.scene.cycles.max_bounces = 4
     box = np.array([rock.matrix_world @ v.co for v in rock.data.vertices])
-    centre = (box.min(0) + box.max(0)) / 2
+    centre, size3 = (box.min(0) + box.max(0)) / 2, box.max(0) - box.min(0)
     for o in extras:
         o.hide_render = False
     common.turntable([rock, *extras], name, VIEWS["arch" if name.startswith("arch") else name.split("_")[0]], samples=samples, size=size,
-                     target=tuple(centre), distance=np.linalg.norm(box.max(0) - box.min(0)) * 1.75)
+                     target=tuple(centre), distance=max(size3[2] * 2.95, np.hypot(size3[0], size3[1]) * 2.05))

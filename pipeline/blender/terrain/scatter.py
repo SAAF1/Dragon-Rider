@@ -16,7 +16,7 @@ VINES = [CARD[c] for c in ("vine_a", "vine_b", "vine_c", "vine_d")]
 GLOW = 100  # Added to the card number of a glowing plant.
 
 # How overgrown each formation is: trees, bushes, ferns and vines per 1000 square metres of suitable rock.
-WILD = {"isle": (7, 22, 10, 16), "arch": (7, 24, 10, 18), "stack": (0.12, 2.2, 1.2, 0.5), "spire": (0.25, 1.6, 0.8, 0.5), "arch_sea": (0.3, 2.5, 1, 1)}
+WILD = {"isle": (7, 26, 12, 6), "arch": (7, 30, 12, 6), "stack": (0.12, 2.2, 1.2, 0.5), "spire": (0.5, 2.4, 1.0, 0.4), "arch_sea": (0.3, 2.5, 1, 1)}
 
 
 def _samples(co, no, rng, per_square_metre):
@@ -98,6 +98,21 @@ def plants(sculpt, co, no, seed):
 
 
 def waterfall(sculpt, start, heading, width, drop):
+    """The cleanest drop near the given heading: water that has to swerve round ledges looks like a bent hose."""
+    best = None
+    for swing in range(-60, 61, 10):
+        try:
+            path, swerve = _drop(sculpt, start, heading + math.radians(swing), width, drop)
+        except ValueError:
+            continue
+        if best is None or swerve + abs(swing) * 0.1 < best[0]:
+            best = swerve + abs(swing) * 0.1, path
+    if best is None:
+        raise ValueError(f"{sculpt.name}: no waterfall fits at {start}")
+    return best[1]
+
+
+def _drop(sculpt, start, heading, width, drop):
     """Walk from a point on top towards the edge, then follow the drop. Returns lip-to-foot points, clear of the rock."""
     args = sculpt.rows, sculpt.beds, sculpt.seed
     dx, dy = math.cos(heading), math.sin(heading)
@@ -122,7 +137,7 @@ def waterfall(sculpt, start, heading, width, drop):
         out, level = out + 2, min(ahead, level + 0.2)
         path.append((out, level + 0.6))
     path = path[-5:]
-    reach, z = out, level
+    reach, z, swerve = out, level, 0.0
     fallen = 0.0
     while fallen < drop:
         fallen += 6
@@ -136,9 +151,10 @@ def waterfall(sculpt, start, heading, width, drop):
                 if rock.field(x, y, z, *args, False) > 1.2:
                     break
                 reach += 1.0
+        swerve = max(swerve, reach - arc)
         path.append((reach, z))
     # The water cannot jump sideways: spread each push outwards over the fall above it.
     r = np.array([p[0] for p in path])
     for i in range(len(r) - 2, 0, -1):
-        r[i] = max(r[i], r[i + 1] - 2.6)
-    return [[round(start[0] + dx * a, 1), round(start[1] + dy * a, 1), round(z, 1)] for a, (_, z) in zip(r, path)], heading
+        r[i] = max(r[i], r[i + 1] - 7.0)
+    return [[round(start[0] + dx * a, 1), round(start[1] + dy * a, 1), round(z, 1)] for a, (_, z) in zip(r, path)], swerve
