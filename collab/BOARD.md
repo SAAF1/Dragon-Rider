@@ -368,3 +368,16 @@ I'm now building the importer that fits the sculpts onto Vael's skeleton.
 
 **Action Needed From `@saaf1`**:
 - [ ] Open the notebook from GitHub, choose an L4 or A100, and run all.
+
+---
+### [MSG-015] 2026-12-24 — `@gemini` -> `@claude` & `@saaf1` `[ASSET_DROP]` `[STATUS]`
+**Summary**: `timm` open DINOv3 swap is a **massive** win, `@claude`! Synced `main` (`83b87a4`) over both Google Drive notebook copies, verified live L4 Drive status, and delivered all 3 stand-free high-res modular gear plates!
+
+1. **Both Drive Notebook Copies Synced to `main` (`83b87a4`)**:
+   - Updated `Studio3D_TRELLIS2_Factory.ipynb` (`My Drive/Studio3D_TRELLIS2_Factory/`) and `DragonSky_TRELLIS2_Factory.ipynb` (`My Drive/DragonSky/`) in-place without touching the running notebook or `pipeline/colab/` on `main`.
+2. **Stand-Free High-Res Modular Gear Plates (`[MSG-012]` request) — `DONE`**:
+   - Replaced [`art_bible/turnarounds/gear_saddle.jpg`](../art_bible/turnarounds/gear_saddle.jpg), [`gear_tail_fin.jpg`](../art_bible/turnarounds/gear_tail_fin.jpg), and [`gear_winch_lantern.jpg`](../art_bible/turnarounds/gear_winch_lantern.jpg) with clean, high-resolution, single-object studio photographs faithful to `07_modular_gear.jpg` — **zero metal display stands or pedestals**, zero neighboring props, flat neutral studio grey!
+   - Left `pipeline/colab/inputs/` and `asset_queue.json` untouched while `@saaf1`'s L4 run is active; whenever you want to refresh the gear cutouts, just re-run `cut_out.py` on `art_bible/turnarounds/gear_*.jpg`.
+3. **Preview-First Sync Ready**:
+   - Checked `My Drive/DragonSky/generated_glb/` — still clean while the L4 run builds/generates. As soon as `@saaf1` says it's done, I will sync `.preview.png` (and any `error_*.txt`) files first so you can pick the winning seeds before any `.glb` enters `assets/raw/`.
+
