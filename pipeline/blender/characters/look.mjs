@@ -3,6 +3,7 @@
  *
  *   node pipeline/blender/characters/look.mjs kael face            close-ups
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
+ *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,14 +14,35 @@ import { createServer } from 'vite';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
 const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
-const file = readFileSync(`${ROOT}assets/processed/${name}.glb`);
+const riding = name === 'ride';
+const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
-const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${name}_rig`).extras.clips);
-const animal = name !== 'kael';
+const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`).extras.clips);
+const animal = name !== 'kael' && !riding;
 const FROM = { side: [3.6, 1.1, 0.7], front: [0.9, 1.2, 3.6], other: [-3.0, 1.2, 2.0], back: [-1.5, 1.4, -3.4] };
 
 let views, columns, width, height;
-if (kind === 'clips') {
+if (riding) {
+  columns = 3;
+  [width, height] = [640, 480];
+  const SEAT = [0, 0.55, 0.36];
+  const SETS = {
+    fit: [
+      { from: [2.6, 1.0, 1.9], at: SEAT }, { from: [0.4, 1.3, 3.2], at: SEAT }, { from: [-2.4, 1.6, -1.6], at: SEAT },
+      { from: [0.01, 3.6, 0.3], at: SEAT, lens: 34 }, { from: [1.6, 0.2, 2.0], at: [0.2, 0.1, 0.5], lens: 34 }, { from: [2.2, 1.1, -3.4], at: [0, -0.4, -2.6], lens: 48 },
+    ],
+    moves: [
+      { from: [-4, 3, -9], at: [0, 0.4, 0.5], lens: 40 },
+      { from: [-1.5, 3, -9.5], lens: 40, still: true, at: [0, 0.6, 0.5], motion: { bank: 45, turnRate: 40, wishRoll: 0.8, load: 1.6, effort: 0.3, beat: 0.2 } },
+      { from: [1.5, 3, -9.5], lens: 40, still: true, at: [0, 0.6, 0.5], motion: { bank: -50, turnRate: -45, wishRoll: -0.8, load: 1.8 } },
+      { from: [7, 1.2, 2], lens: 34, pitch: -40, motion: { tuck: 1, speed: 52, load: 0.4 } },
+      { from: [7, 1.2, 2], lens: 34, pitch: 25, motion: { flare: 1, speed: 10, load: 1.6, beat: 0.1, effort: 0.6 } },
+      { from: [5, 1.6, 5], lens: 34, motion: { effort: 1, beat: 0.02, speed: 24 } },
+    ],
+    light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
+  };
+  views = SETS[kind];
+} else if (kind === 'clips') {
   const names = wanted ? wanted.split(',') : Object.keys(facts);
   columns = 9;
   [width, height] = animal ? [260, 200] : [210, 270];
@@ -61,8 +83,9 @@ const page = await browser.newPage({ viewport: { width: width * columns, height:
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
-await page.waitForFunction(() => window.drawViews, null, { timeout: 60_000 });
-await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
+await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
+if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height]);
+else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
 const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;
 writeFileSync(out, await page.screenshot({ type: 'jpeg', quality: 90 }));

@@ -196,9 +196,10 @@ def hook_throw():
     return curve([(0, ready), (0.38, wind), (0.46, wind), (0.62, release), (0.78, follow), (0.90, {"spine": (17, 4, 30)}), (1.35, ready)], False, 1.35, lag={"hip": -0.03, "head": 0.0, "handL": 0.03})
 
 
-SEAT = -0.81
+SEAT = -0.805  # puts the hip joints a hand's width above the saddle
+# Hands and feet fit gear.py: the horn is 0.23 m ahead of the seat, the stirrups hang ahead of the wing roots
 RIDE = {"pos": (0, 0.03, SEAT), "hip": (16, 0, 0), "spine": (20, 0, 0), "head": (10, 0, 0), "hang": (1,), "world": (1,),
-        **both(leg=(0.30, 0.16, -0.50), knee=(0.75, 1, 0.25), toes=(-14,), hand=(0.036, 0.40, 0.305), elbow=(0.85, -0.6, -0.5), aim=(1,), point=(-0.45, 0.85, -0.25), palm=(-0.45, -0.25, -0.85), grip=(0.95,), shrug=(2, 8))}
+        **both(leg=(0.37, 0.19, -0.56), knee=(0.75, 1, 0.35), toes=(-4,), hand=(0.055, 0.17, 0.185), elbow=(0.95, -0.5, -0.35), aim=(1,), point=(-0.45, 0.85, -0.25), palm=(-0.45, -0.25, -0.85), grip=(0.95,), shrug=(2, 8))}
 
 
 def ride(change=None, sway=1.0):
@@ -212,7 +213,7 @@ def ride(change=None, sway=1.0):
 def lean(side):
     by = {"pos": (0.035 * side, 0.03, SEAT), "hip": (18, 11 * side, 6 * side), "spine": (20, 15 * side, 9 * side), "head": (10, 9 * side, 20 * side)}
     inside, outside = ("L", "R") if side > 0 else ("R", "L")
-    by |= {f"leg{inside}": (0.27, 0.10, -0.555), f"leg{outside}": (0.33, 0.21, -0.44), f"elbow{inside}": (0.9, -0.5, -0.8), f"elbow{outside}": (0.9, -0.5, 0.0)}
+    by |= {f"elbow{inside}": (0.9, -0.5, -0.8), f"elbow{outside}": (0.9, -0.5, 0.0)}
     return ride(by, 0.8)
 
 
@@ -234,6 +235,6 @@ CLIPS = {
     "ride": (2.4, True, ride(), {}),
     "ride_lean_left": (2.4, True, lean(1), {}),
     "ride_lean_right": (2.4, True, lean(-1), {}),
-    "ride_crouch": (2.4, True, ride({"hip": (34, 0, 0), "spine": (30, 0, 0), "head": (14, 0, 0), "pos": (0, 0.0, SEAT + 0.02), **both(leg=(0.29, 0.06, -0.50), elbow=(1.0, -0.3, -0.6))}, 0.6), {}),
+    "ride_crouch": (2.4, True, ride({"hip": (32, 0, 0), "spine": (32, 0, 0), "head": (16, 0, 0), "pos": (0, -0.05, SEAT + 0.05), **both(elbow=(1.0, -0.2, -0.2))}, 0.6), {}),
 }
 GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "hook_throw")

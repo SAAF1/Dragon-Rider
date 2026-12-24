@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { Dragon } from '../../../src/dragon/dragon';
+import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { Figure } from '../../../src/characters/figure';
+import { Rider } from '../../../src/characters/rider';
 import { MOODS, type Mood } from '../../../src/light/moods';
 import { Atmosphere } from '../../../src/rendering/atmosphere';
 import { CloudField } from '../../../src/rendering/clouds';
@@ -7,8 +10,10 @@ import { Picture } from '../../../src/rendering/picture';
 
 /** One picture: which clip and moment, from where, looking at what (metres), and how wide the lens is (degrees). */
 export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number }
+/** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
+export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean }
 declare global {
-  interface Window { drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -79,6 +84,64 @@ window.drawViews = async (name, views, columns, width, height) => {
         picture.restart();
         picture.render(scene, camera, 0, frame ? 6 : 1);
         if (!frame++) return; // the first picture uploads bones and shadow maps
+        void renderer.setAnimationLoop(null);
+        ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
+        done();
+      });
+    });
+  }
+  document.body.replaceChildren(sheet);
+};
+
+window.drawRides = async (rides, columns, width, height) => {
+  const vael = await Dragon.load('vael');
+  const rider = await Rider.load(vael);
+  if (!rider) throw new Error('no rider');
+  scene.add(vael.object);
+  floor.visible = false;
+  const sheet = document.createElement('canvas');
+  sheet.width = width * columns;
+  sheet.height = height * Math.ceil(rides.length / columns);
+  const ink = sheet.getContext('2d')!;
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
+  ahead.lookAt(0, 0, -1);
+  let lit = '';
+  for (const [i, { motion = {}, pitch = 0, before = {}, after = 0, from, at = [0, 0.5, 0.4], lens = 30, light = 'noon', still = false }] of rides.entries()) {
+    if (light !== lit) {
+      const { aside, ...mood } = LIGHTS[light];
+      atmosphere.apply('arches_golden', ahead, aside, mood);
+      lit = light;
+    }
+    const step = 1 / 30, all = { ...steadyMotion(), ...before };
+    const fly = (m: FlightMotion) => {
+      const where = { ...PLACE, x: PLACE.x, y: PLACE.y, z: PLACE.z, heading: 0, pitch: THREE.MathUtils.degToRad(pitch), bank: THREE.MathUtils.degToRad(m.bank) };
+      vael.fly(where, m, step);
+      vael.object.updateMatrixWorld(true);
+      rider.fly(where, m, step);
+    };
+    for (let n = 0; n < 90; n++) fly(all);
+    const then = { ...all, ...motion };
+    for (let n = 0; n < (after || 3) * 30; n++) fly(then);
+    vael.object.updateMatrixWorld(true);
+    target.set(...at);
+    camera.position.set(...from);
+    if (still) { target.add(PLACE); camera.position.add(PLACE); } else { vael.object.localToWorld(target.add(new THREE.Vector3(0, 1.45, 0))); vael.object.localToWorld(camera.position.add(new THREE.Vector3(0, 1.45, 0))); }
+    camera.up.set(0, 1, 0);
+    camera.fov = lens;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    vael.update(camera, 0);
+    rider.update(camera);
+    atmosphere.update(camera, 40, target);
+    await new Promise<void>((done) => {
+      let frame = 0;
+      void renderer.setAnimationLoop(() => {
+        picture.restart();
+        picture.render(scene, camera, 0, frame ? 4 : 1);
+        if (!frame++) return;
         void renderer.setAnimationLoop(null);
         ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
         done();

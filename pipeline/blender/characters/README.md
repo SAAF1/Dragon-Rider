@@ -17,16 +17,17 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `hair.py` | Kael's brows, lashes and stray hairs as strands, and her irises |
 | `motion.py`, `kael_clips.py` | Poses from hand, foot and gaze targets; Kael's clips |
 | `animal_clips.py` | Clips of the lynx and ram, on top of `../creatures/gaits.py` |
+| `gear.py` | Saddle, tail fin and winch with lantern, fitted to Vael's body. Run it again when `vael.glb` changes shape |
 | `finish.py` | Keys clips, adds sockets and clip facts |
 | `look.mjs` | Pictures from the game's renderer: `node .../look.mjs kael face`, `portrait`, `levels`, or `clips walk,run front` |
 
-In the game, `src/characters/figure.ts` loads and plays them, and `src/characters/skin.ts` holds the skin and leather shader.
+In the game, `src/characters/figure.ts` loads and plays them, and `src/characters/skin.ts` holds the skin and leather shader. `src/characters/rider.ts` puts Kael and the gear on Vael.
 
 ## Sources
 
 | What | From | Licence |
 |---|---|---|
-| Sculpts `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
+| Sculpts `gear_*`, `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 

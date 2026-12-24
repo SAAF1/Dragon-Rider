@@ -37,6 +37,8 @@ export interface PlayOptions {
 
 /** Distances in metres where lower levels of detail take over. */
 const LOD_AT = [7, 28] as const;
+/** What `playing` says while mix() is in charge. */
+const MIXED = 'mix';
 
 export class Figure {
   readonly object = new THREE.Group();
@@ -111,6 +113,7 @@ export class Figure {
       next.setEffectiveTimeScale(rate);
       return;
     }
+    if (this.name === MIXED) this.mixer.stopAllAction();
     const before = this.current;
     next.reset().setEffectiveTimeScale(rate).setEffectiveWeight(1);
     if (rate < 0) next.time = next.getClip().duration;
@@ -123,13 +126,37 @@ export class Figure {
     this.name = name;
   }
 
+  /** Show several looping clips at once, each by its share, instead of one after another. Until the next play(). */
+  mix(shares: Readonly<Record<string, number>>): void {
+    if (this.name !== MIXED) {
+      this.current?.stop();
+      this.current = undefined;
+      this.name = MIXED;
+    }
+    for (const [name, share] of Object.entries(shares)) {
+      const action = this.actions.get(name);
+      if (!action) throw new Error(`${this.object.name} has no clip called ${name}`);
+      if (!action.isRunning()) action.reset().play();
+      action.setEffectiveWeight(share);
+    }
+  }
+
   /** Attachment point. Kael: hand_R, hand_L, back, belt. Animals: mouth. */
   socket(name: string): THREE.Object3D | undefined {
     return this.object.getObjectByName(`socket_${name}`);
   }
 
   update(dt: number, camera: THREE.Camera): void {
+    this.step(dt);
+    this.choose(camera);
+  }
+
+  /** The two halves of update(), for whoever changes the pose in between. */
+  step(dt: number): void {
     this.mixer.update(dt);
+  }
+
+  choose(camera: THREE.Camera): void {
     const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
     this.show(pickLod(distance, LOD_AT));
   }

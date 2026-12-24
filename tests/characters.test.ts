@@ -176,6 +176,16 @@ describe('Figure', () => {
     expect(height()).toBeCloseTo(1);
     expect(() => kael.play('dance')).toThrow(/dance/);
   });
+  it('mixes looping clips by share, and leaves the mix for a single clip', () => {
+    const kael = new Figure('kael', { ...model(), animations: [['low', 1], ['high', 3]].map(([name, height]) => new AnimationClip(name as string, 1, [new VectorKeyframeTrack('head.position', [0, 1], [0, height as number, 0, 0, height as number, 0])])) } as unknown as GLTF);
+    const height = () => kael.object.getObjectByName('head')!.position.y;
+    kael.mix({ low: 0.5, high: 0.5 });
+    kael.step(0.1);
+    expect(height()).toBeCloseTo(2);
+    kael.play('low', { fade: 0 });
+    kael.step(0.1);
+    expect(height()).toBeCloseTo(1);
+  });
   it('picks a level by distance and hands out sockets', () => {
     const kael = new Figure('kael', model());
     const shown = () => [0, 1, 2].filter((l) => kael.object.getObjectByName(`kael_LOD${l}`)!.visible);
@@ -186,5 +196,17 @@ describe('Figure', () => {
     }
     expect(kael.socket('hand_R')?.name).toBe('socket_hand_R');
     expect(kael.socket('tail')).toBeUndefined();
+  });
+});
+
+describe("Vael's gear", () => {
+  it.each([['gear_saddle', 16_000, ['socket_seat', 'socket_horn']], ['gear_tail_fin', 11_500, []], ['gear_winch', 11_500, ['socket_lantern_light']]] as const)('%s fits its budget and keeps its sockets', async (name, limit, sockets) => {
+    await MeshoptDecoder.ready;
+    const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(`assets/processed/${name}.glb`);
+    const nodes = doc.getRoot().listNodes();
+    const triangles = [0, 1].map((level) => nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0));
+    expect(triangles[0]).toBeLessThanOrEqual(limit);
+    expect(triangles[1]).toBeLessThan(triangles[0]! * 0.4);
+    expect(sockets.filter((s) => !nodes.some((n) => n.getName() === s))).toEqual([]);
   });
 });
