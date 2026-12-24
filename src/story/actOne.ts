@@ -366,11 +366,8 @@ const a1_hatch: Scene<Stage> = {
       },
       until: (w, t) => t > 3.4 && !w.chick.walking,
     },
-    converse(lines('a1_hatch', 6), () => ({
-      ...film(), light: GLOW,
-      // Kael looks down at who lies there, and gives them a name
-      shots: { '06': () => ({ from: (s) => g(0.95 - s * 0.02, 0.62, 0.75), at: g(0.32, 0.72, 2.6), fov: 36, hand: 0.6 }) },
-    })),
+    // Kael looks down at who lies there, and gives them a name
+    converse(lines('a1_hatch', 6), () => ({ ...film(), light: GLOW })),
     {
       // One last look at the two of them
       enter: (w) => w.director.show({ from: (s) => g(2.3 + s * 0.08, 0.95 + s * 0.05, 0.75 - s * 0.05), at: g(0.4, 0.62, 2.45), fov: 40, hand: 0.4 }),
