@@ -32,7 +32,10 @@ One pool, two draws, for everything small that burns, sparks, smokes or drifts. 
 simulation: `pipeline/effects/bake_fire.py`.
 
 `wash.ts` is what wings do to the air: vapour off the tips when they pull hard, a ring torn out of a cloud, dust and straw under them near the
-ground, and `dustRing()` for a landing. It follows load, speed and the way flown, never the length of a step. `spray.ts` throws up what leaves
+ground, and `dustRing()` for a landing. It follows load, speed and the way flown, never the length of a step. Trails are
+laid by the metre with `pool.trail()`: pieces that overlap by half and share one torn pattern, never single round puffs. `litter.ts` draws the
+leaves and down that whirl up warm air (`RisingAir` in `air.ts`); they are solid, since the clouds are laid over whatever leaves no depth. How much
+of all this each quality gets stands in `SMALL_THINGS` in `core/settings.ts`. `spray.ts` throws up what leaves
 a great waterfall within 190 m of the player; the falls themselves, and their far view, are in `world/terrainWater.ts`.
 
 ## Sound (`/src/audio/`)
@@ -76,6 +79,10 @@ scene fetches as it begins. A new scene needs a line in both. A scene itself onl
 
 An effect that has not been fetched yet plays only if it arrives within 0.3 s, or 1.5 s for what the story needs. At most 24 effects sound at once; the least
 important give way. Volumes are `settings.volumes` (`music`, `effects`, `ambience`, each 0 to 1); call `audio.setVolumes()` after a change.
+
+Decoded sound is large, so only the most recently used is kept: see `KEEP` in `engine.ts`. All of it together stays under 250 MB, and `npm run hear` checks
+that. To hear with numbers what nobody has listened to, record whole scenes with `npm run story -- --quick --record renders/mix` and measure them with
+`pipeline/audio/check_mix.py`: loudness, peaks, whether Vael stands clear of music and wind, clicks, rattling and balance.
 
 To add a sound: a recipe in `pipeline/audio/build_audio.py`, a line in `src/audio/bank.ts`. `pipeline/audio/check_audio.py`
 measures every file, `npm run hear` starts the game with sound on, muted and blocked.

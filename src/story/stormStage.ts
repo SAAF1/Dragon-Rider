@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Contest } from './clash';
 import { audio } from '../audio';
 import { Rider } from '../characters/rider';
 import type { Skirmish } from '../combat/skirmish';
@@ -88,6 +89,10 @@ export class StormStage {
   phase: 0 | 1 | 2 | 3 = 0;
   /** Vael acts by themselves, with Kael in the saddle. */
   acting = false;
+  /** Fire against fire at the end, while it lasts and until the scene is over. */
+  contest?: Contest | undefined;
+  /** No shaking of the picture, for those who asked for that. */
+  get calmly(): boolean { return this.stage.calm; }
   stagePlace?: THREE.Vector3;
   stageWay?: THREE.Vector3;
   tyrant?: Tyrant | undefined;
@@ -165,6 +170,7 @@ export class StormStage {
     this.downs = 0;
     this.dark = this.drinks = this.heart = this.acting = false;
     this.held = this.phase = 0;
+    this.contest = undefined;
     this.day = false;
     this.rents[0]!.wide = EYE_WIDE;
     this.tyrant?.dragon.hide();
@@ -425,7 +431,7 @@ export class StormStage {
   }
 
   /** Where the camera was, before a shot took it: the shot glides away from it and back to it. */
-  private frame(camera: THREE.PerspectiveCamera): void {
+  frame(camera: THREE.PerspectiveCamera): void {
     const { shot } = this;
     if (!shot) return;
     const t = this.filmed, share = Math.min(shot.in ? smootherstep(t, 0, shot.in) : 1, shot.out ? 1 - smootherstep(t, shot.seconds - shot.out, shot.seconds) : 1);
@@ -442,7 +448,7 @@ export class StormStage {
   report(): object {
     const { fight } = this.skirmish;
     return {
-      lit: this.lit, phase: this.phase, tyrant: this.tyrant?.dragon.object.visible ? { move: this.tyrant.move, vigour: this.tyrant.who.vigour, spent: this.tyrant.spent, ...this.tyrant.puppet.at } : null, filming: this.filming, downs: this.downs, ice: this.beacons.map((b) => +b.ice.value.toFixed(3)), locks: this.spire?.left ?? null, landed: this.spire?.landed ?? null,
+      lit: this.lit, phase: this.phase, clash: this.contest && !this.contest.won ? this.contest.share : null, tyrant: this.tyrant?.dragon.object.visible ? { move: this.tyrant.move, vigour: this.tyrant.who.vigour, spent: this.tyrant.spent, ...this.tyrant.puppet.at } : null, filming: this.filming, downs: this.downs, ice: this.beacons.map((b) => +b.ice.value.toFixed(3)), locks: this.spire?.left ?? null, landed: this.spire?.landed ?? null,
       ...(fight && { vigour: fight.vael.vigour, breath: fight.vael.breath, charge: fight.storm.charge, here: fight.storm.here, tempest: fight.vael.tempest, target: fight.target && { ...fight.target.state.position }, incoming: this.skirmish.notice.incoming, rivals: fight.rivals.map((r) => ({ plan: r.mind!.plan, vigour: r.vigour, ...r.state.position })) }),
     };
   }
