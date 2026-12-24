@@ -206,7 +206,7 @@ function curtain(time: THREE.UniformNode<'float', number>, tall = 1): THREE.Mate
   const u = uv();
   const strand = (across: number, speed: number, seed: number) => mx_noise_float(vec3(u.x.mul(across), u.y.mul(2.2 * tall).add(time.mul(speed)), seed)).mul(0.5).add(0.5);
   const body = strand(9, 1.5, 1).mul(0.55).add(strand(28, 2.6, 5).mul(0.45));
-  water.colorNode = mix(vec3(0.14, 0.42, 0.46), vec3(0.95, 1.1, 1.02), body.mul(body)).mul(u.y.mul(0.5).add(0.62)).mul(tall > 1 ? 0.6 : 1);
+  water.colorNode = mix(vec3(0.14, 0.42, 0.46), vec3(0.95, 1.1, 1.02), body.mul(body)).mul(u.y.mul(0.5).add(0.62)).mul(tall > 1 ? vec3(0.42, 0.36, 0.36) : vec3(1));
   const sides = smoothstep(0, 0.12, u.x.add(body.mul(0.05))).mul(smoothstep(0, 0.12, float(1).sub(u.x).add(body.mul(0.05))));
   water.opacityNode = tall > 1 ? sides.mul(smoothstep(0, 0.1, float(1).sub(u.y))).mul(body.mul(0.7).add(0.25)) : sides;
   return water;
@@ -226,22 +226,25 @@ export async function buildPorch(site: Site): Promise<Set> {
   return { object, site, update: (t) => void (time.value = t) };
 }
 
-/** A ring of light to fly through, facing +z. */
-export function gateRing(radius: number): THREE.Mesh {
+/** A ring of light to fly through, 1 m in radius until it is stretched, facing +z. */
+export function gateRing(): THREE.Mesh {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const u = uv(), run = mx_noise_float(vec3(u.x.mul(24).sub(AIR.time.mul(0.7)), u.y.mul(3), AIR.time.mul(0.3))).mul(0.5).add(0.55);
   material.colorNode = mix(vec3(0.15, 1, 0.85), vec3(1, 0.85, 0.5), run);
-  material.opacityNode = smoothstep(0, 0.5, u.y).mul(smoothstep(0, 0.5, float(1).sub(u.y))).mul(run).mul(0.85);
+  material.opacityNode = smoothstep(0, 0.5, u.y).mul(smoothstep(0, 0.5, float(1).sub(u.y))).mul(run).mul(0.7);
   // Thin bands, seen from the front and from the side
-  const flat = new THREE.RingGeometry(radius - 1.6, radius + 1.6, 96, 2), side = new THREE.CylinderGeometry(radius, radius, 3.2, 96, 1, true).rotateX(Math.PI / 2);
+  const flat = new THREE.RingGeometry(1 - BAND, 1 + BAND, 96, 2), side = new THREE.CylinderGeometry(1, 1, 2.6, 96, 1, true).rotateX(Math.PI / 2);
   // A ring's own uv lies flat across it; this one runs round
   const p = flat.attributes.position!, map = flat.attributes.uv!;
-  for (let i = 0; i < p.count; i++) map.setXY(i, Math.atan2(p.getY(i), p.getX(i)) / (Math.PI * 2) + 0.5, (Math.hypot(p.getX(i), p.getY(i)) - radius) / 3.2 + 0.5);
+  for (let i = 0; i < p.count; i++) map.setXY(i, Math.atan2(p.getY(i), p.getX(i)) / (Math.PI * 2) + 0.5, (Math.hypot(p.getX(i), p.getY(i)) - 1) / (2 * BAND) + 0.5);
   const mesh = new THREE.Mesh(mergeGeometries([flat, side]), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   return mesh;
 }
+
+/** Half the width of the ring's band, as a share of its radius. */
+const BAND = 0.03;
 
 /** The Under-Fall Grotto: a closed cave whose far end (-z) is the back of the waterfall. */
 export const CAVE = { x: 8.5, y: 6.2, z: 9 };

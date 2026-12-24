@@ -36,7 +36,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __PACE__?: { steps: number; turns: number } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -286,12 +286,19 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture
-  const pace = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
+  const pace: { steps: number; turns: number; look?: number[] } = window.__PACE__ = { steps: stepsPerPicture, turns: 1 };
   let turn = 0;
   const counted = { triangles: 0, drawCalls: 0 };
   const draw = () => {
     if (loading) return;
     if (story) stage!.draw();
+    // look: where a test wants the camera, and where it looks, in metres right, up and ahead of whoever is played
+    if (pace.look && story) {
+      const { focus, facing } = stage!, [a, b, c, d, e, f] = pace.look as [number, number, number, number, number, number], [sin, cos] = [Math.sin(facing), Math.cos(facing)];
+      camera.position.set(focus.x - cos * a + sin * c, focus.y + b, focus.z + sin * a + cos * c);
+      camera.lookAt(target.set(focus.x - cos * d + sin * f, focus.y + e, focus.z + sin * d + cos * f));
+      camera.updateMatrixWorld();
+    }
     else if (weather) {
       const { x, y, z } = vael.object.position;
       weather.update(x, y, z, clock);

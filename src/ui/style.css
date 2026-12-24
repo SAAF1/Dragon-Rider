@@ -50,7 +50,7 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .goal.away { opacity: 0; }
 .goal.fresh { animation: fresh 2.4s; }
 @keyframes fresh { 0% { border-color: #fff; box-shadow: 0 0 2rem #d9b871cc; } 100% { box-shadow: none; } }
-.story .notice { position: absolute; top: 14vh; left: 0; right: 0; text-align: center; }
+.story .notice { position: absolute; top: 21vh; left: 0; right: 0; text-align: center; }
 .low { position: absolute; left: 0; right: 0; bottom: 5vh; display: flex; flex-direction: column; align-items: center; gap: .9rem; padding: 0 1.5rem; text-align: center; }
 .story .speech { max-width: 46rem; padding: .3rem 1rem; font-size: 1.22rem; text-shadow: 0 1px 3px #000, 0 0 12px #000c; background: #14181c73; border-radius: 4px; }
 .speech b { margin-right: .7rem; font-weight: 600; color: var(--brass); }

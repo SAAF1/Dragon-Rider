@@ -5,7 +5,7 @@ import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { ARCHES, CLIMBS, DECK, FISHING, GROTTO, PORCH, SKIM, WAY_HOME } from './places';
 import type { Hint, Scene, Step } from './runner';
-import { FLAME, TEAL, type Stage } from './stage';
+import { FLAME, type Stage } from './stage';
 
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
 const THROW: Hint = { text: 'hud.grapple_prompt', keys: [FOOT_KEYS.tool[0]] };
@@ -26,7 +26,7 @@ const a2_tithe: Scene<Stage> = {
     w.hero.put(DECK.spawn, DECK.heading);
     w.set(STORY_MOODS.village_evening, DECK.heading + 0.7, 'village_night');
     // The lantern on the crane, and hearths behind it
-    w.glow = { at: DECK.rail.clone().add(new THREE.Vector3(-3, 1.4, -5)), colour: FLAME, strength: 9, size: 0.9 };
+    w.glow = { at: DECK.rail.clone().add(new THREE.Vector3(-3, 1.4, -5)), colour: FLAME, strength: 4, size: 0.5 };
   },
   // Off the edge without wings: back to the deck
   failed: (w) => w.hero.position.y < DECK.spawn.y - 25,
@@ -160,7 +160,8 @@ const a2_growing: Scene<Stage> = {
     w.egg.visible = false;
     w.hero.put(g(0.6, 0, 5.4), Math.PI);
     w.chick.put(g(-0.4, 0.03, 0.8), 0, AGES[0]);
-    w.glow = { at: g(3.2, 3.4, 2.4), to: g(-2.5, 4, -4), colour: TEAL, strength: 1.6, size: 1.8 };
+    // Warm afternoon through the falls
+    w.shaft(g(0.2, 0, 1.6));
     w.set(STORY_MOODS.hatched, Math.PI + 0.4, 'grotto');
     audio.stage = 'hatchling';
     audio.prepare('vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_scout_roar', 'vael_scout_joy');
@@ -176,7 +177,7 @@ const a2_growing: Scene<Stage> = {
         w.chick.goal = g(0, 0.03, -1.6);
         w.hero.still = 'idle';
         w.hero.walker.put(g(1.6, 0, 5.6), Math.PI + 0.2);
-        w.hero.camera.shot = { from: g(4.4, 1.9, 6.4), at: g(-0.4, 1.4, 0.2) };
+        w.hero.camera.shot = { from: g(3.3, 1.7, 5.9), at: g(-0.5, 1.4, 0) };
       },
       update(w, dt, t) {
         const { chick } = w;
@@ -225,7 +226,7 @@ const a2_first_flight: Scene<Stage> = {
     w.egg.visible = false;
     w.hero.put(g(2.2, 0, 5.8), Math.PI + 0.3);
     w.chick.put(g(-0.6, 0.03, -1.2), 0.25, 1);
-    w.glow = { at: g(3.2, 3.6, 3), to: g(-2.5, 4, -4), colour: TEAL, strength: 1.6, size: 1.8 };
+    w.shaft(g(0.6, 0, 1.4));
     w.set(STORY_MOODS.first_flight, Math.PI + 0.4, 'grotto');
     audio.stage = 'scout';
     audio.prepare('calm_flight', 'wing_beat');

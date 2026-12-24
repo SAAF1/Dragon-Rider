@@ -100,7 +100,7 @@ export class Stage {
   }
 
   private readonly rider: Rider;
-  private readonly gate = gateRing(1);
+  private readonly gate = gateRing();
   /** Vael in the air with Kael on their back. */
   ride?: FlightSession;
   /** 0 to 1: the picture fades for a moment while days pass. */
@@ -204,7 +204,7 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(3.4, 3.2, 2.6), colour: TEAL, strength: 13, size: 2.2 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(3.6, 2.8, 4.6), colour: TEAL, strength: 15, size: 2 };
     this.snap = true;
   }
 
@@ -526,6 +526,10 @@ export class Stage {
   /** What the sharp shadows and the eye should stay with. */
   get focus(): THREE.Vector3 {
     return this.ride ? this.parts.vael.object.position : this.hero.position;
+  }
+
+  get facing(): number {
+    return this.flying?.heading ?? this.hero.heading;
   }
 
   /** Warnings over lynx that are about to jump. */

@@ -1,6 +1,6 @@
 /**
- * Plays Act I with real keys, one leg per scene: deck to ledge from "new game"; ledge to egg; the lynx, lost once and then
- * won; the hatching up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
+ * Plays the story with real keys, one leg per scene: deck to ledge from "new game"; ledge to egg; the lynx, lost once and then
+ * won; the hatching; Halvard's warning; the first fish; four meals; and the first flight up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
  *
  *   npx vite build && npm run story [-- --leg defend] [--out renders/story]
  */
@@ -151,15 +151,115 @@ const LEGS = {
     s = await watch(12, (n) => n.chick?.wants.curl > 0);
     await watch(2);
     await picture('hatch_curl');
-    s = await watch(30, (n) => !n || n.phase === 'over');
-    check(s.phase === 'over', 'ends Act I');
-    await page.waitForSelector('main.title', { timeout: 60_000 });
+    s = await watch(30, (n) => n.scene !== 'a1_hatch');
+    check(s.scene === 'a2_tithe', `ends Act I and goes on to ${s.scene}`);
     const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
     check(saved === '{"scene":"a2_tithe"}', `saves ${saved}`);
+    void read;
+  },
+  async tithe({ page, hold, watch, check, picture }) {
+    await picture('tithe_evening');
+    let s = await watch(90, (n) => n.step === 3, () => page.keyboard.press('KeyE'));
+    check(s.step === 3, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
+    s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
+    check(s.scene === 'a2_first_catch', `goes on to ${s.scene}`);
+  },
+  async catch({ page, hold, watch, check, picture }) {
+    let s = await watch(20, (n) => flat(n.at, n.goal) < 3.2 || !n.grounded, (n) => hold(...towards(n, n.goal)));
+    s = await watch(6, (n) => !n.grounded && n.at.y < 282, () => hold('KeyW', 'ShiftLeft'));
+    await page.keyboard.press('Space');
+    s = await watch(2, (n) => n.mode === 'glide');
+    check(s.mode === 'glide', 'jumps and glides');
+    const fly = (n, to, height) => {
+      const off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading), above = n.at.y - height;
+      const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
+      if (above > 9) keys.push('KeyS');
+      if (above < 0) keys.push('KeyW');
+      return keys;
+    };
+    let skimmed = false;
+    s = await watch(120, (n) => n.caught > 0 || n.failures > 0, async (n) => {
+      if (n.mode !== 'glide') return hold();
+      if (n.prey) await page.keyboard.press('KeyF');
+      const d = flat(n.at, n.goal);
+      await hold(...fly(n, n.goal, 11 + Math.max(0, d - 40) * 0.55));
+      if (!skimmed && n.prey) { skimmed = true; await picture('catch_shoal'); }
+    });
+    check(s.caught === 1 && s.failures === 0, `hooks a leaping fish from ${s.height.toFixed(0)} m above the sea`);
+    s = await watch(120, (n) => n.scene !== 'a2_first_catch' || n.failures > 0, async (n) => {
+      if (n.mode !== 'glide' || !n.goal) return hold();
+      // Into the warm air first, round and round, then to the door
+      const column = { x: -1556, z: 588 }, up = n.at.y > n.goal.y + 14;
+      if (up) return hold(...fly(n, n.goal, n.goal.y + 2));
+      if (flat(n.at, column) > 24) return hold(...fly(n, column, 0));
+      return hold('KeyA');
+    });
+    check(s.scene === 'a2_growing', `carries it home and goes on to ${s.scene}`);
+  },
+  async growing({ page, hold, watch, check, picture }) {
+    let s, before = 0;
+    for (let n = 0; n < 4; n++) {
+      s = await watch(25, (m) => m.step === n * 2 + 1, async (m) => {
+        if (m.goal && flat(m.at, m.goal) > 3 + 3 * (m.grown ?? 0)) return hold(...towards(m, m.goal, false));
+        await hold();
+        await page.keyboard.press('KeyE');
+      });
+      await hold();
+      check(s.step === n * 2 + 1 && s.grown > before, `throws meal ${n + 1} to Vael, now ${(s.grown * 7).toFixed(1)} m long`);
+      before = s.grown;
+      if (n === 1) { await watch(0.7); await picture('growing_leap'); }
+      s = await watch(25, (m) => m.step === n * 2 + 2);
+    }
+    await watch(5);
+    await picture('growing_scout');
+    s = await watch(30, (n) => n.scene !== 'a2_growing');
+    check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
+  },
+  async flight({ page, hold, watch, read, check, picture }) {
+    let s = await watch(20, (n) => n.step > 0, async (n) => {
+      if (flat(n.at, n.goal) > 3.2) return hold(...towards(n, n.goal, false));
+      await hold();
+      await page.keyboard.press('KeyE');
+    });
+    await hold();
+    s = await watch(5, (n) => n.mode === 'ride');
+    check(s.mode === 'ride', 'climbs on Vael and leaves through the fall');
+    const fly = async (n) => {
+      if (n.mode !== 'ride' || !n.goal) return;
+      const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
+      const up = Math.atan2(n.goal.y - n.at.y, d);
+      const keys = n.step < 5 ? ['Space'] : [];
+      if (off > 0.07) keys.push('KeyA');
+      if (off < -0.07) keys.push('KeyD');
+      if (up > n.flight.pitch - 0.1) keys.push('KeyW');
+      if (up < n.flight.pitch - 0.35) keys.push('KeyS');
+      await hold(...keys);
+    };
+    for (const [step, name] of [[3, 'sea arch'], [4, 'great arch'], [5, 'high arch']]) {
+      let shown = false;
+      s = await watch(200, (n) => n.step >= step, async (n) => {
+        await fly(n);
+        if (!shown && Math.hypot(n.at.x - n.goal.x, n.at.y - n.goal.y, n.at.z - n.goal.z) < 190) { shown = true; await picture(`flight_${step - 2}`); }
+      });
+      check(s.step === step, `flies through the ${name} at ${s.clock.toFixed(0)} s, ${s.at.y.toFixed(0)} m up`);
+    }
+    s = await watch(150, (n) => n.step === 6, async (n) => {
+      if (n.height > 60) return hold('ShiftLeft', ...(Math.abs(wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading)) > 0.2 ? ['KeyA'] : []));
+      return hold('KeyS');
+    });
+    check(s.step === 6, `dives and skims the sea at ${s.flight?.speed.toFixed(0)} m/s`);
+    await hold();
+    await watch(1);
+    await picture('flight_skim');
+    s = await watch(40, (n) => n.phase === 'over', () => hold('KeyW'));
+    check(s.phase === 'over', 'sees the smoke, and the story so far ends');
+    await page.waitForSelector('main.title', { timeout: 60_000 });
+    const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
+    check(saved === '{"scene":"a2_raid"}', `saves ${saved}`);
     check(!(await read()), 'and returns to the title screen');
   },
 };
-const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch' };
+const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight' };
 
 const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
