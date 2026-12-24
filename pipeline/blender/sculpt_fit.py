@@ -232,7 +232,7 @@ class Fit:
         way = v - wrist
         far = np.linalg.norm(way, axis=1)
         near = (np.abs(way @ flat[2]) < 0.15 * reach.mean()) & (far > 0.55 * reach.min()) & (far < 1.25 * reach.max())
-        near &= (angle(way) > angle(own).min() - 0.4) & (angle(way) < angle(own).max() + 0.4)
+        near &= (angle(way) > angle(own).min() - 0.6) & (angle(way) < angle(own).max() + 0.6)
         # A tip is further from the wrist than its neighbours, and than everything close by
         a, b = f[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2).T
         beaten = np.zeros(len(v), bool)

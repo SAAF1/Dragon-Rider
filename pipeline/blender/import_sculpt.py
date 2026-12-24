@@ -390,6 +390,12 @@ def patch(baked, uv, f, v, points, colours, eye):
     covering, corner = skin.rasterise(uv, len(baked["seen"]))
     lost = (covering >= 0) & ~baked["seen"]
     log(f"{lost.sum() / (covering >= 0).sum():.1%} of the skin was missed by the bake")
+    # Where the near side of a thin wing is torn, the bake sees the inside of the far side: black, and facing away
+    behind = (covering >= 0) & (baked["NORMAL"][..., 2] < 0.5)
+    log(f"{behind.sum() / (covering >= 0).sum():.1%} of it saw the inside of the far side")
+    behind = (covering >= 0) & ndimage.binary_dilation(behind, iterations=4)
+    for kind in ("DIFFUSE", "NORMAL", "ROUGHNESS", "AO"):
+        baked[kind], = skin.fill_gaps([baked[kind]], (covering >= 0) & ~lost & ~behind)  # carry on what is around it
     middle, _, size = eye
     share = np.c_[1 - corner[covering >= 0].sum(1), corner[covering >= 0]]
     lost[covering >= 0] |= np.linalg.norm((v[f[covering[covering >= 0]]] * share[..., None]).sum(1) - middle, axis=1) < 1.5 * size
@@ -518,7 +524,8 @@ def main(name, path):
     hw = rig.trimmed(hw)
     deep = thickness(rest, wf, hv, hn)
     fingers = hw[:, [i for b, i in col.items() if b.startswith("wing_finger")]].sum(1)
-    wing = tidy((np.maximum(hg[:, -1], fingers) > 0.5)[hf].sum(1) >= 2, hf)
+    legs = hw[:, [i for b, i in col.items() if b.startswith("leg_")]].sum(1)  # the wing may rest against a thigh
+    wing = tidy(((np.maximum(hg[:, -1], fingers) > 0.5) & (legs < 0.2))[hf].sum(1) >= 2, hf)
     log(f"one side has {len(hf)} triangles, {wing.sum()} of them wing")
 
     np.savez(folder / "half.npz", v=hv, f=hf, wing=wing)
