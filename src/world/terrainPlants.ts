@@ -119,6 +119,19 @@ export class PlantCards extends THREE.Group {
     if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows })));
   }
 
+  /** Root and height of every plant that stands up, within a distance of a point. */
+  near(point: THREE.Vector3, reach: number): { root: THREE.Vector3; tall: number }[] {
+    const out: { root: THREE.Vector3; tall: number }[] = [];
+    for (const { rock, rows } of this.hosts) {
+      if (rock.centre.distanceTo(point) > rock.radius + reach) continue;
+      for (const [card, x, y, z, tall] of rows) {
+        const root = new THREE.Vector3(x, y, z).applyMatrix4(rock.matrix);
+        if (card % GLOW < VINES && root.distanceTo(point) < reach) out.push({ root, tall });
+      }
+    }
+    return out;
+  }
+
   /** Call after the rocks have been updated: it uses their distance and visibility. */
   update(_camera: THREE.Camera, time: number): void {
     this.time.value = time;

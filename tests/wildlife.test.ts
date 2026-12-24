@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AnimationClip, BoxGeometry, Group, Matrix4, Object3D, PerspectiveCamera, Vector3, VectorKeyframeTrack } from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
-import { GroundPatch } from '../src/world/ground';
+import { GroundPatch, onSite } from '../src/world/ground';
 import { Instinct, wander, type Act } from '../src/world/instinct';
 import { Creature, fishPose, FISH_SHOAL, LYNX_PACK, RAM_HERD, rayPose, RAY_SCHOOL } from '../src/world/wildlife';
 
@@ -101,6 +101,31 @@ describe('ground', () => {
     expect(patch.height(0.3, 1.2)).toBeCloseTo(11);
     expect(patch.height(4.8, 0)).toBeNaN();
     expect(patch.height(90, 0)).toBeNaN();
+  });
+});
+
+describe('finding ground', () => {
+  const slab = (x: number, y: number, z: number, wide: number) => [new BoxGeometry(wide, 2, wide), new Matrix4().makeTranslation(x, y - 1, z)] as const;
+  const paths = [[[-5, 0], [5, 0]], [[5, 0], [0, 4]]] as const;
+  const patch = () => {
+    const p = new GroundPatch([-60, -60], [60, 60]);
+    p.add(...slab(-30, 20, 0, 6), 0, 40); // Too small
+    p.add(...slab(25, 22, 0, 26), 0, 40);
+    return p;
+  };
+  const wanted = new Vector3(-30, 20, 0);
+  it('goes to the nearest ledge that holds the whole route', () => {
+    const ground = patch();
+    const site = ground.site(wanted, 58, paths, [])!;
+    for (const [a, b] of paths) for (const p of [a, b]) expect(ground.height(...onSite(site, p))).toBeCloseTo(22);
+  });
+  it('keeps clear of what stands there, and gives up if nothing is left', () => {
+    const site = patch().site(wanted, 58, paths, [{ centre: new Vector3(18, 22, 0), radius: 7 }])!;
+    for (const path of paths) for (const p of path) {
+      const [x, z] = onSite(site, p);
+      expect(Math.hypot(x - 18, z)).toBeGreaterThan(6.9);
+    }
+    expect(patch().site(wanted, 58, paths, [{ centre: new Vector3(25, 22, 0), radius: 40 }])).toBeUndefined();
   });
 });
 

@@ -4,6 +4,19 @@ import { RockLods } from './terrainRocks';
 export type Spot = readonly [x: number, z: number];
 
 const CELL = 0.5;
+/** Metres up or down per metre walked. */
+const STEEPEST = 0.5;
+
+/** Something an animal must not walk through. */
+export interface Obstacle { centre: THREE.Vector3; radius: number }
+
+export interface Site { middle: THREE.Vector3; turn: number }
+
+/** A flat offset turned about the vertical axis and moved to a site. */
+export function onSite({ middle, turn }: Site, [x, z]: Spot): Spot {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  return [middle.x + x * cos + z * sin, middle.z - x * sin + z * cos];
+}
 
 /** Exact heights of the rock surface inside a small box, read from the finest mesh, so feet touch what is drawn. */
 export class GroundPatch {
@@ -66,5 +79,55 @@ export class GroundPatch {
     const h = (a: number, b: number) => this.heights[(i + a) * this.depth + j + b]!;
     const s = u - i, t = v - j;
     return (h(0, 0) * (1 - s) + h(1, 0) * s) * (1 - t) + (h(0, 1) * (1 - s) + h(1, 1) * s) * t;
+  }
+
+  /**
+   * The best place near the wanted point where every path can be walked: rock underfoot all the way, no steep steps and
+   * nothing in the way. paths are lines between offsets from the middle. Undefined if there is no such place.
+   */
+  site(wanted: THREE.Vector3, reach: number, paths: readonly (readonly [Spot, Spot])[], obstacles: Obstacle[]): Site | undefined {
+    const samples = paths.map(([a, b]) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+      return Array.from({ length: n + 1 }, (_, i): Spot => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+    });
+    const size = Math.max(...samples.flat().map(([x, z]) => Math.hypot(x, z)));
+    const at = new THREE.Vector3();
+    let best: { site: Site; cost: number } | undefined;
+    const spots: Spot[] = [];
+    for (let x = -reach; x <= reach; x += 3) for (let z = -reach; z <= reach; z += 3) if (Math.hypot(x, z) <= reach) spots.push([x, z]);
+    spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    for (const [dx, dz] of spots) {
+      const away = Math.hypot(dx, dz) * 0.004;
+      if (best && away > best.cost) break;
+      const x = wanted.x + dx, z = wanted.z + dz, y = this.height(x, z);
+      if (Number.isNaN(y)) continue;
+      const middle = new THREE.Vector3(x, y, z);
+      const near = obstacles.filter((o) => o.centre.distanceTo(middle) < o.radius + size + 12);
+      for (let turn = 0; turn < Math.PI * 2; turn += Math.PI / 6) {
+        const site = { middle, turn };
+        let climb = 0, count = 0, clear = true;
+        for (const path of samples) {
+          let last = NaN;
+          for (const spot of path) {
+            const [px, pz] = onSite(site, spot);
+            const ground = this.height(px, pz);
+            const step = Number.isNaN(last) ? 0 : Math.abs(ground - last);
+            at.set(px, ground + 0.8, pz);
+            clear = step < STEEPEST && near.every((o) => o.centre.distanceTo(at) > o.radius); // A gap in the rock is NaN, which fails too
+            if (!clear || Number.isNaN(ground)) {
+              clear = false;
+              break;
+            }
+            climb += step;
+            count++;
+            last = ground;
+          }
+          if (!clear) break;
+        }
+        const cost = climb / count + away;
+        if (clear && (!best || cost < best.cost)) best = { site, cost };
+      }
+    }
+    return best?.site;
   }
 }
