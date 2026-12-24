@@ -292,10 +292,13 @@ dialog.covered::backdrop { display: none; }
 .fight .prompt, .hud .prompt { position: absolute; left: 24vw; right: 24vw; bottom: var(--edge); text-align: center; }
 /* Speech: no slab, only a breath of shade that hugs the words and has no edge */
 .speech { position: relative; max-width: 40rem; font-size: 1.38rem; font-weight: 500; line-height: 1.34; text-wrap: balance; }
-.speech::before { content: ''; position: absolute; inset: -1.1rem -3.4rem; z-index: -1; background: radial-gradient(closest-side, #0b0f1294, #0b0f1266 45%, transparent); }
-.corner .mission::before, .prompt::before, .side .instruments::before, .card::before { content: ''; position: absolute; inset: -1.6rem -4rem; z-index: -1; background: radial-gradient(closest-side, #0b0f12a1, #0b0f1270 50%, transparent); }
+.speech::before { content: ''; position: absolute; inset: -1.1rem -3.4rem; z-index: -1; background: radial-gradient(closest-side, #0b0f128a, #0b0f126b 38%, #0b0f1229 72%, transparent); }
+.prompt::before, .card::before { content: ''; position: absolute; inset: -1.2rem 0; z-index: -1; background: radial-gradient(closest-side, #0b0f1270, #0b0f1252 40%, #0b0f121f 72%, transparent); }
+/* In the corners the shade grows out of the edge of the picture, as a lens would darken it */
+.corner .mission::before, .side .instruments::before { content: ''; position: absolute; z-index: -1; }
+.corner .mission::before { inset: calc(-1 * var(--edge)) -13rem -7rem calc(-1 * var(--spine)); background: radial-gradient(farthest-side at 0 0, #0b0f129e, #0b0f1280 32%, #0b0f1238 66%, transparent); }
+.side .instruments::before { inset: -5rem calc(-1 * var(--spine)) calc(-1 * var(--edge)) -8rem; background: radial-gradient(farthest-side at 100% 100%, #0b0f1294, #0b0f1273 34%, #0b0f122e 68%, transparent); }
 .prompt, .instruments, .corner .mission { position: relative; }
-.prompt::before { inset: -1rem 0; }
 .speech b { margin-right: .55em; font: 400 .86em/1 Carved, serif; color: #f5d492; }
 .curtain { position: absolute; inset: 0; background: #0b0e11; }
 .curtain.misty { background: var(--mist); }

@@ -24,9 +24,9 @@ export class Roost {
   private readonly views: Record<RoostLook, RoostView> = {
     title: { eye: new THREE.Vector3(0.7, 1.55, 10), at: new THREE.Vector3(-2.2, 2.6, 0), fov: 45 },
     roost: { eye: new THREE.Vector3(-1.4, 2.3, 5.6), at: new THREE.Vector3(-2.5, 1.9, 0), fov: 42 },
-    saddle: { eye: new THREE.Vector3(-0.4, 3.1, 4.6), at: new THREE.Vector3(-1.5, 1.9, 0), fov: 42 },
-    fin: { eye: new THREE.Vector3(4.2, 2.6, 5), at: new THREE.Vector3(1.6, 1.5, -0.6), fov: 42 },
-    winch: { eye: new THREE.Vector3(-1.2, 2.2, 4.8), at: new THREE.Vector3(-2.4, 1.6, 0), fov: 42 },
+    saddle: { eye: new THREE.Vector3(1.5, 4.1, 2.5), at: new THREE.Vector3(-2, 1.6, 0.5), fov: 38 },
+    fin: { eye: new THREE.Vector3(6.4, 2.7, 0.7), at: new THREE.Vector3(2.5, 1.2, -0.7), fov: 37 },
+    winch: { eye: new THREE.Vector3(1.5, 3.8, 2.6), at: new THREE.Vector3(-1.9, 1.6, 0.4), fov: 38 },
   };
   private readonly vael: Hatchling;
   private readonly eye = new THREE.Vector3();
