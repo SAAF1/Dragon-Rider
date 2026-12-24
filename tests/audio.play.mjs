@@ -147,7 +147,8 @@ async function run(leg) {
     await page.waitForTimeout(500);
     await LEGS[leg]({ page, check, until, hear, files });
   } catch (e) {
-    problems.push(`${leg}: ${e}`);
+    // Loading a scene can take 8 GB without a graphics card, with sound or without: look for "out of memory" in dmesg
+    problems.push(`${leg}: ${/crashed/.test(e) ? 'the page crashed, which here has meant that the machine ran out of memory. ' : ''}${e}`);
   }
   await context.close();
 }

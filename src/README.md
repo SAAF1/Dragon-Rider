@@ -73,5 +73,9 @@ scene fetches as it begins. A new scene needs a line in both. A scene itself onl
 An effect that has not been fetched yet plays only if it arrives within 0.3 s, or 1.5 s for what the story needs. At most 24 effects sound at once; the least
 important give way. Volumes are `settings.volumes` (`music`, `effects`, `ambience`, each 0 to 1); call `audio.setVolumes()` after a change.
 
+Decoded sound is large, so only the most recently used is kept: see `KEEP` in `engine.ts`. All of it together stays under 250 MB, and `npm run hear` checks
+that. To hear with numbers what nobody has listened to, record whole scenes with `npm run story -- --quick --record renders/mix` and measure them with
+`pipeline/audio/check_mix.py`: loudness, peaks, whether Vael stands clear of music and wind, clicks, rattling and balance.
+
 To add a sound: a recipe in `pipeline/audio/build_audio.py`, a line in `src/audio/bank.ts`. `pipeline/audio/check_audio.py`
 measures every file, `npm run hear` starts the game with sound on, muted and blocked.
