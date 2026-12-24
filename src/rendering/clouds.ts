@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, Break, clamp, dot, exp, float, fract, Fn, getScreenPosition, getViewPosition, If, int, interleavedGradientNoise, length, Loop, max, min, mix, normalize,
-  pow, screenCoordinate, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
+  abs, Break, clamp, dot, exp, float, Fn, getScreenPosition, getViewPosition, If, int, length, Loop, max, min, mix, normalize,
+  pow, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 import noiseUrl from '../../assets/processed/cloud_noise.bin?url';
 import type { Quality } from '../core/settings';
 import { ZONES } from '../world/zones';
+import { evenNoise } from './blueNoise';
 import { SUN } from './sun';
 
 const NOISE_SIZE = 128;
@@ -40,7 +41,9 @@ interface Bank { floor: Float; tall: Float; cover: Float }
 
 /** Where the clouds are. Shared by the clouds themselves and the shadows they throw. */
 export class CloudField {
+  /** How full the high deck is, and the banks below. */
   readonly cover = uniform(0.5);
+  readonly low = uniform(0.5);
   readonly storm = uniform(0);
   private readonly wind = uniform(new THREE.Vector3());
 
@@ -74,7 +77,7 @@ export class CloudField {
     return {
       floor: mix(mix(mix(float(470), float(520), arches), float(1050), academy), float(1330), crown) as Float,
       tall: mix(mix(mix(wide.mul(520).add(130), wide.mul(110).add(160), arches), wide.mul(200).add(290), academy), wide.mul(240).add(420), crown).mul(grown) as Float,
-      cover: clamp(this.cover.mul(0.62).add(wide.sub(0.5).mul(0.75)).add(max(max(max(arches.mul(0.62), academy.mul(0.56)), crown.mul(0.56)), beyond.mul(0.34))), 0, 0.96) as Float,
+      cover: clamp(this.low.mul(0.62).add(wide.sub(0.5).mul(0.75)).add(max(max(max(arches.mul(0.62), academy.mul(0.56)), crown.mul(0.56)), beyond.mul(0.34))), 0, 0.96) as Float,
     };
   }
 
@@ -108,7 +111,9 @@ export class CloudField {
     const base = form(level).toVar(), up = clamp(level.mul(3), 0, 1).toVar();
     // Rounded heads on top, torn threads underneath. A head ends sharply against the sky, and threads fade away
     const worn = mix(bulge, bulge.oneMinus().mul(1.35), up);
-    return clamp(base.sub(worn.mul(0.66).mul(base.oneMinus())).mul(mix(float(2.4), float(6.5), up)), 0, 1);
+    // A closed sea of cloud is one body, and not a field of torn heaps
+    const torn = mix(float(0.66), float(0.4), smoothstep(0.82, 0.96, cover));
+    return clamp(base.sub(worn.mul(torn).mul(base.oneMinus())).mul(mix(float(2.4), float(6.5), up)), 0, 1);
   }
 
   /** The clouds between the end of the near ones and the horizon, a bank every few kilometres. */
@@ -119,7 +124,7 @@ export class CloudField {
     const tall = smoothstep(0.35, 0.9, broad).mul(900).add(150);
     const level = p.y.sub(480).div(tall);
     const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.35, level));
-    const cover = clamp(this.cover.mul(0.5).add(broad.mul(0.42)).add(0.05), 0, 0.82);
+    const cover = clamp(this.low.mul(0.62).add(broad.mul(0.42)).add(0.02), 0, 0.9);
     return clamp(head.mul(0.68).add(knob.mul(0.32)).mul(profile).sub(cover.oneMinus()).mul(5.5), 0, 1) as Float;
   }
 
@@ -142,7 +147,7 @@ export class CloudField {
     }
     // Flat below, heaped above
     const profile = smoothstep(0, 0.12, level).mul(smoothstep(1, 0.25, level));
-    const edge = float(0.6).sub(this.cover.mul(0.26));
+    const edge = float(0.72).sub(this.cover.mul(0.42));
     const eye = mix(float(1), smoothstep(110, 520, far), fierce);
     return clamp(form.mul(profile.mul(0.45).add(0.55)).sub(edge).mul(4.2), 0, 1).mul(profile).mul(eye) as Float;
   }
@@ -274,8 +279,7 @@ export class Clouds {
       // Light bounces again and again inside a cloud. Each time it is weaker, gets through more easily, and has forgotten more of where it came from
       const once = lobe(0.74).mul(0.6).add(lobe(-0.22).mul(0.5)).add(0.05).toVar(), twice = lobe(0.4).mul(0.5).add(lobe(-0.12).mul(0.35)).toVar(), often = float(0.25);
 
-      // Every pixel steps through its own even series. A pattern that slides over the screen instead leaves stripes along its path
-      const dither = fract(interleavedGradientNoise(screenCoordinate.xy).add(u.frame.mul(0.6180339)));
+      const dither = evenNoise(u.frame);
       const t = start.add(dither.mul(start.mul(0.05).add(50))).toVar();
       const empty = int(9).toVar(); // steps since the last cloud: far from any, take long ones
       Loop(u.steps, () => {

@@ -36,6 +36,7 @@ function onLedge(w: Stage, at: THREE.Vector3, heading: number): void {
   w.clear('world');
   w.putEgg(nest);
   w.hero.put(at, heading);
+  w.hero.camera.wary = true;
 }
 
 const a1_hum: Scene<Stage> = {
@@ -47,10 +48,12 @@ const a1_hum: Scene<Stage> = {
     w.gather({ at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.hero.mayGlide = true;
+    w.hero.perch = landing;
     w.set(STORY_MOODS.hum, 2.2, 'calm_flight');
     audio.prepare('grotto');
   },
-  failed: (w) => w.hero.position.y < TOO_LOW,
+  // Too low, or so far under the ledge that nothing leads up to it any more
+  failed: (w) => w.hero.position.y < TOO_LOW || (w.near(landing.clone().setY(w.hero.position.y), 80) && w.hero.position.y < landing.y - 42),
   steps: [
     {
       say: ['dialogue.a1_hum.01_villager', 'dialogue.a1_hum.02_kael'],

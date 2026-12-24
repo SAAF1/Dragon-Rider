@@ -38,7 +38,7 @@ export const TOO_LOW = 135;
 export const PORCH = new Site(new THREE.Vector3(-1591.8, 100, 519.3), 0.4);
 /** Where Silverfin leap, and the warm cliff air that lifts a loaded glider home. */
 export const FISHING = new THREE.Vector3(-1490, 0, 690);
-export const WAY_HOME: readonly Thermal[] = [{ x: -1556, z: 588, radius: 46, low: 0, high: 230, lift: 11 }];
+export const WAY_HOME: readonly Thermal[] = [{ x: -1548, z: 600, radius: 72, low: -40, high: 250, lift: 15 }];
 /** Three arches for the first flight, each with the heading that leads through it. */
 export const ARCHES = [
   { at: new THREE.Vector3(-1153, 150, 621), heading: 0.5 + Math.PI, radius: 44 },
@@ -47,4 +47,9 @@ export const ARCHES = [
 ] as const;
 /** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
 export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 34 };
+/** Over the water in front of the fishers' deck, where the raid is fought, and the two decks that the drakes dive on. */
+export const RAID_MIDDLE = new THREE.Vector3(-1500, 315, 705);
+export const RAID_DECKS = [new THREE.Vector3(-1596.5, 283.4, 524.5), new THREE.Vector3(-1610, 283.4, 517)];
+/** Air rushing up the chasm from the grotto to the village. */
+export const CHASM: Jet = { from: [-1560, 95, 575], to: [-1500, 330, 720], radius: 70, speed: 20 };
 export const SKIM = new THREE.Vector3(150, 12, 420);
