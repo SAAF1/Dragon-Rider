@@ -2,11 +2,21 @@
 
 Every shape is written for the left half (x >= 0) and mirrored, so a creature is symmetric until it is posed.
 """
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from scipy.ndimage import map_coordinates
 from skimage.measure import marching_cubes
 
 FAR = 1.0
+POOL = ThreadPoolExecutor(4)
+
+
+def lookup(volume, at, mode):
+    """map_coordinates on all cores. at: (3, n)."""
+    if at.shape[1] < 100000:
+        return map_coordinates(volume, at, order=1, mode=mode)
+    return np.concatenate(list(POOL.map(lambda c: map_coordinates(volume, c, order=1, mode=mode), np.array_split(at, 8, axis=1))))
 
 
 def unit(v):
@@ -154,7 +164,7 @@ class Field:
         q = np.array(p, float)
         q[:, 0] = np.abs(q[:, 0])
         q = (q - self.lo) / self.step
-        return map_coordinates(self.d, q.T, order=1, mode="nearest")
+        return lookup(self.d, q.T, "nearest")
 
     def normal(self, p, e=None):
         e = e or self.step
@@ -180,7 +190,7 @@ class Field:
     def occlusion(self, p, n, reach=0.12, seed=1):
         """0 (buried) to 1 (open), from short cones over the hemisphere."""
         rng = np.random.default_rng(seed)
-        dirs = unit(rng.normal(size=(18, 3)))
+        dirs = unit(rng.normal(size=(12, 3)))
         total, weight = np.zeros(len(p)), np.zeros(len(p))
         for d in dirs:
             v = np.where((n @ d)[:, None] < 0, -d, d)
@@ -196,7 +206,7 @@ class Field:
         """(vertices, triangles) for both halves, welded on the centre line. The grid must start at x < 0."""
         d = self.d
         v, f, _, _ = marching_cubes(d, 0, spacing=(self.step,) * 3)
-        return v + self.lo, f[:, ::-1]
+        return v + self.lo, f
 
 
 def mirrored_grid(half_width, y, z, step):

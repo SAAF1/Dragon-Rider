@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-from .sdf import unit
+from .sdf import lookup, unit
 
 
 def smooth(a, b, x):
@@ -46,7 +46,7 @@ class Noise:
         out, amp, total = np.zeros(len(p), np.float32), 1.0, 0.0
         for o in range(octaves):
             q = (np.asarray(p) / scale * 2 ** o + offset + o * 17.3) % self.size
-            out += amp * map_coordinates(self.v, q.T, order=1, mode="grid-wrap")
+            out += amp * lookup(self.v, q.T, "grid-wrap")
             total += amp
             amp *= 0.5
         return out / total * 1.6
