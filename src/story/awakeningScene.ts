@@ -30,7 +30,7 @@ const BETWEEN = 64;
 /** Seconds of Tempest-Fire that storm-ice can bear. */
 const BURN = 1.9;
 
-let away = 0, since = 0, drunk = 0, lost = false, burnt = 0;
+let parted = 0, away = 0, since = 0, drunk = 0, lost = false, burnt = 0;
 
 const hers = (w: Stage) => w.troupe.wings[0]!;
 /** Every dragon but one falters: wings that find nothing to hold, a body that rolls and drops. */
@@ -277,6 +277,7 @@ export const a3_awakening: Scene<Stage> = {
         w.tempo = 0.4;
         w.ride!.watch(undefined);
         away = s.heading;
+        parted = 0;
         w.director.show({ from: (t) => beside(spot(s), s.heading, -7.5, 1.6 + t * 0.2, -9 + t * 0.8), at: ice.at.clone().lerp(spot(s), 0.5), fov: 58, hand: 2 });
       },
       update(w, dt, t) {
@@ -289,8 +290,8 @@ export const a3_awakening: Scene<Stage> = {
         // She finds the wind again and comes up to look
         w.troupe.courses[0] = wing.beside(s, 13, 0.5, 5);
         // What the sun throws back from the clouds ahead reaches her face
-        if (t > 2.25 && t < 5.4 && wing.rider) w.glow = { at: beside(wing.rider.face, wing.state!.heading, -1.2, 1, 3), colour: WARM, strength: 9, size: 0.8, haze: 0 };
-        else if (t >= 5.4) w.glow = undefined;
+        if (t > 2.25 && !parted && wing.rider) w.glow = { at: beside(wing.rider.face, wing.state!.heading, -1.2, 1, 3), colour: WARM, strength: 9, size: 0.8, haze: 0 };
+        else if (parted) w.glow = undefined;
         if (wing.rider && w.parts.rider) { wing.rider.glance = w.parts.vael.object.position.clone().setY(s.position.y + 0.5); w.parts.rider.glance = wing.rider.face; }
         if (t > 2.2 && t - dt <= 2.2) {
           const p = beside(spot(s), s.heading, 14, 1, 2);
@@ -302,9 +303,13 @@ export const a3_awakening: Scene<Stage> = {
           w.shift(HUSH, 6);
           w.rain.strength = 0.25;
         }
-        if (t > 5.4 && t - dt <= 5.4) w.director.show({ from: (q) => beside(spot(s), s.heading, -11 + q * 0.6, 3.4, 12 - q), at: () => spot(s).add(v(0, 0.6, 0)), fov: 42, hand: 0.8 });
+        // Her face for as long as she speaks, and only then the two of them
+        if (!parted && t > 5.4 && !w.hud.speaking) {
+          parted = t;
+          w.director.show({ from: (q) => beside(spot(s), s.heading, -11 + q * 0.6, 3.4, 12 - q), at: () => spot(s).add(v(0, 0.6, 0)), fov: 42, hand: 0.8 });
+        }
       },
-      until: (w, t) => t > 8.5 && !w.hud.speaking,
+      until: (_, t) => !!parted && t > parted + 3,
     },
     { update: (w, dt) => { w.tempest.end(dt); w.dim = Math.min(1, w.dim + dt / 0.9); }, until: (w) => w.dim >= 1 },
     {

@@ -151,7 +151,7 @@
     "02_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none", "overlap": true },
     "03_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none", "overlap": true },
     "04_kael": { "mood": "awed", "voice": "plain", "to": "vael", "before": 1.0, "gesture": "none" },
-    "05_astrid": { "mood": "awed", "voice": "quiet", "to": "kael", "look": "vael", "before": 1.0, "after": 0.6, "gesture": "none" },
+    "05_astrid": { "mood": "awed", "voice": "quiet", "to": "kael", "look": "vael", "before": 1.0, "after": 0.6, "gesture": "none", "overlap": true },
     "06_soren": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "vael", "before": 0.8, "after": 0.8, "gesture": "none" }
   },
   "a4_maelstrom": {

@@ -185,6 +185,8 @@ const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
 /** What the shaft of sun on the nest throws at whoever is near it: gold, and from the side, so that a hand, a fish and a small back stand out from the dark. */
 const GOLD = new THREE.Color(1, 0.7, 0.36);
 const GLOW = () => ({ at: g(-1.9, 2.5, 0.1), colour: GOLD, strength: 11, size: 0.8 });
+/** The same gold thrown back by the grass before Kael, who has turned away from the shaft to look down at Vael. */
+const BOUNCE = () => ({ at: g(1.9, 1.2, 1.5), colour: GOLD, strength: 3.6, size: 0.8 });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -372,7 +374,7 @@ const a1_hatch: Scene<Stage> = {
       until: (w, t) => t > 3.4 && !w.chick.walking,
     },
     // Kael looks down at who lies there, and gives them a name
-    converse(lines('a1_hatch', 6), () => ({ ...film(), light: GLOW })),
+    converse(lines('a1_hatch', 6), () => ({ ...film(), light: BOUNCE })),
     {
       // One last look at the two of them
       enter: (w) => w.director.show({ from: (s) => g(2.3 + s * 0.08, 0.95 + s * 0.05, 0.75 - s * 0.05), at: g(0.4, 0.62, 2.45), fov: 40, hand: 0.4 }),
