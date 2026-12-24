@@ -87,7 +87,8 @@ export class Egg extends THREE.Group {
   readonly glow = { value: 0.4 };
   readonly heat = { value: 0 };
   /** How much room it takes up, in its own metres. */
-  readonly shell: THREE.Box3;
+  readonly shell = new THREE.Box3();
+  private whole = new THREE.Group();
   private readonly broken = new THREE.Group();
   private readonly veins = new Set<THREE.MeshStandardMaterial>();
   private readonly shards: Shard[] = [];
@@ -95,12 +96,15 @@ export class Egg extends THREE.Group {
   private open = 0;
 
   static async load(): Promise<Egg> {
-    const [whole, shell] = await Promise.all([loadAsset('storm_egg'), loadAsset('storm_egg_shell')]);
-    return new Egg(whole.scene, shell.scene);
+    const egg = new Egg();
+    await egg.fetch();
+    return egg;
   }
 
-  private constructor(private readonly whole: THREE.Group, shell: THREE.Group) {
-    super();
+  /** There is nothing to see before its models have come. */
+  async fetch(): Promise<void> {
+    const [{ scene: whole }, { scene: shell }] = await Promise.all([loadAsset('storm_egg'), loadAsset('storm_egg_shell')]);
+    this.whole = whole;
     for (const model of [whole, shell]) {
       model.traverse((node) => {
         if (/_LOD[1-9]$/.test(node.name)) node.visible = false;
@@ -115,7 +119,7 @@ export class Egg extends THREE.Group {
         node.layers.disable(HERO_LAYER);
       });
     }
-    this.shell = new THREE.Box3().setFromObject(whole);
+    this.shell.setFromObject(whole);
     this.broken.add(shell);
     shell.updateMatrixWorld(true);
     const parts = shell.children.flatMap((node) => (node.name.startsWith('storm_egg_piece') ? [node] : []));

@@ -1,3 +1,4 @@
+import { atOnce } from '../core/slices';
 import * as THREE from 'three/webgpu';
 import { attribute, Fn, int, ivec2, normalLocal, positionGeometry, normalGeometry, textureLoad, vec3, vec4 } from 'three/tsl';
 import { skinFor, wholeLevel } from '../characters/oneSkin';
@@ -129,7 +130,8 @@ function thinned(skin: THREE.SkinnedMesh, share: number): THREE.SkinnedMesh {
 interface Posed { clips: Map<string, Clip>; points: Map<string, Float32Array>; map: THREE.DataTexture; skins: THREE.SkinnedMesh[] }
 const POSED = new Map<string, Posed>();
 
-function posed(name: string, model: GLTF, extras: Record<string, Extra>, points: readonly string[]): Posed {
+/** Pose a model's clips, which takes a while. Once done, its herds are quickly made. */
+export function* posed(name: string, model: GLTF, extras: Record<string, Extra>, points: readonly string[]): Generator<unknown, Posed, void> {
   const known = POSED.get(name);
   if (known) return known;
   const clips = new Map<string, Clip>(), marks = new Map<string, Float32Array>();
@@ -171,10 +173,13 @@ function posed(name: string, model: GLTF, extras: Record<string, Extra>, points:
       for (const { b, p, r } of rest) { b.position.copy(p); b.quaternion.copy(r); }
       mixer.stopAllAction();
       action.reset().play();
+      if (f % 4 === 3) yield;
     }
+    yield;
   }
   const map = new THREE.DataTexture(data, count * 3, height, THREE.RGBAFormat, THREE.FloatType);
   map.needsUpdate = true;
+  yield;
   // Between the textured models and the one for afar, one with a fifth of the triangles: it shares the corners of the second
   const light = body.getObjectByName(`${name}_CROWD`);
   skins.splice(2, 0, light ? skinFor(skins[0]!, light) : thinned(skins[1]!, 0.22));
@@ -206,7 +211,7 @@ export class Herd extends THREE.Group {
     look?: (source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>) => THREE.Material;
   } = {}) {
     super();
-    const { clips, points, map, skins } = posed(name, model, options.extras ?? {}, options.points ?? []);
+    const { clips, points, map, skins } = atOnce(posed(name, model, options.extras ?? {}, options.points ?? []));
     this.clips = clips;
     this.points = points;
 

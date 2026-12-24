@@ -6,6 +6,7 @@ import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
 import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
+import { bySlices, RUSH } from './core/slices';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { setGrass } from './world/terrainGrass';
@@ -27,8 +28,9 @@ import { bindKeys, Controls, holdMouse, setSensitivity } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
 import { Leap } from './play/leap';
-import { FlightSession, gatherSolids, solidTriangles } from './play/session';
-import type { Collider } from './physics/collider';
+import { FlightSession, gatherSolids, solidsOf, solidTriangles } from './play/session';
+import { neededFor, OPEN_SKY, Supply, type Goods } from './play/supply';
+import { Collider } from './physics/collider';
 import { ACTS, FIRST_SCENE, SCENES, StorySession } from './story/session';
 import { CALM_CROWN } from './story/actFour';
 import { loadProgress, Winnings } from './story/save';
@@ -37,13 +39,13 @@ import { FightHud } from './ui/fightHud';
 import { flightHud } from './ui/flightScreens';
 import { startMenus } from './ui/menus';
 import { Roost } from './ui/roost';
+import { Passing } from './ui/passing';
 import { openRoost } from './ui/roostScreen';
 import { hasRoost, roostOf } from './ui/roostState';
 import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
 import { MouseSign } from './ui/mouseSign';
 import { Veil } from './ui/veil';
-import { buildWorld, type WorldPart } from './world';
-import type { CrownPart } from './world/crown';
+import { buildWorld, type LaterPart, type World, type WorldPart } from './world';
 import { HEED } from './world/folk';
 import { CLOSE, CLOSE_REACH } from './world/closeRock';
 import { ZONES, type ZoneId } from './world/zones';
@@ -90,7 +92,10 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
+  // For pictures of places everything is there from the start. A player sees the title as soon as what stands behind it is there; play() fetches the rest
+  const whole = !!(shotId || stray || eye);
+  const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(whole), Dragon.load(stand).then(async (dragon) => [dragon, whole && stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
+  const passing = whole ? undefined : await Passing.load();
   const atmosphere = new Atmosphere(scene, clouds);
   EFFECTS.falls = fallCourses;
   EFFECTS.cloudAt = (p) => clouds.thicknessAt(p);
@@ -99,6 +104,7 @@ async function main(): Promise<void> {
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [EFFECTS, world, vael];
   if (rider) parts.push(rider);
+  if (passing) scene.add(passing.object);
 
   const applySettings = (s: Settings) => {
     setSensitivity(s.sensitivity);
@@ -229,7 +235,7 @@ async function main(): Promise<void> {
   audio.start(settings.volumes);
   bindKeys(settings.keys);
   startMenus();
-  await play({ veil: veil!, renderer, scene, camera, atmosphere, parts, picture, clouds, vael, rider, world: world.object, crown: world.crown, settings, applySettings, show });
+  await play({ veil: veil!, renderer, scene, camera, atmosphere, parts, picture, clouds, vael, world, passing: passing!, settings, applySettings, show });
 }
 
 /** What a picture is made of: triangles times copies of every mesh that shows, dearest first. */
@@ -258,11 +264,10 @@ interface View3D {
 
 interface Shell extends View3D {
   clouds: CloudField;
-  crown: CrownPart;
   veil: Veil;
   vael: Dragon;
-  rider: Rider | undefined;
-  world: THREE.Object3D;
+  passing: Passing;
+  world: World;
   settings: Settings;
   applySettings: (s: Settings) => void;
   show: (view: View) => void;
@@ -277,7 +282,7 @@ const regionsOf = () => Object.values(ZONES).map(({ centre, altitude, view }) =>
 const atPeace = () => loadProgress()?.scene === 'a4_open_sky';
 
 /** The title screen, and the flights and the story that start from it. */
-async function play({ veil, renderer, scene, camera, atmosphere, parts, picture, clouds, vael, world, crown, settings, applySettings, show, rider }: Shell): Promise<void> {
+async function play({ veil, renderer, scene, camera, atmosphere, parts, picture, clouds, vael, world, passing, settings, applySettings, show }: Shell): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Less motion: as the player chose, or else as the computer is set. */
   const calm = () => settings.calm ?? still.matches;
@@ -303,7 +308,10 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let loading = false;
   /** The title fades, and the story is about to load. */
   let leaving = false;
-  let rocks: Collider | undefined;
+  /** Everything that one can run into. It grows as parts of the world arrive. */
+  const rocks = new Collider([]);
+  /** Kael in the saddle and the gear, once they have come. */
+  let rider: Rider | undefined;
   const effects = new FlightEffects();
   scene.add(effects.object);
   let weather: Weather | undefined;
@@ -312,7 +320,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let fetched: Promise<Skirmish> | undefined;
   const wild = () => fetched ??= (async () => {
     const made = await Skirmish.load(vael, 3);
-    await renderer.compileAsync(made.object, camera, scene);
+    await picture.prepare(made.object, scene, camera);
     scene.add(made.object);
     parts.push(made);
     return skirmish = made;
@@ -320,7 +328,72 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 
   /** The storm at a place, as far as Vael can drink it. */
   const sky = (p: { x: number; y: number; z: number }) => ({ cloud: clouds.thicknessAt(p), fierce: THREE.MathUtils.smoothstep(atmosphere.mood.storm, 0.4, 0.85) });
-  const roost = new Roost({ dragon: vael, rider, camera, atmosphere, picture, });
+  const roost = new Roost({ dragon: vael, get rider() { return rider; }, camera, atmosphere, picture, passing });
+  const ready = (object: THREE.Object3D) => picture.prepare(object, scene, camera);
+  const bring = async (part: LaterPart) => bySlices(rocks.add(solidsOf(await world.bring(part, ready))));
+  const supply: Supply<Goods> = new Supply<Goods>([
+    { name: 'rock', megabytes: 17, fetch: async () => { await world.rest(); await bySlices(rocks.add(solidsOf(world.object))); } },
+    { name: 'village', megabytes: 60, fetch: () => bring('village') },
+    { name: 'cast', megabytes: 28, fetch: async () => {
+      const parts = { scene, camera, atmosphere, picture, vael, world: world.object, solids: rocks, crown: world.crown, clouds, effects, get rider() { return rider; }, regions: regionsOf(), renderer, wild, arrived };
+      stage = await Stage.load(parts, calm());
+      await ready(stage.root);
+    } },
+    { name: 'egg', megabytes: 5, fetch: () => stage!.fetch('egg') },
+    { name: 'lynx', megabytes: 3, fetch: () => stage!.fetch('lynx') },
+    { name: 'hatchling', megabytes: 15, fetch: () => stage!.fetch('hatchling') },
+    { name: 'halvard', megabytes: 9, fetch: () => stage!.fetch('halvard') },
+    { name: 'rider', megabytes: 17, fetch: async () => {
+      const made = await Rider.load(vael);
+      if (!made) return;
+      made.wear({ saddle: false, fin: false, winch: false });
+      await ready(vael.object);
+      rider = made;
+      parts.push(made);
+      if (roost.active) roost.wear(roost.worn);
+    } },
+    { name: 'wildlife', megabytes: 5, fetch: () => bring('wildlife') },
+    { name: 'court', megabytes: 8, fetch: () => bring('court') },
+  ]);
+  /** What the player is waiting for, and how many files had come when the present load began. */
+  let awaited: readonly Goods[] | undefined, files = { done: 0, all: 0 };
+  const from = { done: 0, all: 0 };
+  supply.begins = () => { Object.assign(from, files); };
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => {
+    files = { done, all };
+    if (awaited) veil.progress(supply.share(awaited, all > from.all ? (done - from.done) / (all - from.done) : 0));
+  };
+  /** Wait for things that the player cannot go on without, with the line on the veil. */
+  const need = async (goods: readonly Goods[]): Promise<void> => {
+    if (supply.has(goods)) return;
+    awaited = goods;
+    veil.again();
+    veil.progress(supply.share(goods));
+    // Behind the closed veil nothing moves and nothing is drawn, so that all the time goes into what is awaited
+    const was = loading;
+    RUSH.on = loading = true;
+    try { await supply.need(goods); } finally {
+      RUSH.on = false;
+      loading = was;
+      awaited = undefined;
+    }
+  };
+  /** Between two scenes the curtain is down already. If the next one is not here yet, the veil comes over it with its line. */
+  let held = false;
+  function arrived(id: string): boolean {
+    const goods = neededFor(id);
+    if (supply.has(goods)) return true;
+    if (!held) {
+      held = true;
+      void veil.close('ui.boot.loading').then(() => need(goods)).catch(giveUp).finally(() => { held = false; veil.open(); });
+    }
+    return false;
+  }
+  /** Something could not be fetched. Back to the title, from where one may try again. */
+  function giveUp(error: unknown): void {
+    console.error(error);
+    title();
+  }
   if (params.has('probe')) window.__ROOST__ = roost;
   const look = (id: ZoneId | undefined) => {
     zone = id;
@@ -357,27 +430,32 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     }, {
       zone: look, settings: change,
       fly: () => {
-        if (zone) return take();
         leave();
-        void veil.close().then(() => { if (!game) take(roost.launch); veil.open(); });
+        if (zone && supply.has(OPEN_SKY)) return take();
+        void veil.close('ui.boot.loading').then(() => need(OPEN_SKY)).then(() => { if (!game) take(zone ? undefined : roost.launch); }).catch(giveUp).finally(() => veil.open());
       },
       begin: (from) => void tell(from ?? FIRST_SCENE),
       resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
       ...(hasRoost(scene) && { roost: () => {
-        let state = roostOf(saved!);
-        const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
-        if (!roost.active) look(undefined);
-        roost.look('roost');
-        openRoost(ui, {
-          state: () => state,
-          fit: (gear) => {
-            new Winnings(scene!).buy(gear);
-            return state = roostOf(loadProgress() ?? undefined);
-          },
-          preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
-        }, () => roost.look('title'));
+        // The gear on Vael is what this screen is about
+        if (!supply.has(['rider'])) return void veil.close('ui.boot.loading').then(() => need(['rider'])).then(() => { if (!game && !leaving) gearUp(); }).catch(giveUp).finally(() => veil.open());
+        gearUp();
       } }),
     });
+    const gearUp = () => {
+      let state = roostOf(saved!);
+      const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
+      if (!roost.active) look(undefined);
+      roost.look('roost');
+      openRoost(ui, {
+        state: () => state,
+        fit: (gear) => {
+          new Winnings(scene!).buy(gear);
+          return state = roostOf(loadProgress() ?? undefined);
+        },
+        preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
+      }, () => roost.look('title'));
+    };
   };
   /** Keys that can be paused. In the story, the pause shows the mission and can go back to a checkpoint. */
   const listen = (session?: StorySession): Controls => {
@@ -401,14 +479,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   /** Free flight, from in front of the camera or from a ledge. */
   const take = (from?: { at: THREE.Vector3; heading: number }) => {
     roost.leave();
-    rocks ??= gatherSolids(world);
     weather = new Weather(regionsOf(), atmosphere.mood, atmosphere.heading, clock);
     const session = flight = new FlightSession(camera, vael, rider, rocks, effects, calm(), from);
     const controls = listen();
     const hud = flightHud(ui), fightHud = new FightHud(ui);
     let quiet = 0, music = 'calm_flight';
     if (rider) void Leap.load(camera, rocks, rider, scene, still.matches).then((leap) => { if (flight === session) session.leap = leap; }, console.error);
-    void wild().then((s) => { if (flight !== session) return; s.enter(session, rocks!, sky).storm.awake = true; }, console.error);
+    void wild().then((s) => { if (flight !== session) return; s.enter(session, rocks, sky).storm.awake = true; }, console.error);
     game = {
       controls,
       step: (dt) => {
@@ -458,12 +535,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     roost.leave();
     vael.place(undefined, undefined, false);
     try {
-      if (!stage) {
-        stage = await Stage.load({ scene, camera, atmosphere, picture, vael, world, crown, clouds, effects, rider, regions: regionsOf(), renderer, wild }, calm());
-        stage.setActive(true);
-        await renderer.compileAsync(scene, camera);
-      }
+      await need(neededFor(first));
+      if (!stage) throw new Error('No stage');
       await stage.prepare(first);
+    } catch (error) {
+      giveUp(error);
+      veil.open();
+      return;
     } finally {
       loading = leaving = false;
     }
@@ -485,9 +563,10 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 
   // The title comes last: from then on, everything below has to be there
   roost.enter();
-  await renderer.compileAsync(scene, camera);
+  atmosphere.update(camera, 0, vael.object.position);
+  for (const part of parts) part.update?.(camera, 0);
+  await picture.compile(scene, camera);
   title();
-  veil.open();
 
   if (params.has('probe') || params.has('film')) {
     window.__EFFECTS__ = { EFFECTS, flight: () => flight, fallCourses }; // for the staged shots of pipeline/capture/film.mjs
@@ -501,7 +580,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       clear: flight.clearance(flight.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
     };
     // For pipeline/capture/direct.mjs, which sets things up by hand
-    window.__GAME__ = () => ({ crown, skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
+    window.__GAME__ = () => ({ crown: world.crown, supply, skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
     // For tests/story.play.mjs
     window.__STORY__ = () => story && stage && { ...story.report(), paused: !!game?.pause, clock, ...counted };
   }
@@ -591,7 +670,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       camera.updateProjectionMatrix();
     }
   };
-  let drawn = 0;
+  let drawn = 0, shown = false;
   // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for
   let step: { dt: number; done: () => void } | undefined;
   const filming = params.has('film');
@@ -622,6 +701,11 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     if (stepsPerPicture > 0 && turn++ % pace.turns) return;
     draw();
     audio.listen(camera);
+    if (shown) return;
+    // The first picture builds what is left to build. After it the mist may go, and the rest of the game come
+    shown = true;
+    veil.open();
+    supply.start();
   });
 }
 

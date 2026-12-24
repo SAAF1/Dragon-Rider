@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
+import type { Work } from '../core/slices';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { mix, saturate, texture, vec3 } from 'three/tsl';
 import { personMaterial } from '../characters/skin';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { mergePieces, placed, type Kit } from './architecture';
 import { loadAsset } from './assets';
-import { Bones, Herd, type Extra, type Member } from './herd';
+import { Bones, Herd, type Extra, type Member, posed } from './herd';
 import { rng } from './noise';
 
 type Side = readonly ['L' | 'R', 1 | -1];
@@ -105,6 +106,8 @@ export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boole
 /** Metres at which a dragon overhead stops the work. */
 const STARTLES = 85;
 
+const HANDS = ['socket_hand_R', 'socket_hand_L'] as const;
+
 /** The people of Skarhold at their work. */
 export class Folk extends THREE.Group {
   private readonly people: Person[] = [];
@@ -117,10 +120,15 @@ export class Folk extends THREE.Group {
     return MeshoptSimplifier.ready.then(() => Promise.all(['villager_a', 'villager_b'].map(async (name) => ({ name, model: await loadAsset(name) }))));
   }
 
+  /** Everything they do, posed ahead of time and a little at a time. */
+  static *rehearse(models: readonly Model[]): Work {
+    for (const { name, model } of models) yield* posed(name, model, EXTRAS, HANDS);
+  }
+
   constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[], dyes: readonly (readonly [number, number, number])[] = DYES) {
     super();
     const taken = new Set<THREE.Vector3>(), random = rng(77), total = posts.length + rounds.length;
-    this.herds = models.map(({ name, model }) => new Herd(name, model, total, { extras: EXTRAS, points: ['socket_hand_R', 'socket_hand_L'], look }));
+    this.herds = models.map(({ name, model }) => new Herd(name, model, total, { extras: EXTRAS, points: HANDS, look }));
     this.add(...this.herds);
     [...posts.map((post) => ({ post })), ...rounds.map((round) => ({ round }))].forEach((job, i) => {
       // Neighbours in the list stand next to each other: never the same model in the same colour

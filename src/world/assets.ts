@@ -4,6 +4,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ktx2Loader } from '../rendering/ktx2';
 
+// Unpacking takes tens of milliseconds a model, which would hold up the picture
+if (typeof Worker !== 'undefined') MeshoptDecoder.useWorkers?.(2);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const urls = import.meta.glob<string>('/assets/processed/*.glb', { query: '?url', import: 'default', eager: true });
 

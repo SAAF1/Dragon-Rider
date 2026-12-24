@@ -4,8 +4,8 @@ import type { Turns } from '../dragon/flight';
 import { wrap } from '../physics/flightModel';
 
 /** What the hatchling is doing, each from 0 to 1. They mix, and ease in and out by themselves. */
-export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number; /** A grown one lets its head down, to be touched. */ bow: number }
-const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0, bow: 0 };
+export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number; /** A grown one's wings raised and held open, moving only as it breathes. */ mantle: number; /** A grown one lets its head down, to be touched. */ bow: number }
+const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0, mantle: 0, bow: 0 };
 /** Walking speed and the metres that all four feet cover in one round, for a scout. Smaller ones take shorter, quicker steps. */
 const PACE = 2.2, STEP = 2.6;
 /** The newly hatched one has a body of its own, with shorter legs. Vael outgrows it at this age, which falls between two meals. */
@@ -48,7 +48,13 @@ export class Hatchling {
   private readonly lids = { at: 2, shut: 0 };
 
   /** grown is the dragon that will carry Kael, and young the model of a hatchling. Without it, grown is shrunk. */
-  constructor(private readonly grownDragon: Dragon, private readonly young?: Dragon) {}
+  constructor(private readonly grownDragon: Dragon, private young?: Dragon) {}
+
+  /** The model of a hatchling has come. */
+  bear(young: Dragon): void {
+    young.place(undefined, undefined, false);
+    this.young = young;
+  }
 
   private get isYoung(): boolean {
     return !!this.young && this.grown < YOUNG_UNTIL;
@@ -195,8 +201,8 @@ export class Hatchling {
     set('head', -this.lookX * 0.3 + 20 - now.peck * 12 - now.bow * 34, this.lookY * 0.34 + sleep * 18, now.tilt * 27 + shiver * 8);
     for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
     const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * Math.max(1 - this.grown, 0))));
-    const fold = 1 - open * 0.8;
-    pair('wing_shoulder', 0, 58 * fold, 4 * fold + open * 26 + shiver * 3);
+    const fold = 1 - Math.max(open, now.mantle * (0.95 + 0.04 * Math.sin(time * 1.35) + 0.02 * Math.sin(time * 2.9))) * 0.8, raised = (1 - fold) / 0.8;
+    pair('wing_shoulder', 0, 58 * fold, 4 * fold + raised * 26 + shiver * 3);
     pair('wing_elbow', 0, -118 * fold, -6 * fold);
     pair('wing_wrist', 0, 140 * fold, -5 * fold);
     for (let i = 1; i <= 5; i++) pair(`wing_finger_${i}`, 0, (3 - i) * 13 * fold, -1);

@@ -68,6 +68,12 @@ export async function buildMeadows(): Promise<WorldPart> {
 
   return {
     object,
+    // Grass keeps off the floors of new buildings
+    joined() {
+      if (!hosts) return;
+      prints.splice(0, Infinity, ...footprints(object.parent ?? object), ...gladePrints(), ...courtPrints());
+      near.clear();
+    },
     update(camera) {
       windAt(camera.position, air);
       AIR.local.set(air.wind.x, air.wind.z).multiplyScalar(0.6);

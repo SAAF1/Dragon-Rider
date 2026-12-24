@@ -8,7 +8,7 @@ import { GROUPS, composeGroups, composeQuay, Cranes, netMaterial, swaying } from
 import { Folk, type Post, type Round } from './folk';
 import { Goats } from './goats';
 import { Gulls } from './gulls';
-import { LampLight, LAMPS } from './lamps';
+import { LAMPS } from './lamps';
 import type { WorldPart } from './index';
 import { rng } from './noise';
 import { ZONES } from './zones';
@@ -146,10 +146,18 @@ class Ledge {
   }
 }
 
-function layOut(survey: Surveyor): { items: Placed[]; cloth: Placed[]; washing: Placed[]; nets: Placed[]; heaps: Placed[]; quay: Placed[]; ledges: Ledge[] } {
+function* layOut(survey: Surveyor): Generator<unknown, { items: Placed[]; cloth: Placed[]; washing: Placed[]; nets: Placed[]; heaps: Placed[]; quay: Placed[]; ledges: Ledge[] }, void> {
   const random = rng(31);
   const cloth: Placed[] = [], washing: Placed[] = [], nets: Placed[] = [], heaps: Placed[] = [], quay: Placed[] = [];
-  const spires = new Map(Object.entries(SPIRES).map(([name, spire]) => [name, spire.decks.map((_, i) => new Ledge(spire, i, survey))]));
+  const spires = new Map<string, Ledge[]>();
+  for (const [name, spire] of Object.entries(SPIRES)) {
+    const decks: Ledge[] = [];
+    for (let i = 0; i < spire.decks.length; i++) {
+      decks.push(new Ledge(spire, i, survey));
+      yield;
+    }
+    spires.set(name, decks);
+  }
   const ledges = [...spires.values()].flat();
   const gaps = new Map<Ledge, number[]>(ledges.map((l) => [l, []]));
   const wind = Math.atan2(-0.9, 0.45);
@@ -316,64 +324,84 @@ export async function buildSkarhold(): Promise<WorldPart> {
   composeGroups(near, props);
   near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();
-  object.add(new LampLight());
   let village: Buildings[] = [], shade: THREE.Mesh, cranes: Cranes, folk: Folk | undefined, herd: Goats | undefined, gulls: Gulls | undefined;
   return {
     object,
+    *erect() {
+      // Only now is the terrain in place to be measured
+      const { items, cloth, washing, nets, heaps, quay, ledges } = yield* layOut(new Surveyor(object.parent));
+      yield;
+      LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 4 })));
+      // The fire under the tar pot
+      LAMPS.add(quay.filter((i) => i.piece === 'boatyard').map((i) => ({ at: new THREE.Vector3(0.9, 0.42, 1.65).applyMatrix4(i.matrix), strength: 1.6 })));
+      // What stands on the fishers' deck is drawn as four things, so that only the nearest needs its finest models
+      for (const [i, [left, out]] of CORNERS.entries()) {
+        yield;
+        const middle = new THREE.Vector3(left, 0, out), local = new THREE.Matrix4().makeTranslation(-left, 0, -out).multiply(FROM_QUAY);
+        const own = quay.filter(({ matrix }) => {
+          const { x, z } = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(FROM_QUAY);
+          const far = CORNERS.map(([l, o]) => Math.hypot(x - l, z - o));
+          return far.indexOf(Math.min(...far)) === i;
+        });
+        composeQuay(near, props, `quay_${i}`, own.map(({ piece, matrix }) => ({ piece, matrix: local.clone().multiply(matrix) })));
+        items.push({ piece: `quay_${i}`, matrix: QUAY_AT.clone().multiply(new THREE.Matrix4().makeTranslation(middle)) });
+      }
+      yield;
+      const things = items.filter((i) => DRESSING.has(i.piece) || i.piece.startsWith('quay')), winches = items.filter((i) => i.piece === 'crane');
+      const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
+      const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
+      // All that stands on the fishers' deck throws its sharp shadow as one shape
+      const onQuay = (piece: string) => piece.startsWith('quay'), stands = items.filter((i) => onQuay(i.piece)), centre = new THREE.Vector3().setFromMatrixPosition(QUAY_AT);
+      shade = new THREE.Mesh(mergeGeometries([near, props].map((k) => mergePieces(k, stands.filter((i) => k.has(i.piece)), 1, centre)))!, CASTER);
+      shade.name = 'quay_shadow';
+      shade.position.copy(centre);
+      shade.geometry.computeBoundingSphere();
+      shade.castShadow = true;
+      shade.layers.set(HERO_LAYER);
+      shade.frustumCulled = false;
+      object.add(shade);
+      const standing: Buildings[] = [];
+      for (const put of [
+        () => Buildings.rise(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
+        () => Buildings.rise(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90, shaded: onQuay }),
+        () => Buildings.rise(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true, shaded: onQuay }),
+        () => Buildings.rise(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
+        () => Buildings.rise(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
+      ]) {
+        yield;
+        standing.push(yield* put());
+      }
+      yield;
+      const middle = new THREE.Vector3().setFromMatrixPosition(nets[0]!.matrix);
+      const hung = new THREE.Mesh(mergePieces(near, nets, 0, middle, 'line'), netMaterial(true));
+      hung.position.copy(middle);
+      const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
+      yield;
+      const flying = flags(kit, cloth);
+      yield;
+      const drying = flags(near, washing, 0, 'line');
+      yield;
+      cranes = new Cranes(near, props, winches.map((i) => i.matrix));
+      object.add(...standing, cranes, hung, flying, drying, LAMPS.halos());
+      new SmokeColumns(chimneys, { size: 1.3, high: 24, life: 15, white: 0.68, cover: 0.54, puffs: 6, grow: 10, carried: 0.22 });
+      yield;
+      // Rail posts, lantern posts and ridges of the lower village
+      const { posts, rounds, shelters, goats } = peopleOf([...items, ...quay], ledges);
+      const perches = [...ledges[0]!.items, ...ledges[1]!.items, ...ledges[2]!.items].flatMap((i) => {
+        const top = i.piece === 'rail' ? [-2, 1.27, 0] : i.piece === 'lantern' ? [0, 2.96, 0] : i.piece === 'flagpole' ? [0, 9.58, 0] : i.piece === 'crane' ? [0, 9.75, 9.4] : undefined;
+        return top ? [new THREE.Vector3(...(top as [number, number, number])).applyMatrix4(i.matrix)] : [];
+      }).filter((p) => posts.every(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) > 1.6));
+      yield;
+      object.add(gulls = new Gulls(perches, [new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT)], 22));
+      yield;
+      yield* Folk.rehearse(models);
+      object.add(folk = new Folk(models, props, posts, rounds, shelters));
+      yield;
+      object.add(herd = new Goats(goat, goats));
+      village = standing;
+    },
     update(camera, time) {
       windTime.value = time;
-      if (!village.length) {
-        // Only now is the terrain in place to be measured.
-        const { items, cloth, washing, nets, heaps, quay, ledges } = layOut(new Surveyor(object.parent));
-        LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 4 })));
-        // The fire under the tar pot
-        LAMPS.add(quay.filter((i) => i.piece === 'boatyard').map((i) => ({ at: new THREE.Vector3(0.9, 0.42, 1.65).applyMatrix4(i.matrix), strength: 1.6 })));
-        // What stands on the fishers' deck is drawn as four things, so that only the nearest needs its finest models
-        CORNERS.forEach(([left, out], i) => {
-          const middle = new THREE.Vector3(left, 0, out), local = new THREE.Matrix4().makeTranslation(-left, 0, -out).multiply(FROM_QUAY);
-          const own = quay.filter(({ matrix }) => {
-            const { x, z } = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(FROM_QUAY);
-            const far = CORNERS.map(([l, o]) => Math.hypot(x - l, z - o));
-            return far.indexOf(Math.min(...far)) === i;
-          });
-          composeQuay(near, props, `quay_${i}`, own.map(({ piece, matrix }) => ({ piece, matrix: local.clone().multiply(matrix) })));
-          items.push({ piece: `quay_${i}`, matrix: QUAY_AT.clone().multiply(new THREE.Matrix4().makeTranslation(middle)) });
-        });
-        const things = items.filter((i) => DRESSING.has(i.piece) || i.piece.startsWith('quay')), winches = items.filter((i) => i.piece === 'crane');
-        const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
-        const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
-        // All that stands on the fishers' deck throws its sharp shadow as one shape
-        const onQuay = (piece: string) => piece.startsWith('quay'), stands = items.filter((i) => onQuay(i.piece)), centre = new THREE.Vector3().setFromMatrixPosition(QUAY_AT);
-        shade = new THREE.Mesh(mergeGeometries([near, props].map((k) => mergePieces(k, stands.filter((i) => k.has(i.piece)), 1, centre)))!, CASTER);
-        shade.name = 'quay_shadow';
-        shade.position.copy(centre);
-        shade.geometry.computeBoundingSphere();
-        shade.castShadow = true;
-        shade.layers.set(HERO_LAYER);
-        shade.frustumCulled = false;
-        object.add(shade);
-        village = [
-          new Buildings(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
-          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90, shaded: onQuay }),
-          new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true, shaded: onQuay }),
-          new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
-          new Buildings(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
-        ];
-        const middle = new THREE.Vector3().setFromMatrixPosition(nets[0]!.matrix);
-        const hung = new THREE.Mesh(mergePieces(near, nets, 0, middle, 'line'), netMaterial(true));
-        hung.position.copy(middle);
-        const chimneys = items.filter((i) => CHIMNEYS[i.piece]).map((i) => CHIMNEYS[i.piece]!.clone().applyMatrix4(i.matrix));
-        object.add(...village, cranes = new Cranes(near, props, winches.map((i) => i.matrix)), hung, flags(kit, cloth), flags(near, washing, 0, 'line'), LAMPS.halos());
-        new SmokeColumns(chimneys, { size: 1.3, high: 24, life: 15, white: 0.68, cover: 0.54, puffs: 6, grow: 10, carried: 0.22 });
-        // Rail posts, lantern posts and ridges of the lower village
-        const { posts, rounds, shelters, goats } = peopleOf([...items, ...quay], ledges);
-        const perches = [...ledges[0]!.items, ...ledges[1]!.items, ...ledges[2]!.items].flatMap((i) => {
-          const top = i.piece === 'rail' ? [-2, 1.27, 0] : i.piece === 'lantern' ? [0, 2.96, 0] : i.piece === 'flagpole' ? [0, 9.58, 0] : i.piece === 'crane' ? [0, 9.75, 9.4] : undefined;
-          return top ? [new THREE.Vector3(...(top as [number, number, number])).applyMatrix4(i.matrix)] : [];
-        }).filter((p) => posts.every(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) > 1.6));
-        object.add(gulls = new Gulls(perches, [new THREE.Vector3(3, 2, 34).applyMatrix4(QUAY_AT)], 22));
-        object.add(folk = new Folk(models, props, posts, rounds, shelters), herd = new Goats(goat, goats));
-      }
       folk?.update(time, camera);
       herd?.update(time, camera);
       gulls?.update(time, camera);
@@ -381,7 +409,6 @@ export async function buildSkarhold(): Promise<WorldPart> {
       const { center, radius } = shade.geometry.boundingSphere!;
       shade.visible = camera.position.distanceTo(seen.copy(center).add(shade.position)) < radius + SHARP;
       cranes.update(time, camera);
-      LAMPS.update(camera.position, time);
     },
   };
 }

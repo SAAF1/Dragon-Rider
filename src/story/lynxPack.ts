@@ -12,12 +12,13 @@ export class LynxPack {
 
   private readonly moods: string[] = [];
 
-  private constructor(private readonly bodies: Figure[]) {
-    this.object.add(...bodies.map((b) => b.object));
+  private bodies: Figure[] = [];
+
+  constructor() {
     this.object.visible = false;
   }
 
-  static async load(): Promise<LynxPack> {
+  async fetch(): Promise<void> {
     const bodies = await Promise.all([1.06, 0.98, 1.02].map(async (size) => {
       const body = await Figure.load('crag_lynx');
       if (!body) throw new Error('No model of the lynx');
@@ -25,7 +26,8 @@ export class LynxPack {
       body.finest = 1; // the coat hides the rest
       return body;
     }));
-    return new LynxPack(bodies);
+    this.bodies = bodies;
+    this.object.add(...bodies.map((b) => b.object));
   }
 
   place(lynx: Lynx, site: Site, out: THREE.Vector3): THREE.Vector3 {
