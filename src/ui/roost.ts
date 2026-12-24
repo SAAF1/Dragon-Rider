@@ -44,9 +44,9 @@ export class Roost {
     this.chest = ['spine_02', 'spine_03'].flatMap((name) => parts.dragon.socket(name) ?? []);
   }
 
-  /** Where Vael leaps off into free flight. */
+  /** Where Vael leaps off into free flight: over the edge and into the picture of the title, towards the open sky below the Ring. */
   get launch(): { at: THREE.Vector3; heading: number } {
-    return { at: this.spot.clone().add(new THREE.Vector3(Math.sin(this.heading) * 6, 5, Math.cos(this.heading) * 6)), heading: this.heading };
+    return { at: this.spot.clone().add(new THREE.Vector3(0, 6, -8)), heading: Math.PI };
   }
 
   enter(): void {
