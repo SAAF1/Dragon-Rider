@@ -73,9 +73,9 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const behind = max(dot(normalWorld, SUN.direction).negate(), 0);
   const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
   // Skin passes light on mostly the way it was going, and thick or folded skin passes little
-  // It is nowhere equally thick: old, tough patches lie beside new skin, and it grows stout towards the arm. Seen aslant, light has further to go through it
-  const place = rest.div(6), patches = mx_noise_float(place.mul(vec3(1.1, 1.1, 1.7))).add(mx_noise_float(place.mul(vec3(3.7, 3.7, 4.6))).mul(0.5)) as Float;
-  const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(1.05).add(0.6), 0.12, 1.7)).add(vein.mul(0.9)).add(valley.mul(1.6)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
+  // It is nowhere equally thick, but it changes softly and over metres: sharp or strong patches look like camouflage, or like holes, with a low sun behind them. It grows stout towards the arm. Seen aslant, light has further to go through it
+  const place = rest.div(6), patches = mx_noise_float(place.mul(vec3(1.1, 1.1, 1.7))).add(mx_noise_float(place.mul(vec3(3.7, 3.7, 4.6))).mul(0.2)) as Float;
+  const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(0.5).add(0.6), 0.12, 1.7)).add(vein.mul(0.9)).add(valley.mul(1.6)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(LIGHT.sunShare(positionWorld));
   // Light that has been through the skin comes out redder, and the more so the darker the skin. Blood in the veins lets only deep red past
   const dye = mix(texture(source.map!).rgb, texture(source.map!).bias(float(3)).rgb, 0.6);

@@ -5,7 +5,7 @@
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
- *   node pipeline/blender/characters/look.mjs ignis_maw near|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
+ *   node pipeline/blender/characters/look.mjs ignis_maw near|skin|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -107,6 +107,8 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
   ];
   const FULL = {
     eyes: [{ lids: 0 }, { lids: 0.5 }, { lids: 1 }, { pupil: 0.9, light: 'storm' }].map((v) => ({ from: [2.4, 0.9, 3.2], at: [0.1, 0.62, 1.7], metres: 1.5 * big, lens: 30, ...v })),
+    // The skin of the wings with light behind it: from the saddle's side, from above and from below
+    skin: [['raid', [0.01, 3.2, -9]], ['raid', [3, -5, -6]], ['noon', [2, 6, -6]], ['behind', [3, -4, -7]], ['raid', [5, 1.5, -8], 'tier_3_storm_apex'], ['noon', [2, 6, -6], 'tier_1_scout']].map(([light, from, stage = 'tier_2_soarer']) => ({ light, from, stage, at: [0, 0.3, -0.4], metres: 9 * big ** 0.6, lens: 42 })),
     sun: met('noon'), storm: met('storm').map((v) => ({ ...v, heat: 0.45 })),
     near: [
       { from: [2.4, 0.5, 3.6], at: HEAD, metres: 1.9 * big, lens: 40 }, { from: [2.6, 0.2, 3.2], at: HEAD, metres: 1.9 * big, lens: 40, act: 'bellow', since: 1.7, heat: 1 },
