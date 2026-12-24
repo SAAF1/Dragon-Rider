@@ -2,6 +2,6 @@ bpy==5.1.2
 numpy
 pillow
 scipy
-numba
 scikit-image
+numba
 fast-simplification

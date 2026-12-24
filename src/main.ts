@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import './ui/style.css';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { viewById, type View } from './core/shots';
+import { Dragon } from './dragon/dragon';
 import { Atmosphere } from './rendering/atmosphere';
 import { bootScreen, titleScreen } from './ui/screens';
 import { buildWorld, type WorldPart } from './world';
@@ -40,8 +41,9 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const atmosphere = new Atmosphere(renderer, scene);
-  const world = await buildWorld();
-  scene.add(world.object);
+  const [world, vael] = await Promise.all([buildWorld(), Dragon.load('vael')]);
+  scene.add(world.object, vael.object);
+  const parts: WorldPart[] = [world, vael];
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     atmosphere.apply(view.look, camera);
+    vael.place(camera, view.dragon, !shot);
   };
   applySettings(settings);
   resize();
@@ -70,7 +73,7 @@ async function main(): Promise<void> {
   if (shot) {
     show(shot);
     ui.replaceChildren();
-    await captureFrame(renderer, scene, camera, atmosphere, world, shot.time);
+    await captureFrame(renderer, scene, camera, atmosphere, parts, shot.time, vael.object.position);
     return;
   }
 
@@ -92,18 +95,19 @@ async function main(): Promise<void> {
     offset.set(Math.sin(time * 0.05) * 45, Math.sin(time * 0.037) * 14, 0);
     camera.position.set(...view.camera.position).add(offset);
     camera.lookAt(target);
-    atmosphere.update(camera, time);
-    world.update?.(camera, time);
+    atmosphere.update(camera, time, vael.object.position);
+    for (const part of parts) part.update?.(camera, time);
     renderer.render(scene, camera);
   });
 }
 
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame(
-  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, world: WorldPart, time: number,
+  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, parts: WorldPart[], time: number,
+  hero: THREE.Vector3,
 ): Promise<void> {
-  atmosphere.update(camera, time);
-  world.update?.(camera, time);
+  atmosphere.update(camera, time, hero);
+  for (const part of parts) part.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };

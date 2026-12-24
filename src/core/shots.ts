@@ -1,4 +1,5 @@
 import shotData from './shots.json';
+import type { Placement } from '../dragon/dragon';
 import type { LookName } from '../rendering/looks';
 import type { ZoneId } from '../world/zones';
 
@@ -7,6 +8,7 @@ export interface View {
   zone: ZoneId;
   look: LookName;
   time: number;
+  dragon?: Placement;
   camera: { position: [number, number, number]; target: [number, number, number]; fov: number };
 }
 

@@ -1,14 +1,31 @@
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, clamp, color, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
-  positionWorld, pow, smoothstep, transformNormalToView, uniform, vec2, vec3, vertexColor,
+  positionWorld, pow, shadow, smoothstep, transformNormalToView, uniform, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { getLook, type LookName } from './looks';
-import { makeCloudDeck } from '../world/greybox';
+import { makeCloudDeck } from './cloudDeck';
 import { CLOUD_DECK_ALTITUDE, CROWN_DECK_ALTITUDE, HIGH_DECK_ALTITUDE } from '../world/zones';
+import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
+/** Simplified stand-ins that only cast shadows live on this layer. */
+export const SHADOW_ONLY_LAYER = 1;
+/** Things that also need fine shadows on themselves and each other: the dragon, the rider and nearby creatures. */
+export const HERO_LAYER = 2;
+/** Half the width in metres of the landscape's shadow map, and of the sharp one that follows the dragon. */
 const SHADOW_RANGE = 1100;
+const HERO_RANGE = 14;
+
+function aim(shadow: THREE.DirectionalLightShadow, range: number, ...layers: number[]): void {
+  const cam = shadow.camera;
+  cam.left = cam.bottom = -range;
+  cam.right = cam.top = range;
+  cam.near = 10;
+  cam.far = 6000;
+  cam.layers.disableAll();
+  for (const layer of layers) cam.layers.enable(layer);
+}
 
 /**
  * Sky, sun, sea, fog and a placeholder cloud deck, all coloured from art_bible_spec.json.
@@ -23,7 +40,7 @@ export class Atmosphere {
     glow: uniform(new THREE.Color()),
     sea: uniform(new THREE.Color()),
     cloud: uniform(new THREE.Color()),
-    sunDir: uniform(new THREE.Vector3(0, 1, 0)),
+    sunDir: SUN.direction,
     cover: uniform(0.5),
     fogDensity: uniform(0.0002),
     time: uniform(0),
@@ -33,18 +50,24 @@ export class Atmosphere {
   private readonly dome: THREE.Mesh;
   private readonly decks: THREE.Mesh[];
   private readonly renderer: THREE.WebGPURenderer;
+  private readonly scene: THREE.Scene;
+  private readonly pmrem: THREE.PMREMGenerator;
+  /** Holds the sharp shadow map. Not in the scene, so it adds no light of its own. */
+  private readonly hero = new THREE.DirectionalLight();
+  private skyLight?: THREE.RenderTarget;
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene) {
     this.renderer = renderer;
+    this.scene = scene;
+    this.pmrem = new THREE.PMREMGenerator(renderer);
     this.dome = this.makeDome();
     this.decks = this.makeDecks();
     this.sun.castShadow = true;
-    const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -SHADOW_RANGE;
-    cam.right = cam.top = SHADOW_RANGE;
-    cam.near = 10;
-    cam.far = 6000;
-    this.sun.shadow.normalBias = 3;
+    aim(this.sun.shadow, SHADOW_RANGE, SHADOW_ONLY_LAYER);
+    aim(this.hero.shadow, HERO_RANGE, HERO_LAYER);
+    // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
+    const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
+    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero));
     this.group.add(this.dome, this.makeSea(), ...this.decks, this.sun, this.sun.target, this.ambient);
     scene.add(this.group);
 
@@ -57,9 +80,13 @@ export class Atmosphere {
 
   setShadowSize(size: number): void {
     if (this.sun.shadow.mapSize.x === size) return;
-    this.sun.shadow.mapSize.set(size, size);
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
+    for (const { shadow } of [this.sun, this.hero]) {
+      shadow.mapSize.set(size, size);
+      shadow.map?.dispose();
+      shadow.map = null;
+      // Push the lookup off the surface by about a pixel and a half
+      shadow.normalBias = ((shadow.camera.right - shadow.camera.left) / size) * 1.5;
+    }
   }
 
   /** azimuth 0 puts the sun straight ahead of the view, so each look keeps its plate's backlighting. */
@@ -84,21 +111,41 @@ export class Atmosphere {
 
     this.sun.color.set(look.glow);
     this.sun.intensity = look.sun_intensity;
+    SUN.colour.value.set(look.glow).multiplyScalar(look.sun_intensity);
     this.ambient.color.set(look.zenith);
     this.ambient.groundColor.set(look.horizon).multiplyScalar(0.45);
-    this.ambient.intensity = look.ambient_intensity;
+    // Most fill light now comes from the painted sky itself, so shiny and curved surfaces pick up its colours.
+    this.ambient.intensity = look.ambient_intensity * 0.55;
+    this.lightFromSky(look.ambient_intensity);
     this.renderer.toneMappingExposure = look.exposure;
   }
 
-  update(camera: THREE.PerspectiveCamera, time: number): void {
+  private lightFromSky(intensity: number): void {
+    const sky = new THREE.Scene();
+    this.dome.position.set(0, 0, 0);
+    sky.add(this.dome);
+    this.skyLight?.dispose();
+    this.skyLight = this.pmrem.fromScene(sky, 0, 1, DOME_RADIUS * 2);
+    this.group.add(this.dome);
+    this.scene.environment = this.skyLight.texture;
+    this.scene.environmentIntensity = intensity * 0.6;
+  }
+
+  /** hero is what the sharp shadow map follows. */
+  update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.u.time.value = time;
     this.dome.position.copy(camera.position);
     // The placeholder decks are flat sheets, so they only hold up when seen from above.
     for (const deck of this.decks) deck.visible = camera.position.y > deck.position.y + 60;
-    // Keep the shadow map centred ahead of the camera, moving in steps so edges do not shimmer.
-    const focus = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
-    this.sun.target.position.copy(focus.divideScalar(20).round().multiplyScalar(20));
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.u.sunDir.value, 3000);
+    // Keep the landscape's shadow map centred ahead of the camera, moving in steps so edges do not shimmer.
+    const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(SHADOW_RANGE * 0.7).add(camera.position);
+    this.sun.target.position.copy(ahead.divideScalar(20).round().multiplyScalar(20));
+    this.hero.target.position.copy(hero);
+    for (const light of [this.sun, this.hero]) {
+      light.position.copy(light.target.position).addScaledVector(this.u.sunDir.value, 3000);
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+    }
   }
 
   private makeDome(): THREE.Mesh {

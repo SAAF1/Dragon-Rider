@@ -81,6 +81,13 @@ export class RockLods extends THREE.Group {
     });
   }
 
+  /** Every copy at medium detail, wherever the camera is. For ray casting only; not part of the scene. */
+  solid(): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(this.drawn[1]!.geometry, new THREE.MeshBasicMaterial(), this.instances.length);
+    this.instances.forEach((r, i) => mesh.setMatrixAt(i, r.matrix));
+    return mesh;
+  }
+
   update(camera: THREE.Camera): void {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const levels = this.instances.map((r) => {

@@ -1,0 +1,47 @@
+"""Build the Skarhold, Aether Ring and Wind-Beacon kits.
+
+    .venv/bin/python pipeline/blender/build_architecture.py                      # export both kits
+    .venv/bin/python pipeline/blender/build_architecture.py --kit timber         # export one kit
+    .venv/bin/python pipeline/blender/build_architecture.py --review skarhold    # render one review set
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import common
+from arch import aether, mesh, review, skarhold
+
+KITS = {"timber": ("arch_timber", skarhold.ASSETS), "stone": ("arch_stone", aether.ASSETS)}
+
+
+def build_kit(sheet, only=None):
+    out, assets = KITS[sheet]
+    common.fresh()
+    objects = []
+    for name, make in assets.items():
+        if only and name not in only:
+            continue
+        counts = []
+        for lod in range(3):
+            kit = mesh.Kit(sheet, lod)
+            make(kit)
+            objects.append(kit.build(f"{name}_LOD{lod}", ao=aether.AO.get(name, 4.0), samples=24 if lod == 0 else 48))
+            counts.append(common.triangles(objects[-1]))
+        print(f"{name:12} {counts[0]:7} {counts[1]:6} {counts[2]:5}")
+    return common.export(objects, out)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--kit", choices=KITS)
+    p.add_argument("--only", nargs="*")
+    p.add_argument("--review")
+    p.add_argument("--angles", nargs="*")
+    p.add_argument("--samples", type=int, default=48)
+    args = p.parse_args()
+    if args.review:
+        review.render(args.review, args.angles, args.samples)
+    else:
+        for sheet in [args.kit] if args.kit else KITS:
+            build_kit(sheet, args.only)
