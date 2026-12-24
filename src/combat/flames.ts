@@ -110,7 +110,7 @@ export class Flames {
 
   /** A stream of flame for one frame, from a mouth that moves with `carried`. */
   jet(who: object, mouth: Vec3, aim: Vec3, carried: Vec3, dt: number): void {
-    const n = this.due(who, 190, dt);
+    const n = this.due(who, 95, dt);
     for (let k = 0; k < n; k++) {
       const before = ((k + Math.random()) / n) * dt, spark = Math.random() < 0.13, pace = spark ? 95 : 118 * (0.8 + Math.random() * 0.4), spread = spark ? 14 : 6.5;
       w.set(carried.x + aim.x * pace + off() * spread, carried.y + aim.y * pace + off() * spread, carried.z + aim.z * pace + off() * spread);

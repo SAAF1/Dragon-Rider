@@ -138,7 +138,7 @@ export class Torchlight {
   private readonly seeds = [Math.random() * 9, Math.random() * 9, Math.random() * 9];
 
   /** size: height of the flame in metres. */
-  constructor(private readonly size = 0.42) {}
+  constructor(private readonly size = 0.6) {}
 
   out(): void {
     if (this.hold) EFFECTS.pool.drop(this.hold);

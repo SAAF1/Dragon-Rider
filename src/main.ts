@@ -141,6 +141,7 @@ async function main(): Promise<void> {
         if (was < 0.6 && blown >= 0.6) seen++;
         Object.assign(wishes, idlePilot());
         const close = hunt(skirmish.fight!, t, wishes), fire = whose === 'vael' && close;
+        EFFECTS.tick(clock);
         skirmish.guide(wishes, 1 / 30);
         session.update(wishes, clock, 1 / 30);
         skirmish.play(fire, clock, 1 / 30);

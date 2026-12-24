@@ -23,7 +23,7 @@ const GROUPS = 5;
 export const FIERCE = 1.9;
 
 /** A tongue of fire. foot: where it stands. height: up to its tip, in metres. lean: how far the wind pushes that tip aside. */
-export interface Tongue { height: number; lean?: Vec3; light?: number; /** Pictures of the flame per second. */ pace?: number; wide?: number; seed?: number; /** Seconds until it has burnt out. Without it, it burns until it is put out. */ life?: number }
+export interface Tongue { height: number; lean?: Vec3; light?: number; /** Pictures of the flame per second. */ pace?: number; wide?: number; seed?: number; /** Seconds until it has burnt out. Without it, it burns until it is put out. */ life?: number; /** Flies off instead of standing, in metres per second. Its tip then points along `lean`, one metre long. */ going?: Vec3; drag?: number }
 /** A puff of smoke or steam. */
 export interface Puff {
   size: number; life: number;
@@ -144,9 +144,9 @@ export class Pool {
   }
 
   /** before: seconds ago that it was let loose, for things thrown off along the way of something fast. */
-  flame(foot: Vec3, { height, lean, light = 1, pace = 26, wide = 1, seed = Math.random() * 9, life = 0 }: Tongue, slot?: number, before = 0): void {
+  flame(foot: Vec3, { height, lean, light = 1, pace = 26, wide = 1, seed = Math.random() * 9, life = 0, going, drag = 1.4 }: Tongue, slot?: number, before = 0): void {
     this.write(slot ?? this.pass(life), [
-      foot.x, foot.y, foot.z, life ? this.now - before : 0, lean?.x ?? 0, lean?.y ?? 0, lean?.z ?? 0, height, FLAME, life || 1e6, 0, seed, light, pace, wide, 0, 0, 0, 0, 0,
+      foot.x, foot.y, foot.z, life ? this.now - before : 0, lean?.x ?? 0, lean?.y ?? 0, lean?.z ?? 0, height, FLAME, life || 1e6, drag, seed, light, pace, wide, going ? 1 : 0, going?.x ?? 0, going?.y ?? 0, going?.z ?? 0, 0,
     ]);
   }
 
@@ -213,10 +213,15 @@ export class Pool {
         // Seen from above, a flat picture of a flame would be a line. It then lies towards the top of the picture instead
         const steep = toEye.y.abs().toVar();
         const rises = vec3(0, 1, 0).mul(high).add(over.mul(high).mul(smoothstep(0.55, 1, steep)).mul(0.55)).toVar();
-        spot.addAssign(rises.mul(up.sub(0.06)).add(lean.mul(up.mul(up))));
-        const along = rises.add(lean.mul(up.mul(2)));
+        const flies = own.w.greaterThan(0.5).toVar(), swells = share.mul(1.5).add(0.45).toVar();
+        // One that was blown out lies along its way, slows down and is borne up by its heat
+        const forth = lean.mul(speed.w).mul(swells).toVar();
+        spot.addAssign(select(flies, more.xyz.mul(slowed).add(vec3(0, age.mul(age).mul(2.2), 0)).add(forth.mul(up.sub(0.5))), rises.mul(up.sub(0.06)).add(lean.mul(up.mul(up)))));
+        const along = select(flies, forth, rises.add(lean.mul(up.mul(2))));
         const side = normalize(cross(along, toEye).add(right.mul(1e-3)));
-        out.assign(spot.add(side.mul(across).mul(high).mul(0.5).mul(own.z)));
+        // Seen from the front its length shrinks to nothing, but it is still a ball of fire
+        out.assign(spot.add(side.mul(across).mul(select(flies, speed.w.mul(swells), high)).mul(0.5).mul(own.z)));
+        out.addAssign(select(flies, over.mul(up.sub(0.5)).mul(speed.w).mul(swells).mul(smoothstep(0.75, 1, lean.dot(toEye).abs())).mul(0.5), vec3(0)));
         at.assign(vec4(across.mul(2), up, fract(this.time.mul(own.y).div(64).add(seed.mul(0.37))).mul(64), log2(eye(out).mul(0.26).div(high).max(1))));
       }).ElseIf(kind.lessThan(SMOKE + 0.5), () => {
         const blown = AIR.wind.mul(AIR.gust(from.xz as V2).mul(1.1).add(0.45)).mul(more.w).mul(age.sub(slowed)), stir = age.mul(0.5).add(seed.mul(7));

@@ -22,8 +22,9 @@ import { Person } from './person';
 import { Figure } from '../characters/figure';
 import type { Rider } from '../characters/rider';
 import { Shoal } from './shoal';
+import { LAMPS } from '../world/lamps';
 import { swellHeight } from '../rendering/sea';
-import { EFFECTS, SmokeColumns, Torchlight } from '../effects';
+import { EFFECTS, FIRELIGHT, SmokeColumns, Torchlight } from '../effects';
 import { RisingAir, Shaft } from '../effects/air';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
@@ -629,10 +630,12 @@ export class Stage {
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     // The fight's own fires hold the light
     if (this.raid) return void (this.snap = true);
-    let glow = this.glow;
+    let { glow } = this;
     if (torch.visible) {
+      // A small flame lights what is near it and not the air, so it is a lamp. The moss pales beside it
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
-      glow = { at: torch.tip(v).setY(v.y + 0.16), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
+      LAMPS.shine(torch.tip(v).setY(v.y + 0.2), FIRELIGHT, 5.5 * flicker + this.flare * 11);
+      glow &&= { ...glow, strength: glow.strength * 0.3 };
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
