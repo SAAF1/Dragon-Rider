@@ -36,7 +36,7 @@ const loop = (gain: number, priority: Sound['priority'], near: number, far: numb
 
 /** Every sound but Vael's by name. Files are assets/raw/sounds/<name>.ogg, or <name>_1.ogg and up for several takes. */
 const THINGS = {
-  wing_beat: effect(-5, 1, 16, 260, 0.07),
+  wing_beat: effect(-2, 1, 16, 260, 0.07),
   wing_fold: effect(-7, 2, 16, 200),
   wing_flare: effect(-4, 2, 16, 260),
 
@@ -44,9 +44,9 @@ const THINGS = {
   glider_close: effect(-6, 2, 6, 120),
   hook_throw: effect(-6, 2, 5, 90),
   hook_catch: effect(-4, 2, 6, 160),
-  step_rock: effect(-13, 1, 4, 45, 0.08),
-  step_wood: effect(-12, 1, 4, 45, 0.08),
-  step_grass: effect(-15, 1, 4, 35, 0.08),
+  step_rock: effect(-10, 1, 4, 45, 0.08),
+  step_wood: effect(-9, 1, 4, 45, 0.08),
+  step_grass: effect(-12, 1, 4, 35, 0.08),
   torch_whoosh: effect(-4, 2, 5, 90, 0.08),
 
   lynx_growl: effect(-6, 2, 6, 140, 0.07),
@@ -59,13 +59,13 @@ const THINGS = {
 /** Sounds that go round for ever; start them with audio.loop(). */
 const LOOPS = {
   glider_canvas: loop(-4, 2, 6, 90),
-  torch_burn: loop(-6, 2, 3, 60),
+  torch_burn: loop(-2, 2, 3, 60),
   vael_hatchling_purr: loop(-8, 2, 3, 45),
   vael_scout_purr: loop(-6, 2, 7, 120),
   vael_grown_purr: loop(-4, 2, 10, 200),
   // The engine plays these by itself, wherever the listener is
   sea: loop(2, 1, 1, 2, 'ambience'),
-  waterfall: loop(3, 1, 1, 2, 'ambience'),
+  waterfall: loop(9, 1, 1, 2, 'ambience'),
   village_day: loop(3, 1, 1, 2, 'ambience'),
   village_night: loop(3, 1, 1, 2, 'ambience'),
 };

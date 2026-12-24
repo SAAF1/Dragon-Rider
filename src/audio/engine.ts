@@ -154,7 +154,7 @@ export class AudioEngine {
   egg(position: Place): Egg {
     let warmth = 0, phase = 0;
     let parts: { beat: GainNode; bright: GainNode; tones: OscillatorNode[] } | undefined;
-    const strand: Strand = { position: { ...position }, level: 1, near: 14, far: 380, gain: 0.3,
+    const strand: Strand = { position: { ...position }, level: 1, near: 30, far: 450, gain: 0.3,
       begin: (out, ctx) => {
         const beat = new GainNode(ctx, { gain: 0 }), bright = new GainNode(ctx, { gain: 0 });
         beat.connect(out);
@@ -177,7 +177,7 @@ export class AudioEngine {
         if (!parts) return;
         const now = this.ctx!.currentTime;
         parts.beat.gain.setTargetAtTime(eggPulse(phase) * (0.65 + 0.35 * warmth), now, 0.03);
-        parts.bright.gain.setTargetAtTime(0.25 + 0.75 * warmth, now, 0.2);
+        parts.bright.gain.setTargetAtTime(0.45 + 0.55 * warmth, now, 0.2);
         for (const tone of parts.tones) tone.detune.setTargetAtTime(warmth * 200, now, 0.4);
       } };
     return { ...this.last(strand), warm: (w) => void (warmth = Math.min(1, Math.max(0, w))) };
@@ -248,7 +248,7 @@ export class AudioEngine {
   report(): object {
     const level = this.meter ? this.meter() : 0;
     return { state: this.ctx?.state ?? 'none', music: this.music?.mood ?? null, voices: this.voices.length, loops: [...this.strands].filter((s) => s.live).length,
-      beds: this.beds?.filter((b) => b.started).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), loaded: this.ready.size, level };
+      beds: this.beds?.filter((b) => b.started).map((b) => [b.name, +b.gain.gain.value.toFixed(3)]), wind: this.wind && +this.wind.rush[1].gain.value.toFixed(3), loaded: this.ready.size, falls: hearFalls(this.falls, this.ear), level };
   }
   private meter?: () => number;
 

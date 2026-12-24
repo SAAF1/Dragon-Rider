@@ -14,11 +14,14 @@ export const decibels = (db: number) => 10 ** (db / 20);
 /** A slider at half should sound half as loud, which takes far less than half the signal. */
 export const sliderGain = (slider: number) => clamp01(slider) ** 2;
 
+/** Music files are as loud as a finished record; the world has to be heard over them. */
+const MUSIC_TRIM = 0.7;
+
 /** What each bus lets through. A pause silences the world and lowers the music. */
 export function busGains(volumes: Volumes, paused: boolean): Record<Bus, number> {
   const world = paused ? 0 : 1;
   return {
-    music: sliderGain(volumes.music) * (paused ? 0.35 : 1),
+    music: MUSIC_TRIM * sliderGain(volumes.music) * (paused ? 0.35 : 1),
     effects: sliderGain(volumes.effects) * world,
     ambience: sliderGain(volumes.ambience) * world,
   };
@@ -90,9 +93,9 @@ export function windFor(airspeed: number, tuck = 0, flare = 0): Wind {
   const dive = tuck * smooth(24, 58, airspeed);
   const brake = flare * smooth(6, 30, airspeed);
   return {
-    body: (0.05 + 0.5 * fast ** 1.6) * (1 - 0.35 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
-    rush: 0.025 + 0.42 * fast ** 2.1 + 0.16 * dive, rushAt: 520 + 1500 * fast + 700 * dive,
-    whistle: 0.2 * dive ** 1.5, whistleAt: 900 + 26 * airspeed,
+    body: (0.09 + 1.1 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
+    rush: 0.05 + 0.95 * fast ** 2.1 + 0.7 * dive, rushAt: 520 + 1500 * fast + 700 * dive,
+    whistle: 0.45 * dive ** 1.5, whistleAt: 900 + 26 * airspeed,
     gusts: clamp01(0.28 + 0.5 * brake - 0.18 * dive),
   };
 }
