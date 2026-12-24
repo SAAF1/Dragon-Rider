@@ -530,6 +530,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    if (stage?.stormy) stage.storm!.frame(camera); // a filmed moment is heard from where it is filmed
     camera.updateMatrixWorld();
     audio.listen(camera);
     return window.__STORY__?.();

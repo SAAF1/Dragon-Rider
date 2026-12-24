@@ -474,6 +474,7 @@ function stormy({ page, hold }) {
     const s = n.storm;
     if (process.env.TRACE && Math.floor(n.clock) !== Math.floor(n.clock - 0.1)) console.log(n.clock.toFixed(0), n.scene, n.step, n.mode, Object.values(n.at).map((v) => v.toFixed(0)).join(), s && `ice ${s.ice} charge ${s.charge?.toFixed(2)} vigour ${s.vigour?.toFixed(2)} downs ${s.downs} locks ${s.locks}`, s?.rivals?.map((r) => `${r.plan} ${r.vigour.toFixed(2)}`).join(' | '), s?.tyrant && `${s.tyrant.move} ${s.tyrant.vigour.toFixed(2)}`);
     if (!s || n.phase !== 'playing') return hold();
+    if (s.clash !== null && s.clash !== undefined) return hold('KeyR');
     if (n.mode === 'walk' && s.locks !== null && s.landed) {
       if (!n.goal) return hold();
       const d = flat(n.at, n.goal);
@@ -523,7 +524,7 @@ Object.assign(LEGS, {
   beacon2: storm('a4_beacon_2', 'a4_beacon_3', 480, { road: (n) => n.step === 1 && n.clock > 6, spire: (n) => n.storm?.locks === 3 }),
   beacon3: storm('a4_beacon_3', 'a4_apex', 600, { siege: (n) => n.storm?.rivals?.some((r) => r.plan === 'breathe') }),
   apex: storm('a4_apex', 'a4_ignis', 150),
-  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm?.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm?.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest }),
+  ignis: storm('a4_ignis', 'a4_dawn', 900, { one: (n) => n.storm?.phase === 1 && n.storm?.tyrant?.move === 'plume', two: (n) => n.storm?.phase === 2 && n.storm?.tyrant?.spent, three: (n) => n.storm?.phase === 3 && n.storm.tempest, clash: (n) => n.storm?.clash > 0.45, rally: (n) => n.storm?.clash > 0.53 }),
   dawn: storm('a4_dawn', 'a4_open_sky', 260),
   async open_sky({ watch, check, hold }) {
     await watch(4, (n) => n.step === 1);
