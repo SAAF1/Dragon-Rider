@@ -132,7 +132,8 @@ const BAY = 7;
 const ROW = new THREE.Matrix4().setPosition(COURT_AT.x, COURT_AT.y, COURT_AT.z - 22.5);
 
 /** Everything on the court, in metres from the middle of the row's front: x along the buildings, z out to the open side. Its scenes play round the
- * middle of the floor, so nobody works or walks within 12 m of (0, 26.5). */
+ * middle of the floor, so nobody works or walks within 16 m of (0, 29.5),
+ * nor in the lane, 20 m wide, by which dragons come in from the open edge. */
 export function courtyard() {
   const at = (piece: string, x: number, z: number, degrees = 0, y = 0, mirror = false): Placed => {
     const p = placed(piece, v(x, y, z), THREE.MathUtils.degToRad(degrees), mirror ? [-1, 1, 1] : 1);
@@ -162,11 +163,17 @@ export function courtyard() {
   const rounds: Round[] = [
     { way: [spot(-9.8, 0, -2.2), spot(-9.4, 0, 2.6), spot(-12.6, 0, 3.6), spot(-15.9, 0, 1.8), spot(-16.2, 0, -1.6)], holds: 'bucket', rest: 6 },
     { way: [spot(9.6, 0, -2.4), spot(8.6, 0, 3.2), spot(0, 0, 4.4), spot(-1.7, 0, 0.6)], holds: 'crate', rest: 7 },
-    { way: [spot(-15, 0, 9), spot(-19, 0, 20), spot(-19.5, 0, 31), spot(-15, 0, 40), spot(-9.5, 0, 46)], rest: 9 },
+    { way: [spot(-15, 0, 9), spot(-19, 0, 20), spot(-19.5, 0, 31), spot(-17, 0, 39), spot(-13.5, 0, 45.5)], rest: 9 },
   ];
   // One sleeps rolled up, the other lies with its head towards the court
   const beds: Bed[] = [{ at: spot(bay(0) + 0.2, 0.2, -5.4), heading: facing(50), asleep: true }, { at: spot(bay(1), 0.2, -5.2), heading: facing(-14), asleep: false }];
-  return { beds, stone: [...stone, ...stands], cloth, lights, fires, props: props.map((p) => ({ ...p, piece: p.piece.toLowerCase() })), stands, posts, rounds, shelters: [-1.6, -0.6, 0.6, 1.6, -2.4, 2.4].flatMap((x) => [spot(bay(2) + x, 0, -8), spot(bay(3) + x, 0, -8)]) };
+  return { beds, forge: spot(bay(4), 0, -7.2), stone: [...stone, ...stands], cloth, lights, fires, props: props.map((p) => ({ ...p, piece: p.piece.toLowerCase() })), stands, posts, rounds, shelters: [-1.6, -0.6, 0.6, 1.6, -2.4, 2.4].flatMap((x) => [spot(bay(2) + x, 0, -8), spot(bay(3) + x, 0, -8)]) };
+}
+
+/** For scenes: where the saddle, the tail fin and the winch lie on their stands, and the fire of the forge. */
+export function armoury(): { saddle: THREE.Vector3; fin: THREE.Vector3; winch: THREE.Vector3; forge: THREE.Vector3 } {
+  const { stands, forge } = courtyard(), [saddle, fin, winch] = stands.map(({ matrix }) => new THREE.Vector3().setFromMatrixPosition(matrix)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  return { saddle, fin, winch, forge };
 }
 
 /** The riders' gear on its stands: a saddle, a tail fin, a winch. */

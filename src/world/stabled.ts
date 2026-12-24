@@ -11,6 +11,9 @@ const DROP = 0.9;
 /** Degrees by which each part of a sleeper's neck bends down, until the chin lies in the straw. */
 const DOWN = [23, 19, 11, 4];
 
+/** Scenes with dragons of their own can send these away for as long as they need the room. */
+export const STABLE = { empty: false };
+
 /** One bed: where its middle is, and where the dragon in it faces. */
 export interface Bed { at: THREE.Vector3; heading: number; asleep: boolean }
 
@@ -47,7 +50,7 @@ export class Stabled extends THREE.Group {
       this.asked = true;
       void Dragon.flock('cinder_blood', this.beds.length).then((dragons) => { this.dragons = dragons; this.add(...dragons.map((d) => d.object)); });
     }
-    this.visible = far < SHOWN;
+    this.visible = far < SHOWN && !STABLE.empty;
     if (!this.visible) return;
     this.dragons.forEach((dragon, i) => {
       dragon.finest = far < NEAR ? 1 : 2;

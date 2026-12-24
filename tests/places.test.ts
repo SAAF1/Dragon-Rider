@@ -62,11 +62,11 @@ describe("the academy's court", () => {
   const { posts, rounds, stone, beds } = courtyard();
   const from = (p: Vector3, z = 0) => Math.hypot(p.x - COURT_AT.x, p.z - COURT_AT.z - z);
 
-  it('leaves the middle, where the scenes play, to the story', () => {
-    for (const { at } of posts) expect(from(at, 4)).toBeGreaterThan(12);
+  it('leaves the middle, where the scenes play, and the way in from the open edge to the story', () => {
+    const free = (p: Vector3) => from(p, 7) > 16 && !(Math.abs(p.x - COURT_AT.x) < 10 && p.z > COURT_AT.z + 7);
+    for (const { at } of posts) expect(free(at)).toBe(true);
     for (const { way } of rounds) way.forEach((p, i) => {
-      const next = way[i + 1] ?? p;
-      for (let t = 0; t <= 1; t += 0.05) expect(from(p.clone().lerp(next, t), 4)).toBeGreaterThan(12);
+      for (let t = 0; t <= 1; t += 0.05) expect(free(p.clone().lerp(way[i + 1] ?? p, t))).toBe(true);
     });
   });
 
