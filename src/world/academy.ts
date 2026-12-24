@@ -151,18 +151,18 @@ export function courtyard() {
   }
   for (const i of [2, 3]) lights.push({ at: spot(bay(i), 1.35, -4.1), strength: 3.5 });
   lights.push({ at: spot(bay(4), 1.35, -7.2), strength: 6 });
-  const stands = [at('stand', 13.4, 2.6, 25), at('stand', 17.4, 3.4, -20), at('stand', -13.9, 2.2, 5)];
+  const stands = [at('stand', 9, 3.4, 8), at('stand', 13, 3.2, -5), at('stand', 17, 3.4, -12)];
   const props = [at('barrels', 18.2, 0.4, 0), at('BUCKET', -9.9, -1.4, 0), at('BUCKET', -16.4, 0.9, 40), at('TUB', -6.1, 1.2, 0), at('STOOL', 11.6, -2.6, 0), at('CRATE', 7.6 + 3.1, -5.2, 10), at('CHEST', 16.4, -8.1, 180), at('BASKET', -10.7, -7.7, 30), at('BARREL', 2.6 + 0.4, -7.9, 0), at('BARREL', 3.0, -7.0, 90)];
 
   const facing = THREE.MathUtils.degToRad;
   const post = (x: number, z: number, degrees: number, clip: string, more: Partial<Post> = {}): Post => ({ at: spot(x, 0, z), heading: facing(degrees), clip, ...more });
   const posts: Post[] = [
-    post(bay(0) - 0.9, -2.9, 200, 'gut'), post(-13.9, 3.0, 185, 'gut'), post(bay(2) - 0.95, -3.4, 90, 'sit_talk'), post(bay(2) + 0.95, -3.2, -90, 'sit'), post(bay(3) + 0.95, -5.1, -90, 'sit_talk'),
-    post(bay(4) + 1.35, -3.3, 180, 'hammer', { holds: 'mallet' }), post(bay(4) - 0.6, -5.7, 185, 'gut'), post(5.2, 6.4, 40, 'talk'), post(6.1, 7.3, 220, 'listen'), post(17.0, 2.6, 160, 'gut'), post(-22.6, 32, 20, 'idle'),
+    post(bay(0) - 0.9, -2.9, 200, 'gut'), post(-6.1, 2.1, 180, 'gut'), post(bay(2) - 0.95, -3.4, 90, 'sit_talk'), post(bay(2) + 0.95, -3.2, -90, 'sit'), post(bay(3) + 0.95, -5.1, -90, 'sit_talk'),
+    post(bay(4) + 1.35, -3.3, 180, 'hammer', { holds: 'mallet' }), post(bay(4) - 0.6, -5.7, 185, 'gut'), post(3.6, 6.4, 40, 'talk'), post(4.5, 7.3, 220, 'listen'), post(-23, 14, 60, 'idle'), post(-22.6, 32, 20, 'idle'),
   ];
   const rounds: Round[] = [
     { way: [spot(-9.8, 0, -2.2), spot(-9.4, 0, 2.6), spot(-12.6, 0, 3.6), spot(-15.9, 0, 1.8), spot(-16.2, 0, -1.6)], holds: 'bucket', rest: 6 },
-    { way: [spot(9.6, 0, -2.4), spot(8.6, 0, 3.2), spot(0, 0, 4.4), spot(-1.7, 0, 0.6)], holds: 'crate', rest: 7 },
+    { way: [spot(8.8, 0, -2.4), spot(6.2, 0, 0.4), spot(5.6, 0, 4.4), spot(0, 0, 4.4), spot(-1.7, 0, 0.6)], holds: 'crate', rest: 7 },
     { way: [spot(-15, 0, 9), spot(-19, 0, 20), spot(-19.5, 0, 31), spot(-17, 0, 39), spot(-13.5, 0, 45.5)], rest: 9 },
   ];
   // One sleeps rolled up, the other lies with its head towards the court

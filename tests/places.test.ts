@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { DECK } from '../src/story/places';
 import { QUAY } from '../src/world/skarhold';
-import { COURT_AT, courtyard } from '../src/world/academy';
+import { armoury, COURT_AT, courtyard } from '../src/world/academy';
 import { COURT } from '../src/world/court';
 import { Collider, type Contact } from '../src/physics/collider';
 import { GROUPS, trayAt } from '../src/world/dressing';
@@ -68,6 +68,14 @@ describe("the academy's court", () => {
     for (const { way } of rounds) way.forEach((p, i) => {
       for (let t = 0; t <= 1; t += 0.05) expect(free(p.clone().lerp(way[i + 1] ?? p, t))).toBe(true);
     });
+  });
+
+  it('has its gear side by side, with room to walk up to it', () => {
+    const { saddle, fin, winch } = armoury();
+    expect(Math.min(saddle.distanceTo(fin), fin.distanceTo(winch))).toBeGreaterThan(3);
+    const inFront = (p: Vector3) => p.x > saddle.x - 1.5 && p.x < winch.x + 1.5 && p.z > saddle.z - 0.6 && p.z < saddle.z + 7;
+    for (const { at } of posts) expect(inFront(at)).toBe(false);
+    for (const { way } of rounds) way.forEach((p, i) => { for (let t = 0; t <= 1; t += 0.05) expect(inFront(p.clone().lerp(way[i + 1] ?? p, t))).toBe(false); });
   });
 
   it('stands on the round floor with everything', () => {
