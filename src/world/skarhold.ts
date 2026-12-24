@@ -60,15 +60,16 @@ const CHIMNEYS: Record<string, THREE.Vector3> = {
   hall: new THREE.Vector3(1.84, 15.6, -4.5), longhouse: new THREE.Vector3(1.38, 11.2, -3.4), hut: new THREE.Vector3(1.02, 8.9, -1.7),
 };
 
-/** The deck where the game begins has a plan of its own, in metres from where the player starts: to the left, and out towards the sea, and degrees. */
-const QUAY: readonly (readonly [piece: string, left: number, out: number, degrees: number])[] = [
-  ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 3.7, 3, 15], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
+/** The deck where the game begins has a plan of its own, in metres from where the player starts: to the left, and out towards the sea, and degrees.
+ * The scenes of src/story play between 5 to the right and 4 to the left, up to 9 out: nothing solid may stand there. */
+export const QUAY: readonly (readonly [piece: string, left: number, out: number, degrees: number])[] = [
+  ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 8.8, 3.3, 10], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
   ['lantern', 5.1, 1.5, -40], ['lantern', -8.2, -1.3, 60], ['barrels', 12.9, 2.2, -37], ['hearth', 13.2, -2, 103], ['coil', 1.7, 6.8, 43], ['oars', -0.6, -3.1, 0], ['floats', 4.95, 6.35, 1], ['net_heap', -7.6, -0.6, 83], 
 ];
 const QUAY_AT = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(17)).setPosition(-1601, 283.4, 518.6);
 const FROM_QUAY = QUAY_AT.clone().invert();
 /** Middles of its four corners: the store by the rock, the landing table, the boat, and beyond the hut. */
-const CORNERS = [[1, -3], [3.5, 4.5], [-10, 2.5], [17, -1]] as const;
+const CORNERS = [[1, -3], [7, 4.5], [-10, 2.5], [17, -1]] as const;
 const QUAY_TURN = THREE.MathUtils.degToRad(17);
 
 /** What comes from the close-up kits and takes no part in the plain one. */
@@ -261,7 +262,7 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
   const quay = (left: number, out: number) => new THREE.Vector3(left, 0, out).applyMatrix4(QUAY_AT);
   // On the fishers' deck: one leans on the rail, and one brings crates from the store to the landing table and back
   posts.push({ at: quay(6.9, 5.22), heading: QUAY_TURN + 0.05, clip: 'lean' });
-  rounds.push({ way: [quay(2.4, -1.1), quay(1.5, 0.9), quay(1.2, 2.7)], holds: 'crate', rest: 5 }, { way: [quay(5.6, 3.9), quay(9.6, 3.6), quay(12.6, 3.4)], holds: 'bucket', rest: 7 });
+  rounds.push({ way: [quay(2.4, -1.1), quay(3.9, 1.6), quay(5.9, 3.2)], holds: 'crate', rest: 5 }, { way: [quay(11.9, 2.7), quay(16.2, 3)], holds: 'bucket', rest: 7 });
   for (const ledge of lived.slice(1)) {
     const along = (share: number) => ledge.near + (ledge.far - ledge.near) * share, walk = (from: number, to: number) => Array.from({ length: 13 }, (_, i) => ledge.point(along(from + ((to - from) * i) / 12), 7.75));
     const out = (share: number, d = 0) => ({ at: ledge.point(along(share), 8.72), heading: ledge.angle(along(share)) + d });
@@ -298,9 +299,9 @@ export async function buildSkarhold(): Promise<WorldPart> {
       if (!village.length) {
         // Only now is the terrain in place to be measured.
         const { items, cloth, washing, nets, heaps, quay, ledges } = layOut(new Surveyor(object.parent));
-        LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 6 })));
+        LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 4 })));
         // The fire under the tar pot
-        LAMPS.add(quay.filter((i) => i.piece === 'boatyard').map((i) => ({ at: new THREE.Vector3(0.9, 0.42, 1.65).applyMatrix4(i.matrix), strength: 2.2 })));
+        LAMPS.add(quay.filter((i) => i.piece === 'boatyard').map((i) => ({ at: new THREE.Vector3(0.9, 0.42, 1.65).applyMatrix4(i.matrix), strength: 1.6 })));
         // What stands on the fishers' deck is drawn as four things, so that only the nearest needs its finest models
         CORNERS.forEach(([left, out], i) => {
           const middle = new THREE.Vector3(left, 0, out), local = new THREE.Matrix4().makeTranslation(-left, 0, -out).multiply(FROM_QUAY);

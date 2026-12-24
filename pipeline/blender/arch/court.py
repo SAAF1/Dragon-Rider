@@ -418,5 +418,6 @@ def pennon(kit):
 
 
 ASSETS = {"court": court, "bay": bay, "side_wall": side_wall, "stall": stall, "forge": forge, "stand": stand, "mess": mess, "standard": standard, "pennon": pennon}
-AO = {"court": 1.5, "bay": 5.0, "side_wall": 0.0, "stall": 0.3, "forge": 1.4}
+AO = {"court": 1.5, "bay": 5.0, "side_wall": 0.0, "stall": 0.0,  # its straw is one crumpled sheet, on which a bake only leaves blots
+       "forge": 1.4}
 STANDS = {"stall", "forge", "stand", "mess", "standard"}
