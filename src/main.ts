@@ -4,6 +4,8 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { viewById, type View } from './core/shots';
 import { Dragon } from './dragon/dragon';
 import { Atmosphere } from './rendering/atmosphere';
+import { CloudField } from './rendering/clouds';
+import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
 import { FlightSession, gatherSolids } from './play/session';
@@ -45,14 +47,16 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const atmosphere = new Atmosphere(renderer, scene);
-  const [world, vael] = await Promise.all([buildWorld(), Dragon.load('vael')]);
+  const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
+  const atmosphere = new Atmosphere(renderer, scene, clouds);
+  const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
   const parts: WorldPart[] = [world, vael];
 
   const applySettings = (s: Settings) => {
     renderer.setPixelRatio(shot ? 1 : Math.min(devicePixelRatio, DPR_CAP[s.quality]));
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
+    picture.setQuality(s.quality);
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -67,6 +71,7 @@ async function main(): Promise<void> {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     atmosphere.apply(view.look, camera);
+    picture.restart();
     vael.place(camera, view.dragon, !shot);
   };
   applySettings(settings);
@@ -76,19 +81,23 @@ async function main(): Promise<void> {
   if (shot) {
     show(shot);
     ui.replaceChildren();
-    await captureFrame(renderer, scene, camera, atmosphere, parts, shot.time, vael.object.position);
+    await captureFrame({ renderer, scene, camera, atmosphere, parts, picture }, shot.time, vael.object.position);
     return;
   }
 
-  await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
+  await play({ renderer, scene, camera, atmosphere, parts, picture, vael, world: world.object, settings, applySettings, show });
 }
 
-interface Stage {
+interface View3D {
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   atmosphere: Atmosphere;
   parts: WorldPart[];
+  picture: Picture;
+}
+
+interface Stage extends View3D {
   vael: Dragon;
   world: THREE.Object3D;
   settings: Settings;
@@ -97,7 +106,7 @@ interface Stage {
 }
 
 /** The title screen and the flights that start from it. */
-async function play({ renderer, scene, camera, atmosphere, parts, vael, world, settings, applySettings, show }: Stage): Promise<void> {
+async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
@@ -187,15 +196,12 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
     else advance(dt);
     atmosphere.update(camera, clock, vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
-    renderer.render(scene, camera);
+    picture.render(scene, camera);
   });
 }
 
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
-async function captureFrame(
-  renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, parts: WorldPart[], time: number,
-  hero: THREE.Vector3,
-): Promise<void> {
+async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3): Promise<void> {
   atmosphere.update(camera, time, hero);
   for (const part of parts) part.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
@@ -203,7 +209,7 @@ async function captureFrame(
   let stats = { drawCalls: 0, triangles: 0 };
   for (let i = 0; i < 2; i++) {
     renderer.info.reset();
-    renderer.render(scene, camera);
+    picture.render(scene, camera, i ? 12 : 1);
     stats = { drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
     await new Promise(requestAnimationFrame);
   }
