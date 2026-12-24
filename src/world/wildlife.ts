@@ -6,8 +6,10 @@ import {
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAsset, pickLod } from './assets';
 import { swellHeight } from '../rendering/sea';
-import { GroundPatch, type Spot } from './ground';
+import { Buildings } from './architecture';
+import { GroundPatch, onSite, type Obstacle, type Site, type Spot } from './ground';
 import type { WorldPart } from './index';
+import { PlantCards } from './terrainPlants';
 import { Instinct, type Act, type Habits } from './instinct';
 import { rng } from './noise';
 import { ZONES } from './zones';
@@ -66,6 +68,10 @@ const swimming: Bend = (p, phase, curl) => {
   return { offset, tilt: vec3(0, 0, reach.mul(cos(phase.sub(back.mul(5)))).mul(9)) };
 };
 
+const frustum = new THREE.Frustum();
+const projection = new THREE.Matrix4();
+const ball = new THREE.Sphere();
+
 /** Many copies of one animal, drawn in at most one call per level of detail. */
 export class Herd extends THREE.Group {
   private readonly levels: { mesh: THREE.Mesh; geometry: THREE.InstancedBufferGeometry; data: THREE.InstancedInterleavedBuffer }[] = [];
@@ -103,9 +109,10 @@ export class Herd extends THREE.Group {
   /** Place every animal. A null pose hides that one. */
   update(camera: THREE.Camera, poses: (i: number) => Pose | null): void {
     const used = this.levels.map(() => 0);
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let i = 0; i < this.size; i++) {
       const pose = poses(i);
-      if (!pose) continue;
+      if (!pose || !frustum.intersectsSphere(ball.set(this.at.setFromMatrixPosition(pose.matrix), 3.5 * pose.matrix.getMaxScaleOnAxis()))) continue;
       const level = pickLod(this.at.setFromMatrixPosition(pose.matrix).distanceTo(camera.position), this.switchAt);
       const { array } = this.levels[level]!.data;
       const start = used[level]!++ * 16;
@@ -291,12 +298,10 @@ export async function loadCreature<K extends keyof ClipNames>(kind: K): Promise<
 
 interface Territory<K extends keyof ClipNames> {
   kind: K;
-  /** Corners of the ground they use, and the heights it lies between. */
-  low: Spot;
-  high: Spot;
-  floor: number;
-  ceiling: number;
+  /** Where they should live, best first. The nearest walkable, open ground to one of these is used. */
+  near: readonly Vec3[];
   size: readonly number[];
+  /** Places are metres from the middle of their ground. */
   habits: Habits;
   /** Which clips show an act. */
   act: (act: Act, seconds: Record<ClipNames[K], number>, clock: number) => Layer<K>[];
@@ -304,14 +309,14 @@ interface Territory<K extends keyof ClipNames> {
   surge?: (act: Act) => number;
 }
 
-/** Crag-Lynx, Act I: a pack that prowls a mossy shelf of the hero arch. */
+/** Crag-Lynx, Act I: a pack that prowls a shelf of the hero arch's towers. */
 export const LYNX_PACK: Territory<'crag_lynx'> = {
   kind: 'crag_lynx',
-  low: [496, -146], high: [554, -104], floor: 1038, ceiling: 1052,
+  near: [[436, 956, -114], [554, 989, -111], [1297, 931, -223], [395, 1210, -131]],
   size: [1, 0.92, 1.06],
   habits: {
-    route: [[512, -131], [528, -134], [542, -132], [539, -126], [525, -130]],
-    rest: 7, pace: 0.4, watchAt: 130, fleeAt: 45, fleePace: 4.9, cover: [[543, -133], [511, -113]],
+    route: [[-13, 0], [3, -3], [15, -1], [12, 5], [-1, 3]],
+    rest: 7, pace: 0.4, watchAt: 130, fleeAt: 45, fleePace: 4.9, cover: [[16, -3], [-15, 6]],
   },
   act: ({ mood, progress, settled }, seconds, clock) => {
     // Hunters: they sink into a crouch and stare, and only give way when the dragon is on top of them.
@@ -331,11 +336,11 @@ const bound = (leg: number) => leg / Math.max(Math.round(leg / LEAP), 1);
 /** Basalt Crag-Rams, Act II prey: a small herd on a ledge of Skarhold's tallest spire. */
 export const RAM_HERD: Territory<'crag_ram'> = {
   kind: 'crag_ram',
-  low: [-1642, 420], high: [-1588, 476], floor: 366, ceiling: 386,
+  near: [[-1689, 666, 419], [-1774, 740, 138], [-1608, 378, 453], [-1391, 687, -54]],
   size: [1.05, 0.9, 0.96],
   habits: {
-    route: [[-1630, 455], [-1614, 440], [-1600, 436], [-1599, 448], [-1614, 458]],
-    rest: 9, pace: 0.65, watchAt: 150, fleeAt: 70, fleePace: 3.2, cover: [[-1633, 457], [-1599, 434]],
+    route: [[-15, 6], [0, -8], [13, -10], [14, 0], [0, 9]],
+    rest: 9, pace: 0.65, watchAt: 150, fleeAt: 70, fleePace: 3.2, cover: [[-17, 8], [15, -12]],
   },
   act: ({ mood, progress, leg, settled }, seconds, clock) => {
     if (mood === 'walk') return [['walk', progress / 0.651, settled], ['idle', clock, 1 - settled]];
@@ -352,60 +357,101 @@ export const RAM_HERD: Territory<'crag_ram'> = {
 };
 
 const PACK_RANGE = 320;
-const frustum = new THREE.Frustum();
-const projection = new THREE.Matrix4();
+
+/** How far from a wanted spot to look for ground, and how far above or below it. */
+const SEARCH = 70, STOREY = 24;
+
+/** Each animal keeps its own side of the shared paths. */
+const beside = ([x, z]: Spot, i: number): Spot => [x + (i - 1) * 1.7, z + (i - 1) * 1.9];
+
+/** Every line that animals of a territory may walk or run along. */
+function trails({ habits: { route, cover }, size }: Territory<keyof ClipNames>): [Spot, Spot][] {
+  const legs = route.map((from, k): [Spot, Spot] => [from, route[(k + 1) % route.length]!]);
+  const runs = cover.flatMap((to) => [...route, ...cover].filter((from) => from !== to).map((from): [Spot, Spot] => [from, to]));
+  return [...legs, ...runs].flatMap(([a, b]) => size.map((_, i): [Spot, Spot] => [beside(a, i), beside(b, i)]));
+}
+
+/** Level, open ground near one of the wanted spots of a territory, clear of buildings and of anything taller than a bush. */
+export function findGround(territory: Territory<keyof ClipNames>, world: THREE.Object3D): { ground: GroundPatch; site: Site } | undefined {
+  const paths = trails(territory);
+  const span = SEARCH + 26;
+  for (const [x, y, z] of territory.near) {
+    const wanted = new THREE.Vector3(x, y, z);
+    const ground = new GroundPatch([x - span, z - span], [x + span, z + span]);
+    ground.addRocks(world, y - STOREY, y + STOREY);
+    const obstacles: Obstacle[] = [];
+    world.traverse((o) => {
+      if (o instanceof Buildings) obstacles.push(...o.bounds().map(({ centre, radius }) => ({ centre, radius: radius + 2 })));
+      if (o instanceof PlantCards) {
+        for (const { root, tall } of o.near(wanted, span * 1.5)) if (tall > 2.5) obstacles.push({ centre: root, radius: Math.min(1 + tall * 0.2, 4) });
+      }
+    });
+    const site = ground.site(wanted, SEARCH, paths, obstacles);
+    if (site) return { ground, site };
+  }
+  return undefined;
+}
 
 /** A few rigged animals that share a territory, each at its own point of the round. */
 class Pack<K extends keyof ClipNames> extends THREE.Group {
-  private readonly ground: GroundPatch;
-  private readonly middle: THREE.Vector3;
-  private readonly members: { body: Creature<K>; instinct: Instinct; clock: number }[];
+  private readonly bodies: Creature<K>[];
   private readonly seconds: Record<ClipNames[K], number>;
+  private home?: { ground: GroundPatch; middle: THREE.Vector3; instincts: Instinct[] };
   private surveyed = false;
 
   constructor(gltf: GLTF, private readonly territory: Territory<K>) {
     super();
-    const { low, high, floor, ceiling, habits, kind, size } = territory;
-    this.name = `${kind}_pack`;
-    this.ground = new GroundPatch(low, high);
-    this.middle = new THREE.Vector3((low[0] + high[0]) / 2, (floor + ceiling) / 2, (low[1] + high[1]) / 2);
+    this.name = `${territory.kind}_pack`;
     this.seconds = Object.fromEntries(gltf.animations.map((a) => [a.name, a.duration])) as Record<ClipNames[K], number>;
-    this.members = size.map((s, i) => {
-      const body = new Creature(gltf, kind);
+    this.bodies = territory.size.map((s) => {
+      const body = new Creature(gltf, territory.kind);
       body.scale.setScalar(s);
       this.add(body);
-      // Each starts a place further round, and keeps its own side of the shared path and of the cover.
-      const n = habits.route.length;
-      const shift = (p: Spot): Spot => [p[0] + (i - 1) * 1.7, p[1] + (i - 1) * 1.9];
-      const route = habits.route.map((_, k) => shift(habits.route[(k + i * 2) % n]!));
-      return { body, clock: i * 37.7, instinct: new Instinct({ ...habits, route, cover: habits.cover.map(shift) }) };
+      return body;
     });
   }
 
-  update(camera: THREE.Camera, time: number, dragon: THREE.Vector3 | null, world: THREE.Object3D): void {
-    this.visible = camera.position.distanceTo(this.middle) < PACK_RANGE;
-    if (!this.visible) return;
-    if (!this.surveyed) {
-      this.ground.addRocks(world, this.territory.floor, this.territory.ceiling);
-      this.surveyed = true;
+  /** Terrain and buildings must be in place, so this waits until the camera first comes near. */
+  private settle(world: THREE.Object3D): void {
+    this.surveyed = true;
+    const { habits, kind, size } = this.territory;
+    const found = findGround(this.territory as unknown as Territory<keyof ClipNames>, world);
+    if (!found) {
+      console.warn(`No open ground for ${kind}`);
+      return;
     }
+    const n = habits.route.length;
+    const instincts = size.map((_, i) => {
+      const put = (p: Spot) => onSite(found.site, beside(p, i));
+      // Each starts a place further round.
+      return new Instinct({ ...habits, route: habits.route.map((_, k) => put(habits.route[(k + i * 2) % n]!)), cover: habits.cover.map(put) });
+    });
+    this.home = { ground: found.ground, middle: found.site.middle, instincts };
+  }
+
+  update(camera: THREE.Camera, time: number, dragon: THREE.Vector3 | null, world: THREE.Object3D): void {
+    const wanted = this.territory.near.map((p) => new THREE.Vector3(...p));
+    if (!this.surveyed && wanted.some((p) => camera.position.distanceTo(p) < PACK_RANGE + SEARCH)) this.settle(world);
+    const { home } = this;
+    this.visible = !!home && camera.position.distanceTo(home.middle) < PACK_RANGE;
+    if (!home || !this.visible) return;
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { act: show, surge } = this.territory;
-    for (const { body, instinct, clock } of this.members) {
-      const act = instinct.act(time, dragon, this.middle.y);
+    for (const [i, body] of this.bodies.entries()) {
+      const act = home.instincts[i]!.act(time, dragon, home.middle.y);
       const ahead = surge?.(act) ?? 0;
       const [sin, cos] = [Math.sin(act.heading), Math.cos(act.heading)];
       const x = act.x + sin * ahead, z = act.z + cos * ahead;
-      const front = this.ground.height(x + sin * 0.5, z + cos * 0.5), back = this.ground.height(x - sin * 0.5, z - cos * 0.5);
+      const front = home.ground.height(x + sin * 0.5, z + cos * 0.5), back = home.ground.height(x - sin * 0.5, z - cos * 0.5);
       const y = (front + back) / 2;
-      // No rock underfoot means the terrain has changed: better no animal than one in the air.
+      // Better no animal than one in the air.
       body.visible = Number.isFinite(y) && frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(x, y + 0.8, z), 2));
       if (!body.visible) continue;
       body.position.set(x, y, z);
       body.rotation.set(-Math.atan2(front - back, 1), act.heading, 0, 'YXZ');
-      body.pose(...show(act, this.seconds, time + clock));
+      body.pose(...show(act, this.seconds, time + i * 37.7));
     }
-    const near = this.members.map((m) => m.body).filter((b) => b.visible).sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
+    const near = this.bodies.filter((b) => b.visible).sort((a, b) => a.position.distanceTo(camera.position) - b.position.distanceTo(camera.position));
     near.forEach((body, i) => body.chooseLevel(camera, i ? 1 : 0));
   }
 }
