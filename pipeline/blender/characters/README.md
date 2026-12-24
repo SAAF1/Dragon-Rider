@@ -22,6 +22,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `hatchling.py` | Vael just hatched: own stance, cut mouth, real eyes and lids |
 | `props.py` | Storm egg, folding glider, carved prow |
 | `rivals.py` | Crimson drake, Cinder-Blood and Ignis-Maw on Vael's skeleton, by way of `../import_sculpt.py`. `--draft` skips the slow texture compression, `--no-render` the pictures. Fits, unwraps and bakes are kept in `.cache/characters` until something they depend on changes |
+| `vael.py` | Vael grown: the portrait laid on the head, eyes with lids, a wet mouth. The body comes from `../import_sculpt.py` |
 | `../maw.py` | Mouths that open and eyes with lids, for any dragon with a sculpted head: see below |
 | `gear.py` | Saddle, tail fin and winch with lantern, fitted to Vael's body. Run it again when `vael.glb` changes shape |
 | `finish.py` | Keys clips, adds sockets and clip facts |
@@ -37,7 +38,7 @@ Soren has no use for `soren_head_base` (its beard is open underneath) and Halvar
 - Behind them go a throat, cheeks seen from both sides, and a tongue. All of it follows the bones `jaw` and `head` of the common skeleton.
 - In the game, give the dragon a line in `NATURES` in `src/dragon/dragon.ts`: `eye` turns on the eyes of `src/dragon/eye.ts` (a slit that follows `gaze.light`, a wet cornea, blinking lids), `gape` says how far the jaw drops.
 - `head_graft.Graft` is the common base: `Maw` adds sculpted teeth, a cut found by itself and marked eyes, and the hatchling's `Smile` adds curved lips.
-- Vael: set `importer.Graft = Maw`, `importer.find_eye = marked_eye(notes, importer.find_eye)` and `importer.eye_parts = eye_parts` before `importer.main()`, and add `"jaws"`, `"hinge"`, `"gaze"` and `"eye_size"` to the marks. `rivals.make()` shows how. Lips that are sculpted shut want `"teeth": "built"`.
+- Vael keeps the built teeth of `Graft` and takes the eyes: `vael.py`.
 
 In the game, `src/characters/figure.ts` loads and plays them, and `src/characters/skin.ts` holds the skin and leather shader. `src/characters/rider.ts` puts Kael and the gear on Vael.
 

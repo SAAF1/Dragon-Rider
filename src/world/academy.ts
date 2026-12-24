@@ -142,11 +142,11 @@ function courtyard() {
   for (let i = 0; i <= BAYS.length; i++) cloth.push(at('pennon', bay(i) - BAY / 2, 0.62, 0, 7.55));
   for (const [x, z] of [[-10.5, 1.6], [-3.5, 1.6], [3.5, 1.6], [10.5, 1.6], [-15, 24], [15, 24], [-5.4, 33.5], [5.4, 33.5]] as const) {
     stone.push(at('standard', x, z));
-    lights.push({ at: spot(x, 2.35, z), strength: 11 });
+    lights.push({ at: spot(x, 2.35, z), strength: 7 });
     fires.push({ at: spot(x, 1.82, z), size: 0.16 });
   }
   for (const i of [2, 3]) lights.push({ at: spot(bay(i), 1.35, -4.1), strength: 3.5 });
-  lights.push({ at: spot(bay(4), 1.35, -7.2), strength: 9 });
+  lights.push({ at: spot(bay(4), 1.35, -7.2), strength: 6 });
   const stands = [at('stand', 13.4, 2.6, 25), at('stand', 17.4, 3.4, -20), at('stand', -13.9, 2.2, 5)];
   const props = [at('barrels', 18.2, 0.4, 0), at('BUCKET', -9.9, -1.4, 0), at('BUCKET', -16.4, 0.9, 40), at('TUB', -6.1, 1.2, 0), at('STOOL', 11.6, -2.6, 0), at('CRATE', 7.6 + 3.1, -5.2, 10), at('CHEST', 16.4, -8.1, 180), at('BASKET', -10.7, -7.7, 30), at('BARREL', 2.6 + 0.4, -7.9, 0), at('BARREL', 3.0, -7.0, 90)];
 
@@ -200,7 +200,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       if (!parts.length) {
         const { items, cloth, fires } = layOut(new Surveyor(object.parent));
         parts = [
-          new Buildings(kit, items, [130, 700]), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
+          new Buildings(kit, items, [130, 700], { hideAt: 90 }), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
           new Buildings(props, court.props.filter((p) => props.has(p.piece)), [5, 22], { hideAt: 70, slight: true }),
         ];
         folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS);

@@ -302,6 +302,11 @@ dialog.covered::backdrop { display: none; }
 .card.dark { color: #33281a; text-shadow: none; }
 .card::before { transition: opacity .5s; }
 .card.dark::before { opacity: 0; }
+.eye { position: absolute; top: 4vh; left: 50%; width: 15rem; translate: -50% 0; text-align: center; font-size: .78rem; letter-spacing: .1em; text-shadow: 0 1px 4px #000; color: #9fc7d8; }
+.eye .alert, .eye.near .calm { display: none; }
+.eye.near .alert { display: inline; color: #ffcf7a; }
+.eye b { display: block; height: 4px; margin-top: .25rem; background: #0007; border-radius: 2px; overflow: hidden; }
+.eye i { display: block; height: 100%; background: linear-gradient(90deg, #ffcf7a, #ff5a35); }
 
 .mark, .rival { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; transition: opacity .25s; }
 .mark svg, .rival svg { position: absolute; fill: none; transition: opacity .2s; }

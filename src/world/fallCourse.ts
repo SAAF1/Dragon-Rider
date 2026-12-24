@@ -3,6 +3,8 @@ import * as THREE from 'three/webgpu';
 /** Points at even steps of time along a fall. */
 export const STEPS = 48;
 const GRAVITY = 9.81, TICK = 1 / 40;
+/** A stream narrower than this slips over its lip instead of shooting out. */
+const BROOK_WIDTH = 4;
 
 /** How the water of one fall moves, from the lip to the foot. */
 export interface Course {
@@ -48,7 +50,7 @@ export function fallCourse(path: THREE.Vector3[], width: number): Course {
   const lasts = 130 + width * 10;
   const trace: { p: THREE.Vector3; run: number; speed: number; spread: number }[] = [];
   const hits: Course['hits'] = [], here = new THREE.Vector3(), wall = new THREE.Vector3();
-  let y = start.y, down = 1.5, away = 2.6, beyond = 0, burst = 0, run = 0, before = clear(y, wall).dot(out), struck = -1e3;
+  let y = start.y, down = width < BROOK_WIDTH ? 0.5 : 1.5, away = width < BROOK_WIDTH ? 0.35 : 2.6, beyond = 0, burst = 0, run = 0, before = clear(y, wall).dot(out), struck = -1e3;
   const along = () => { here.copy(wall).addScaledVector(out, beyond); return here.clone(); };
   trace.push({ p: along(), run, speed: Math.hypot(down, away), spread: 1 });
   while (y > floor && trace.length < 6000) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, fract, fwidth, hash, length, max, min, mix, normalMap, positionLocal, screenCoordinate, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, float, fract, fwidth, hash, length, max, min, mix, normalMap, positionLocal, positionWorld, screenCoordinate, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { AIR } from '../light/worldField';
 import { mergePieces, placed, windTime, type Kit, type Placed } from './architecture';
@@ -63,9 +63,11 @@ export function netMaterial(loose: boolean): THREE.MeshStandardNodeMaterial {
   const solid = length(uv()).lessThan(0.01); // the body of a heap
   const share = solid.select(1, mix(threads, float(0.34), smoothstep(0.35, 0.8, max(wide.x, wide.y))));
   material.alphaTest = 0.5;
-  material.opacityNode = share.add(hash(screenCoordinate.x.add(screenCoordinate.y.mul(1733))).sub(0.5).mul(smoothstep(0.12, 0.5, max(wide.x, wide.y)))).clamp(0, 1);
+  // The camera may back into a net: it opens before the eye instead of filling the picture
+  const clear = smoothstep(0.9, 2.4, length(positionWorld.sub(cameraPosition)));
+  material.opacityNode = share.mul(clear).add(hash(screenCoordinate.x.add(screenCoordinate.y.mul(1733))).sub(0.5).mul(smoothstep(0.12, 0.5, max(wide.x, wide.y)))).clamp(0, 1);
   const masks = attribute<'vec4'>('color', 'vec4');
-  material.colorNode = vec3(0.2, 0.155, 0.11).mul(masks.b.mul(1.6).add(0.2)).mul(masks.r).mul(sin(at.x.mul(3)).mul(0.12).add(1));
+  material.colorNode = vec3(0.175, 0.148, 0.118).mul(masks.b.mul(1.6).add(0.2)).mul(masks.r).mul(sin(at.x.mul(3)).mul(0.12).add(1));
   if (loose) material.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   return material;
 }

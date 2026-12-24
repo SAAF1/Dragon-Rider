@@ -77,7 +77,7 @@ def timber(kit, a, b, w, h, r, up=Z, strip="beam", **more):
 
 def pole(kit, points, radii, r, strip="beam", sides=10, **more):
     more.setdefault("tint", 0.52 + r.uniform(-0.08, 0.1))
-    band = kit.lane("plank", r, LANES, 0.04) if strip == "plank" else None
+    band = kit.lane("plank", r, LANES, 0.16) if strip == "plank" else None  # clear of the board's dark, ragged edges
     way = Vector(points[-1]) - Vector(points[0])
     more.setdefault("up", Y if abs(way.normalized().z) > 0.8 else Z)  # no twist in posts, which are parallel to the usual up
     kit.tube(points, radii, strip, sides={0: sides, 1: max(5, sides // 2), 2: 4}[kit.lod], r=r, band=band, caps=more.pop("caps", kit.lod < 2), **more)
