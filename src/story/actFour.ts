@@ -931,7 +931,7 @@ const a4_dawn: Scene<Stage> = {
       enter(w) {
         const s = act(w);
         s.film({
-          seconds: 13, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
+          seconds: 60, fov: 56, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20 + t * 8, z: RINGS.z - 900 }, 0.6),
           pose(t, eye, at) {
             const { position: q, heading: h } = w.ride!.state, back = smootherstep(t, 1, 12.5), r = lerp(17, 88, back);
             eye.set(q.x - Math.sin(h + 0.4) * r, q.y + lerp(3, 17, back), q.z - Math.cos(h + 0.4) * r);
@@ -942,9 +942,10 @@ const a4_dawn: Scene<Stage> = {
       update(w, dt, t) {
         beside(w, dt);
         if (t > 3 && t - dt <= 3) audio.vael('joy', w.hero.position);
-        act(w).dark = t > 12.5;
+        // Nobody speaks in the dark, so it waits for the last word
+        act(w).dark = t > 12.5 && quiet(w);
       },
-      until: (w, t) => t > 13 && quiet(w),
+      until: (w) => act(w).dark && w.dim >= 1,
     },
   ],
   end: (w) => { act(w).welcome(false); act(w).astrid?.dragon.hide(); toVael(w, false); },

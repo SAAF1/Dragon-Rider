@@ -460,8 +460,8 @@ const LEGS = {
     s = await watch(25, (n) => n.step === 5, go);
     check(s.step === 5 && s.failures === 1, 'breaks the ice with Tempest-Fire');
     await hold();
-    s = await watch(50, (n) => n.phase === 'over');
-    check(s.phase === 'over', 'Soren says the name, and the act ends');
+    s = await watch(50, (n) => n.scene === 'a4_maelstrom');
+    check(s.scene === 'a4_maelstrom', 'Soren says the name, and the act ends');
     await watch(20, () => false);
     const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
     check(saved.scene === 'a4_maelstrom', `saves ${saved.scene}`);
