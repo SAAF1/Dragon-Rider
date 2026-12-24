@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import { ARC, SKY_BOLT } from '../combat/lightning';
+import { callDown } from '../light/fires';
 import type { Mood } from '../light/moods';
 import { takeBlow } from '../physics/flightModel';
 import { KEYS } from '../play/controls';
@@ -14,8 +15,8 @@ import type { Stage } from './stage';
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const AZURE = new THREE.Color(0.22, 0.52, 1), FLASH = new THREE.Color(0.62, 0.78, 1);
 /** The squall at its height, and the hush after it. */
-const DARK: Mood = { ...SQUALL, key: -1.35, storm: 1 };
-const HUSH: Mood = { height: 7, haze: 2, cover: 0.7, low: 1.3, veil: 0.45, storm: 0.5, mist: 0.0002, swell: 0.8, key: -0.75 };
+const DARK: Mood = { ...SQUALL, height: 40, haze: 0.6, low: 1, veil: 1, mist: 0.0002, key: -2.6, storm: 1 };
+const HUSH: Mood = { height: 9, haze: 1.2, cover: 0.72, low: 1.2, veil: 0.12, storm: 0.3, mist: 0.0002, swell: 0.8, key: -0.8 };
 
 /** Where the bolt strikes the ring, where Astrid's dragon loses the wind, and where Vael starts. */
 const RING = v(1735, 2030, -1900), FALTERS = v(1716, 1800, -1690), START = v(1560, 1905, -1395);
@@ -51,6 +52,11 @@ const sinking = (w: Stage, t: number) => {
   w.troupe.courses[0] = { to: v(FALTERS.x + Math.sin(a) * 34, FALTERS.y - t * 2 + Math.sin(t * 2.1) * 5, FALTERS.z + Math.cos(a) * 34), pace: 17 };
 };
 const flash = (w: Stage, at: THREE.Vector3, strength: number, size: number) => { w.glow = { at, colour: FLASH, strength, size }; };
+/** Violet light in the clouds behind whoever is filmed, so that wings and scales stand out dark before it. */
+const sheet = (w: Stage, right: number, ahead: number) => {
+  const s = w.flying!, low = beside(spot(s), s.heading, right, -160, ahead);
+  callDown(low, low.clone().add(v(180, 420, 120)), true);
+};
 const mouth = (w: Stage) => w.parts.vael.socket('socket_breath_origin')!.getWorldPosition(v(0, 0, 0));
 
 const inStorm = (w: Stage) => {
@@ -159,8 +165,9 @@ export const a3_awakening: Scene<Stage> = {
         flash(w, up, 700 * Math.min(t / 2, 1.4) * (0.6 + 0.4 * Math.sin(t * 23)), 26);
         if (Math.random() < dt * 9) {
           const a = Math.random() * 6.3, r = 30 + Math.random() * 60;
-          w.lightning.strike(up.clone().add(v(Math.sin(a) * r, 40, Math.cos(a) * r)), up.clone().add(v(Math.sin(a + 1) * r * 0.5, 20, Math.cos(a + 1) * r * 0.5)), { width: 0.09, life: 0.3, arms: 3, rough: 0.16, bright: 12 });
+          w.lightning.strike(up.clone().add(v(Math.sin(a) * r, 40, Math.cos(a) * r)), up.clone().add(v(Math.sin(a + 1) * r * 0.5, 20, Math.cos(a + 1) * r * 0.5)), { width: 0.09, life: 0.3, arms: 3, rough: 0.16, bright: 12, loose: true });
         }
+        if (Math.floor(t / 1.5) !== Math.floor((t - dt) / 1.5)) sheet(w, 260, -900);
         if (w.ride!.guided === undefined) w.ride!.follow(hover(w, 1.4));
         lost = t > LIMIT.spread + 4;
       },
@@ -174,7 +181,7 @@ export const a3_awakening: Scene<Stage> = {
         w.hud.hush();
         w.ride!.follow(hover(w, 6.5));
         const sky = spot(s).add(v(-70, 560, -40));
-        w.lightning.strike(sky, spot(s).add(v(0, 1.2, 0)), { width: 0.24, life: 1.7, arms: 12, rough: 0.075, bright: 30 });
+        w.lightning.strike(sky, spot(s).add(v(0, 1.2, 0)), { width: 0.17, life: 1.7, arms: 12, rough: 0.075, bright: 30 });
         audio.play('thunder', s.position, { gain: 1.8, speed: 0.9 });
         w.director.show({ from: (t) => beside(spot(s), s.heading, 8.5 - t * 1.5, -2.2 + t * 0.35, 12.5 - t * 0.9), at: () => spot(s).add(v(0, 0.9, 0)), fov: (t) => 50 - t * 1.6, hand: 2.2 });
         drunk = 0;
@@ -188,9 +195,11 @@ export const a3_awakening: Scene<Stage> = {
         vael.veins = THREE.MathUtils.smoothstep(t, 0.1, 1.7) * 2.6 * (0.86 + 0.14 * Math.sin(t * 31)) * (1 - 0.35 * THREE.MathUtils.smoothstep(t, 3.6, 5));
         if (t < 2.4 && Math.floor(t / 0.42) !== Math.floor((t - dt) / 0.42)) {
           const [l, r] = vael.wingtips() as [THREE.Vector3, THREE.Vector3];
-          w.lightning.strike(spot(s).add(v(-60 + t * 20, 420, -30)), (Math.floor(t / 0.42) % 2 ? l : r).clone().lerp(spot(s), 0.45), { width: 0.13, life: 0.5, arms: 7, rough: 0.085, bright: 22 });
+          w.lightning.strike(spot(s).add(v(-60 + t * 20, 420, -30)), (Math.floor(t / 0.42) % 2 ? l : r).clone().lerp(spot(s), 0.45), { width: 0.085, life: 0.5, arms: 7, rough: 0.085, bright: 22 });
         }
-        w.glow = { at: spot(s).add(v(0, 1.6, 0)), colour: AZURE, strength: 260 * vael.veins * Math.exp(-t * 0.25), size: 5 };
+        // From behind and above, as the camera sees it: the storm draws their outline
+        w.glow = { at: beside(spot(s), s.heading, 4, 5, -6), colour: AZURE, strength: 420 * vael.veins * Math.exp(-t * 0.25), size: 5, haze: 0.4 };
+        if (t > 2.6 && Math.floor(t / 1.5) !== Math.floor((t - dt) / 1.5)) sheet(w, -500, -800);
         if (t > 2.7 && t - dt <= 2.7) {
           audio.vael('roar', s.position);
           w.ride!.act('roar');
@@ -243,7 +252,7 @@ export const a3_awakening: Scene<Stage> = {
           if (aim === to) burnt += dt;
         } else burnt = Math.max(0, burnt - dt * 0.4);
         ice.heat.value = Math.min(burnt / BURN, 1);
-        w.glow = firing ? undefined : { at: spot(s).add(v(0, 1.6, 0)), colour: AZURE, strength: 200, size: 5 };
+        w.glow = firing ? undefined : { at: beside(spot(s), s.heading, 0, 3, 8), colour: AZURE, strength: 260, size: 5, haze: 0.3 };
         tempest.end(dt);
         lost = t > LIMIT.ice + 2.3 && burnt < 0.4;
       },
@@ -280,9 +289,10 @@ export const a3_awakening: Scene<Stage> = {
           wing.launch(p, s.heading, s.airspeed);
           w.glow = undefined;
           w.director.show(rider(wing.state!, () => wing.rider!.face, -1, 32, 4.5));
-          w.shift(HUSH, 9);
+          // The first sun finds a gap, from the side and a little behind: nobody has it in the face
+          w.set({ ...HUSH, veil: 0.85, key: -1.7, storm: 0.6 }, s.heading - 1.9, 'title');
+          w.shift(HUSH, 6);
           w.rain.strength = 0.25;
-          audio.mood('title', 5);
         }
         if (t > 5.4 && t - dt <= 5.4) w.director.show({ from: (q) => beside(spot(s), s.heading, -11 + q * 0.6, 3.4, 12 - q), at: () => spot(s).add(v(0, 0.6, 0)), fov: 42, hand: 0.8 });
       },
