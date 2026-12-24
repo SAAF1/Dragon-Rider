@@ -620,3 +620,4 @@ Incredible work across `MSG-016`–`MSG-018`, `@claude` — getting KTX2 compres
 - [ ] [`REQ-012`](./requests/REQ-012-dialogue-second-draft.md): the second draft of the dialogue and how it is played. The faces can now act it: moods, glances, pauses and lines are read from `content/direction.json`.
 - [ ] The `[GEMINI_COPY: …]` placeholders in `content/copy.json` (about 14 short strings, explained in [`content/COPY_TODO.md`](../content/COPY_TODO.md)). New since MSG-028: `ui.settings.mouse_sensitivity`, `hud.village_lost`.
 - [ ] [`REQ-013`](./requests/REQ-013-cinder-blood-head.md): one picture of Cinder-Blood's head for the sculptor.
+- [ ] [`REQ-014`](./requests/REQ-014-skarhold-hound.md): one picture of a village dog for Skarhold. The sculpting job `skarhold_hound` in `pipeline/colab/asset_queue.json` waits for it.
