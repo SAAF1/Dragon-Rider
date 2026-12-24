@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import './ui/style.css';
+import { audio } from './audio';
+import { findFalls, VILLAGE } from './audio/places';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { viewById, type View } from './core/shots';
 import { Dragon } from './dragon/dragon';
@@ -23,7 +25,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __AUDIO__?: () => object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -80,6 +82,8 @@ async function main(): Promise<void> {
     return;
   }
 
+  audio.world(findFalls(world.object), VILLAGE);
+  audio.start(settings.volumes);
   await play({ renderer, scene, camera, atmosphere, parts, vael, world: world.object, settings, applySettings, show });
 }
 
@@ -113,12 +117,16 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   const title = () => {
     flight?.controls.dispose();
     flight = undefined;
+    audio.pause(false);
+    audio.flight(null);
+    audio.mood('title');
     look(zone);
     titleScreen(ui, settings, zone, {
       zone: look,
       settings: (s) => {
         saveSettings(s);
         applySettings(s);
+        audio.setVolumes(s.volumes);
       },
       fly: take,
     });
@@ -130,16 +138,19 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
       if (!flight) return;
       if (flight.pause) return flight.pause.close(); // the gamepad's start button, or a key that got through
       controls.setActive(false);
+      audio.pause(true);
       flight.pause = pauseDialog(ui, settings.invertPitch, {
         resume: () => {
           flight!.pause = undefined;
           controls.setActive(true);
+          audio.pause(false);
         },
         title,
       });
     });
     flight = { session, controls, hud: flightHud(ui, settings.invertPitch) };
     controls.setActive(true);
+    audio.mood('calm_flight');
   };
 
   look(zone);
@@ -147,6 +158,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   title();
 
   if (params.has('probe')) {
+    window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
@@ -188,6 +200,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
     atmosphere.update(camera, clock, vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     renderer.render(scene, camera);
+    audio.listen(camera);
   });
 }
 
