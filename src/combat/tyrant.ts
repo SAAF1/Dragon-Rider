@@ -111,6 +111,7 @@ export class Tyrant {
   perform(cue: Cue, time: number, dt: number): void {
     this.puppet.update(cue, time, dt);
     this.follow();
+    this.stoke(dt);
   }
 
   private begin(move: Move): void {
@@ -122,7 +123,7 @@ export class Tyrant {
   update(vael: FlightState, flames: Flames, time: number, dt: number): void {
     this.news.length = 0;
     this.guarded -= dt;
-    if (this.move === 'act') return this.stoke(dt);
+    if (this.move === 'act') return;
     this.since += dt;
     const p = this.puppet, away = to.set(vael.position.x, vael.position.y, vael.position.z).sub(p.at).length();
     if (this.mind.staggered) {

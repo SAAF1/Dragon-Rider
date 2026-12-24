@@ -594,7 +594,7 @@ const a4_apex: Scene<Stage> = {
         const s = act(w), tyrant = s.tyrant!, wall = s.stagePlace!, p = w.hero.position;
         if (t < 2.6 && (s.beatAt -= dt) < 0) { s.beatAt = 0.55; s.thunder(new THREE.Vector3(wall.x + (Math.random() - 0.5) * 160, wall.y - 60, wall.z + (Math.random() - 0.5) * 160)); }
         if (t > 1.7) tyrant.dragon.object.visible = true;
-        tyrant.heat = 1.3;
+        tyrant.heat = Math.max(tyrant.heat, 1.1);
         const near = new THREE.Vector3().subVectors(wall, p).normalize();
         if (t > 1.7) tyrant.perform({ at: p.clone().addScaledVector(near, 50).add(new THREE.Vector3(0, 14, 0)), face: heading(tyrant.puppet.at, p), fast: 74, grip: 30 }, w.time, dt);
         if (t > 5.6 && t - dt <= 5.6) { tyrant.dragon.act('roar'); audio.play('ignis_roar', tyrant.puppet.at); }
@@ -647,7 +647,11 @@ function battle(w: Stage, phase: 1 | 2 | 3): void {
     tyrant.put(new THREE.Vector3(0, 26, 2400), Math.PI, 50);
     tyrant.flee(OVER_SEA, 0.995, SEA_TIRES);
   }
-  tyrant.enter(s.skirmish.fight!, [1, 0.66, 0.33][phase - 1]!);
+  const fight = s.skirmish.fight!;
+  tyrant.enter(fight, [1, 0.66, 0.33][phase - 1]!);
+  // The eye stays with it from the start
+  fight.target = tyrant.who;
+  fight.locked = true;
   s.beatAt = 5;
 }
 
@@ -747,29 +751,34 @@ const a4_ignis: Scene<Stage> = {
       // Nobody dies. The fire goes out of it, and what is left is an old dragon that has been in pain for a long time
       say: ['dialogue.a4_ignis.07_kael'],
       enter(w) {
-        const s = act(w), t = s.tyrant!, { state } = w.ride!;
-        t.act();
+        const s = act(w), t = s.tyrant!;
         s.skirmish.leave();
-        const from = new THREE.Vector3(state.position.x, Math.max(state.position.y, 14), state.position.z);
+        // A cut to black on its cry, and then open water past the last stacks, with the evening light behind them both
+        w.dim = 1.35;
         w.alight();
-        s.lone.put(from, state.heading, state.airspeed);
+        const way = new THREE.Vector3(Math.sin(-0.9), 0, Math.cos(-0.9)), m = s.stagePlace = new THREE.Vector3(-500, 27, 3350);
+        s.stageWay = way;
+        t.put(m.clone().addScaledVector(way, -46).setY(11), Math.atan2(way.x, way.z), 26);
+        t.act();
+        s.lone.put(m.clone().addScaledVector(way, -120).setY(30), Math.atan2(way.x, way.z), 32);
         s.acting = true;
         s.strikes = 0;
         s.gale = 0;
-        const way = t.puppet.going.clone().setY(0).normalize();
-        s.stagePlace = t.puppet.at.clone().addScaledVector(way, 60).setY(27);
-        s.stageWay = way;
-        t.dragon.hit(new THREE.Vector3(0.4, 0.2, -1).normalize(), 1);
-        w.shift({ ...SEA_STORM, veil: 0.5, storm: 0.3, cover: 0.62, height: 7, key: -0.45, swell: 0.5, mist: 0.0003, tempest: 0 }, 11);
+        // The sun stands low between the two of them
+        w.set({ ...SEA_STORM, key: -0.9 }, Math.atan2(way.z, -way.x) + 0.06, 'last_fight');
+        audio.mood('calm_flight', 7);
+        w.shift({ ...SEA_STORM, veil: 0.28, storm: 0.25, cover: 0.55, height: 5, key: -0.4, swell: 0.45, mist: 0.0002, tempest: 0 }, 9);
+        s.closeNight();
         audio.play('ignis_pain', t.puppet.at);
-        const side = new THREE.Vector3(way.z, 0, -way.x);
+        const side = new THREE.Vector3(-way.z, 0, way.x);
         s.film({
           seconds: 21, in: 1.6, fov: 48,
           pose(u, eye, at) {
-            const m = s.stagePlace!, near = smootherstep(u, 1.5, 8), far = smootherstep(u, 14, 20.5);
-            eye.copy(m).addScaledVector(side, lerp(58, 33, near)).addScaledVector(way, lerp(-26, -19, near) - far * 12);
-            eye.y = m.y + lerp(16, -9, near) + far * 5;
-            at.copy(t.puppet.at).lerp(s.lone.at, lerp(0.35, 0.42, near) * (1 - far)).y += 1.5 * (1 - far);
+            // From low beside them, closer and closer, until only two heads and the light between them are left. Then the eye goes with the old one
+            const near = smootherstep(u, 1, 9.5), far = smootherstep(u, 14.2, 20.5);
+            eye.copy(m).addScaledVector(side, lerp(66, 37, near)).addScaledVector(way, lerp(-26, -17, near) - far * 16);
+            eye.y = m.y + lerp(-12, -5, near) + far * 9;
+            at.copy(t.puppet.at).lerp(s.lone.at, 0.46 * (1 - far)).y += 2.5 * (1 - far);
           },
         });
       },
@@ -777,7 +786,7 @@ const a4_ignis: Scene<Stage> = {
         const s = act(w), tyrant = s.tyrant!, m = s.stagePlace!, way = s.stageWay!;
         tyrant.calm = smootherstep(t, 0.5, 9);
         // It comes up out of the spray, turns, and hangs there. Vael hangs there too
-        const turned = heading(new THREE.Vector3(), way) + Math.PI, face = m.clone().addScaledVector(way, -27).setY(m.y + 1.5 + Math.sin(w.time * 1.9) * 0.5);
+        const turned = heading(new THREE.Vector3(), way) + Math.PI, face = m.clone().addScaledVector(way, -24).setY(m.y + 1.5 + Math.sin(w.time * 1.9) * 0.5);
         if (t < 14) tyrant.perform({ at: m.clone().setY(m.y + 3 * smootherstep(t, 0, 3) - 2.2 * smootherstep(t, 8.6, 10.5) + Math.sin(w.time * 1.3) * 0.7), face: turned, fast: 46, grip: 22 }, w.time, dt);
         else tyrant.perform({ at: tyrant.puppet.at.clone().addScaledVector(way, 60).add(new THREE.Vector3(0, 20 + (t - 14) * 1.5, 0)), going: way.clone().multiplyScalar(26), fast: 34 + (t - 14) * 2, grip: 14 }, w.time, dt);
         if (t > 8.6 && t < 13) tyrant.dragon.act('drink');
@@ -785,6 +794,7 @@ const a4_ignis: Scene<Stage> = {
         if (t > 11 && t - dt <= 11) { audio.vael('chirp', s.lone.at); s.lone.dragon.act('drink'); }
         s.lone.update({ at: face, face: turned + Math.PI, fast: 42, grip: 26 }, w.time, dt);
         s.breath(undefined, dt);
+        s.lone.dragon.charge = 0.75 + 0.2 * Math.sin(w.time * 1.7);
         if (t < 3) s.skirmish.flames.wake(new THREE.Vector3(tyrant.puppet.at.x, 3, tyrant.puppet.at.z), new THREE.Vector3(0, 7, 0), 2);
         s.dark = t > 20.4;
       },

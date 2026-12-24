@@ -74,6 +74,7 @@ export class StormStage {
   warned = -99;
   /** The curtain falls while this is true. */
   dark = false;
+  private day = false;
   /** Seconds that Vael has drunk from the heart of the storm, and whether it now pours into them of itself. */
   held = 0;
   drinks = false;
@@ -150,7 +151,7 @@ export class StormStage {
 
   /** Day again: no stars, and no storm for them to look through. */
   closeNight(): void {
-    this.rents[0]!.goal = 0;
+    this.day = true;
     this.night.open.value = 0;
   }
 
@@ -170,6 +171,7 @@ export class StormStage {
     this.downs = 0;
     this.dark = this.drinks = this.heart = this.acting = false;
     this.held = this.phase = 0;
+    this.day = false;
     this.rents[0]!.wide = EYE_WIDE;
     this.tyrant?.dragon.hide();
     this.welcome(false);
@@ -291,10 +293,10 @@ export class StormStage {
     if (b.ice.value > 0) {
       const before = b.ice.value;
       b.ice.value = Math.max(0, before - heat / need);
-      for (let k = 0; k < 3; k++) sparks.throw(2, v.copy(b.floor).add(w.set(chance(-9, 9), chance(2, 12), chance(-9, 9)).multiplyScalar(b.size)), w.set(0, 7, 0), 7, FROST, 1.4, 0.32);
+      for (let k = 0; k < 3; k++) sparks.throw(2, v.copy(b.floor).add(w.set(chance(-9, 9), chance(2, 12), chance(-9, 9)).multiplyScalar(b.size)), w.set(0, 7, 0), 7, FROST, 1.4, 0.2);
       if (Math.floor(before * 4) !== Math.floor(b.ice.value * 4)) {
         audio.play('egg_hatch', b.mouth, { speed: 0.5, gain: 9 });
-        sparks.throw(60, v.copy(b.mouth), w.set(0, 12, 0), 15, FROST, 2, 0.5);
+        sparks.throw(60, v.copy(b.mouth), w.set(0, 12, 0), 15, FROST, 2, 0.28);
       }
       this.kindled = 0;
       return false;
@@ -315,7 +317,7 @@ export class StormStage {
       t.w += (Math.min(1, r.goal * 2) - t.w) * (1 - Math.exp(-dt * 0.9));
       t.z += (r.wide * (r.goal || 0.15) - t.z) * (1 - Math.exp(-dt * r.pace * 3));
     });
-    this.night.open.value += ((this.rents[0]!.goal ? 1 : 0) - this.night.open.value) * (1 - Math.exp(-dt * 0.5));
+    this.night.open.value += ((this.rents[0]!.goal && !this.day ? 1 : 0) - this.night.open.value) * (1 - Math.exp(-dt * 0.5));
     this.roads.update(time, dt);
     skirmish.clock(time);
     const { tyrant } = this;
@@ -463,7 +465,7 @@ export class StormStage {
   }
 }
 const STONE = new THREE.Color(0.09, 0.085, 0.08);
-const GOLDEN = new THREE.Color(4, 1.9, 0.5), FROST = new THREE.Color(0.5, 0.95, 1.5);
+const GOLDEN = new THREE.Color(4, 1.9, 0.5), FROST = new THREE.Color(0.22, 0.42, 0.6);
 
 /** Turn a wish towards a place, gently, for moments when nobody steers. */
 export function flyTo(pilot: Pilot, from: { position: Vec3; heading: number; pitch: number }, to: Vec3, beat = 1): void {

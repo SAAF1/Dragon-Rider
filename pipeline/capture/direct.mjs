@@ -1,7 +1,7 @@
 /**
  * Plays the real game by a script and takes pictures on the way, for looking at a scene or a fight instead of only testing it.
  *
- *   node pipeline/capture/direct.mjs script.mjs [--dist dist] [--out renders/direct] [--size 960x540] [--quality balanced]
+ *   node pipeline/capture/direct.mjs script.mjs [--dist dist] [--out renders/direct] [--size 960x540] [--quality balanced] [--renderer webgpu]
  *
  * A script exports `from` (a scene of the story, or { zone: 'altitude_crown' } for free flight) and a default function that gets:
  *   read()                      how things stand: story or flight, as in the play tests
@@ -19,16 +19,17 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { dist: { type: 'string', default: 'dist' }, out: { type: 'string', default: 'renders/direct' }, size: { type: 'string', default: '960x540' }, quality: { type: 'string', default: 'balanced' } } });
+const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { dist: { type: 'string', default: 'dist' }, out: { type: 'string', default: 'renders/direct' }, size: { type: 'string', default: '960x540' }, quality: { type: 'string', default: 'balanced' }, renderer: { type: 'string', default: 'webgl' } } });
 const script = await import(pathToFileURL(resolve(positionals[0])).href);
 const out = join(ROOT, args.out), [width, height] = args.size.split('x').map(Number), SMALL = { width: 192, height: 108 };
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const WEBGPU = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(args.renderer === 'webgpu' ? WEBGPU : [])] });
 const page = await browser.newPage({ viewport: SMALL });
 let failed = false;
-page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(m.text()); } });
+page.on('console', (m) => { if (m.text().startsWith('near')) console.log(m.text()); if (m.type() === 'error') { failed = true; console.error(m.text()); } });
 page.on('pageerror', (e) => { failed = true; console.error(String(e)); });
 await page.addInitScript(([quality, scene]) => {
   const later = window.requestAnimationFrame.bind(window), pixel = new Uint8Array(4);
@@ -77,7 +78,7 @@ const burst = async (name, look, n = 4, steer) => {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...files.flatMap((f) => ['-i', f]), '-filter_complex', `${files.map((_, i) => `[${i}:v]scale=900:${Math.round((900 * height) / width)}[v${i}];`).join('')}${files.map((_, i) => `[v${i}]`).join('')}xstack=inputs=${n}:layout=${lay}:fill=black`, '-frames:v', '1', join(out, `${name}.jpg`)]);
 };
 try {
-  await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+  await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=${args.renderer}`);
   await page.waitForSelector('main.title', { timeout: 150_000 });
   await pace(0, 1);
   if (typeof script.from !== 'string') { await press(copy.hud[script.from.zone]); await frames(3); }

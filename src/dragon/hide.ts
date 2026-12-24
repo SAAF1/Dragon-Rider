@@ -38,11 +38,11 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Co
   if (embers) {
     // Old wounds that never closed: long cracks over chest, neck and shoulders, bright in the middle and red at the rim
     const at = positionGeometry, hot = uniform(0).onRenderUpdate(() => embers.value);
-    const bend = mx_noise_float(at.mul(vec3(1.1, 1.3, 0.8))).mul(0.5), wander = mx_noise_float(at.mul(vec3(1.7, 1.5, 0.9)).add(bend)), fork = mx_noise_float(at.mul(vec3(3.6, 3.1, 2.2)).add(bend).add(17));
-    const wide = smoothstep(0.3, 1.1, at.z).mul(0.035).add(0.03), scar = max(smoothstep(wide, 0, abs(wander)), smoothstep(wide.mul(0.8), 0, abs(fork)).mul(smoothstep(0.25, -0.1, wander)));
-    const where = smoothstep(-1.6, 0.4, at.z).mul(smoothstep(-0.55, 0.2, mx_noise_float(at.mul(0.9).add(5)))), between = smoothstep(0.75, 0.25, open);
-    const heat = scar.mul(where).mul(between.mul(0.7).add(0.5)).toVar();
-    material.emissiveNode = mix(vec3(1, 0.09, 0.01), vec3(1, 0.5, 0.12), smoothstep(0.45, 1, heat)).mul(heat.pow(1.5)).mul(hot).mul(3.4) as unknown as Vec3;
+    const bend = mx_noise_float(at.mul(vec3(2.1, 2.3, 1.5))).mul(0.6), wander = mx_noise_float(at.mul(vec3(3.9, 3.4, 2.1)).add(bend)), fork = mx_noise_float(at.mul(vec3(8.3, 7.4, 5.2)).add(bend).add(17));
+    const scar = max(smoothstep(0.05, 0.004, abs(wander)), smoothstep(0.035, 0, abs(fork)).mul(smoothstep(0.2, -0.05, wander)).mul(0.7));
+    const where = smoothstep(-0.7, 0.35, at.z).mul(smoothstep(-0.35, 0.3, mx_noise_float(at.mul(1.4).add(5)))), between = smoothstep(0.85, 0.3, open);
+    const heat = scar.mul(where).mul(between.mul(0.55).add(0.45)).toVar();
+    material.emissiveNode = mix(vec3(1, 0.09, 0.01), vec3(1, 0.5, 0.12), smoothstep(0.45, 1, heat)).mul(heat.pow(1.4)).mul(hot).mul(2.6) as unknown as Vec3;
     material.colorNode = (material.colorNode as Vec3).mul(heat.mul(0.6).oneMinus());
   }
   return material;

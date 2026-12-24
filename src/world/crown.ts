@@ -33,14 +33,15 @@ export function iceMaterial(left: ReturnType<typeof dial> = dial(1)): THREE.Mesh
   const lasts = mx_noise_float(p.mul(0.31)).mul(0.34).add(cloudy.mul(0.3)).add(0.36), over = left.mul(1.3).sub(lasts).toVar();
   // Seen into: cracks and trapped air lie at some depth under the face, so they slide as one walks past
   const into = p.sub(view.mul(0.55)), deep = p.sub(view.mul(1.5));
-  const crack = smoothstep(0.05, 0, mx_noise_float(into.mul(vec3(1.5, 0.55, 1.5))).abs()).add(smoothstep(0.04, 0, mx_noise_float(deep.mul(vec3(0.8, 0.35, 0.8)).add(9)).abs()).mul(0.6)).toVar();
-  const bubbles = smoothstep(0.25, 0.6, mx_noise_float(deep.mul(vec3(5, 1.3, 5)))), frost = smoothstep(0.1, 0.65, mx_noise_float(p.mul(2.3)).add(mx_noise_float(p.mul(8.7)).mul(0.6)).add(normalWorldGeometry.y.mul(0.35))).toVar();
+  const crack = smoothstep(0.022, 0, mx_noise_float(into.mul(vec3(2.6, 0.5, 2.6))).abs()).mul(smoothstep(-0.1, 0.4, mx_noise_float(into.mul(0.9).add(3)))).toVar();
+  const veils = mx_noise_float(deep.mul(vec3(1.3, 0.28, 1.3))).mul(0.5).add(0.5).toVar(), grain = mx_noise_float(p.mul(11)).mul(0.5).add(0.5);
+  const frost = clamp(normalWorldGeometry.y.mul(0.55).add(veils.mul(0.5)).add(grain.mul(0.25)).sub(0.25), 0, 1).toVar();
   const rimLight = float(1).sub(clamp(dot(normalWorldGeometry, view).abs(), 0, 1)).pow(2.2);
-  const body = mix(color(0x16303f), color(0x4d7d92), cloudy.mul(0.7).add(rimLight.mul(0.5)));
-  material.colorNode = mix(mix(body, color(0xb9d3dc), crack.mul(0.5).add(bubbles.mul(0.22))), color(0xdbe6ea), frost.mul(0.75));
-  material.roughnessNode = mix(float(0.12), float(0.75), frost);
+  const body = mix(color(0x0f2836), color(0x55869a), veils.mul(veils).mul(0.8).add(rimLight.mul(0.45)));
+  material.colorNode = mix(mix(body, color(0xc4dbe3), crack.mul(0.34)), color(0xcfdde2), frost.mul(0.55));
+  material.roughnessNode = mix(float(0.1), float(0.6), frost);
   const rim = smoothstep(0.1, 0, over).mul(smoothstep(0.99, 0.9, left));
-  material.emissiveNode = color(0x1c4a66).mul(rimLight.mul(0.4).add(crack.mul(0.16)).add(0.05)).add(vec3(2.4, 1.1, 0.3).mul(rim));
+  material.emissiveNode = color(0x1c4a66).mul(rimLight.mul(0.5).add(crack.mul(0.12)).add(veils.mul(0.07))).add(vec3(2.4, 1.1, 0.3).mul(rim));
   material.opacityNode = step(0, over).mul(0.94);
   material.alphaTest = 0.4;
   return material;

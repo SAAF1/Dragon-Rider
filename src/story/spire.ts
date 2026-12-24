@@ -6,7 +6,7 @@ import type { Cue } from '../dragon/puppet';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const v = new THREE.Vector3(), w = new THREE.Vector3();
-const FROST = new THREE.Color(0.5, 0.95, 1.5);
+const FROST = new THREE.Color(0.16, 0.3, 0.42);
 /** Crusts that lock the hearth, and blows of the torch that each takes. */
 const LOCKS = 4, BLOWS = 2;
 /** Seconds between the press of the key and the moment that the torch strikes, and until the next blow. */
@@ -93,7 +93,7 @@ export class Spire {
       hero.still = undefined;
       hero.stunned = 0.3;
       audio.play('step_rock', hero.position, { gain: 3, speed: 0.7 });
-      stage.sparks.throw(24, hero.position, w.set(0, 2, 0), 5, FROST, 0.8, 0.06);
+      stage.sparks.throw(24, hero.position, w.set(0, 2, 0), 5, FROST, 0.8, 0.035);
       return;
     }
     this.gale(dt, time);
@@ -130,12 +130,12 @@ export class Spire {
     l.shake = 1;
     v.copy(l.at).setY(l.at.y + 1.4);
     const done = l.left <= 0;
-    stage.sparks.throw(done ? 90 : 34, v, w.set(0, done ? 6 : 3, 0), done ? 9 : 5, FROST, done ? 1.5 : 0.8, done ? 0.16 : 0.07);
+    stage.sparks.throw(done ? 90 : 34, v, w.set(0, done ? 6 : 3, 0), done ? 9 : 5, FROST, done ? 1.5 : 0.8, done ? 0.09 : 0.045);
     audio.play(done ? 'egg_hatch' : 'egg_crack', l.at, { speed: 0.7, gain: done ? 5 : 4 });
     if (!done) return void l.mesh.scale.multiplyScalar(0.9);
     // The crown over the hearth gives way piece by piece
     beacon.ice.value = Math.max(0.04, beacon.ice.value - 0.24);
-    stage.sparks.throw(60, v.copy(beacon.mouth), w.set(0, 8, 0), 11, FROST, 1.7, 0.3);
+    stage.sparks.throw(60, v.copy(beacon.mouth), w.set(0, 8, 0), 11, FROST, 1.7, 0.16);
 
   }
 
