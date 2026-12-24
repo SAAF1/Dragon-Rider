@@ -149,7 +149,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     .sub(float(0.66).sub(close ? smooth.y : mix(smooth.y, face.mul(sign(dot(face, smooth))).y, 0.3)).max(0).mul(3.5));
   const mossy = triplanar(sod.moss, 3.1, weight).value;
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
-  const soil = texture(sod.soil, positionWorld.zx.div(2.3));
+  // From above it would run in streaks down the sides of the blocks that stand out near the camera
+  const soil = close ? triplanar(sod.soil, 2.3, weight).value : texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
   // Moss does not end in a line: it lies thickest in the cracks and on ledges, and thins out through single tufts
   const tufts = fine.value.b.sub(0.5).mul(0.7).add(smoothstep(0.42, 0.08, stands).mul(beside).mul(0.3));
