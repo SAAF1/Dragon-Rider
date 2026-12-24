@@ -6,6 +6,7 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
+import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
@@ -116,6 +117,19 @@ async function main(): Promise<void> {
     };
   }
   picture.hero = { object: vael.object, reach: 9, height: 0 };
+  // What the last picture was made of: triangles times copies of every mesh that the camera or a shadow sees, dearest first
+  if (params.has('probe')) window.__COST__ = () => {
+    const cost: { name: string; layers: number; triangles: number }[] = [], view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    scene.traverseVisible((node) => {
+      const { geometry, count = 1, material } = node as THREE.InstancedMesh;
+      if (!geometry || (node.frustumCulled && node.layers.isEnabled(0) && !view.intersectsObject(node))) return;
+      const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
+      const above: string[] = [];
+      for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
+      cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name} at ${node.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
+    });
+    return cost.sort((a, b) => b.triangles - a.triangles);
+  };
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
@@ -165,19 +179,6 @@ async function main(): Promise<void> {
       }
       await captureFrame(stand, time, camera.position, settle);
       return window.__DRAGONSKY__!;
-    };
-    // What the last picture was made of: triangles times copies of every mesh that shows, dearest first
-    if (eye) window.__COST__ = () => {
-      const cost: { name: string; layers: number; triangles: number }[] = [];
-      scene.traverseVisible((node) => {
-        const { geometry, count = 1, material } = node as THREE.InstancedMesh;
-        if (!geometry) return;
-        const copies = (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? (geometry as THREE.InstancedBufferGeometry).instanceCount : count;
-        const above: string[] = [];
-        for (let n: THREE.Object3D | null = node; n; n = n.parent) above.push(n.name || n.constructor.name);
-        cost.push({ name: `${above.slice(0, 3).join('<')} ${(material as THREE.Material).name}`, layers: node.layers.mask, triangles: ((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3) * copies });
-      });
-      return cost.sort((a, b) => b.triangles - a.triangles);
     };
     return;
   }
@@ -427,6 +428,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9, height: 0 };
     picture.render(scene, camera, clock - drawn);
+    THRIFT.spent(renderer.info.render.triangles);
     Object.assign(counted, { triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls });
     drawn = clock;
   };

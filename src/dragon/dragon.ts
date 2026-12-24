@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { castsSharply, HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { inView, loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import type { Act } from './acts';
@@ -150,7 +150,12 @@ export class Dragon implements WorldPart {
     // The middle level is fine enough for a shadow
     this.shade = this.levels[1]!.clone();
     this.shade.visible = true;
+    const own: THREE.Object3D[] = [];
+    this.levels[1]!.traverse((node) => own.push(node));
     this.shade.traverse((node) => {
+      // A clone gets a copy of this made of plain numbers, which no material can read
+      const { rest } = own.shift()!.userData;
+      if (rest) node.userData.rest = rest;
       node.visible = !(node instanceof THREE.Mesh && (node.material as THREE.Material).name.endsWith('_eye'));
       node.castShadow = true;
       node.frustumCulled = false;
@@ -312,5 +317,6 @@ export class Dragon implements WorldPart {
     const level = Math.max(this.finest, pickLod(camera.position.distanceTo(this.object.position) / this.object.scale.x / (this.finest ? 0.8 : 1), LOD_AT));
     const shown = inView(camera, this.object.position, 11 * this.object.scale.x);
     this.levels.forEach((node, i) => { node.visible = shown && i === level; });
+    if (this.shade) this.shade.visible = castsSharply(this.object.position, 9 * this.object.scale.x);
   }
 }

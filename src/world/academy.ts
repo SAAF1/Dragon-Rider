@@ -110,6 +110,15 @@ function flames(fires: { at: THREE.Vector3; size: number }[]): THREE.InstancedMe
   return mesh;
 }
 
+/** Nothing grows through the court: boxes across it, turned a little further each, that together make a disc. */
+export function courtPrints(): { print: { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3 }; centre: THREE.Vector3; radius: number }[] {
+  const n = 6, half = (Math.PI / n) / 2, long = COURT.radius * Math.cos(half), wide = COURT.radius * Math.sin(half);
+  return Array.from({ length: n }, (_, i) => ({
+    print: { inverse: new THREE.Matrix4().makeRotationY((i / n) * Math.PI).setPosition(COURT_AT).invert(), low: v(-long, -COURT.deep, -wide), high: v(long, 1.5, wide) },
+    centre: COURT_AT, radius: COURT.radius + COURT.deep / 2,
+  }));
+}
+
 /** The Aether Ring: plate 12's citadel, with three rings. */
 export async function buildAcademy(): Promise<WorldPart> {
   const kit = await loadKit('arch_stone');

@@ -7,6 +7,7 @@ import { AIR } from '../light/worldField';
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
 import { noise3, rng } from './noise';
+import { THRIFT } from './thrift';
 import { type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
 import { inVertex, sodDrift, sodHold, swardShare, turfHue } from './terrainSod';
@@ -188,7 +189,7 @@ export class Grass extends THREE.Group {
       sum + clumpTriangles[kind]! * lot.reduce((n, { all, distance }) => n + take(all, distance, RINGS[kind]!, scale), 0), 0);
     // It thins at once when there is too much in view, and grows back slowly when there is room again.
     let scale = Math.min(1, this.plenty.value * 1.01);
-    while (scale > 0.1 && triangles(scale) > GRASS_LIMIT) scale *= 0.96;
+    while (scale > 0.1 && triangles(scale) > GRASS_LIMIT * THRIFT.share) scale *= 0.96;
     this.plenty.value = scale;
 
     this.rings.forEach(({ ring, mesh, spots, buffer }, kind) => {

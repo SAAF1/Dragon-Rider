@@ -27,9 +27,14 @@ export class Mason {
   /** A stone between two radii and two angles, its top at height top, with worn edges. seen: of a floor only the tops show, of a wall only the outside. */
   wedge(r0: number, r1: number, a0: number, a1: number, top: number, thick: number, tint: number, brass = 0, joint = 0.022, seen: 'all' | 'floor' | 'wall' = 'all'): void {
     const at = (r: number, a: number, y: number) => new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-    const parts = Math.max(1, Math.round((a1 - a0) / 0.12)), worn = brass ? 0.012 : seen === 'floor' ? 0.024 : 0.045;
+    const parts = Math.max(1, Math.round((a1 - a0) / 0.12)), worn = brass ? 0.012 : seen === 'floor' ? 0.024 : 0.045, plain = seen === 'floor' && !brass && r0 > 24;
     const [ro, ri] = [r1 - joint, r0 + joint], gap = joint / Math.max((r0 + r1) / 2, 0.5), rim = worn / Math.max((r0 + r1) / 2, 0.5);
     const [from, to] = [a0 + gap, a1 - gap];
+    if (plain) {
+      // So far out few come near enough to see worn edges
+      const h = worn / 2;
+      return this.quad([at(ri + h, from + rim / 2, top), at(ro - h, from + rim / 2, top), at(ro - h, to - rim / 2, top), at(ri + h, to - rim / 2, top)], tint, brass, [1, 1, 1, 1]);
+    }
     for (let i = 0; i < parts; i++) {
       const s = from + ((to - from) * i) / parts, e = from + ((to - from) * (i + 1)) / parts;
       // The top lies inside the worn edge

@@ -99,6 +99,7 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .alarm .downed { letter-spacing: .02em; }
 /* Who is ahead in a friendly bout */
 .story .bars { position: absolute; top: 4vh; right: 3vw; display: grid; gap: .5rem; min-width: 13rem; padding: .7rem 1rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; }
+.story .bars[hidden] { display: none; }
 .story .bars > div { transition: opacity .8s; }
 .story .bars .beaten { opacity: .3; }
 .story .bars span { font-size: .78rem; letter-spacing: .04em; }

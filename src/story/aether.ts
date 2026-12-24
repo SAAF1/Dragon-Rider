@@ -37,6 +37,8 @@ export const onCourt = (w: Stage) => {
   // Three people whose faces fill the picture leave less for scales
   w.crowded();
   w.dress();
+  // The folded wings would fill every shot over the shoulder
+  w.hero.glider.object.visible = false;
   w.set(HIGH_MOODS.court, 1.55, 'title');
   audio.stage = 'scout';
   const { astrid, soren } = w.troupe;

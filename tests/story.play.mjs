@@ -453,7 +453,8 @@ async function play(leg) {
       // Draw now and then, to count what is drawn
       if (++looks % 60 === 0) {
         await pace(0, 1);
-        await settle(1);
+        // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
+        await settle(3);
         await pace(0, 1e9);
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);

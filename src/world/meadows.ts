@@ -3,6 +3,7 @@ import { stillAir, windAt } from '../physics/wind';
 import { Buildings } from './architecture';
 import type { WorldPart } from './index';
 import { CloseRock } from './closeRock';
+import { courtPrints } from './academy';
 import { gladePrints } from './glade';
 import { Grass } from './terrainGrass';
 import { cliffHeights, grainTextures } from './terrainMaterials';
@@ -78,7 +79,7 @@ export async function buildMeadows(): Promise<WorldPart> {
           if (o instanceof RockLods) lods.push(o);
           if (o instanceof RockLods) for (const rock of o.instances) hosts!.push({ rock, geometry: (o.children[0] as THREE.InstancedMesh).geometry });
         });
-        prints = [...footprints(world), ...gladePrints()];
+        prints = [...footprints(world), ...gladePrints(), ...courtPrints()];
         object.add(close = new CloseRock(lods, heights, prints));
       }
       close!.update(camera);
