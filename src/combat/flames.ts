@@ -45,12 +45,13 @@ export class Flames {
   private lit = 0;
   private readonly tint = AMBER.clone();
 
-  constructor() {
+  /** storm: the blue-white fire of a Tempest-Vein. */
+  constructor(private readonly storm = false) {
     const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
     // Fire adds its light, and hides some of the fire behind it, or a thick flame would be nothing but white
     Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
     const from = instancedBufferAttribute<'vec4'>(this.from, 'vec4'), speed = instancedBufferAttribute<'vec4'>(this.speed, 'vec4'), look = instancedBufferAttribute<'vec4'>(this.look, 'vec4');
-    const [life, drag, seed] = [look.y, look.z, look.w], cold = smoothstep(1.6, 2.4, look.x), heat = look.x.sub(cold.mul(3));
+    const [life, drag, seed] = [look.y, look.z, look.w], cooled = smoothstep(1.6, 2.4, look.x), heat = look.x.sub(cooled.mul(3)), cold = storm ? float(1) : cooled;
     const age = this.time.sub(from.w), share = clamp(age.div(life), 0, 1);
     const slowed = age.mul(drag).negate().exp().oneMinus().div(drag), now = age.mul(drag).negate().exp();
     const place = from.xyz.add(speed.xyz.mul(slowed));
@@ -85,6 +86,11 @@ export class Flames {
     this.object.count = PUFFS;
     this.object.renderOrder = 5;
     this.object.frustumCulled = false;
+  }
+
+  /** It lights things up right now. */
+  get burning(): boolean {
+    return this.lit > 0.02;
   }
 
   clear(): void {
@@ -126,7 +132,7 @@ export class Flames {
       v.set(mouth.x - carried.x * before, mouth.y - carried.y * before, mouth.z - carried.z * before);
       this.puff(v, w, spark ? SPARK : JET, before, big);
     }
-    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * reach, mouth.y + aim.y * reach, mouth.z + aim.z * reach), Math.sqrt(big), 4 * big, AMBER, 1 / Math.sqrt(big));
+    this.shine(v.set(mouth.x + aim.x * 5, mouth.y + aim.y * 5, mouth.z + aim.z * 5), tip.set(mouth.x + aim.x * reach, mouth.y + aim.y * reach, mouth.z + aim.z * reach), Math.sqrt(big), 4 * big, undefined, 1 / Math.sqrt(big));
   }
 
   /** Fire welling up in a throat before it is let go. share: how far it has come. */
@@ -239,7 +245,7 @@ export class Flames {
     this.shine(v.copy(at as THREE.Vector3), v, strength, size, tint);
   }
 
-  private shine(from: THREE.Vector3, to: THREE.Vector3, strength: number, size: number, tint = AMBER, share = 1): void {
+  private shine(from: THREE.Vector3, to: THREE.Vector3, strength: number, size: number, tint = this.storm ? AZURE : AMBER, share = 1): void {
     if (strength < this.blaze) return;
     this.blaze = strength;
     this.tint.copy(tint).multiplyScalar(share);
@@ -248,6 +254,7 @@ export class Flames {
 
   /** Once per frame, after everything that burns. */
   end(dt: number): void {
+    if (!this.blaze && this.lit < 0.004) { this.lit = 0; return; }
     // Light comes at once and goes slowly
     this.lit = Math.max(this.blaze, this.lit * Math.exp(-dt * 7));
     const flicker = 1 + 0.12 * Math.sin(this.time.value * 47) + 0.08 * Math.sin(this.time.value * 71 + 1);

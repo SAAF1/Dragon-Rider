@@ -17,10 +17,15 @@ export interface HudState {
   /** A quiet scene: only speech and keys on screen. */
   quiet: boolean;
   tally?: Tally;
-  flying?: { speed: number; height: number } | undefined;
+  flying?: { speed: number; height: number } | false | undefined;
+  /** Who is in a fight, and how much each has left, 0..1. */
+  bars?: readonly Bar[];
+  /** On the sly: whether light is about, and how sure the watch is, 0..1. */
+  watch?: { near: boolean; seen: number };
   /** The one great foe: its strength stands across the top, marked where each part of the battle ends. */
   boss?: { name: CopyKey; left: number } | undefined;
 }
+export interface Bar { name: CopyKey; left: number; foe: boolean }
 
 const NOTICE_FOR = 3.2;
 /** How long the mission stays in the corner before it steps back, in seconds. */
@@ -106,6 +111,11 @@ export class StoryHud {
   private readonly seen: Seen[] = [];
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
+  /** The line that is being spoken. Its end says by whom. */
+  line?: CopyKey | undefined;
+  private readonly bars = el('div', 'bout');
+  private readonly wary = el('i');
+  private readonly eye = el('div', 'eye', undefined, el('span', 'calm', 'hud.hidden'), el('span', 'alert', 'hud.stealth_alert'), el('b', '', undefined, this.wary));
 
   private cardLeft = 0;
   private readonly boss = new BossBar();
@@ -118,7 +128,8 @@ export class StoryHud {
     this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
     this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
     const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
-    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.boss.node, this.notices.node, low, side, this.curtain, this.card));
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.eye, this.bars, this.boss.node, this.notices.node, low, side, this.curtain, this.card));
+    this.eye.hidden = true;
     this.missionFade = new Fade(this.mission);
     this.speechFade = new Fade(this.speech);
     this.tallyFade = new Fade(this.tally);
@@ -175,6 +186,7 @@ export class StoryHud {
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;
+    this.line = undefined;
     this.speaker = '';
     this.speechFade.set(false);
   }
@@ -197,6 +209,7 @@ export class StoryHud {
     this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
+      this.line = next;
       this.speechFade.set(!!next);
       this.speaker = '';
       if (next) {
@@ -222,9 +235,27 @@ export class StoryHud {
     this.prompt.tick(dt);
     this.showTally(quiet ? undefined : state.tally);
     this.boss.show(quiet || covered ? undefined : state.boss);
-    this.instruments.show(quiet || covered ? undefined : state.flying, dt);
+    this.showBars(quiet ? undefined : state.bars);
+    this.eye.hidden = quiet || !state.watch;
+    if (state.watch) {
+      this.eye.classList.toggle('near', state.watch.near || state.watch.seen > 0);
+      this.wary.style.width = `${Math.round(state.watch.seen * 100)}%`;
+    }
+    this.instruments.show(quiet || covered ? undefined : state.flying || undefined, dt);
     this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
   }
+
+  private showBars(bars: readonly Bar[] = []): void {
+    this.bars.hidden = !bars.length;
+    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
+    bars.forEach(({ left }, i) => {
+      const row = this.bars.children[i] as HTMLElement;
+      row.classList.toggle('beaten', left <= 0);
+      row.classList.toggle('low', left < 0.35);
+      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
+    });
+  }
+
 
   private showTally(tally: Tally | undefined): void {
     this.tallyFade.set(!!tally);

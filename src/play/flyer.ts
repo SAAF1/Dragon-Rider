@@ -3,6 +3,7 @@ import type { FlightAttitude } from '../dragon/dragon';
 import { steadyMotion, type FlightMotion } from '../dragon/flight';
 import type { Collider } from '../physics/collider';
 import { Bumper } from '../physics/contact';
+import { motionOn, type Rail } from './rail';
 import { startFlight, STEP, stepFlight, TUNING, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 
 const jolt = new THREE.Vector3();
@@ -49,6 +50,52 @@ export class Flyer {
     bumper.resolve(s, sea);
     jolt.set(s.air.x - x, s.air.y - y, s.air.z - z);
     if (jolt.lengthSq() > this.knock.lengthSq()) this.knock.copy(jolt);
+    return true;
+  }
+
+  private rail?: { way: Rail; t: number } | undefined;
+
+  /** Fly along a rail from now on, or let go of it. It ends by itself, and flight goes on from there. */
+  follow(way: Rail | undefined): void {
+    this.rail = way && { way, t: 0 };
+  }
+
+  /** Seconds left on the rail, or undefined when flying freely. */
+  get guided(): number | undefined {
+    return this.rail && this.rail.way.seconds - this.rail.t;
+  }
+
+  /** Move along the rail for a frame instead of step(). False when there is none. */
+  glide(passed: number): boolean {
+    const { rail, state: s } = this;
+    if (!rail) return false;
+    rail.t += passed;
+    this.left = 0;
+    this.flown += passed;
+    const { way, t } = rail, { v, a } = motionOn(way, Math.min(t, way.seconds)), flat = Math.hypot(v.x, v.z), speed = Math.hypot(flat, v.y);
+    Object.assign(s.position, way.at(Math.min(t, way.seconds)));
+    s.air.x = v.x - s.wind.x; s.air.y = v.y - s.wind.y; s.air.z = v.z - s.wind.z;
+    s.airspeed = speed;
+    const near = (rate: number) => 1 - Math.exp(-rate * passed), ease = (now: number, goal: number, rate: number) => now + (goal - now) * near(rate);
+    s.tuck = ease(s.tuck, way.tuck?.(t) ?? 0, 7); s.flare = ease(s.flare, way.flare?.(t) ?? 0, 7);
+    s.effort = ease(s.effort, way.effort?.(t) ?? 0.4, 5);
+    s.beat += (0.5 + 0.7 * s.effort) * passed;
+    // It leans until the pull of the turn runs down through its body
+    const aside = flat > 1 ? (-Math.cos(s.heading) * a.x + Math.sin(s.heading) * a.z) : 0;
+    const bank = Math.max(-1.2, Math.min(1.2, Math.atan2(aside, 9.81 + Math.max(a.y, -5))));
+    const was = s.bank;
+    s.bankAim = bank;
+    s.bank = ease(s.bank, bank, 6);
+    s.bankRate = passed > 0 ? (s.bank - was) / passed : 0;
+    const slow = 1 - Math.min(flat / 7, 1), course = flat > 0.5 ? Math.atan2(v.x, v.z) : s.heading;
+    const goal = way.facing === undefined ? course : course + wrap(way.facing - course) * slow;
+    s.heading += wrap(goal - s.heading) * near(9);
+    s.pitch = ease(s.pitch, speed > 1 ? Math.asin(Math.max(-1, Math.min(1, v.y / speed))) * (1 - s.flare) + s.flare * 0.42 * Math.min(speed / 9, 1) : 0, 8);
+    s.aim = s.pitch;
+    s.load = Math.min(3.4, Math.hypot(a.x, a.y + 9.81, a.z) / 9.81);
+    s.stall = 0;
+    this.remember();
+    if (t >= way.seconds) this.rail = undefined;
     return true;
   }
 

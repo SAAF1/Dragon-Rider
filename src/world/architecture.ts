@@ -238,6 +238,8 @@ const SHARP = 13;
 const SHADED = 1500;
 const CASTER = new THREE.MeshBasicNodeMaterial();
 
+/** These hold most triangles, so they give up their finest level sooner. */
+const HOUSES = new Set(['hall', 'longhouse']);
 const THIN = new Set(['rail', 'stair', 'lantern', 'flagpole', 'bridge', 'bridge_post']);
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
@@ -249,7 +251,7 @@ const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = 
  * Not a BatchedMesh: WebGPU has no multi-draw, so three.js would issue one draw call for every visible piece.
  */
 export class Buildings extends THREE.Group {
-  private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; lamp: THREE.Vector4 }[] = [];
+  private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; haste: number; lamp: THREE.Vector4 }[] = [];
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
   private readonly caster?: THREE.Mesh;
@@ -309,7 +311,7 @@ export class Buildings extends THREE.Group {
         this.drawn.push(...new Set(model));
       }
       const bounds = model[0]!.geometry.boundingSphere!.clone().applyMatrix4(matrix);
-      this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
+      this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, haste: HOUSES.has(piece) ? 1.8 : 1, lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
     }
     if (this.drawn.length) this.add(...this.drawn);
     if (slight) return;
@@ -354,7 +356,7 @@ export class Buildings extends THREE.Group {
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
       const seen = distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
-      const level = !seen ? -1 : distance < (p.radius > 6 ? this.within / 3 : this.within) ? 0 : 1 + pickLod(distance, this.switchAt);
+      const level = !seen ? -1 : distance < (p.radius > 6 ? this.within / 3 : this.within) ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;
     }

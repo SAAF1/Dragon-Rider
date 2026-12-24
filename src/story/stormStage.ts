@@ -178,7 +178,7 @@ export class StormStage {
   /** Mount Vael in mid-air, in a fight or not. */
   ride(at: THREE.Vector3, heading: number, jets: readonly Jet[] = this.jets, charge = 0): void {
     const { stage } = this;
-    stage.takeWing(at, heading, jets, (p, air) => this.blow(p, air));
+    stage.takeWing(at, heading, jets, { gale: (p, air) => this.blow(p, air) });
     stage.parts.rider!.object.visible = true;
     stage.parts.rider!.wear({ saddle: true, fin: true, winch: true });
     const fight = this.skirmish.enter(stage.ride!, stage.solids, (p) => ({ cloud: stage.parts.clouds.thicknessAt(p.x, p.y, p.z), fierce: smoothstep(stage.mood.storm, 0.4, 0.85) }));

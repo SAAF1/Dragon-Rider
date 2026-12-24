@@ -109,10 +109,14 @@ export class CloudField {
   /** The same thickness for the parts of the game that do not run on the graphics chip: the outline only. Keep in step with heaped() and thickness(). */
   thicknessAt(x: number, y: number, z: number): number {
     const { x: wx, z: wz } = this.wind.value, { smoothstep: smooth, lerp, clamp: hold } = THREE.MathUtils;
-    const cover0 = this.low.value, storm = this.tempest.value, [cx, cz] = ZONES.crown.centre;
-    const crown = 1 - smooth(Math.hypot(x - cx, z - cz), 1300, 2300);
+    const cover0 = this.low.value, storm = this.tempest.value;
+    const near = (zone: 'arches' | 'academy' | 'crown', inner: number, outer: number) => 1 - smooth(Math.hypot(x - ZONES[zone].centre[0], z - ZONES[zone].centre[1]), inner, outer);
+    const arches = near('arches', 1350, 2100), academy = near('academy', 1000, 1700), crown = near('crown', 1300, 2300), beyond = smooth(Math.hypot(x, z + 800), 2700, 4600);
     const wide = this.read((x + wx) / 6800, 0.37, (z + wz) / 6800, 0);
-    let floor = lerp(470, 1330, crown), tall = lerp(wide * 520 + 130, wide * 240 + 420, crown), cover = hold(cover0 * 0.62 + (wide - 0.5) * 0.75 + crown * 0.56, 0, 0.96);
+    const head = smooth(this.read((x + wx) / 2700, 0.71, (z + wz) / 2700, 0), 0.32, 0.86), grown = lerp(lerp(0.5, 1.75, head), lerp(0.75, 1.2, head), Math.max(arches, academy, crown));
+    const floor = lerp(lerp(lerp(470, 520, arches), 1050, academy), 1330, crown);
+    let tall = lerp(lerp(lerp(wide * 520 + 130, wide * 110 + 160, arches), wide * 200 + 290, academy), wide * 240 + 420, crown) * grown;
+    let cover = hold(cover0 * 0.62 + (wide - 0.5) * 0.75 + Math.max(arches * 0.62, academy * 0.56, crown * 0.56, beyond * 0.34), 0, 0.96);
     if (storm > 0.004) {
       const cell = this.read((x + wx) / CELLS, 0.19, (z + wz) / CELLS, 0), ragged = (this.read((x + wx) / CELLS, 0.19, (z + wz) / CELLS, 1) - 0.5) * 420;
       const off = Math.hypot(x - MAELSTROM[0], z - MAELSTROM[1]);
