@@ -3,7 +3,8 @@ import {
   attribute, cameraPosition, cross, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3,
 } from 'three/tsl';
 import { SUN } from '../rendering/sun';
-import { rng } from './noise';
+import { FoliageMaterial } from './foliageMaterial';
+import { noise3, rng } from './noise';
 import { bounce, type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint } from './terrainMeadow';
 import { inVertex, sodDrift, sodHold, swardShare, turfHue } from './terrainSod';
@@ -21,7 +22,7 @@ const RINGS: readonly Ring[] = [
 ];
 const STRIPS = 8;
 /** Triangles of grass in view at most. The rings draw in when there would be more. */
-export const GRASS_LIMIT = 95_000;
+export const GRASS_LIMIT = 100_000;
 
 export const clumpTriangles = RINGS.map((r) => r.strips * (r.joints + 1) * 2);
 
@@ -63,6 +64,13 @@ const TAU = Math.PI * 2;
 /** How hard the wind pushes at a place, from 0 to about 1: gusts that travel over the ground. */
 export function gust(p: THREE.Node<'vec3'>, grain: Grain, { travel }: Breeze): THREE.Node<'float'> {
   return inVertex(grain.fine, p.xz.sub(travel).div(34)).b.sub(0.3).mul(1.9).max(0.08) as unknown as THREE.Node<'float'>;
+}
+
+/** Long tussocks, short cropped places, and thin or bald spots between them. */
+function sward(x: number, y: number, z: number, luck: number): number {
+  const v = noise3(x / 1.9, y / 1.9, z / 1.9, 61) * 0.55 + noise3(x / 8.5, y / 8.5, z / 8.5, 62) * 0.6;
+  // Thin places have fewer and shorter clumps.
+  return luck > (v + 0.62) * 4 ? 0 : THREE.MathUtils.clamp(v * 0.95 + 0.52, 0.04, 1);
 }
 
 /** Grass blades round the camera, wherever the ground is drawn as turf. */
@@ -108,11 +116,9 @@ export class Grass extends THREE.Group {
     const last = mix(float(ring.far), float(ring.near), order).mul(this.plenty.mul(0.5).add(0.5));
     const drift = sodDrift(spot.xyz as unknown as THREE.Node<'vec3'>, grain, inVertex);
     const share = swardShare(sodHold(foot, lie.z as unknown as THREE.Node<'float'>, drift, grain, inVertex));
-    // Long tussocks, short cropped places, and bald spots between them.
-    const patch = inVertex(grain.fine, foot.xz.div(5.3)).b, wide = inVertex(grain.fine, foot.zx.div(31)).b;
-    const lush = smoothstep(0.26, 0.72, patch.mul(0.6).add(wide.mul(0.4)));
-    const grow = float(1).sub(smoothstep(last.mul(0.72), last, range)).mul(float(1).sub(smoothstep(0.93, 1, order))).mul(ring.from ? smoothstep(ring.from, ring.from * 1.8, range) : float(1)).mul(smoothstep(0.05, 0.6, share)).mul(smoothstep(0.02, 0.22, lush));
-    const tall = float(ring.tall).mul(lush.mul(1.25).add(0.4)).mul(own.mul(0.75).add(0.55)).mul(grow);
+    const lush = lie.w;
+    const grow = float(1).sub(smoothstep(last.mul(0.72), last, range)).mul(float(1).sub(smoothstep(0.93, 1, order))).mul(ring.from ? smoothstep(ring.from, ring.from * 1.8, range) : float(1)).mul(smoothstep(0.05, 0.6, share));
+    const tall = float(ring.tall).mul(lush.mul(1.3).add(0.42)).mul(own.mul(0.75).add(0.55)).mul(grow);
 
     // The tip leans over in its own direction, and the wind pushes the whole blade further.
     const heading = root.z.add(turn);
@@ -133,7 +139,7 @@ export class Grass extends THREE.Group {
     const half = float(ring.wide).mul(smoothstep(1, 11, range).mul(0.4).add(0.6)).mul(own.mul(0.5).add(0.75)).mul(0.5).mul(t.mul(0.35).add(0.85)).mul(step(0.001, grow));
     const place = foot.add(spine(t as unknown as THREE.Node<'float'>)).add(facing.mul(side.mul(half)));
 
-    const material = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
+    const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
     material.positionNode = place;
 
     // Red: tone of the blade. Green: across it. Blue: how far up it. Alpha: distance to its edge.
@@ -174,7 +180,7 @@ export class Grass extends THREE.Group {
   /** Fill the rings from the cells in view, nearest rings first. cells: with the distance from the camera to each. */
   update(cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[]): void {
     const lots = this.rings.map(({ ring }, kind) => cells.filter(({ cell, distance }) => distance < ring.far && distance + cell.radius * 2 > ring.from)
-      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell)), distance })));
+      .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), sward), distance })));
     const take = (all: Float32Array, distance: number, { near, far }: Ring, scale: number) =>
       Math.ceil((all.length / SPOT) * scale * THREE.MathUtils.clamp((far - distance / (scale * 0.5 + 0.5)) / (far - near), 0, 1));
     const triangles = (scale: number) => lots.reduce((sum, lot, kind) =>

@@ -6,6 +6,9 @@ import type { WorldPart } from './index';
 import { Grass } from './terrainGrass';
 import { grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint } from './terrainMeadow';
+import { PlantCards } from './terrainPlants';
+import { Undergrowth } from './terrainUndergrowth';
+import { loadTexture } from '../rendering/ktx2';
 import { sodTextures } from './terrainSod';
 import { RockLods, type RockInstance } from './terrainRocks';
 
@@ -43,13 +46,15 @@ function footprints(world: THREE.Object3D): { print: Footprint; centre: THREE.Ve
 
 /** Grass and everything else that grows on level ground near the camera. Needs the terrain and the buildings in place. */
 export async function buildMeadows(): Promise<WorldPart> {
-  const [grain, sod] = await Promise.all([grainTextures(), sodTextures()]);
+  const [grain, sod, sprigs] = await Promise.all([grainTextures(), sodTextures(), loadTexture('terrain_sprigs')]);
   const time = uniform(0), wind = uniform(BREEZE.clone()), travel = uniform(new THREE.Vector2());
-  const grass = new Grass(grain, sod.blades, { time, wind, travel });
+  const breeze = { time, wind, travel };
+  const grass = new Grass(grain, sod.blades, breeze), undergrowth = new Undergrowth(sprigs, grain, sod, breeze);
   const object = new THREE.Group();
-  object.add(grass);
+  object.add(grass, undergrowth);
 
   let hosts: Host[] | undefined;
+  let cards: PlantCards | undefined;
   let prints: ReturnType<typeof footprints> = [];
   const near = new Map<Cell, readonly Footprint[]>();
   const blocked = (cell: Cell) => {
@@ -72,6 +77,7 @@ export async function buildMeadows(): Promise<WorldPart> {
         const world = object.parent ?? object;
         hosts = [];
         world.traverse((o) => {
+          if (o instanceof PlantCards) cards = o;
           if (o instanceof RockLods) for (const rock of o.instances) hosts!.push({ rock, geometry: (o.children[0] as THREE.InstancedMesh).geometry });
         });
         prints = footprints(world);
@@ -88,6 +94,7 @@ export async function buildMeadows(): Promise<WorldPart> {
       }
       seen.sort((a, b) => a.distance - b.distance);
       grass.update(seen, blocked);
+      undergrowth.update(camera.position, frustum, cards, seen, blocked);
     },
   };
 }

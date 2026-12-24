@@ -43,7 +43,7 @@ async function loadGrain(): Promise<Grain> {
 type Vec3 = THREE.Node<'vec3'>;
 
 /** Tiling texture projected along the three world axes. swizzled turns each sample into a push on the normal. */
-function triplanar(map: THREE.Texture, metres: number, weight: Vec3) {
+export function triplanar(map: THREE.Texture, metres: number, weight: Vec3) {
   const p = positionWorld.div(metres);
   const x = texture(map, vec2(p.z, p.y.negate()));
   const y = texture(map, p.xz);

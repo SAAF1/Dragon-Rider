@@ -21,7 +21,7 @@ export interface Cell {
   scattered: (Float32Array | undefined)[];
 }
 
-/** Numbers per scattered thing: x, y, z, rank + seed, slope x, slope z, smooth normal y, spare. */
+/** Numbers per scattered thing: x, y, z, rank + seed, slope x, slope z, smooth normal y, and how well it does there. */
 export const SPOT = 8;
 
 /** A box that nothing may grow in, such as a house. */
@@ -89,8 +89,13 @@ export function meadowCells(geometry: THREE.BufferGeometry, rock: RockInstance):
   });
 }
 
-/** An even random spread over a cell, about perMetre to the square metre. Any run from the start is just as even. */
-export function scatter(cell: Cell, kind: number, perMetre: number, blocked: readonly Footprint[]): Float32Array {
+/**
+ * An even random spread over a cell, about perMetre to the square metre. Any run from the start is just as even.
+ * thrives says how well a place suits it, from 0 (nothing there) to 1.
+ */
+export function scatter(
+  cell: Cell, kind: number, perMetre: number, blocked: readonly Footprint[], thrives: (x: number, y: number, z: number, luck: number) => number = () => 1,
+): Float32Array {
   const random = rng(cell.seed + kind * 7919);
   const wanted = cell.area * perMetre;
   const count = Math.floor(wanted) + (random() < wanted % 1 ? 1 : 0);
@@ -114,7 +119,9 @@ export function scatter(cell: Cell, kind: number, perMetre: number, blocked: rea
       q.copy(p).applyMatrix4(inverse);
       return q.x > l.x && q.x < h.x && q.z > l.z && q.z < h.z && q.y > l.y && q.y < h.y;
     })) continue;
-    out.set([p.x, p.y, p.z, seed * 0.98 + 0.01, t[k + 9]!, t[k + 11]!, t[k + 12]! * w + t[k + 13]! * u + t[k + 14]! * v, 0], made++ * SPOT);
+    const well = thrives(p.x, p.y, p.z, seed);
+    if (well <= 0) continue;
+    out.set([p.x, p.y, p.z, seed * 0.98 + 0.01, t[k + 9]!, t[k + 11]!, t[k + 12]! * w + t[k + 13]! * u + t[k + 14]! * v, well], made++ * SPOT);
   }
   // Rank says how early something disappears with distance, so it follows the order.
   for (let i = 0; i < made; i++) out[i * SPOT + 3]! += Math.floor((i / made) * 1000);

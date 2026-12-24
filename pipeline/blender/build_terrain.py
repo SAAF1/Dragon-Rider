@@ -91,7 +91,7 @@ def stills(name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", nargs="+", default=["textures", "sod", "plants", *SHAPES])
+    parser.add_argument("--only", nargs="+", default=["textures", "sod", "sprigs", "plants", *SHAPES])
     parser.add_argument("--review", action="store_true")
     parser.add_argument("--stills", action="store_true")
     parser.add_argument("--dress", action="store_true")
@@ -111,6 +111,9 @@ def main():
         elif name == "sod":
             from terrain import sod
             sod.build()
+        elif name == "sprigs":
+            from terrain import sprigs
+            sprigs.build()
         elif name == "plants":
             from terrain import plants
             plants.photograph()
