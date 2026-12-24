@@ -16,8 +16,8 @@ const { values: args } = parseArgs({ options: { only: { type: 'string' }, size: 
 /** Every screen with the backdrop that is hardest on it. */
 const STATES = {
   title: 'title', title_new: 'title', title_free: 'title', ask: 'title', settings: 'title', controls: 'title', controls_pad: 'title', credits: 'title', pause: 'sky',
-  stable: 'roost', armory: 'fin', armory_locked: 'saddle', journal: 'roost', flight: 'sky', flight_warn: 'sky', flight_news: 'sky', fight: 'fire', fight_low: 'fire',
-  story_goal: 'sky', story_edge: 'cave', story_shy: 'deck', story_speech: 'sky', story_talk: 'cave', story_pad: 'sky', story_lynx: 'lynx', story_raid: 'raid', story_card: 'deck', story_mist: 'deck', veil: 'sky',
+  stable: 'roost', armory: 'fin', armory_locked: 'saddle', journal: 'roost', flight: 'sky', flight_warn: 'sky', flight_news: 'sky', fight: 'fire', fight_low: 'fire', fight_press: 'fire',
+  story_goal: 'sky', story_edge: 'cave', story_shy: 'deck', story_speech: 'sky', story_talk: 'cave', story_pad: 'sky', story_lynx: 'lynx', story_raid: 'raid', story_card: 'deck', story_mist: 'deck', veil: 'sky', lesson_talk: 'deck', lesson_walk: 'deck', lesson_look: 'deck', mouse_sign: 'deck', watch_calm: 'deck', watch_near: 'deck', bout: 'sky', trial_brief: 'sky', trial_run: 'sky', trial_first: 'sky', trial_won: 'sky', trial_bronze: 'raid', trial_lost: 'sky', shop: 'deck', shop_poor: 'deck',
 };
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });

@@ -1,14 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
 import {
-  attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, fract, instancedBufferAttribute, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
-  positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3, type vec4,
+  attribute, cameraPosition, cameraViewMatrix, clamp, color, dot, exp, float, length, luminance, max, mix, mx_noise_float, normalMap, normalWorldGeometry, normalize,
+  positionLocal, positionWorld, sin, smoothstep, step, texture, uv, vec3,
 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
 import { SWELL } from '../rendering/sea';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
-import { LIGHT } from '../light/surroundings';
 import { loadAsset, pickLod } from './assets';
 import { LAMPS } from './lamps';
 import { RockLods } from './terrainRocks';
@@ -514,34 +514,9 @@ export function fireMaterial(options: { low: number; high: number; blue: number;
   const ends = smoothstep(0, 0.05, h).mul(smoothstep(1, 0.35, h));
   const shape = mix(tongues.mul(body), strands.mul(0.9).add(0.16).mul(body), twist).mul(ends);
   const hot = mix(color(high), color(low), smoothstep(0.05, 0.75, shape));
-  const material = new THREE.MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-  });
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const tint = mix(hot, color(blue), smoothstep(0.35, 0.75, h).mul(1 - twist));
-  material.colorNode = tint.mul(shape).mul(2.4);
+  shines(material, tint.mul(shape).mul(2.4) as unknown as THREE.Node<'vec3'>);
   return material;
 }
 
-/** Slow smoke from chimneys: soft puffs that rise, spread and thin out. One draw call for all of them. */
-export function smoke(sources: THREE.Vector3[], puffs = 14): THREE.Sprite {
-  const count = sources.length * puffs;
-  const place = new Float32Array(count * 4);
-  sources.forEach((s, i) => {
-    for (let k = 0; k < puffs; k++) place.set([s.x, s.y, s.z, k / puffs + i * 0.37], (i * puffs + k) * 4);
-  });
-  const at = instancedBufferAttribute(new THREE.InstancedBufferAttribute(place, 4)) as unknown as ReturnType<typeof vec4>;
-  const age = fract(at.w.add(windTime.mul(0.045)));
-  const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  const blown = AIR.gust(at.xz as THREE.Node<'vec2'>), wash = AIR.wash(at.xyz as THREE.Node<'vec3'>).mul(age).mul(1.4);
-  const drift = vec3(age.mul(-9).mul(blown.mul(1.3).add(0.4)).add(wash.x), age.pow(0.8).mul(blown.mul(-9).add(27)), age.mul(4).mul(blown.mul(1.3).add(0.4)).add(wash.y)).add(vec3(sin(age.mul(9).add(at.w.mul(20))).mul(age).mul(1.6), 0, 0));
-  material.positionNode = at.xyz.add(drift);
-  material.scaleNode = age.mul(13).add(1.8);
-  const d = length(uv().sub(0.5)).mul(2);
-  const wisps = mx_noise_float(vec3(uv().mul(3.2), at.w.mul(13).add(windTime.mul(0.12)))).mul(0.55).add(0.6);
-  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(vec3(0.62, 0.6, 0.58));
-  material.opacityNode = smoothstep(1, 0.1, d).mul(wisps).mul(smoothstep(0, 0.08, age)).mul(float(1).sub(age).pow(1.3)).mul(0.3);
-  const sprite = new THREE.Sprite(material);
-  sprite.count = count;
-  sprite.frustumCulled = false;
-  return sprite;
-}

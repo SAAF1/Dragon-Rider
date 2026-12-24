@@ -33,6 +33,9 @@ export function falloff(distance: number, near: number, far: number): number {
   return (near / distance) * (1 - smooth(0.6 * far, far, distance));
 }
 
+/** Vael calls louder against the wind, by up to 5 dB. */
+export const overWind = (airspeed: number) => 1 + 0.8 * smooth(20, 60, airspeed);
+
 /** Where the listener is and which way their right ear points. */
 export interface Ear extends Place { right: Place }
 
@@ -88,16 +91,25 @@ export interface Wind {
 }
 
 /** Wind in the rider's ears. It grows with speed, narrows and whistles in a dive, and thuds against spread wings. */
-export function windFor(airspeed: number, tuck = 0, flare = 0): Wind {
+export function windFor(airspeed: number, tuck = 0, flare = 0, carve = 0): Wind {
   const fast = clamp01(airspeed / 70);
   const dive = tuck * smooth(24, 58, airspeed);
   const brake = flare * smooth(6, 30, airspeed);
   return {
-    body: (0.09 + 1.1 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
-    rush: 0.05 + 0.95 * fast ** 2.1 + 0.7 * dive, rushAt: 520 + 1500 * fast + 700 * dive,
+    body: (0.09 + 0.95 * fast ** 1.6) * (1 - 0.3 * dive) * (1 + 0.7 * brake), bodyTop: 220 + 900 * fast,
+    rush: 0.05 + 0.8 * fast ** 2.1 + 0.6 * dive + 0.16 * clamp01(carve) * smooth(10, 30, airspeed), rushAt: 520 + 1500 * fast + 700 * dive,
     whistle: 0.45 * dive ** 1.5, whistleAt: 900 + 26 * airspeed,
     gusts: clamp01(0.28 + 0.5 * brake - 0.18 * dive),
   };
+}
+
+/**
+ * The glider's canvas. It hangs loose below 10 m/s, hums at the 28 m/s of a steady glide, and drums in a dive or when a carve
+ * loads it. rate: how fast it flutters.
+ */
+export function canvasFor(airspeed: number, load = 1): { level: number; rate: number } {
+  const wind = clamp01(airspeed / 44) ** 1.4;
+  return { level: Math.min(1, 0.05 + wind * (0.95 + 0.5 * clamp01(load - 1))), rate: 0.75 + 0.55 * clamp01(airspeed / 44) + 0.1 * clamp01(load - 1) };
 }
 
 export type Cue = 'beat' | 'fold' | 'flare' | 'joy';
@@ -160,6 +172,36 @@ export function hearFalls(falls: readonly Fall[], ear: Ear): { level: number; pa
 /** The sea from a height above it, and a village from a distance to its middle. */
 export const hearSea = (height: number) => (1 / (1 + Math.max(height, 0) / 22)) * (1 - smooth(150, 480, height));
 export const hearVillage = (distance: number) => (1 - smooth(110, 620, distance)) ** 1.5;
+
+/** Spray and rushing water under somebody who flies low and fast over the sea. */
+export const hearSkim = (height: number, airspeed: number) => (1 - smooth(2.5, 15, height)) * smooth(10, 34, airspeed);
+
+/** Seconds from now to the next bar line. played: seconds of music so far. */
+export function untilBar(played: number, bar: number, first: number): number {
+  const into = (((played - first) % bar) + bar) % bar;
+  // Too late for a line that is as good as here: that one still counts
+  return into < 0.02 ? 0 : bar - into;
+}
+
+/** Sound takes its time: a second for every 340 metres. Beyond a few seconds nobody connects it with the flash any more. */
+export const lag = (distance: number) => Math.min(distance / 340, 7);
+
+/** How places answer. send: how much of every effect goes round the walls. long: seconds until the echo has died. top: brightness of it in Hz. taps: single clear echoes, as [seconds, gain]. */
+export interface Room { send: number; long: number; top: number; taps: readonly (readonly [number, number])[] }
+export const ROOMS = {
+  /** Behind the fall: wet rock all round, a hole in the roof. */
+  grotto: { send: 0.42, long: 1.9, top: 4200, taps: [[0.031, 0.5], [0.052, 0.4]] },
+  /** Under the sea arch: a huge roof far overhead. */
+  arch: { send: 0.3, long: 3.4, top: 2600, taps: [[0.16, 0.45], [0.29, 0.3]] },
+  /** The village decks between cliffs. */
+  cliffs: { send: 0.2, long: 1.4, top: 2200, taps: [[0.34, 0.6], [0.71, 0.35]] },
+  /** The stone court under the open sky. */
+  court: { send: 0.22, long: 1.5, top: 5200, taps: [[0.09, 0.5], [0.17, 0.3]] },
+} satisfies Record<string, Room>;
+export type Space = keyof typeof ROOMS | 'open';
+
+/** Highest frequency that still gets through when the listener is wrapped in cloud, from 0 to 1. */
+export const muffled = (cloud: number) => 19000 * (900 / 19000) ** clamp01(cloud);
 
 /** The egg's hum over one pulse: a quick swell and a long fall that never quite ends. phase counts pulses. */
 export function eggPulse(phase: number): number {

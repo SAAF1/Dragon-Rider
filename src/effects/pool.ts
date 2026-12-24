@@ -1,0 +1,344 @@
+import * as THREE from 'three/webgpu';
+import {
+  cameraPosition, cameraWorldMatrix, clamp, cos, cross, exp, float, floor, Fn, fract, If, instancedBufferAttribute, length, log2, max, min, mix, mod, normalize,
+  positionGeometry, positionWorld, pow, select, sin, smoothstep, sqrt, texture, varyingProperty, vec2, vec3, vec4,
+} from 'three/tsl';
+import type { Vec3 } from '../physics/flightModel';
+import { fireOn } from '../light/fires';
+import { shared } from '../light/shared';
+import { LIGHT } from '../light/surroundings';
+import { AIR } from '../light/worldField';
+import { overSolid, softly } from '../rendering/behind';
+
+type Float = THREE.Node<'float'>;
+type V2 = THREE.Node<'vec2'>;
+type V3 = THREE.Node<'vec3'>;
+type V4 = THREE.Node<'vec4'>;
+
+/** Things in the air at once: those that stay (chimneys, updrafts, everything that burns on), and those that come and go. */
+const STAY = 460, PASS = 800, ROOM = STAY + PASS;
+const FLAME = 0, SMOKE = 1, EMBER = 2, LEAF = 3;
+/** Groups of four numbers for each. */
+const GROUPS = 5;
+/** Brightness of a thick, hot flame, on the scale of the sun's light. More, and film shows it white. */
+export const FIERCE = 1.9;
+
+/** A tongue of fire. foot: where it stands. height: up to its tip, in metres. lean: how far the wind pushes that tip aside. */
+export interface Tongue { height: number; lean?: Vec3; light?: number; /** Pictures of the flame per second. */ pace?: number; wide?: number; seed?: number; /** Seconds until it has burnt out. Without it, it burns until it is put out. */ life?: number; /** Flies off instead of standing, in metres per second. Its tip then points along `lean`, one metre long. */ going?: Vec3; drag?: number }
+/** A puff of smoke or steam. */
+export interface Puff {
+  size: number; life: number;
+  /** How many times its first size it is in the end. */
+  grow?: number;
+  /** Metres per second that it climbs by its own warmth. */
+  rise?: number;
+  /** 0 soot, 1 steam. */
+  white?: number;
+  cover?: number;
+  drag?: number;
+  /** Share of the wind that takes it along. */
+  carried?: number;
+  /** Light from a fire right below, which it soon leaves behind. */
+  under?: THREE.Color | undefined;
+  /** Starts over whenever its life is done, begun this many seconds ago. */
+  again?: number;
+}
+/** A glowing speck. */
+export interface Ember {
+  size: number; life: number; colour: THREE.Color;
+  /** Metres per second and second that it falls. Below zero it is so light that hot air takes it up. */
+  fall?: number;
+  /** Height of the ground, off which it bounces. */
+  floor?: number;
+  drag?: number;
+  carried?: number;
+  /** Metres that it dances about. */
+  dance?: number;
+}
+export interface Leaf { size: number; life: number; colour: THREE.Color; /** Metres round the middle of its way up. */ round: number; high: number; again: number; turn: number }
+
+/** Something that stays until it is let go. */
+export interface Hold { readonly slots: number[] }
+
+const f = (n: unknown) => n as Float, v3 = (n: unknown) => n as V3;
+
+/** All that burns, glows, smokes and drifts, in one draw. The graphics chip moves everything by itself from the moment and the speed it was given. */
+export class Pool {
+  readonly object: THREE.Mesh;
+  /** Kept apart, so that each sends only what has changed to the graphics chip. */
+  private readonly groups = Array.from({ length: GROUPS }, () => new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4));
+  private readonly time = shared(0);
+  /** Places for things that stay, the lowest last. */
+  private readonly free = Array.from({ length: STAY }, (_, i) => STAY - 1 - i);
+  private readonly shape = new THREE.InstancedBufferGeometry();
+  private next = 0;
+  /** One more than the highest place that is taken by something that stays. */
+  private highest = 0;
+  /** When each of the things that come and go will be gone, and how many places they take up just now. */
+  private readonly ends = new Float64Array(PASS);
+  private wide = 0;
+  /** Fewer things in the air for slow machines. */
+  share = 1;
+
+  constructor(flames: THREE.Texture, smoke: THREE.Texture) {
+    const { shape } = this, plane = new THREE.PlaneGeometry(1, 1, 1, 3).translate(0, 0.5, 0);
+    shape.index = plane.index;
+    shape.setAttribute('position', plane.attributes.position!);
+    shape.setAttribute('uv', plane.attributes.uv!);
+    shape.instanceCount = ROOM;
+    const material = overSolid(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    // The light is worked out with its cover in it, so a flame can add its own and still hide what is behind
+    material.blendSrc = THREE.OneFactor;
+    const [place, picture] = this.shaders(flames, smoke);
+    material.positionNode = place;
+    const seen = picture.toVar();
+    material.colorNode = seen.rgb;
+    material.opacityNode = seen.a;
+    this.object = new THREE.Mesh(shape, material);
+    this.object.name = 'effects';
+    this.object.frustumCulled = false;
+    this.object.renderOrder = 6;
+    this.object.visible = false;
+  }
+
+  get now(): number {
+    return this.time.value;
+  }
+
+  /** The game's clock. Call before anything is let loose, and before drawing. */
+  tick(time: number): void {
+    // A clock that went back means another game: nothing of the old one is left
+    if (time < this.time.value - 1) this.clear();
+    this.time.value = time;
+    while (this.wide && this.ends[this.wide - 1]! < time) this.wide--;
+    this.shape.instanceCount = this.wide ? STAY + this.wide : this.highest;
+    this.object.visible = this.shape.instanceCount > 0;
+  }
+
+  /** Everything that comes and goes is gone. */
+  clear(): void {
+    for (const group of this.groups) {
+      group.array.fill(0, STAY * 4);
+      group.clearUpdateRanges();
+      group.needsUpdate = true;
+    }
+    this.ends.fill(0);
+    this.wide = 0;
+  }
+
+  // ---- Letting things loose
+
+  /** Keeps places for things that stay, as many as are left. */
+  hold(count: number): Hold {
+    const slots = count > 0 ? this.free.splice(-Math.min(count, this.free.length)).reverse() : [];
+    this.highest = Math.max(this.highest, ...slots.map((i) => i + 1));
+    return { slots };
+  }
+
+  drop({ slots }: Hold): void {
+    for (const i of slots) this.empty(i);
+    this.free.push(...slots.splice(0));
+    this.free.sort((a, b) => b - a);
+    const empty = new Set(this.free);
+    while (this.highest && empty.has(this.highest - 1)) this.highest--;
+  }
+
+  empty(slot: number | undefined): void {
+    if (slot !== undefined) this.write(slot, [0, -1e4, 0, 0, 0, 0, 0, 0]);
+  }
+
+  /** before: seconds ago that it was let loose, for things thrown off along the way of something fast. */
+  flame(foot: Vec3, { height, lean, light = 1, pace = 26, wide = 1, seed = Math.random() * 9, life = 0, going, drag = 1.4 }: Tongue, slot?: number, before = 0): void {
+    this.write(slot ?? this.pass(life), [
+      foot.x, foot.y, foot.z, life ? this.now - before : 0, lean?.x ?? 0, lean?.y ?? 0, lean?.z ?? 0, height, FLAME, life || 1e6, drag, seed, light, pace, wide, going ? 1 : 0, going?.x ?? 0, going?.y ?? 0, going?.z ?? 0, 0,
+    ]);
+  }
+
+  puff(at: Vec3, going: Vec3, { size, life, grow = 4, rise = 0.6, white = 0.15, cover = 0.5, drag = 1, carried = 1, under, again }: Puff, slot?: number): void {
+    this.write(slot ?? this.pass(life), [
+      at.x, at.y, at.z, again === undefined ? this.now : -again, going.x, going.y, going.z, size, SMOKE, again === undefined ? life : -life, drag, Math.random() * 9, grow, rise, white, cover, under?.r ?? 0, under?.g ?? 0, under?.b ?? 0, carried,
+    ]);
+  }
+
+  ember(at: Vec3, going: Vec3, { size, life, colour, fall = 9.8, floor: ground = -1e4, drag = 0.6, carried = 0, dance = 0 }: Ember, before = 0): void {
+    this.write(this.pass(life), [
+      at.x, at.y, at.z, this.now - before, going.x, going.y, going.z, size, EMBER, life, drag, Math.random() * 9, colour.r, colour.g, colour.b, ground, fall, carried, dance, 0,
+    ]);
+  }
+
+  /** A leaf that rides up in warm air, round and round. at: the foot of its way. */
+  leaf(at: Vec3, { size, life, colour, round, high, again, turn }: Leaf, slot: number): void {
+    this.write(slot, [at.x, at.y, at.z, -again, 0, high, 0, size, LEAF, -life, 0, Math.random() * 9, colour.r, colour.g, colour.b, round, turn, 0.3, 0, 0]);
+  }
+
+  private pass(life: number): number {
+    this.object.visible = true;
+    // The first place that is free, so that few things take up few places. When all are taken, one after another has to go
+    const free = this.ends.findIndex((end) => end <= this.now);
+    this.next = free < 0 ? (this.next + 1) % PASS : free;
+    this.ends[this.next] = this.now + life;
+    this.wide = Math.max(this.wide, this.next + 1);
+    this.shape.instanceCount = STAY + this.wide;
+    return STAY + this.next;
+  }
+
+  private write(slot: number, numbers: number[]): void {
+    this.groups.forEach((group, k) => {
+      for (let i = 0; i < 4; i++) group.array[slot * 4 + i] = numbers[k * 4 + i] ?? 0;
+      group.addUpdateRange(slot * 4, 4);
+      group.needsUpdate = true;
+    });
+  }
+
+  // ---- Drawing them
+
+  private shaders(flames: THREE.Texture, smoke: THREE.Texture): [V3, V4] {
+    const [from, speed, look, own, more] = this.groups.map((group) => instancedBufferAttribute(group, 'vec4')) as unknown as [V4, V4, V4, V4, V4];
+    /** Kind, share of its life, seed, and brightness or cover. */
+    const what = varyingProperty('vec4', 'fxWhat') as unknown as V4;
+    /** Across -1..1 and along 0..1, picture of the film, and how small its details get. */
+    const at = varyingProperty('vec4', 'fxAt') as unknown as V4;
+    /** Light on smoke: from above, from below, and from the sun with the way to it on the screen. */
+    const above = varyingProperty('vec3', 'fxAbove') as unknown as V3, below = varyingProperty('vec3', 'fxBelow') as unknown as V3, sunny = varyingProperty('vec3', 'fxSunny') as unknown as V3;
+    const way = varyingProperty('vec4', 'fxWay') as unknown as V4;
+    const right = v3(cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz), over = v3(cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz);
+    const across = f(positionGeometry.x), up = f(positionGeometry.y);
+
+    const place = Fn(() => {
+      const kind = f(look.x), life = look.y.abs().max(1e-3).toVar(), since = this.time.sub(from.w).toVar();
+      const age = max(select(look.y.lessThan(0), mod(since, life), since), 0).toVar(), share = f(age.div(life)).toVar();
+      const alive = speed.w.greaterThan(0).and(share.lessThan(1)).toVar();
+      const drag = look.z.max(1e-3), slowed = age.mul(drag).negate().exp().oneMinus().div(drag).toVar();
+      const seed = f(look.w), spot = from.xyz.toVar(), out = vec3(0).toVar();
+      above.assign(vec3(0)); below.assign(vec3(0)); sunny.assign(vec3(0)); way.assign(vec4(0, 0, 0, 1));
+      at.assign(vec4(across.mul(2), up, 0, 0));
+      what.assign(vec4(kind, share, seed, own.x));
+      const eye = (p: unknown) => length(v3(p).sub(cameraPosition));
+
+      If(kind.lessThan(FLAME + 0.5), () => {
+        const high = speed.w.mul(mix(float(1), share.mul(0.35).add(0.75), look.y.lessThan(1e5).select(float(1), float(0)))).toVar();
+        const toEye = normalize(cameraPosition.sub(spot)).toVar(), lean = speed.xyz;
+        // Seen from above, a flat picture of a flame would be a line. It then lies towards the top of the picture instead
+        const steep = toEye.y.abs().toVar();
+        const rises = vec3(0, 1, 0).mul(high).add(over.mul(high).mul(smoothstep(0.55, 1, steep)).mul(0.55)).toVar();
+        const flies = own.w.greaterThan(0.5).toVar(), swells = share.mul(1.5).add(0.45).toVar();
+        // One that was blown out lies along its way, slows down and is borne up by its heat
+        const forth = lean.mul(speed.w).mul(swells).toVar();
+        spot.addAssign(select(flies, more.xyz.mul(slowed).add(vec3(0, age.mul(age).mul(2.2), 0)).add(forth.mul(up.sub(0.12))), rises.mul(up.sub(0.06)).add(lean.mul(up.mul(up)))));
+        const along = select(flies, forth, rises.add(lean.mul(up.mul(2))));
+        const side = normalize(cross(along, toEye).add(right.mul(1e-3)));
+        // Seen from the front its length shrinks to nothing, but it is still a ball of fire
+        out.assign(spot.add(side.mul(across).mul(select(flies, speed.w.mul(swells), high)).mul(0.5).mul(own.z)));
+        out.addAssign(select(flies, over.mul(up.sub(0.5)).mul(speed.w).mul(swells).mul(smoothstep(0.75, 1, lean.dot(toEye).abs())).mul(0.5), vec3(0)));
+        at.assign(vec4(across.mul(2), up, fract(this.time.mul(own.y).div(64).add(seed.mul(0.37))).mul(64), log2(eye(out).mul(0.26).div(high).max(1))));
+      }).ElseIf(kind.lessThan(SMOKE + 0.5), () => {
+        const blown = AIR.wind.mul(AIR.gust(from.xz as V2).mul(1.1).add(0.45)).mul(more.w).mul(age.sub(slowed)), stir = age.mul(0.5).add(seed.mul(7));
+        spot.addAssign(speed.xyz.mul(slowed).add(vec3(blown.x, own.y.mul(age.sub(slowed.mul(0.4))), blown.y)));
+        spot.addAssign(vec3(sin(stir), sin(stir.mul(1.3).add(2)).mul(0.4), cos(stir.mul(0.9))).mul(speed.w).mul(share).mul(own.x).mul(0.22));
+        // A puff fills about half of its picture
+        const size = speed.w.mul(mix(float(1), own.x, pow(share, 0.65))).mul(1.9).toVar();
+        const turn = seed.mul(5.3).add(share.mul(sin(seed.mul(9)))).toVar(), c = cos(turn).toVar(), s = sin(turn).toVar();
+        const a = across, b = up.sub(0.5);
+        out.assign(spot.add(right.mul(a.mul(c).sub(b.mul(s))).add(over.mul(a.mul(s).add(b.mul(c)))).mul(size)));
+        at.assign(vec4(a.mul(2), up, share.mul(0.96).mul(63), log2(eye(spot).mul(0.19).div(size).max(1))));
+        // One reading of the light is enough for a whole puff
+        const sight = normalize(spot.sub(cameraPosition)).toVar() as unknown as V3;
+        const hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus().toVar();
+        const glow = v3(fireOn(v3(spot))).mul(0.3).toVar(), white = own.z.mul(hides).div(Math.PI).toVar();
+        above.assign(v3(LIGHT.fill(v3(spot), vec3(0, 1, 0) as V3)).mul(1.4).add(glow).mul(white));
+        below.assign(v3(LIGHT.fill(v3(spot), vec3(0, -1, 0) as V3)).mul(1.4).add(glow).add(more.xyz.mul(exp(share.mul(-7)))).mul(white));
+        const ahead = max(sight.dot(LIGHT.sun), 0);
+        sunny.assign(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(pow(ahead, 5).mul(1.6).add(0.75)).mul(white));
+        way.assign(vec4(right.dot(LIGHT.sun).mul(c).add(over.dot(LIGHT.sun).mul(s)), over.dot(LIGHT.sun).mul(c).sub(right.dot(LIGHT.sun).mul(s)), sight.dot(LIGHT.sun), hides));
+        what.w.assign(own.w.mul(smoothstep(0, 0.03, share)).mul(pow(share.oneMinus(), 1.25)).mul(smoothstep(size.mul(0.2), size.mul(0.75), eye(spot))));
+        // Which way is up on the picture itself
+        at.x.assign(a.mul(2));
+      }).ElseIf(kind.lessThan(EMBER + 0.5), () => {
+        const flies = (t: Float): V3 => {
+          const slow = t.mul(drag).negate().exp().oneMinus().div(drag), g = more.x;
+          const high = from.y.sub(own.w).max(0), fast = sqrt(speed.y.mul(speed.y).add(g.max(0.01).mul(high).mul(2)));
+          const lands = speed.y.add(fast).div(g.max(0.01)), again = fast.mul(0.38), second = again.mul(2).div(g.max(0.01)), third = second.mul(0.38);
+          const t1 = t.sub(lands), t2 = t1.sub(second), arc = (u: Float, s0: Float) => s0.mul(u).sub(g.mul(0.5).mul(u).mul(u)).max(0);
+          const falls = select(t1.lessThan(0), speed.y.mul(t).sub(g.mul(0.5).mul(t).mul(t)), high.negate().add(select(t2.lessThan(0), arc(t1 as Float, again as Float), select(t2.lessThan(third), arc(t2 as Float, again.mul(0.38) as Float), float(0)))));
+          const y = select(g.greaterThan(0), falls, speed.y.mul(slow).sub(g.mul(t)));
+          // Each touch of the ground takes part of its speed
+          const flat = min(slow, select(g.greaterThan(0), lands.add(t1.max(0).mul(0.45).min(0.3)), slow)), blown = AIR.wind.mul(more.y).mul(t.sub(slow));
+          const phase = t.mul(5).add(seed.mul(11)), dance = more.z.mul(t.min(1));
+          return from.xyz.add(vec3(speed.x.mul(flat).add(blown.x), y, speed.z.mul(flat).add(blown.y))).add(vec3(sin(phase), sin(phase.mul(1.4).add(1)).mul(0.5), cos(phase.mul(0.8))).mul(dance)) as unknown as V3;
+        };
+        spot.assign(flies(age as unknown as Float));
+        const was = flies(age.sub(0.014).max(0) as Float).toVar(), away = eye(spot).toVar();
+        const size = max(speed.w, away.mul(0.0015)).toVar(), run = spot.sub(was).toVar(), long = length(run).toVar();
+        const toEye = normalize(cameraPosition.sub(spot)), along = select(long.greaterThan(1e-4), run.div(long.max(1e-4)), over), side = normalize(cross(along, toEye).add(right.mul(1e-3)));
+        // As long as the way it flies while a film camera's shutter is open
+        out.assign(mix(was, spot, up).add(along.mul(up.sub(0.5)).mul(2).mul(size)).add(side.mul(across.mul(2)).mul(size)));
+        const cool = pow(share.oneMinus(), 1.4).mul(sin(age.mul(31).add(seed.mul(20))).mul(0.18).add(0.82));
+        above.assign(own.xyz.mul(cool).mul(speed.w.div(size)).mul(size.mul(2.4).div(long.add(size.mul(1.6)))));
+        way.x.assign(long.div(size));
+      }).Else(() => {
+        const turn = more.x.mul(age).add(seed.mul(6.28)), round = own.w.mul(sin(share.mul(3).add(seed)).mul(0.3).add(0.8));
+        const drift = AIR.wind.mul(age).mul(more.y).mul(0.12);
+        spot.addAssign(vec3(cos(turn).mul(round).add(drift.x), speed.y.mul(share).add(sin(age.mul(0.9).add(seed.mul(4))).mul(2)), sin(turn).mul(round).add(drift.y)));
+        const spin = age.mul(seed.mul(0.3).add(1.4)).add(seed), size = max(speed.w, eye(spot).mul(0.0024));
+        out.assign(spot.add(right.mul(across.mul(cos(spin)).mul(0.62)).add(over.mul(up.sub(0.5)).mul(sin(spin.mul(0.7)).mul(0.35).add(0.75))).add(right.mul(up.sub(0.5)).mul(sin(spin.mul(0.6)))).mul(size)));
+        const ends = smoothstep(0, 0.08, share).mul(smoothstep(1, 0.85, share)), hides = LIGHT.mistShare(v3(cameraPosition), v3(spot)).oneMinus();
+        above.assign(own.xyz.div(Math.PI).mul(hides).mul(v3(LIGHT.fill(v3(spot), vec3(0, 1, 0) as V3)).add(v3(LIGHT.sunlight).mul(LIGHT.sunShare(v3(spot))).mul(sin(spin).abs().mul(0.7).add(0.3)))));
+        way.w.assign(hides);
+        what.w.assign(ends);
+      });
+      return select(alive, out, vec3(0, -1e5, 0));
+    })() as unknown as V3;
+
+    /** One picture out of a film of 64, 8 by 8, the top row first. */
+    const frame = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
+      const row = floor(n.div(8));
+      return texture(map, vec2(n.sub(row.mul(8)).add(cell.x), row.add(cell.y.oneMinus())).div(8)).level(level as never) as unknown as V4;
+    };
+    const film = (map: THREE.Texture, n: Float, cell: V2, level: Float): V4 => {
+      const first = floor(n), kept = clamp(cell, 0.012, 0.988) as V2;
+      return mix(frame(map, first as Float, kept, level), frame(map, mod(first.add(1), 64) as Float, kept, level), fract(n)) as unknown as V4;
+    };
+
+    const sight = normalize(positionWorld.sub(cameraPosition)) as unknown as V3;
+    const picture = Fn(() => {
+      const kind = what.x, share = what.y, seed = what.z, light = vec4(0).toVar();
+      const cell = vec2(at.x.mul(0.5).add(0.5), at.y).toVar() as unknown as V2;
+      const level = clamp(at.w, 0, 4) as Float;
+      If(kind.lessThan(FLAME + 0.5), () => {
+        const other = select(fract(seed.mul(3.7)).greaterThan(0.5), cell.x.oneMinus(), cell.x);
+        const read = film(flames, at.z as Float, vec2(other, cell.y) as unknown as V2, level).toVar();
+        const gone = share.mul(select(share.greaterThan(0.001), float(1), float(0)));
+        // The round foot of a flame that stands would show as a ball on one that flies
+        const foot = select(share.greaterThan(0.001), smoothstep(0.04, 0.42, at.y), float(1));
+        const thick = max(read.x.mul(read.x).sub(gone.mul(0.5)), 0).mul(gone.oneMinus()).mul(foot).toVar(), hot = clamp(read.y.sub(gone.mul(0.35)), 0, 1).toVar();
+        // Colours of glowing soot: dull red where it cools, gold where it is hottest, and never white
+        const red = vec3(1, 0.12, 0.01), orange = vec3(1, 0.29, 0.035), gold = vec3(1, 0.47, 0.11);
+        const colour = mix(mix(red, orange, smoothstep(0.2, 0.62, hot)), gold, smoothstep(0.6, 1, hot).mul(smoothstep(0.05, 0.6, thick)));
+        // The heart above the wick is darker than its rim: there the vapour has not caught fire yet
+        const heart = exp(at.x.mul(at.x).mul(-14).sub(at.y.sub(0.12).mul(at.y.sub(0.12)).mul(90))).mul(0.45).oneMinus();
+        const cover = clamp(thick.mul(0.75).add(read.z.mul(0.12).mul(gone.oneMinus())), 0, 0.85);
+        light.assign(vec4(colour.mul(pow(thick, 1.15).mul(1.1)).mul(hot.mul(hot).mul(1.15).add(0.12)).mul(heart).mul(FIERCE).mul(what.w), cover));
+      }).ElseIf(kind.lessThan(SMOKE + 0.5), () => {
+        const read = film(smoke, at.z as Float, cell, level).toVar();
+        const tilt = read.xy.sub(0.5).mul(2).toVar(), open = read.z;
+        // Up on the screen is not up in the world once a puff has turned, but its soft light from the sky hardly shows that
+        const facing = clamp(tilt.x.mul(way.x).add(tilt.y.mul(way.y)).mul(1.5).add(open.mul(way.z.mul(-0.35).add(0.62))), 0, 1.3);
+        const high = clamp(tilt.y.mul(0.9).add(0.5), 0, 1);
+        const lit = mix(below, above, high).mul(open.mul(0.75).add(0.25)).add(sunny.mul(facing));
+        // What is thin goes first
+        const cover = clamp(read.w.sub(share.mul(share).mul(0.25)).div(share.mul(share).mul(0.25).oneMinus()), 0, 1).mul(what.w).mul(softly(1.2)).toVar();
+        light.assign(vec4(lit.add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
+      }).ElseIf(kind.lessThan(EMBER + 0.5), () => {
+        const long = way.x.mul(0.5).add(1), end = max(at.y.sub(0.5).abs().mul(2).mul(long).sub(long.sub(1)), 0), off = at.x.mul(at.x).add(end.mul(end));
+        const spot = exp(off.mul(-5)).sub(0.0067).max(0);
+        light.assign(vec4(above.mul(spot), 0));
+      }).Else(() => {
+        const a = at.x, b = at.y.mul(2).sub(1), edge = b.mul(b).oneMinus().mul(0.85).sub(a.abs());
+        const cover = smoothstep(0, 0.12, edge).mul(what.w);
+        light.assign(vec4(above.mul(a.abs().mul(0.5).add(0.7)).add(v3(LIGHT.haze(sight)).mul(way.w.oneMinus())).mul(cover), cover));
+      });
+      return light;
+    })() as unknown as V4;
+    return [place, picture];
+  }
+}

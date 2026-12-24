@@ -5,17 +5,18 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { AnimationClip, Group, Matrix4, Object3D, PerspectiveCamera, Quaternion, Vector3, VectorKeyframeTrack } from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { SHAPES_USED } from '../src/characters/face';
 import { Figure, type ClipFacts } from '../src/characters/figure';
 
 /** megabytes: textures that stay compressed on the GPU take a quarter of the memory there, and two or three times as much on disk. */
 interface Cast { triangles: number[]; megabytes: number; clips: string[]; sockets: string[]; feet: string[]; moving: string[]; grounded: string[]; tall: [string, number, number] }
-/** What the game relies on. Kael's first level is above the usual budget on purpose: her face is seen up close. */
+/** What the game relies on. The first level of people is above the usual budget on purpose: a face that moves is seen from 1.5 m. */
 const CAST: Record<string, Cast> = {
   kael: {
-    triangles: [60_000, 12_500, 1300], megabytes: 14,
-    clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
+    triangles: [62_000, 16_000, 1300], megabytes: 15.5,
+    clips: ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'glide', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'],
     sockets: ['hand_R', 'hand_L', 'back', 'belt'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'],
-    grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'hook_throw'], tall: ['head', 1.45, 1.55],
+    grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
     triangles: [12_000, 4100, 1000], megabytes: 6,
@@ -29,16 +30,16 @@ const CAST: Record<string, Cast> = {
 };
 
 const VILLAGER = {
-  triangles: [20_000, 7100, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
+  triangles: [30_000, 11_000, 1100], megabytes: 9, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
   sockets: ['hand_R', 'hand_L'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'haul', 'hammer'],
 };
 CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
 CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
 /** Seen up close in the story, so their first level is richer. Astrid's counts her separate head, brows and lashes. */
-const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger'] };
-CAST.astrid = { ...RIDER, triangles: [51_000, 11_100, 1200], megabytes: 16, tall: ['head', 1.47, 1.58] };
-CAST.soren = { ...RIDER, triangles: [32_000, 10_100, 1200], tall: ['head', 1.55, 1.68] };
-CAST.halvard = { ...VILLAGER, triangles: [34_000, 11_100, 1200], clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
+const RIDER = { ...VILLAGER, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'stagger', 'ride', 'ride_lean_left', 'ride_lean_right', 'ride_crouch', 'nod', 'offer'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'stagger', 'nod', 'offer'] };
+CAST.astrid = { ...RIDER, triangles: [62_000, 15_500, 1200], megabytes: 16, tall: ['head', 1.47, 1.58] };
+CAST.soren = { ...RIDER, triangles: [42_000, 14_000, 1200], tall: ['head', 1.55, 1.68] };
+CAST.halvard = { ...VILLAGER, triangles: [45_000, 15_500, 1200], megabytes: 10, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cower', 'horn'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'horn'], tall: ['head', 1.57, 1.7] };
 
 /** Plays a clip of a file without a renderer. */
 class Puppet {
@@ -81,8 +82,8 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
   const path = `assets/processed/${name}.glb`;
   let doc: Document, puppet: Puppet, facts: Record<string, ClipFacts>;
   const node = (wanted: string) => doc.getRoot().listNodes().find((n) => n.getName() === wanted)!;
-  /** A level is one mesh, whatever its materials. */
-  const parts = (level: number) => node(`${name}_LOD${level}`).getMesh()!.listPrimitives();
+  /** A level is one mesh, whatever its materials, and for people the face that moves. */
+  const parts = (level: number) => [`${name}_LOD${level}`, `${name}_FACE${level}`].flatMap((n) => node(n)?.getMesh()?.listPrimitives() ?? []);
 
   beforeAll(async () => {
     await MeshoptDecoder.ready;
@@ -115,6 +116,27 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
       for (let i = 0; i < weights.getCount(); i++) if (Math.abs(weights.getElement(i, []).reduce((a, b) => a + b, 0) - 1) > 0.03) loose++;
     }
     expect(loose).toBe(0);
+  });
+  it('has a face with every shape that moods and speech use, if it is a person', () => {
+    if (name.startsWith('crag')) return;
+    for (const level of [0, 1]) {
+      const mesh = node(`${name}_FACE${level}`).getMesh()!;
+      const shapes = mesh.getExtras().targetNames as string[];
+      expect(SHAPES_USED.filter((s) => !shapes.includes(s))).toEqual([]);
+      // Each shape does something, and none throws a point across the face
+      for (const [i, shape] of shapes.entries()) {
+        let most = 0;
+        for (const part of mesh.listPrimitives()) {
+          const by = part.listTargets()[i]!.getAttribute('POSITION')!;
+          const scale = node(`${name}_FACE${level}`).getScale()[0]!;
+          for (let k = 0; k < by.getCount(); k++) most = Math.max(most, Math.hypot(...(by.getElement(k, []) as number[])) * scale);
+          expect(part.listTargets()[i]!.getAttribute('NORMAL'), shape).not.toBeNull();
+        }
+        expect(most, shape).toBeGreaterThan(0.0004);
+        expect(most, shape).toBeLessThan(0.03);
+      }
+    }
+    for (const bone of ['jaw', 'eye_L', 'eye_R']) expect(node(bone).getParentNode()!.getName()).toBe('head');
   });
   it('has the right size and faces +z', () => {
     const [bone, low, high] = cast.tall;
@@ -234,7 +256,7 @@ describe('Things', () => {
     expect(nodes.sort()).toEqual(['storm_egg_cup', ...[1, 2, 3, 4, 5, 6].map((i) => `storm_egg_piece_${i}`)]);
   });
 
-  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
+  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['glider_pack', [11_000, 2700, 550]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
     const nodes = (await read(name)).listNodes();
     limits.forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
   });

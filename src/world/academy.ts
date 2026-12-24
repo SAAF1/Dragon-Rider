@@ -177,6 +177,9 @@ export function armoury(): { saddle: THREE.Vector3; fin: THREE.Vector3; winch: T
   return { saddle, fin, winch, forge };
 }
 
+/** Pieces that a scene has taken off their stands. */
+export const TACK: { taken: readonly ('saddle' | 'fin' | 'winch')[] } = { taken: [] };
+
 /** The riders' gear on its stands: a saddle, a tail fin, a winch. */
 async function gear(stands: readonly Placed[]): Promise<THREE.Group> {
   const all = new THREE.Group();
@@ -227,6 +230,7 @@ export async function buildAcademy(): Promise<WorldPart> {
       rings.update(camera);
       folk.update(time, camera);
       stabled.update(camera, time);
+      tack.children.forEach((piece, i) => { piece.visible = !TACK.taken.includes((['saddle', 'fin', 'winch'] as const)[i]!); });
       crowd?.update(time, camera);
       tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
       arena.choose(camera);

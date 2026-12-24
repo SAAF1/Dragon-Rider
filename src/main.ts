@@ -7,8 +7,12 @@ import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from 
 import { sunAside, viewById, type View } from './core/shots';
 import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
+import { setGrass } from './world/terrainGrass';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
+import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { RisingAir, Shaft } from './effects/air';
+import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
 import { Atmosphere } from './rendering/atmosphere';
@@ -16,14 +20,14 @@ import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { idlePilot } from './physics/flightModel';
-import { bindKeys, Controls } from './play/controls';
+import { bindKeys, Controls, holdMouse, setSensitivity } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
 import { Rider } from './characters/rider';
 import { Leap } from './play/leap';
 import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { ACTS, FIRST_SCENE, SCENES, StorySession } from './story/session';
-import { loadProgress } from './story/save';
+import { loadProgress, Winnings } from './story/save';
 import { Stage } from './story/stage';
 import { FightHud } from './ui/fightHud';
 import { flightHud } from './ui/flightScreens';
@@ -32,6 +36,7 @@ import { Roost } from './ui/roost';
 import { openRoost } from './ui/roostScreen';
 import { hasRoost, roostOf } from './ui/roostState';
 import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
+import { MouseSign } from './ui/mouseSign';
 import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
@@ -47,7 +52,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] }; __EFFECTS__?: object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -67,6 +72,8 @@ async function main(): Promise<void> {
   const eye = params.get('eye')?.split(',').map(Number);
   const [ahead = -90, right = 0, up = 0, heading = 0, pitch = 0, bank = 0, beat = 0.1] = params.get('vael')?.split(',').map(Number) ?? [];
   const veil = shotId || stray || eye ? undefined : new Veil(document.body, 'ui.boot.loading');
+  // Everything is fetched at once, and the line on the mist says how far it has come
+  THREE.DefaultLoadingManager.onProgress = (_, done, all) => veil?.progress(done / all);
   if (shotId && !shot && !stray && !eye) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: params.get('renderer') === 'webgl' });
@@ -77,21 +84,24 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load()]);
+  const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
-  scene.add(world.object, vael.object);
+  scene.add(world.object, vael.object, small);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
-  const parts: WorldPart[] = [world, vael];
+  const parts: WorldPart[] = [EFFECTS, world, vael];
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
+    setSensitivity(s.sensitivity);
     document.documentElement.style.setProperty('--text', String(s.textSize));
     speed.reset();
     finest = Math.min(devicePixelRatio, DPR_CAP[s.quality]);
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
+    setGrass(s.quality);
+    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -135,8 +145,8 @@ async function main(): Promise<void> {
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
-    // ?duel=vael,2: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
-    const [whose, times = 1, side = 1] = params.get('duel')?.split(',') ?? [];
+    // ?duel=vael,2,1,9: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
+    const [whose, times = 1, side = 1, near = 0] = params.get('duel')?.split(',') ?? [];
     if (whose) {
       const rocks = gatherSolids(world.object), effects = new FlightEffects();
       const session = new FlightSession(camera, vael, rider, rocks, effects, true), skirmish = await Skirmish.load(vael, 3), wishes = idlePilot();
@@ -154,6 +164,7 @@ async function main(): Promise<void> {
         if (was < 0.6 && blown >= 0.6) seen++;
         Object.assign(wishes, idlePilot());
         const close = hunt(skirmish.fight!, t, wishes), fire = whose === 'vael' && close;
+        EFFECTS.tick(clock);
         skirmish.guide(wishes, 1 / 30);
         session.update(wishes, clock, 1 / 30);
         skirmish.play(fire, clock, 1 / 30);
@@ -162,6 +173,12 @@ async function main(): Promise<void> {
       const [dx, dz] = [rival.x - p.x, rival.z - p.z], far = Math.max(Math.hypot(dx, dz), 1), back = (0.62 * far + 11) * Number(side);
       camera.position.set((p.x + rival.x) / 2 - (dz / far) * back, (p.y + rival.y) / 2 + 3, (p.z + rival.z) / 2 + (dx / far) * back);
       camera.lookAt(target.set((p.x + rival.x) / 2, (p.y + rival.y) / 2 + 1.5, (p.z + rival.z) / 2));
+      if (Number(near)) {
+        // A fourth number: so many metres from the middle of whoever breathes fire
+        const who = whose === 'vael' ? { ...p } : { ...rival }, on = whose === 'vael' ? 1 : -1;
+        camera.position.set(who.x + (dx / far) * on * Number(near) * 0.55 - (dz / far) * Number(near) * Number(side), who.y + 1.5, who.z + (dz / far) * on * Number(near) * 0.55 + (dx / far) * Number(near) * Number(side));
+        camera.lookAt(target.set(who.x + (dx / far) * on * 5, who.y + 0.5, who.z + (dz / far) * on * 5));
+      }
       camera.fov = 58;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -190,6 +207,8 @@ async function main(): Promise<void> {
       await captureFrame(stand, time, seen(), settle);
       return window.__DRAGONSKY__!;
     };
+    // For pipeline/capture/effects.mjs, which lights fires of its own
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
     return;
   }
 
@@ -242,7 +261,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Less motion: as the player chose, or else as the computer is set. */
   const calm = () => settings.calm ?? still.matches;
-  const quieten = () => { atmosphere.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
+  const quieten = () => { atmosphere.calm = EFFECTS.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
   quieten();
   const change = (s: Settings) => {
     saveSettings(s);
@@ -251,6 +270,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     quieten();
   };
   const canvas = renderer.domElement;
+  const mouseSign = new MouseSign(document.body);
   /** The reach that the player looks at from the title, or none: then it is Vael on the roost ledge. */
   let zone: ZoneId | undefined;
   let view = viewById(ZONES.arches.view)!;
@@ -289,6 +309,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   };
   /** The title fades and takes no more orders. */
   const leave = () => {
+    holdMouse(canvas);
     const screen = document.querySelector<HTMLElement>('main.title');
     screen?.classList.add('leaving');
     if (screen) screen.inert = true;
@@ -321,12 +342,16 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       begin: (from) => void tell(from ?? FIRST_SCENE),
       resume: () => void tell(loadProgress()?.scene ?? FIRST_SCENE),
       ...(hasRoost(scene) && { roost: () => {
-        const state = roostOf(scene);
+        let state = roostOf(saved!);
         const worn = () => Object.fromEntries(Object.entries(state.gear).map(([gear, { state: how }]) => [gear, how === 'fitted']));
         if (!roost.active) look(undefined);
         roost.look('roost');
         openRoost(ui, {
-          state: () => state, fit: () => state,
+          state: () => state,
+          fit: (gear) => {
+            new Winnings(scene!).buy(gear);
+            return state = roostOf(loadProgress() ?? undefined);
+          },
           preview: (gear) => { roost.wear({ ...worn(), ...(gear && { [gear]: true }) }); roost.look(gear ?? 'roost'); },
         }, () => roost.look('title'));
       } }),
@@ -443,6 +468,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 
   if (params.has('probe') || params.has('film')) {
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
+    window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.state), paused: !!game?.pause, notice: { ...flight.notice }, log: { ...flight.log }, clock,
@@ -461,8 +487,12 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let clock = 0;
   /** Move the game on, without drawing. */
   const advance = (dt: number) => {
+    mouseSign.show(!!game && !game.pause && game.controls.mouseless, dt);
     if (game?.pause) game.controls.poll();
-    else if (game) game.step(dt);
+    else if (game) {
+      EFFECTS.tick(clock);
+      game.step(dt);
+    }
     else if (roost.active) {
       if (!calm()) clock += dt;
       roost.update(dt, clock, calm());
@@ -477,9 +507,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    camera.updateMatrixWorld();
+    audio.listen(camera);
     return window.__STORY__?.();
   };
   if (params.has('probe')) window.__JUMP__ = (step) => story?.jump(step);
+  // For tests/audio.play.mjs: from scene to scene without loading everything again
+  if (params.has('probe')) window.__TELL__ = async (scene) => { title(); await tell(scene); };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   // Story tests set these while they run: steps of 1/20 s per turn of the loop, and how many turns share one picture
@@ -520,7 +554,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
   // The key left of 1 shows pictures per second and pixels per point of the screen
   const meter = document.createElement('output');
-  meter.className = 'meter';
+  meter.className = 'pace';
   meter.hidden = true;
   ui.after(meter);
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) meter.hidden = !meter.hidden; });
@@ -550,7 +584,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3, settle: number): Promise<void> {
   atmosphere.update(camera, time, hero);
-  await atmosphere.light.ready;
+  await atmosphere.light.settled();
   for (const part of parts) part.update?.(camera, time);
   atmosphere.update(camera, time, hero); // the village has only now lit its lamps
   await renderer.compileAsync(scene, camera);

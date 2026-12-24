@@ -1,5 +1,5 @@
 import { written, type CopyKey } from '../core/copy';
-import { DEFAULTS, QUALITIES, TEXT_SIZES, type Quality, type Settings, type Volumes } from '../core/settings';
+import { DEFAULTS, QUALITIES, SENSITIVITY, TEXT_SIZES, type Quality, type Settings, type Volumes } from '../core/settings';
 import { bindKeys, changedKeys, FOOT_KEYS, FOOT_PAD, KEYS, PAD, rebind } from '../play/controls';
 import { ZONES, type ZoneId } from '../world/zones';
 import { openCredits } from './credits';
@@ -55,11 +55,11 @@ function toggle(key: CopyKey, now: boolean, pick: (on: boolean) => void): HTMLEl
   return el('label', 'switch', undefined, input, el('span', 'off', 'ui.settings.off'), el('i'), el('span', 'on', 'ui.settings.on'));
 }
 
-function slider(key: CopyKey, now: number, pick: (value: number) => void): HTMLElement {
+function slider(key: CopyKey, now: number, pick: (value: number) => void, { least, most, step }: { least: number; most: number; step: number } = { least: 0, most: 1, step: 0.05 }): HTMLElement {
   const input = named(el('input'), written(key) ? key : 'ui.settings.heading_audio'), fill = el('i');
-  Object.assign(input, { type: 'range', min: '0', max: '1', step: '0.05' });
+  Object.assign(input, { type: 'range', min: String(least), max: String(most), step: String(step) });
   input.value = String(now);
-  const show = () => { fill.style.transform = `scaleX(${input.value})`; };
+  const show = () => { fill.style.transform = `scaleX(${(Number(input.value) - least) / (most - least)})`; };
   input.addEventListener('input', () => { show(); pick(Number(input.value)); });
   show();
   return el('div', 'slider', undefined, el('span', 'track', undefined, fill), input);
@@ -76,6 +76,7 @@ export function openSettings(root: HTMLElement, settings: Settings, onChange: (s
         group('ui.settings.heading_graphics', quality),
         group('ui.settings.heading_audio', ...VOLUMES.map(([bus, key, sign]) => row(key, slider(key, settings.volumes[bus], (value) => change({ volumes: { ...settings.volumes, [bus]: value } })), sign))),
         group('ui.settings.heading_flight',
+          row(MOUSE_KEY(), slider(MOUSE_KEY(), settings.sensitivity, (sensitivity) => change({ sensitivity }), SENSITIVITY), 'mouse'),
           row('ui.settings.invert_pitch', toggle('ui.settings.invert_pitch', settings.invertPitch, (on) => change({ invertPitch: on }))),
           el('div', 'row', undefined, entry('ui.controls.title', () => openControls(root, settings, onChange)))),
         group('ui.settings.heading_comfort',
@@ -93,6 +94,9 @@ export function openSettings(root: HTMLElement, settings: Settings, onChange: (s
 }
 /** Until its own words are written, the setting for all text goes by the older name. */
 const TEXT_KEY = (): CopyKey => (written('ui.settings.text_size') ? 'ui.settings.text_size' : 'ui.settings.subtitle_size');
+
+/** The same for the mouse, which turns the view on foot as well. */
+const MOUSE_KEY = (): CopyKey => (written('ui.settings.mouse_sensitivity') ? 'ui.settings.mouse_sensitivity' : 'ui.settings.sensitivity');
 
 /** Every action in the air and on foot, with where its keys are kept. */
 const AIR: [keyof typeof KEYS, CopyKey][] = [

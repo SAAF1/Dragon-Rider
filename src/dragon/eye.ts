@@ -28,7 +28,10 @@ interface Look { paint: Vec3; living: Float; glow?: Vec3 }
 function painted(source: THREE.MeshStandardMaterial): Look {
   source.map!.anisotropy = 8;
   const living = smoothstep(0.075, 0.085, uv().y).max(smoothstep(0.075, 0.085, uv().x).mul(smoothstep(0.925, 0.915, uv().x))) as unknown as Float;
-  return { paint: texture(source.map!).rgb as unknown as Vec3, living };
+  // Light gathers in the amber and comes out again, so that a small eye in a dark face is seen from across a cave
+  const paint = texture(source.map!).rgb as unknown as Vec3;
+  const glow = paint.mul(vec3(1, 0.72, 0.4)).mul(smoothstep(0.06, 0.45, paint.x)).mul(living).mul(0.22) as Vec3;
+  return { paint, living, glow };
 }
 
 /**

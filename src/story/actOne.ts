@@ -3,6 +3,7 @@ import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
 import { CLEFT, DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
 import { audio } from '../audio';
 import { STORY_MOODS } from '../light/moods';
+import { LETS_GO } from './person';
 import type { Hint, Scene } from './runner';
 import { GAP, HORN, LANDING } from './sets';
 import type { Stage } from './stage';
@@ -18,7 +19,7 @@ const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
 const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
-const entrance = LEDGE.at(-31, 0, 3.5);
+const entrance = LEDGE.at(-31, 0, 5.2);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
 const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
 const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 18 };
@@ -46,7 +47,7 @@ const a1_hum: Scene<Stage> = {
     w.putEgg(nest);
     w.dressDeck();
     w.gather({ who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
-    w.hero.put(DECK.spawn, DECK.heading);
+    w.hero.put(DECK.start, DECK.ahead);
     w.hero.mayGlide = true;
     w.hero.perch = landing;
     w.set(STORY_MOODS.hum, 2.2, 'calm_flight');
@@ -62,7 +63,7 @@ const a1_hum: Scene<Stage> = {
     },
     {
       say: ['dialogue.a1_hum.03_kael', 'dialogue.a1_hum.04_kael'],
-      goal: (w) => (w.near(DECK.rail, 3) || !w.hero.walker.grounded ? landing : DECK.rail),
+      goal: (w) => (!w.hero.walker.grounded ? landing : w.near(DECK.rail, 3) ? DECK.off : DECK.rail),
       hint: () => LAUNCH,
       until: (w) => w.hero.mode === 'glide',
     },
@@ -102,7 +103,6 @@ const a1_nest: Scene<Stage> = {
       say: ['dialogue.a1_nest.02_kael', 'dialogue.a1_nest.03_kael', 'dialogue.a1_nest.04_kael'],
       enter(w) {
         w.hero.still = 'kneel';
-        w.hero.glider.object.visible = false; // off with the wings: this may take a while
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
       },
       update(w, _, t) {
@@ -245,7 +245,7 @@ const a1_hatch: Scene<Stage> = {
         w.chick.wants.peck = sneeze > 0 && sneeze < 0.25 ? 1 : 0;
         w.chick.wants.shake = sneeze > 0.35 && sneeze < 0.8 ? 0.6 : 0;
         if (sneeze >= 0 && sneeze < dt) {
-          w.spark(w.chick.mouth(new THREE.Vector3()), 60, 1.3);
+          w.sneeze();
           audio.play('vael_hatchling_sneeze', w.chick.at);
         }
       },
@@ -264,16 +264,18 @@ const a1_hatch: Scene<Stage> = {
     },
     {
       update(w, _, t) {
-        // Up in an arc and into its mouth
-        const k = Math.min(t / 0.65, 1);
+        // A toss from the open hand, up in an arc and into its mouth
+        if (t < LETS_GO.toss) { w.hero.still = 'toss'; w.offerFish(); w.chick.wants.gape = t / LETS_GO.toss; return; }
+        t -= LETS_GO.toss;
+        const k = Math.min(t / 0.5, 1);
         const mouth = w.chick.mouth(new THREE.Vector3());
         w.fishAt = k < 1 ? w.palm().lerp(mouth, k).add(new THREE.Vector3(0, Math.sin(k * Math.PI) * 0.3, 0)) : t < 2.1 ? mouth : undefined;
         w.fish.rotation.set(k < 1 ? t * 9 : 0.2, Math.PI, 0);
-        if (k === 1) w.hero.still = 'kneel';
+        if (t > 1) w.hero.still = 'kneel';
         w.chick.wants.crouch = w.chick.wants.tilt = 0;
-        w.chick.wants.gape = t < 0.68 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
-        w.chick.wants.peck = t > 0.45 && t < 0.8 ? 0.7 : 0;
-        w.chick.wants.flutter = t > 0.7 && t < 1.8 ? 0.7 : 0;
+        w.chick.wants.gape = t < 0.53 ? 1 : t < 2.6 && Math.sin(t * 15) > 0 ? 0.6 : 0;
+        w.chick.wants.peck = t > 0.3 && t < 0.65 ? 0.7 : 0;
+        w.chick.wants.flutter = t > 0.55 && t < 1.65 ? 0.7 : 0;
       },
       until: (w, t) => {
         if (t > 2.9) w.fishAt = undefined;

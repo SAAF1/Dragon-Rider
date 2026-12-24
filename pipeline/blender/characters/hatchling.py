@@ -187,16 +187,16 @@ def eye_picture(size=1024):
     fleck = look(np.dstack([x * 6, y * 6, 0 * x]), 0.16)
     iris = 47.0
     share = r / iris
-    warm = np.array([0.86, 0.47, 0.07]) * (1 + 0.22 * fibre)[..., None]
+    warm = np.array([0.97, 0.56, 0.08]) * (1 + 0.22 * fibre)[..., None]
     warm = warm * (1 - 0.45 * smooth(0.25, 0.75, fleck)[..., None] * [0.35, 0.65, 0.8])
     gold = np.exp(-((share - 0.42) / 0.16) ** 2)[..., None]
     colour = warm * (1 - 0.5 * gold) + np.array([1.0, 0.80, 0.30]) * 0.5 * gold * (1 + 0.15 * fibre)[..., None]
-    colour = colour * (1 - 0.85 * smooth(0.60, 1.0, share + 0.03 * fibre))[..., None]
+    colour = colour * (1 - 0.75 * smooth(0.72, 1.0, share + 0.03 * fibre))[..., None]
     white = np.array([0.16, 0.09, 0.05]) * (1 + 0.3 * fibre)[..., None]
     rim = smooth(0.97, 1.05, share)[..., None]
     colour = colour * (1 - rim) + white * rim
     # The pupil: tall, round at its ends, wide open as in a young animal
-    wide, tall = 16.0, 27.0
+    wide, tall = 11.0, 23.0
     px, py = r * np.cos(turn) / wide, r * np.sin(turn) / tall
     inside = np.sqrt(px ** 2 + np.abs(py) ** 2.2) + 0.03 * fibre
     colour = colour * smooth(0.92, 1.10, inside)[..., None] * (0.55 + 0.45 * smooth(1.0, 1.5, inside))[..., None] + 0.008
@@ -279,15 +279,16 @@ def painted(label, source, v, f, share, view, back, wing_deep=None):
     colour = calm * (1 - trust[:, None]) + photo * trust[:, None]
     # Growing skin is uneven: every few scales a little lighter or darker
     colour = np.clip(colour * (1 + 0.10 * noise(p, 0.03, 3) + 0.06 * noise(p, 0.005, 2))[:, None], 0, 1)
-    if wing_deep is None:  # charcoal, once the game's worn scale tops have paled it
-        colour = colour * 0.74
+    if wing_deep is None:  # a newborn's scales are soft: lighter than the grown dragon's, warm, and without its hard dark grooves
+        around = np.stack([canvas_blur(canvas, colour[:, k], 9) for k in range(3)], 1)
+        colour = np.clip((around + 0.62 * (colour - around)) * [0.90, 0.85, 0.79] + 0.02, 0, 1)
     grey = colour @ (0.3, 0.59, 0.11)
     fine = grey - canvas_blur(canvas, grey, 6)
     bumps = sculpt.relief(rows(baked["NORMAL"]), canvas.normal_map(canvas.n - canvas.slope(0.0016 * np.clip(fine, -0.12, 0.12)))[canvas.mask])
     hollow = np.clip(rows(baked["AO"])[:, 0] * 1.05, 0, 1)
     rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.45, 0.85) - 0.6 * np.clip(fine, -0.1, 0.1)
     if wing_deep is None:
-        orm = np.c_[np.clip(hollow * (0.74 + 3.2 * fine), 0.05, 1), np.clip(rough, 0.3, 1), np.zeros(len(p))]
+        orm = np.c_[np.clip(0.28 + 0.72 * hollow * (0.84 + 2.6 * fine), 0.05, 1), np.clip(rough, 0.3, 1), np.zeros(len(p))]
     else:
         deep = np.einsum("ij,ij->i", canvas.bary[canvas.mask], wing_deep[f[canvas.t]])
         thin_colour = smooth(0.10, 0.24, colour[:, 0] - colour[:, 2])
