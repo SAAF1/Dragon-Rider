@@ -238,9 +238,17 @@ export class Talk {
     return line && t <= line.spoken ? { whisper: 0.4, quiet: 0.6, plain: 0.8, call: 0.95, shout: 1 }[line.voice] : 0;
   }
 
-  /** The player has read enough. */
+  /** The player has read enough. In the silence before a line it begins at once, so that no line is ever lost, nor what is done with it. */
   next(): void {
-    if (this.cue) this.advance(0.1);
+    if (!this.cue) return;
+    if (this.part !== 'before') return this.advance(0.1);
+    this.part = 'line';
+    this.t = 0;
+  }
+
+  /** The player lets the scene run by: every line is seen for a moment, and nobody waits. Call it on every step. */
+  skim(): void {
+    if (this.part === 'before' || this.t > (this.part === 'line' ? 0.6 : 0.3)) this.next();
   }
 
   /** wait holds the talk where it is as soon as nobody is in the middle of a word, for somebody who has not finished doing something. */

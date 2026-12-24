@@ -6,6 +6,7 @@ import { FOOT_KEYS, KEYS } from '../play/controls';
 import type { Hint, Scene, Step } from './runner';
 import { Spire } from './spire';
 import type { Stage } from './stage';
+import { lines } from './talk';
 import { EYE, flyTo, STORM_STEPS, type Shot, type StormStage } from './stormStage';
 
 const { lerp, smootherstep, clamp } = THREE.MathUtils;
@@ -100,7 +101,7 @@ const a4_maelstrom: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: ['dialogue.a4_maelstrom.01_soren', 'dialogue.a4_maelstrom.02_soren', 'dialogue.a4_maelstrom.03_astrid'],
+      say: lines('a4_maelstrom', 1, 3),
       enter(w) {
         const s = enterStorm(w, 0, 'calm_flight'), at = RING.clone();
         s.gale = 0.25;
@@ -125,7 +126,7 @@ const a4_maelstrom: Scene<Stage> = {
       until: (w, t) => t > 13 && quiet(w),
     },
     {
-      say: ['dialogue.a4_maelstrom.04_astrid', 'dialogue.a4_maelstrom.05_kael'],
+      say: lines('a4_maelstrom', 4),
       enter: (w) => { w.shift(STORM_STEPS[0]!, 9); w.storm!.astrid?.roll(-1); audio.vael('chirp', w.hero.position); },
       update(w, dt, t) { beside(w, dt, t > 5.5); act(w).gale = lerp(0.25, 1, clamp(t / 12, 0, 1)); },
       goal: () => new THREE.Vector3(-260, 2140, -2000),
@@ -208,7 +209,7 @@ const a4_beacon_1: Scene<Stage> = {
     {
       // A chase: it knows the storm, and leads
       from: () => undefined,
-      say: ['dialogue.a4_beacon_1.01_kael'],
+      say: lines('a4_beacon_1', 1, 1),
       enter(w) {
         const s = enterStorm(w, 0), at = new THREE.Vector3(-330, 2210, -1640), h = heading(at, CHASE[0]!);
         s.ride(at, h, [], 0.35);
@@ -227,20 +228,20 @@ const a4_beacon_1: Scene<Stage> = {
         s.ride(at, heading(at, mouth), [], 0.6);
         s.skirmish.raise({ x: mouth.x, y: mouth.y + 20, z: mouth.z }, 1, { tough: 1.25 });
       },
-      say: ['dialogue.a4_beacon_1.02_kael'],
+      say: lines('a4_beacon_1', 2, 2),
       hint: (w) => fightHint(w),
       until: (w) => act(w).skirmish.left === 0,
     },
     ...lightUp(WEST, 2.2, ['dialogue.barks.beacon_sight.02_kael']),
     {
-      say: ['dialogue.a4_beacon_1.03_kael'],
+      say: lines('a4_beacon_1', 3, 3),
       goal: (w) => ORDER(w, WEST),
       hint: () => ({ text: 'hud.beacon_ignite', keys: [KEYS.breath[0]] }),
       update: (w, dt) => { act(w).thaw(WEST, 2.2, dt); },
       until: (w) => act(w).beacons[WEST]!.lit,
     },
     {
-      say: ['dialogue.a4_beacon_1.04_soren'],
+      say: lines('a4_beacon_1', 4),
       enter: (w) => act(w).film(ignition(w, WEST)),
       until: (w, t) => t > 8 && quiet(w),
     },
@@ -263,7 +264,7 @@ const a4_beacon_2: Scene<Stage> = {
     {
       // The road of light, and lightning that falls across it in a rhythm
       from: () => undefined,
-      say: ['dialogue.a4_beacon_2.01_kael'],
+      say: lines('a4_beacon_2', 1, 1),
       enter(w) {
         const s = enterStorm(w, 1), [road] = s.jets, from = new THREE.Vector3(...road!.from), to = new THREE.Vector3(...road!.to), h = heading(from, to);
         s.ride(from.clone().lerp(to, 0.06), h, s.jets, 0.3);
@@ -287,7 +288,7 @@ const a4_beacon_2: Scene<Stage> = {
         const s = enterStorm(w, 1), { mouth } = s.beacons[NORTH]!, [road] = s.jets, h = heading(new THREE.Vector3(...road!.from), mouth);
         s.ride(mouth.clone().sub(new THREE.Vector3(Math.sin(h) * 430, -20, Math.cos(h) * 430)), h, s.jets, 0.6);
       },
-      say: ['dialogue.a4_beacon_2.02_kael'],
+      say: lines('a4_beacon_2', 2, 2),
       enter(w) {
         const s = act(w), { mouth } = s.beacons[NORTH]!, { heading: h, position: p } = w.ride!.state;
         // Out of the cloud on both sides
@@ -321,7 +322,7 @@ const a4_beacon_2: Scene<Stage> = {
     },
     {
       // Vael comes round to the broken wall and hangs there on beating wings, throat over the hearth
-      say: ['dialogue.a4_beacon_2.03_kael'],
+      say: lines('a4_beacon_2', 3, 3),
       enter(w) {
         act(w).spire!.stand();
         w.hero.still = 'idle';
@@ -339,7 +340,7 @@ const a4_beacon_2: Scene<Stage> = {
         w.hero.still = 'stagger';
         s.film({ seconds: 1.7, fov: 70, pose: (t, eye, at) => hearthSide(w, eye, at, 6 + t, 0.5 * smootherstep(t, 0.05, 1.5)) });
       },
-      say: ['dialogue.a4_beacon_2.04_astrid'],
+      say: lines('a4_beacon_2', 4),
       update(w, dt, t) {
         const s = act(w), { mouth } = s.beacons[NORTH]!;
         if (t > 1.2) w.hero.still = 'idle';
@@ -408,7 +409,7 @@ const a4_beacon_3: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: ['dialogue.a4_beacon_3.01_kael'],
+      say: lines('a4_beacon_3', 1, 1),
       enter(w) {
         const s = enterStorm(w, 2, 'last_fight'), road = s.jets[1]!, from = new THREE.Vector3(...road.from), to = new THREE.Vector3(...road.to);
         s.ride(from.clone().lerp(to, 0.1), heading(from, to), s.jets, 0.4);
@@ -425,7 +426,7 @@ const a4_beacon_3: Scene<Stage> = {
         s.ride(at, heading(at, mouth), s.jets, 0.6);
         s.breeze = downdrafts(w);
       },
-      say: ['dialogue.a4_beacon_3.02_kael'],
+      say: lines('a4_beacon_3', 2, 2),
       enter(w) {
         const { mouth } = act(w).beacons[SUMMIT]!;
         act(w).skirmish.raise({ x: mouth.x, y: mouth.y + 35, z: mouth.z }, 2, { bulk: 1.18, tough: 1.55 });
@@ -449,7 +450,7 @@ const a4_beacon_3: Scene<Stage> = {
       until: (w) => act(w).beacons[SUMMIT]!.lit,
     },
     {
-      say: ['dialogue.a4_beacon_3.03_kael', 'dialogue.a4_beacon_3.04_soren'],
+      say: lines('a4_beacon_3', 3),
       enter(w) {
         const s = act(w);
         s.breeze = undefined;
@@ -507,7 +508,7 @@ const a4_apex: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: ['dialogue.a4_apex.01_kael'],
+      say: lines('a4_apex', 1, 1),
       enter(w) {
         const s = enterStorm(w, 3, 'last_fight'), at = new THREE.Vector3(EYE.x + 230, EYE.y - 60, EYE.z + 620);
         s.ride(at, heading(at, EYE), [], 0.3);
@@ -522,7 +523,7 @@ const a4_apex: Scene<Stage> = {
     },
     {
       // Kael must ask for it: then nothing holds it back any more
-      say: ['dialogue.a4_apex.02_kael'],
+      say: lines('a4_apex', 2, 2),
       goal: () => EYE,
       hint: () => SIPHON,
       update(w, dt) { act(w).held = w.siphon && w.near(EYE, 170) ? act(w).held + dt : 0; },
@@ -566,13 +567,13 @@ const a4_apex: Scene<Stage> = {
       until: (_, t) => t > 11.5,
     },
     {
-      say: ['dialogue.a4_apex.03_kael'],
+      say: lines('a4_apex', 3, 3),
       enter(w) { act(w).drinks = false; act(w).pace = 1; act(w).skirmish.fight!.storm.charge = 1; },
       until: (w, t) => t > 3.5 && quiet(w) && !!act(w).tyrant,
     },
     {
       // The wall glows from within, bulges, and lets it through
-      say: ['dialogue.a4_apex.04_soren'],
+      say: lines('a4_apex', 4),
       enter(w) {
         const s = act(w), { position: p, heading: h } = w.ride!.state, a = h + 0.25, out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), wall = new THREE.Vector3(p.x, p.y - 20, p.z).addScaledVector(out, 560);
         s.tyrant!.put(wall, a + Math.PI, 40);
@@ -681,7 +682,7 @@ const a4_ignis: Scene<Stage> = {
     FETCH_TYRANT,
     {
       from: () => undefined,
-      say: ['dialogue.a4_ignis.01_kael', 'dialogue.a4_ignis.02_kael'],
+      say: lines('a4_ignis', 1, 2),
       enter(w) { battle(w, 1); w.hud.title('combat.boss_phase_1', 3.5); },
       update: (w, dt) => lightning(w, dt, 6.5),
       hint: tyrantHint,
@@ -689,7 +690,7 @@ const a4_ignis: Scene<Stage> = {
     },
     {
       // It has had enough of the open sky. Down it goes, through the floor of the storm
-      say: ['dialogue.a4_ignis.03_kael'],
+      say: lines('a4_ignis', 3, 3),
       enter(w) {
         const s = act(w), t = s.tyrant!;
         t.act();
@@ -715,7 +716,7 @@ const a4_ignis: Scene<Stage> = {
     },
     {
       from: () => undefined,
-      say: ['dialogue.a4_ignis.04_astrid', 'dialogue.a4_ignis.05_kael'],
+      say: lines('a4_ignis', 4, 5),
       enter(w) { battle(w, 2); w.hud.title('combat.boss_phase_2', 3.5); },
       update: (w, dt) => lightning(w, dt, 7),
       hint: (w) => (act(w).tyrant!.gap > 150 ? { text: 'tutorial.dive', keys: [KEYS.tuck[0]] } : tyrantHint(w)),
@@ -745,7 +746,7 @@ const a4_ignis: Scene<Stage> = {
     },
     {
       from: () => undefined,
-      say: ['dialogue.a4_ignis.06_kael'],
+      say: lines('a4_ignis', 6, 6),
       enter(w) { battle(w, 3); w.hud.title('combat.boss_phase_3', 3.5); },
       update: (w, dt) => lightning(w, dt, 6),
       hint: (w) => (act(w).skirmish.fight!.storm.charge > 0.5 && act(w).tyrant!.who.vigour < 0.12 ? BREATH : tyrantHint(w)),
@@ -753,7 +754,7 @@ const a4_ignis: Scene<Stage> = {
     },
     {
       // Nobody dies. The fire goes out of it, and what is left is an old dragon that has been in pain for a long time
-      say: ['dialogue.a4_ignis.07_kael'],
+      say: lines('a4_ignis', 7),
       enter(w) {
         const s = act(w), t = s.tyrant!;
         s.skirmish.leave();
@@ -827,7 +828,7 @@ const a4_dawn: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: ['dialogue.a4_dawn.01_kael', 'dialogue.a4_dawn.02_villager', 'dialogue.a4_dawn.03_halvard'],
+      say: lines('a4_dawn', 1, 3),
       enter(w) {
         const s = calm(w), at = new THREE.Vector3(-1230, 32, 1250);
         s.ride(at, heading(at, BRIDGES), HOMEWARD, 0.4);
@@ -850,7 +851,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(BRIDGES, 90),
     },
     {
-      say: ['dialogue.a4_dawn.04_astrid', 'dialogue.a4_dawn.05_kael', 'dialogue.a4_dawn.06_astrid'],
+      say: lines('a4_dawn', 4, 6),
       enter(w) {
         audio.vael('joy', w.hero.position);
         act(w).astrid?.dragon.hide();
@@ -869,7 +870,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 420),
     },
     {
-      say: ['dialogue.a4_dawn.07_soren', 'dialogue.a4_dawn.08_soren', 'dialogue.a4_dawn.09_soren'],
+      say: lines('a4_dawn', 7, 9),
       enter: (w) => audio.vael('roar', w.hero.position),
       update: (w, dt) => beside(w, dt),
       goal: () => RINGS,
@@ -877,7 +878,7 @@ const a4_dawn: Scene<Stage> = {
     },
     {
       // Through all three rings, side by side, and out into the morning
-      say: ['dialogue.a4_dawn.10_kael', 'dialogue.a4_dawn.11_kael'],
+      say: lines('a4_dawn', 10),
       enter(w) {
         const s = act(w);
         s.film({
@@ -917,7 +918,7 @@ const a4_open_sky: Scene<Stage> = {
     FETCH,
     {
       from: () => undefined,
-      say: ['dialogue.a4_open_sky.01_kael', 'dialogue.a4_open_sky.02_kael'],
+      say: lines('a4_open_sky', 1),
       enter(w) {
         const s = calm(w), at = new THREE.Vector3(1450, 1790, -1350);
         s.ride(at, heading(at, EYE), s.jets, 0.6);

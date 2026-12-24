@@ -110,7 +110,7 @@ export class StorySession {
     let more = 0;
     while (more < dt * (HURRY - 1) - 1e-6 && this.pressed > 0.3 && this.watching && !this.done) {
       more += dt;
-      this.hud.next();
+      this.hud.skim();
       this.step(controls, invertPitch, time + more, dt);
     }
     return more;
