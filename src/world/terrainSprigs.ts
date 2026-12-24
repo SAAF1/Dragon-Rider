@@ -315,12 +315,12 @@ export function vineShape(seed: number): THREE.BufferGeometry {
     });
     const lit = (p: V3, t: number): [V3, number, number] => [v(p.x * 3, 0.45, 0.8).normalize(), (1 - p.y) * 0.05 + t * 0.004, 0.45 + 0.5 * random()];
     // The stem, from a bit of clover's green so that it needs no picture of its own.
-    shape.strip('bark', path, v(1, 0, 0), 0.0028, 0.5, (p) => [v(0, 0.3, 1), (1 - p.y) * 0.05, 0.5], WOOD);
-    const count = Math.round(30 * long);
+    shape.strip('bark', path, v(1, 0, 0), 0.0014, 0.5, (p) => [v(0, 0.3, 1), (1 - p.y) * 0.05, 0.5], WOOD);
+    const count = Math.round(38 * long);
     for (let c = 0; c < count; c++) {
       const t = (c + random() * 0.7) / count, i = Math.min(4, Math.floor(t * 5)), at = path[i]!.clone().lerp(path[i + 1]!, t * 5 - i);
       const a = c * 2.39996 + phase, out = v(Math.cos(a) * 0.75, -0.75 - random() * 0.6, Math.abs(Math.sin(a)) * 0.75).normalize();
-      hang(shape, c % 2 ? 'birch' : 'shrub_b', at, out, (0.088 - t * 0.036) * (0.75 + random() * 0.5), random, lit);
+      hang(shape, c % 2 ? 'birch' : 'shrub_b', at, out, (0.064 - t * 0.026) * (0.75 + random() * 0.5), random, lit);
     }
   }
   return shape.build();

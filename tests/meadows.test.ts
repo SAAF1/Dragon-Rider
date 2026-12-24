@@ -46,7 +46,7 @@ describe('plants with real shape', () => {
   });
   it.each([
     ...(['oak', 'pine', 'birch', 'snag'] as const).flatMap((kind, i) => [[kind, treeShape(kind, 31 + i * 10, false), 2600], [`far ${kind}`, treeShape(kind, 31 + i * 10, true), 600]] as const),
-    ['bush', shrubShape(71, false), 200], ['upright bush', shrubShape(72, true), 200], ['litter', litterShape(), 2], ['creeper', vineShape(91), 300], ['fern', fernShape(81), 120],
+    ['bush', shrubShape(71, false), 200], ['upright bush', shrubShape(72, true), 200], ['litter', litterShape(), 2], ['creeper', vineShape(91), 370], ['fern', fernShape(81), 120],
     ['heather', heatherShape(82), 50], ['flowers', flowerShape(83), 30], ['stone', lumpShape(84), 200],
   ] as const)('%s is whole and within its triangles', (_, shape, limit) => {
     for (const a of Object.values(shape.attributes)) expect([...a.array].every(Number.isFinite)).toBe(true);
