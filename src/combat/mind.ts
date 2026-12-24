@@ -31,8 +31,8 @@ export const WARNING = 1.05, BREATH = 1.3;
 export const SPENT = 3.2;
 const LASTS: Partial<Record<Plan, [seconds: number, next: Plan]>> = { warn: [WARNING, 'breathe'], breathe: [BREATH, 'cross'], cross: [SPENT, 'peel'], peel: [2, 'stalk'], evade: [4.6, 'peel'], reel: [1.5, 'evade'] };
 const JOUST: typeof LASTS = { warn: [0.95, 'breathe'], breathe: [1.25, 'peel'], peel: [3.4, 'stalk'], reel: [1.2, 'peel'] };
-/** It breathes from within this distance. */
-const FIRE_AT = 90;
+/** It breathes from within this distance, and from further off once it has tried for a while: then it throws bolts. */
+const FIRE_AT = 90, BOLD_AT = 165;
 /** Where a drake of the pack flies along: metres ahead of the player, and to the side. */
 const AHEAD = 54, ASIDE = 30;
 const FLOOR = 24;
@@ -242,14 +242,15 @@ export class Mind implements Brain {
       } else {
         this.swap -= dt;
         const weave = Math.sin(this.since * 0.9 + this.tier);
-        this.trying = senses.turn ? this.trying + (far < 200 ? dt : 0) : 0;
+        this.trying = senses.turn ? this.trying + (far < 240 ? dt : 0) : Math.max(0, this.trying - dt * 0.25);
         if (senses.turn) {
           // Into place for a pass: ahead and to the side, where the player sees it coming
           const gap = spot(clamp(40 + flat, 64, 84), side * 34, 9);
           pace = join(gap, 0.55);
           // Only from where the player can see it coming: well in front, and not far above or below
           const seen = before > 0.42 * far && Math.abs(to.y) < 0.4 * far;
-          if (far < FIRE_AT && ((gap < 34 && seen) || (this.trying > 5 && seen) || this.trying > 12)) this.become('warn');
+          const reach = FIRE_AT + (BOLD_AT - FIRE_AT) * clamp((this.trying - 6) / 6, 0, 1);
+          if (far < reach && ((gap < 34 && seen) || (this.trying > 5 && seen) || this.trying > 12)) this.become('warn');
         } else {
           if (this.swap < 0) {
             // Over to the other side, right across the player's view

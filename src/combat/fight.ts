@@ -104,6 +104,8 @@ export class Fight {
   private mercy = 0;
   private pause = 1.5;
   private attacker?: Fighter | undefined;
+  /** Seconds that it has had its turn without a roar. */
+  private dallied = 0;
   private fought = false;
   private fled = 0;
   /** An answer to the last call, on its way. */
@@ -141,7 +143,7 @@ export class Fight {
     this.choose();
     this.aim(dt);
     this.breathe(fire && this.down <= 0, dt);
-    this.takeTurns();
+    this.takeTurns(dt);
     if (this.answer && (this.answer.in -= dt) < 0) {
       if (this.answer.in + dt >= 0) this.news.push({ kind: 'call', at: { ...this.answer.by.state.position }, who: this.answer.by });
       if (this.answer.in < -2) this.answer = undefined;
@@ -259,8 +261,15 @@ export class Fight {
   }
 
   /** One rival attacks, then another. */
-  private takeTurns(): void {
+  private takeTurns(dt: number): void {
     const busy = this.attacker?.mind?.plan;
+    this.dallied = busy === 'stalk' ? this.dallied + dt : 0;
+    // Whoever cannot get there leaves it to one that is closer
+    if (this.dallied > 12) {
+      const away = (r: Fighter) => size(sub(r.state.position, this.vael.state.position)), own = away(this.attacker!);
+      this.dallied = 6;
+      if (this.rivals.some((r) => r.mind?.plan === 'stalk' && away(r) < own - 25)) this.attacker = undefined;
+    }
     if (this.attacker && (!this.rivals.includes(this.attacker) || busy === 'cross' || busy === 'peel' || busy === 'evade' || busy === 'reel' || busy === 'flee' || busy === 'roam' || busy === 'lead')) {
       this.attacker = undefined;
       this.pause = this.rivals.length > 1 ? 0.8 : 1.8;

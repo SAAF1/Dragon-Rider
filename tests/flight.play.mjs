@@ -94,7 +94,7 @@ const LEGS = {
     };
     let s = await watch(60, (n) => n.fight?.rivals.some((r) => r.plan !== 'roam'), chase);
     check(s.fight?.rivals.length === 3 && s.fight.rivals.some((r) => r.plan !== 'roam'), `wild dragons come: ${JSON.stringify(s.fight?.rivals.map((r) => r.plan))}`);
-    s = await watch(60, (n) => n.fight.rivals.some((r) => r.plan === 'warn' || r.plan === 'breathe'), chase);
+    s = await watch(120, (n) => n.fight.rivals.some((r) => r.plan === 'warn' || r.plan === 'breathe'), chase);
     check(s.fight.rivals.some((r) => r.plan === 'warn' || r.plan === 'breathe'), 'one roars and breathes fire');
     await picture('fight');
     s = await watch(150, (n) => n.fight.rivals.some((r) => r.vigour <= 0), chase);

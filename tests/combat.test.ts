@@ -92,6 +92,21 @@ describe('a fight in the air', () => {
     expect(downed).toBeGreaterThanOrEqual(2);
   });
 
+  it('comes to players who never fly straight, too', () => {
+    const waits: number[] = [];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      let last = 0, longest = 0;
+      play(90, 3, (f, t, wish) => {
+        wish.beat = 0.6; wish.roll = Math.sin(t * 0.7);
+        if (f.rivals.some((r) => r.mind!.plan === 'warn' || r.mind!.plan === 'breathe')) last = t;
+        longest = Math.max(longest, t - last);
+        return false;
+      }, seed);
+      waits.push(longest);
+    }
+    expect(Math.max(...waits)).toBeLessThan(40);
+  });
+
   it('hardly ever brings bodies together', () => {
     const p = play(90, 3, (_, t, wish) => { wish.roll = Math.sin(t * 0.7); return false; });
     expect(count(p, 'bump')).toBeLessThanOrEqual(2);
