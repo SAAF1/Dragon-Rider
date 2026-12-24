@@ -157,7 +157,7 @@ class Grin(importer.Graft):
 plain = importer.paint
 
 
-def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
+def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
     """import_sculpt.paint() without the charcoal and rust that belong to Vael."""
     if not slot:
         colour = baked["DIFFUSE"]
@@ -201,6 +201,7 @@ def make(name):
     Fit.unit = importer.LENGTH_M * 1.5 / np.linalg.norm(np.ptp(v, axis=0))
     Fit.span = {"crimson_drake": 0.8}.get(name, 1.0)  # thick arms and few fingers make his wings too large otherwise
     importer.Fit, importer.Graft = Fit, Grin
+    importer.WingBones = None  # their pictures already show slender, painted fingers
     importer.load = load
     importer.scaly = lambda *_: None
     importer.paint = lambda *rest, **more: paint(name, *rest, **more)
