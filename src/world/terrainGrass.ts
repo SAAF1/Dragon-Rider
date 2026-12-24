@@ -14,11 +14,15 @@ import { inVertex, sodDrift, sodHold, swardShare, turfHue } from './terrainSod';
  * few broad ones, and each lies on top of the next. Clumps thin out between near and far, shrinking into the ground one
  * by one, so there is never an edge to see.
  */
-interface Ring { strips: number; joints: number; spread: number; perMetre: number; near: number; far: number; tall: number; wide: number; /** Nothing closer than this. */ from: number }
+interface Ring { strips: number; joints: number; spread: number; perMetre: number; near: number; far: number; tall: number; wide: number;
+  /** Nothing closer than this. */
+  from: number;
+  /** How much of the thinning this ring takes when there is too much grass in view. Close grass matters most. */
+  yields: number }
 const RINGS: readonly Ring[] = [
-  { strips: 7, joints: 1, spread: 0.24, perMetre: 10, near: 4, far: 16, tall: 0.46, wide: 0.17, from: 0 },
-  { strips: 6, joints: 1, spread: 0.5, perMetre: 2.4, near: 12, far: 55, tall: 0.52, wide: 0.3, from: 0 },
-  { strips: 5, joints: 0, spread: 1.0, perMetre: 0.6, near: 40, far: 150, tall: 0.6, wide: 0.6, from: 16 },
+  { strips: 7, joints: 1, spread: 0.24, perMetre: 10, near: 4, far: 16, tall: 0.46, wide: 0.17, from: 0, yields: 0.6 },
+  { strips: 6, joints: 1, spread: 0.5, perMetre: 2.4, near: 12, far: 55, tall: 0.52, wide: 0.3, from: 0, yields: 1.1 },
+  { strips: 5, joints: 0, spread: 1.0, perMetre: 0.6, near: 40, far: 150, tall: 0.6, wide: 0.6, from: 16, yields: 1.3 },
 ];
 const STRIPS = 8;
 /** Triangles of grass in view at most. The rings draw in when there would be more. */
@@ -112,7 +116,7 @@ export class Grass extends THREE.Group {
     const foot = spot.xyz.add(vec3(flat.x, flat.dot(lie.xy).negate().div(slope.y).sub(0.015), flat.y)).toVar();
 
     const range = length(spot.xyz.sub(cameraPosition));
-    const order = rank.div(this.plenty);
+    const order = rank.div(pow(this.plenty, float(ring.yields)));
     const last = mix(float(ring.far), float(ring.near), order).mul(this.plenty.mul(0.5).add(0.5));
     const drift = sodDrift(spot.xyz as unknown as THREE.Node<'vec3'>, grain, inVertex);
     const share = swardShare(sodHold(foot, lie.z as unknown as THREE.Node<'float'>, drift, grain, inVertex));
@@ -163,16 +167,16 @@ export class Grass extends THREE.Group {
     const tone = fract(image.r.add(varying(own.mul(3.7).add(seed.mul(3)))));
     const vary = mix(vec3(0.68, 0.78, 0.8), vec3(1.36, 1.24, 1.0), tone);
     // Some blades are dead, and many are dry at the tip.
-    const dead = smoothstep(0.88, 0.92, tone).add(smoothstep(0.6, 1, image.b).mul(smoothstep(0.35, 0.6, tone)).mul(0.6)).min(1);
+    const dead = smoothstep(0.88, 0.92, tone).add(smoothstep(0.6, 1, image.b).mul(smoothstep(0.35, 0.6, tone)).mul(0.6)).min(1).mul(close.mul(0.6).add(0.4));
     const blade = mix(hue.mul(vary), vec3(0.33, 0.25, 0.11).mul(image.r.mul(0.5).add(0.6)), dead.mul(0.6));
     // Deep in the sward little light gets in.
-    const shade = mix(varying(mix(float(0.3), float(0.8), smoothstep(16, 60, range))), float(1.25), pow(up, 0.8));
+    const shade = mix(varying(mix(float(0.3), float(0.8), smoothstep(16, 60, range))), close.mul(0.2).add(1.05), pow(up, 0.8));
     const colour = blade.mul(shade).toVar();
     material.colorNode = colour;
     material.roughnessNode = varying(mix(float(0.6), float(0.95), smoothstep(4, 30, range)));
 
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 4).mul(up.mul(0.85).add(0.15)).mul(0.2).add(up.mul(0.035));
+    const through = pow(max(dot(view, SUN.direction), 0), 4).mul(up.mul(0.85).add(0.15)).mul(0.2).add(up.mul(0.035)).mul(close.mul(0.5).add(0.5));
     material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul(SUN.colour).mul(through).add(colour.mul(bounce(normal)));
     return material;
   }
@@ -181,8 +185,8 @@ export class Grass extends THREE.Group {
   update(cells: readonly { cell: Cell; distance: number }[], blocked: (cell: Cell) => readonly Footprint[]): void {
     const lots = this.rings.map(({ ring }, kind) => cells.filter(({ cell, distance }) => distance < ring.far && distance + cell.radius * 2 > ring.from)
       .map(({ cell, distance }) => ({ all: cell.scattered[kind] ??= scatter(cell, kind, ring.perMetre, blocked(cell), sward), distance })));
-    const take = (all: Float32Array, distance: number, { near, far }: Ring, scale: number) =>
-      Math.ceil((all.length / SPOT) * scale * THREE.MathUtils.clamp((far - distance / (scale * 0.5 + 0.5)) / (far - near), 0, 1));
+    const take = (all: Float32Array, distance: number, { near, far, yields }: Ring, scale: number) =>
+      Math.ceil((all.length / SPOT) * scale ** yields * THREE.MathUtils.clamp((far - distance / (scale * 0.5 + 0.5)) / (far - near), 0, 1));
     const triangles = (scale: number) => lots.reduce((sum, lot, kind) =>
       sum + clumpTriangles[kind]! * lot.reduce((n, { all, distance }) => n + take(all, distance, RINGS[kind]!, scale), 0), 0);
     // It thins at once when there is too much in view, and grows back slowly when there is room again.

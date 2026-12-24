@@ -157,7 +157,7 @@ def heather(seed, bloom):
                 light = rng.uniform(0.6, 1.15)
                 if share > 0.4 and rng.random() < bloom:
                     r, cx, cy = rng.uniform(7, 11), x + math.sin(a) * 13, y - math.cos(a) * 13
-                    shade = np.array([(128, 82, 122), (150, 108, 142), (104, 64, 100), (128, 104, 84)][rng.integers(4)]) * light
+                    shade = np.array([(112, 82, 134), (136, 108, 156), (90, 62, 112), (120, 100, 92)][rng.integers(4)]) * light
                     draw.ellipse((cx - r, cy - r * 1.2, cx + r, cy + r * 1.2), fill=(*np.clip(shade, 0, 255).astype(int).tolist(), 255))
                 else:
                     long = rng.uniform(15, 27) * (1.15 - share * 0.5)

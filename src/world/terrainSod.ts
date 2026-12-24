@@ -35,7 +35,7 @@ async function loadSod(): Promise<Sod> {
 const LUSH = vec3(0.098, 0.128, 0.026);
 const DEEP = vec3(0.046, 0.068, 0.016);
 const STRAW = vec3(0.265, 0.205, 0.082);
-export const MOSS = vec3(0.112, 0.122, 0.02);
+export const MOSS = vec3(0.088, 0.1, 0.02);
 export const SOIL = vec3(0.06, 0.044, 0.03);
 
 /** Vertex shaders have no screen to measure, so they must name the mipmap they want. */
@@ -54,7 +54,7 @@ export function turfHue(p: Vec3, grain: Grain, sample: Sampler): Vec3 {
 
 /** Slow swell in the height at which rock gives way to soil and turf, so the edge wanders. */
 export function sodDrift(p: Vec3, grain: Grain, sample: Sampler): Float {
-  return sample(grain.fine, vec2(p.x.add(p.z.mul(0.8)), p.y.mul(1.4)).div(310)).b as unknown as Float;
+  return sample(grain.fine, vec2(p.x.add(p.y.mul(0.9)), p.z.sub(p.y.mul(0.7))).div(310)).b as unknown as Float;
 }
 
 /** Sea spray keeps the lowest rock bare. */

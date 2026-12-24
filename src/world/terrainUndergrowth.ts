@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3,
+  attribute, cameraPosition, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3,
 } from 'three/tsl';
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
@@ -78,45 +78,48 @@ function placed(): { root: Vec3; size: THREE.Node<'float'>; spin: (p: Vec3) => V
   };
 }
 
-/** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. */
-function leafMaterial(sheet: THREE.Texture, grain: Grain, breeze: Breeze, sway: number): THREE.Material {
+/** Leaves, stalks, bark and flowers. sway is how much this kind of plant gives in the wind. crown: many flat sprays that must not show their edge. */
+function leafMaterial(sheet: THREE.Texture, grain: Grain, breeze: Breeze, sway: number, crown: boolean): THREE.Material {
   const { root, size, spin } = placed();
-  const trait = attribute<'vec4'>('trait', 'vec4'), look = attribute<'vec4'>('look', 'vec4');
+  const nature = attribute<'vec4'>('nature', 'vec4'), look = attribute<'vec4'>('look', 'vec4');
   const seed = look.y;
   const range = length(root.sub(cameraPosition));
 
   const shape = spin(positionGeometry).mul(size);
   const speed = length(breeze.wind);
   const push = gust(root.add(shape), grain, breeze);
-  const leafy = float(1).sub(step(0.5, trait.z));
-  const flutter = sin(breeze.time.mul(5.5).add(trait.w.mul(30)).add(positionGeometry.x.mul(25))).mul(leafy).mul(push).mul(0.12);
+  const leafy = float(1).sub(step(0.5, nature.z));
+  const flutter = sin(breeze.time.mul(5.5).add(nature.w.mul(30)).add(positionGeometry.x.mul(25))).mul(leafy).mul(push).mul(0.12);
   const blow = push.add(sin(breeze.time.mul(1.4).add(seed.mul(40))).mul(0.18)).add(flutter).mul(speed.mul(0.075).min(0.7)).mul(sway);
-  const moved = shape.add(vec3(breeze.wind.x, 0, breeze.wind.y).div(speed.add(0.01)).mul(blow).mul(trait.x).mul(size));
+  const moved = shape.add(vec3(breeze.wind.x, 0, breeze.wind.y).div(speed.add(0.01)).mul(blow).mul(nature.x).mul(size));
 
   const material = new FoliageMaterial({ side: THREE.DoubleSide, metalness: 0, alphaTest: 0.35, alphaToCoverage: true });
   material.positionNode = root.add(moved);
   // Three kinds of flower lie side by side in the sheet.
-  const flower = step(HEAD - 0.5, trait.z).mul(floor(seed.mul(2.999))).mul(256 / 2048);
-  const image = texture(sheet, varying(attribute<'vec2'>('uv', 'vec2').add(vec2(flower, 0))));
+  const flower = step(HEAD - 0.5, nature.z).mul(floor(seed.mul(2.999))).mul(256 / 2048);
+  const place = varying(attribute<'vec2'>('uv', 'vec2').add(vec2(flower, 0)));
+  const image = texture(sheet, place);
   // Mipmaps wear leaves away with distance, so the cut loosens to keep crowns full.
   const cut = varying(mix(float(0.5), float(0.2), smoothstep(10, 110, range)));
-  const wood = varying(step(0.5, trait.z).mul(step(trait.z, 1.5)));
-  material.opacityNode = max(image.a.sub(cut).div(fwidth(image.a).max(0.03)).add(0.5).clamp(0, 1), step(0.5, wood));
+  const wood = varying(step(0.5, nature.z).mul(step(nature.z, 1.5)));
+  const view = normalize(positionWorld.sub(cameraPosition));
+  const broadside = dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), view).abs();
+  const loose = crown ? cut.add(float(1).sub(smoothstep(0.12, 0.42, broadside)).mul(0.6)).add(smoothstep(0.015, 0.04, length(fwidth(place))).mul(3)) : cut;
+  material.opacityNode = max(image.a.sub(loose).div(fwidth(image.a).max(0.03)).add(0.5).clamp(0, 1), step(0.5, wood));
 
   const normal = normalize(varying(spin(attribute<'vec3'>('normal', 'vec3'))));
   material.normalNode = transformNormalToView(normal);
   // Every plant leans to straw or to blue-green, and every spray in it differs a little.
-  const warm = fract(seed.mul(7.3)), tone = trait.w;
+  const warm = fract(seed.mul(7.3)).mul(crown ? 0.75 : 0.25), tone = nature.w;
   const varied = varying(vec3(warm.mul(0.42).add(0.8), tone.mul(0.16).add(0.86), float(0.95).sub(warm.mul(0.3))).mul(tone.mul(0.45).add(0.75)).mul(look.z));
-  const light = varying(trait.y);
-  const petal = varying(step(HEAD - 0.5, trait.z));
+  const light = varying(nature.y);
+  const petal = varying(step(HEAD - 0.5, nature.z));
   // The scans are of glossy southern leaves. These stand in salt wind.
-  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, 0.85).mul(vec3(1.0, 0.9, 0.85));
-  const colour = mix(dull, image.rgb, petal).mul(mix(varied, vec3(1), petal.mul(0.85).add(wood.mul(0.6)))).mul(light).toVar();
+  const dull = mix(vec3(dot(image.rgb, vec3(0.3, 0.6, 0.1))), image.rgb, 0.85).mul(vec3(1.12, 1.04, 0.86));
+  const colour = mix(dull, image.rgb, petal).mul(mix(mix(varied, vec3(1), petal.mul(0.85)), vec3(0.62, 0.6, 0.6), wood)).mul(light).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.78);
 
-  const view = normalize(positionWorld.sub(cameraPosition));
   const through = pow(max(dot(view, SUN.direction), 0), 4).mul(0.13).add(0.015).mul(float(1).sub(wood));
   const glow = varying(look.w);
   material.emissiveNode = colour.mul(vec3(1.25, 1.15, 0.45)).mul(SUN.colour).mul(through).mul(light)
@@ -152,8 +155,8 @@ function lumpMaterial(grain: Grain, sod: Sod): THREE.Material {
 /** What grows wild in the grass. where returns a size for a place, or 0 for nothing there. */
 interface Wild { stand: 'fern' | 'heather' | 'flower' | 'lump'; perMetre: number; reach: number; sink: number; where: (x: number, y: number, z: number, up: number, seed: number) => number }
 const WILD: readonly Wild[] = [
-  { stand: 'heather', perMetre: 0.3, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.6 + seed * 0.7 : 0) },
-  { stand: 'fern', perMetre: 0.12, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.55 + seed * 0.75 : 0) },
+  { stand: 'heather', perMetre: 0.3, reach: 75, sink: 0.03, where: (x, y, z, up, seed) => (up > 0.72 && fbm(x / 17, y / 17, z / 17, 21, 2) > 0.09 ? 0.45 + seed * 0.6 : 0) },
+  { stand: 'fern', perMetre: 0.2, reach: 65, sink: 0.02, where: (x, y, z, up, seed) => (fbm(x / 13, y / 13, z / 13, 22, 2) > 0.13 + (up - 0.8) * 0.5 ? 0.55 + seed * 0.75 : 0) },
   { stand: 'flower', perMetre: 0.55, reach: 32, sink: 0, where: (x, y, z, up, seed) => (up > 0.76 && noise3(x / 7, y / 7, z / 7, 23) > 0.25 ? 0.3 + seed * 0.22 : 0) },
   { stand: 'lump', perMetre: 0.16, reach: 55, sink: 0.12, where: (x, y, z, _up, seed) => (noise3(x / 9, y / 9, z / 9, 24) > 0.05 ? 0.22 + seed ** 5 * 1.1 : 0) },
 ];
@@ -169,7 +172,7 @@ export class Undergrowth extends THREE.Group {
 
   constructor(sheet: THREE.Texture, grain: Grain, sod: Sod, breeze: Breeze) {
     super();
-    const wood = leafMaterial(sheet, grain, breeze, 1), soft = leafMaterial(sheet, grain, breeze, 2.2);
+    const wood = leafMaterial(sheet, grain, breeze, 1, true), soft = leafMaterial(sheet, grain, breeze, 2.2, false);
     this.trees = [31, 58].map((seed) => [new Stand(treeShape(seed, false), wood, 10), new Stand(treeShape(seed, true), wood, 44)]);
     this.shrubs = [71, 72].map((seed) => new Stand(shrubShape(seed), wood, 90));
     this.low = {

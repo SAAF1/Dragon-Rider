@@ -18,19 +18,19 @@ type V3 = THREE.Vector3;
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = v(0, 1, 0);
 
-/** Collects cards and branches into one mesh. trait: how freely it moves, how much light it gets, what it is, and its tone. */
+/** Collects cards and branches into one mesh. nature: how freely it moves, how much light it gets, what it is, and its tone. */
 class Shape {
   private readonly position: number[] = [];
   private readonly normal: number[] = [];
   private readonly map: number[] = [];
-  private readonly trait: number[] = [];
+  private readonly nature: number[] = [];
   private readonly index: number[] = [];
 
-  corner(p: V3, n: V3, u: number, w: number, trait: readonly [number, number, number, number]): number {
+  corner(p: V3, n: V3, u: number, w: number, nature: readonly [number, number, number, number]): number {
     this.position.push(p.x, p.y, p.z);
     this.normal.push(n.x, n.y, n.z);
     this.map.push(u / SHEET, w / SHEET);
-    this.trait.push(...trait);
+    this.nature.push(...nature);
     return this.position.length / 3 - 1;
   }
 
@@ -53,11 +53,10 @@ class Shape {
     this.index.push(a, b, c, c, b, d);
   }
 
-  /** A round branch through points, thinning from one radius to another. sides must be even. */
+  /** A round branch through points, thinning from one radius to another. */
   branch(path: V3[], from: number, to: number, sides: number, random: () => number, light: (p: V3) => number): void {
     const [x, y, w, h] = SPRIG.bark;
-    const shift = random() * w * 0.4;
-    const span = Math.min(w * 0.6, 40 + from * w * 14);
+    const shift = random() * Math.PI * 2;
     let last = -1;
     path.forEach((p, i) => {
       const t = i / (path.length - 1), r = from + (to - from) * t;
@@ -65,10 +64,10 @@ class Shape {
       const a = along.clone().cross(Math.abs(along.y) > 0.9 ? v(1, 0, 0) : UP).normalize(), b = along.clone().cross(a);
       const ring = this.position.length / 3;
       for (let k = 0; k <= sides; k++) {
-        const angle = (k / sides) * Math.PI * 2;
+        const angle = (k / sides) * Math.PI * 2 + shift;
         const n = a.clone().multiplyScalar(Math.cos(angle)).addScaledVector(b, Math.sin(angle));
-        // The bark's picture is mirrored half way round, so it meets itself.
-        this.corner(p.clone().addScaledVector(n, r), n, x + 4 + shift + Math.abs((k / sides) * 2 - 1) * span, y + 4 + (1 - t) * (h - 8), [p.y * p.y * 0.12, light(p), WOOD, 0.5]);
+        // The bark's picture repeats sideways, so once round meets itself.
+        this.corner(p.clone().addScaledVector(n, r), n, x + 3 + (k / sides) * (w - 6), y + 4 + (1 - t) * (h - 8), [p.y * p.y * 0.12, light(p), WOOD, 0.5]);
         if (last >= 0 && k) this.index.push(last + k - 1, last + k, ring + k - 1, ring + k - 1, last + k, ring + k);
       }
       last = ring;
@@ -80,7 +79,7 @@ class Shape {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.map, 2));
-    g.setAttribute('trait', new THREE.Float32BufferAttribute(this.trait, 4));
+    g.setAttribute('nature', new THREE.Float32BufferAttribute(this.nature, 4));
     g.setIndex(this.index);
     return g;
   }
@@ -140,7 +139,7 @@ export function treeShape(seed: number, simple: boolean): THREE.BufferGeometry {
     const a = (k + random() * 0.55) * ((Math.PI * 2) / (limbs - 1)), start = trunk[leader ? 4 : 2 + (k % 3)]!;
     const rise = leader ? 2.2 : 0.55 + random() * 0.55;
     const limb = curve(start, v(Math.cos(a), rise, Math.sin(a)), leader ? 0.44 : 0.42 + random() * 0.09, 6, leader ? 0.4 : 0.25, 0.42, random);
-    shape.branch(simple ? [limb[0]!, limb[2]!, limb[4]!, limb[6]!] : limb, 0.019, 0.004, simple ? 4 : 6, random, bark);
+    shape.branch(simple ? [limb[0]!, limb[2]!, limb[4]!, limb[6]!] : limb, leader ? 0.0245 : 0.019, 0.004, simple ? 4 : 6, random, bark);
     for (let j = 0; j < 5; j++) {
       const at = limb[2 + j]!;
       const forward = limb[Math.min(3 + j, 6)]!.clone().sub(limb[1 + j]!).normalize();

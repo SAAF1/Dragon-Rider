@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, color, dot, float, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, float, length, max, mix, normalWorldGeometry, normalize, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
@@ -69,7 +69,10 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const shape = normalize(vec3(
     n.x.mul(turn.x).add(n.z.mul(turn.y)), n.y.mul(turn.z), n.z.mul(turn.x).sub(n.x.mul(turn.y)),
   ));
-  const sharp = pow(shape.abs(), vec3(4));
+  // Project along the mesh, not the baked detail: where that leans away from the real surface, the pictures would smear.
+  // The smooth normal is averaged round corners, so the true one of each face has the larger say.
+  const smooth = normalize(normalWorldGeometry), face = normalize(cross(dFdx(positionWorld), dFdy(positionWorld)));
+  const sharp = pow(normalize(smooth.add(face.mul(sign(dot(face, smooth))).mul(1.6))).abs(), vec3(5));
   const weight = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
 
   const broad = triplanar(grain.colour, 64, weight);
@@ -77,7 +80,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const fine = triplanar(grain.fine, 7, weight);
   // Slow variation, hundreds of metres across, to break the repeat and vary each copy of a formation.
   const drift = sodDrift(positionWorld, grain, inFragment);
-  const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.z.mul(0.7)), positionWorld.y).div(170)).g;
+  const patch = texture(grain.turf, vec2(positionWorld.x.sub(positionWorld.y.mul(0.7)), positionWorld.z.add(positionWorld.y.mul(0.9))).div(170)).g;
 
   // Beds differ in tone, and rain draws long stains down the face.
   const along = positionWorld.x.add(positionWorld.z.mul(0.83));
@@ -98,7 +101,8 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
   const range = length(positionWorld.sub(cameraPosition));
-  const hold = sodHold(positionWorld, shape.y as unknown as THREE.Node<'float'>, drift, grain, inFragment).sub(sprayed.mul(2));
+  const hold = sodHold(positionWorld, shape.y as unknown as THREE.Node<'float'>, drift, grain, inFragment).sub(sprayed.mul(2))
+    .sub(float(0.66).sub(normalize(normalWorldGeometry).y).max(0).mul(3.5));
   const mossy = triplanar(sod.moss, 3.1, weight).value;
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
   const soil = texture(sod.soil, positionWorld.zx.div(2.3));
@@ -110,7 +114,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const hue = turfHue(positionWorld, grain, inFragment);
   // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
   const canopy = smoothstep(5, 70, range);
-  const turf = hue.mul(sward.rgb.mul(2)).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
+  const turf = hue.mul(pow(sward.rgb.mul(2), vec3(1.5))).mul(lawn).mul(mix(vec3(0.82, 0.74, 0.7), vec3(1), canopy));
   const cushion = MOSS.mul(mossy.rgb.mul(2)).mul(mossy.a.mul(0.9).add(0.55)).mul(drift.mul(0.8).add(0.6));
   let ground = mix(stone, cushion, mossShare.mul(0.92));
   ground = mix(ground, SOIL.mul(soil.rgb.mul(2)), soilShare);
@@ -127,7 +131,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod): THRE
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
   const push = broadNormal.push.mul(0.85).add(fine.push.mul(0.5)).mul(mix(float(1), float(0.3), cover))
-    .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.1));
+    .add(lying(softRelief.zw).mul(mossShare).mul(float(1).sub(turfShare)).mul(0.8)).add(lying(relief.xy).mul(turfShare).mul(1.7));
   const bumpy = normalize(shape.add(push));
   // The shadow map is coarse and only covers the area round the camera. Where the rock itself faces away from the
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.

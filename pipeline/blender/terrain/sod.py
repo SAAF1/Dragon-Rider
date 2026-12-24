@@ -67,11 +67,11 @@ def blades(seed=12):
             add(np.where(y > 1.9, -9, 0.012 - np.abs(x - middle)), 1.0, np.full(x.shape, 0.5), t)
             for i in range(30):
                 at = 1.24 + i * 0.022
-                cx = base + lean * (at / 1.94) ** 2 + (0.034 if i % 2 else -0.034) * (1 - i / 36)
+                cx = base + lean * (at / 1.94) ** 2 + (0.02 if i % 2 else -0.02) * (1 - i / 36)
                 u, v = x - cx, y - at
                 turn = 0.35 if i % 2 else -0.35
                 u, v = u * np.cos(turn) - v * np.sin(turn), u * np.sin(turn) + v * np.cos(turn)
-                add(0.017 - np.hypot(u, v * 0.42), 1.0, np.full(x.shape, 0.5), np.ones(x.shape))
+                add(0.012 - np.hypot(u, v * 0.4), 1.0, np.full(x.shape, 0.5), np.ones(x.shape))
         strip_map = np.dstack([tone, across, up, np.clip(0.5 + best * w / 12, 0, 1)])
         out.append(strip_map.reshape(h, over, w, over, 4).mean((1, 3)))
     sheet = np.concatenate(out, 1)
