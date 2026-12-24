@@ -17,6 +17,8 @@ export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...A
 /** Scenes that open an act, with its title. */
 const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title' };
 export const FIRST_SCENE = 'a1_hum';
+/** The acts that can be played, each with the scene it opens with. */
+export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.slice(0, 2), scene, title: title! }));
 
 /** How long the closing card stays, in seconds. */
 const CARD = 4.5;
@@ -113,11 +115,22 @@ export class StorySession {
     };
   }
 
+  /** What to do now, for the pause. */
+  get mission(): { place: CopyKey; objective: CopyKey } | undefined {
+    return this.done ? undefined : this.runner.scene;
+  }
+
+  /** Show the mission again. */
+  remind(): void {
+    this.hud.remind();
+  }
+
   retry(): void {
     this.runner.retry();
   }
 
   dispose(): void {
+    this.hud.dispose();
     this.stage.setActive(false);
   }
 }

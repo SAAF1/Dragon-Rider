@@ -11,8 +11,8 @@ const USE: Hint = { text: 'hud.pickup_prompt', keys: FOOT_KEYS.use };
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
 const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS };
 const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare };
-const HOOK: Hint = { text: 'tutorial.grapple', keys: [FOOT_KEYS.tool[0]] };
-const TORCH: Hint = { text: 'tutorial.torch', keys: [FOOT_KEYS.tool[0]] };
+const HOOK: Hint = { text: 'tutorial.grapple', keys: FOOT_KEYS.tool };
+const TORCH: Hint = { text: 'tutorial.torch', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);

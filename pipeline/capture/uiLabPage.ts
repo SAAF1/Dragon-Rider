@@ -1,0 +1,89 @@
+import * as THREE from 'three/webgpu';
+import '../../src/ui/style.css';
+import { DEFAULTS, type Settings } from '../../src/core/settings';
+import type { Skirmish } from '../../src/combat/skirmish';
+import { flightHud } from '../../src/ui/flightScreens';
+import { FightHud } from '../../src/ui/fightHud';
+import { used } from '../../src/ui/device';
+import { startMenus } from '../../src/ui/menus';
+import { openRoost } from '../../src/ui/roostScreen';
+import { roostOf, type RoostState } from '../../src/ui/roostState';
+import { openControls, openSettings, pauseDialog, titleScreen, type Tale } from '../../src/ui/screens';
+import { StoryHud, type HudState, type Mark } from '../../src/ui/storyHud';
+import { Veil } from '../../src/ui/veil';
+import { openCredits } from '../../src/ui/credits';
+import { FOOT_KEYS, KEYS, STEER_KEYS } from '../../src/play/controls';
+import type { FlightState } from '../../src/physics/flightModel';
+
+/** The screens with made-up numbers in front of a still picture, so that they can be drawn in a moment. For uiLab.mjs. */
+const ui = document.getElementById('ui')!, nothing = () => undefined;
+const settings: Settings = structuredClone(DEFAULTS);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 5000);
+camera.updateMatrixWorld();
+const at = (x: number, y: number, far: number) => new THREE.Vector3(x, y, 0.5).unproject(camera).normalize().multiplyScalar(far);
+const tale: Tale = { state: 'going', act: 'story.act_2_title', place: 'hud.altitude_arches', acts: [{ title: 'story.act_1_title', scene: 'a1_hum' }] };
+const title = (how: Tale) => titleScreen(ui, settings, undefined, how, { zone: nothing, settings: nothing, fly: nothing, begin: nothing, resume: nothing, ...(how.state === 'going' && { roost: nothing }) });
+
+const goal: Mark = { at: at(0.34, 0.16, 140), kind: 'goal' };
+const calm: HudState = { marks: [], curtain: 0, quiet: false };
+function story(state: Partial<HudState>, before?: (hud: StoryHud) => void): void {
+  const hud = new StoryHud(ui);
+  hud.scene('hud.altitude_arches', 'story.objectives.a1_nest');
+  before?.(hud);
+  for (let i = 0; i < 4; i++) hud.update({ ...calm, ...state }, camera, 1 / 60);
+}
+const flight = (more: Partial<FlightState>) => ({ position: { x: 0, y: 312, z: 1600 }, airspeed: 31, bank: 0, pitch: 0, effort: 0, tuck: 0, flare: 0, ...more }) as FlightState;
+const none = { stall: false, edge: false, crash: false, thermal: false, jet: false };
+function fly(notice: Partial<typeof none>, seconds: number, state: Partial<FlightState> = {}) {
+  localStorage.removeItem('dragonsky.learnt');
+  const hud = flightHud(ui);
+  for (let t = 0; t < seconds; t += 0.1) hud.show(flight(state), { ...none, ...notice }, 0.1);
+  return hud;
+}
+function fight(notice: object, vigour: number, locked: boolean, storm?: number): void {
+  const hud = new FightHud(ui), rival = (x: number, y: number, far: number, plan: string, left: number) => ({ state: { position: at(x, y, far) }, vigour: left, mind: { plan } });
+  const rivals = [rival(0.42, 0.34, 90, 'breathe', 0.6), rival(-0.5, 0.42, 200, 'chase', 1), rival(-1.7, 0.1, 160, 'chase', 1)];
+  const skirmish = { hunted: true, notice: { downed: false, incoming: false, staggered: false, cleared: false, ...notice }, fight: { rivals, target: rivals[0], locked, vael: { vigour, breath: 0.72, state: { spinSide: 0 } } } } as unknown as Skirmish;
+  for (let i = 0; i < 3; i++) hud.show(skirmish, camera, 1 / 60, storm);
+}
+const bought: RoostState = { ...roostOf('a4_maelstrom'), marks: 3, gear: { saddle: { cost: 2, state: 'fitted' }, fin: { cost: 3, state: 'open' }, winch: { cost: 4, state: 'costly' } } };
+const roost = (state: RoostState, tab?: 'armory' | 'journal') => openRoost(ui, { state: () => state, fit: () => state, preview: nothing }, nothing, tab);
+
+const STATES: Record<string, () => void> = {
+  title: () => title(tale),
+  title_new: () => title({ state: 'new', acts: [] }),
+  title_free: () => { title({ state: 'new', acts: [] }); [...document.querySelectorAll<HTMLElement>('.free .plate')][0]!.focus(); },
+  ask: () => { title(tale); [...document.querySelectorAll<HTMLElement>('.menu .plate')][1]!.click(); },
+  settings: () => { title(tale); openSettings(ui, settings, nothing); },
+  controls: () => { title(tale); openControls(ui, settings, nothing); },
+  controls_pad: () => { used('pad'); title(tale); openControls(ui, settings, nothing); },
+  credits: () => { title(tale); openCredits(ui); },
+  pause: () => { pauseDialog(ui, settings, { settings: nothing, resume: nothing, title: nothing, retry: nothing }, { place: 'hud.altitude_arches', objective: 'story.objectives.a2_first_flight' }); },
+  stable: () => roost(roostOf('a2_raid')),
+  armory: () => roost(bought, 'armory'),
+  armory_locked: () => roost(roostOf('a2_raid'), 'armory'),
+  journal: () => roost(roostOf('a3_welcome'), 'journal'),
+  flight: () => { fly({}, 6); },
+  flight_warn: () => { fly({ stall: true }, 6, { airspeed: 9 }); },
+  flight_news: () => { fly({ thermal: true }, 2); },
+  fight: () => { fly({}, 8).show(flight({}), none, 0.1, true); fight({ incoming: true }, 0.8, true); },
+  fight_low: () => { fly({}, 8).show(flight({}), none, 0.1, true); fight({}, 0.22, false, 0.7); },
+  story_goal: () => story({ marks: [goal], hint: { text: 'tutorial.glider_steer', keys: STEER_KEYS }, flying: { speed: 14, height: 268 } }),
+  story_edge: () => story({ marks: [{ at: at(1.6, 0.1, 90), kind: 'goal' }], hint: { text: 'tutorial.grapple', keys: FOOT_KEYS.tool } }),
+  story_shy: () => story({ marks: [{ at: at(-0.75, 0.82, 90), kind: 'goal' }] }),
+  story_speech: () => story({ quiet: true }, (hud) => hud.say([speech])),
+  story_talk: () => story({ hint: { text: 'tutorial.feed', keys: FOOT_KEYS.use } }, (hud) => hud.say([speech])),
+  story_pad: () => { used('pad'); story({ marks: [goal], hint: { text: 'tutorial.dive', keys: [KEYS.tuck[0]] }, flying: { speed: 38, height: 268 } }); },
+  story_lynx: () => story({ marks: [{ at: at(-0.3, -0.1, 6), kind: 'danger' }], tally: { gone: 1, of: 3, jostles: 1, lives: 3, charge: 1 }, hint: { text: 'tutorial.torch', keys: FOOT_KEYS.tool } }),
+  story_raid: () => story({ marks: [{ at: at(0.3, 0.3, 90), kind: 'danger' }, { at: at(-0.4, 0.2, 60), kind: 'goal' }], flying: { speed: 27, height: 330 }, bars: [{ name: 'combat.enemy_crimson_drake', left: 0.7, foe: true }, { name: 'combat.enemy_crimson_drake', left: 0.3, foe: true }, { name: 'names.vael', left: 0.55, foe: false }] }, (hud) => hud.tell('combat.incoming')),
+  story_card: () => story({}, (hud) => hud.title('story.act_2_title', 5)),
+  veil: () => { void new Veil(document.body, 'ui.boot.loading'); },
+};
+const speech = 'dialogue.a1_hum.04_kael' as never;
+
+const params = new URLSearchParams(location.search);
+document.getElementById('view')!.style.cssText = `position:fixed;inset:0;background:url(${params.get('back')}) center/cover`;
+document.documentElement.style.setProperty('--text', params.get('text') ?? '1');
+startMenus();
+STATES[params.get('state')!]!();
+(window as unknown as { ready: boolean }).ready = true;

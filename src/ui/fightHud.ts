@@ -1,63 +1,104 @@
 import * as THREE from 'three/webgpu';
 import type { CopyKey } from '../core/copy';
+import type { Fighter } from '../combat/fight';
 import type { FightNotice, Skirmish } from '../combat/skirmish';
-import { el } from './dom';
+import { KEYS } from '../play/controls';
+import { el, svg } from './dom';
+import { Fade, Meter, moveTo, Notices, nowhere, project, StormGauge, type Seen } from './hudParts';
+import { Prompt } from './prompts';
 
-const NOTICES: [keyof FightNotice, CopyKey][] = [['downed', 'combat.defeat_hint'], ['incoming', 'combat.incoming'], ['staggered', 'combat.staggered'], ['cleared', 'combat.victory']];
+const NOTICES: [keyof FightNotice, CopyKey, 'news' | 'danger'][] = [
+  ['downed', 'combat.defeat_hint', 'news'], ['incoming', 'combat.incoming', 'danger'], ['staggered', 'combat.staggered', 'news'], ['cleared', 'combat.victory', 'news'],
+];
 const point = new THREE.Vector3();
 
-/** Shown while wild dragons are about: a mark on each, how Vael holds out, and one line of warning. */
+/** What goes on a rival: a small diamond, brackets and its strength on the one Vael aims at, an arrow at the edge for those out of sight. */
+class RivalMark {
+  readonly node: HTMLElement;
+  private readonly fade: Fade;
+  private readonly dot = new Fade(svg('-10 -10 20 20', 'dot', { d: 'M0 -7L7 0L0 7L-7 0Z' }), true);
+  private readonly arrow = new Fade(svg('-10 -10 20 20', 'pointer', { d: 'M0 -8L6 5L0 2L-6 5Z' }));
+  private readonly angry = new Fade(svg('-20 -20 40 40', 'angry', { d: 'M0 -13L13 0L0 13L-13 0Z' }));
+  private readonly aim: Fade;
+  private readonly lock = new Fade(svg('-50 -50 100 100', 'lock', { d: 'M-34 -20V-34H-20M20 -34H34V-20M34 20V34H20M-20 34H-34V20' }));
+  private readonly strength = new Meter('foe', 'combat.enemy_crimson_drake');
+  private turned = 9;
+  readonly seen: Seen = nowhere();
+
+  constructor() {
+    this.aim = new Fade(el('div', 'aim', undefined, svg('-50 -50 100 100', 'reticle', { d: 'M0 -17L17 0L0 17L-17 0ZM-3 0H3M0 -3V3' }) as Element as HTMLElement, this.strength.node));
+    this.node = el('div', 'rival', undefined, ...[this.dot, this.arrow, this.angry, this.lock, this.aim].map(({ node }) => node as HTMLElement));
+    this.fade = new Fade(this.node);
+  }
+
+  show(rival: Fighter | undefined, target: boolean, locked: boolean, camera: THREE.PerspectiveCamera): void {
+    this.fade.set(!!rival);
+    if (!rival) return;
+    const { x, y, z } = rival.state.position, { seen } = this, plan = rival.mind!.plan;
+    project(point.set(x, y + (target ? 0.5 : 4.5), z), camera, seen);
+    moveTo(this.node, seen.x, seen.y);
+    if (seen.outside && Math.abs(seen.turn - this.turned) > 0.02) (this.arrow.node.style as CSSStyleDeclaration).transform = `rotate(${(this.turned = seen.turn).toFixed(2)}rad)`;
+    this.arrow.set(seen.outside);
+    this.dot.set(!seen.outside && !target);
+    this.aim.set(!seen.outside && target);
+    this.lock.set(!seen.outside && target && locked);
+    this.angry.set(plan === 'warn' || plan === 'breathe');
+    this.strength.set(rival.vigour);
+  }
+}
+
+/** Shown while wild dragons are about. It stays away from the middle, where Vael is, and is gone when the sky is calm. */
 export class FightHud {
-  private readonly marks = el('div', 'rivals');
-  private readonly line = el('p', 'alarm');
-  private readonly vigour = el('i');
-  private readonly breath = el('i');
-  private readonly bars = el('div', 'bars', undefined,
-    el('p', '', undefined, el('span', '', 'hud.health_label'), el('span', 'bar', undefined, this.vigour)),
-    el('p', '', undefined, el('span', '', 'ui.controls.breath'), el('span', 'bar fire', undefined, this.breath)));
-  private readonly node = el('div', 'fight', undefined, this.marks, this.line, this.bars);
-  private readonly texts = new Map(NOTICES.map(([kind, key]) => [kind, el('span', kind, key)]));
-  private shown?: keyof FightNotice | undefined;
+  private readonly marks: RivalMark[] = [];
+  private readonly field = el('div', 'rivals');
+  private readonly notices = new Notices();
+  private readonly health = new Meter('health', 'hud.health_label', 'heart');
+  private readonly breath = new Meter('breath', 'ui.controls.breath', 'flame');
+  private readonly storm = new StormGauge();
+  private readonly vitals = el('div', 'vitals', undefined, this.storm.node, this.health.node, this.breath.node);
+  private readonly prompt = new Prompt();
+  private readonly node = el('div', 'fight', undefined, this.field, this.notices.node, this.vitals, this.prompt.node);
+  private readonly near = new Fade(this.vitals);
+  private readonly whole = new Fade(this.node);
+  /** Things about fighting that the player has done, so they need no prompt. */
+  private readonly known = { breath: false, gust: false };
 
   constructor(root: HTMLElement) {
-    this.line.setAttribute('role', 'status');
+    this.storm.node.style.opacity = '0';
     root.append(this.node);
   }
 
   dispose(): void {
+    this.prompt.dispose();
     this.node.remove();
   }
 
-  show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera): void {
+  /** storm: 0..1 once Vael can hold a charge. */
+  show({ fight, hunted, notice }: Skirmish, camera: THREE.PerspectiveCamera, dt = 1 / 60, storm?: number): void {
     const on = !!fight && (hunted || notice.cleared || notice.downed);
-    this.node.hidden = !on;
+    this.whole.set(on);
     if (!on) return;
-    this.vigour.style.width = `${(fight.vael.vigour * 100).toFixed(0)}%`;
-    this.vigour.className = fight.vael.vigour < 0.3 ? 'low' : '';
-    this.breath.style.width = `${(fight.vael.breath * 100).toFixed(0)}%`;
-    const next = NOTICES.find(([kind]) => notice[kind])?.[0];
-    if (next !== this.shown) this.line.replaceChildren(...(next ? [this.texts.get(next)!] : []));
-    this.shown = next;
-    const rivals = fight.rivals.filter((r) => r.vigour > 0);
-    while (this.marks.children.length < rivals.length) this.marks.append(el('div', 'rival', undefined, el('i'), el('b')));
-    for (let i = 0; i < this.marks.children.length; i++) {
-      const node = this.marks.children[i] as HTMLElement, r = rivals[i];
-      node.hidden = !r;
-      if (!r) continue;
-      const { x: px, y: py, z: pz } = r.state.position;
-      point.set(px, py + 4.5, pz).applyMatrix4(camera.matrixWorldInverse);
-      const behind = point.z > -0.1;
-      point.applyMatrix4(camera.projectionMatrix);
-      let { x, y } = point;
-      if (behind) { x = -x; y = -1; }
-      const reach = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), outside = behind || reach > 1;
-      if (outside && reach > 0) { x /= reach; y /= reach; }
-      const angry = r.mind!.plan === 'warn' || r.mind!.plan === 'breathe';
-      node.className = `rival${outside ? ' edge' : ''}${angry ? ' angry' : ''}${r === fight.target ? ' target' : ''}${r === fight.target && fight.locked ? ' locked' : ''}`;
-      node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;
-      node.style.top = `${((1 - y) * 50).toFixed(2)}vh`;
-      node.style.setProperty('--left', `${(r.vigour * 100).toFixed(0)}%`);
-      node.style.setProperty('--turn', `${Math.atan2(x, y).toFixed(2)}rad`);
+    const { vael } = fight;
+    this.health.set(vael.vigour, 0.3);
+    this.breath.set(vael.breath);
+    this.storm.node.style.opacity = storm === undefined ? '0' : '1';
+    if (storm !== undefined) this.storm.set(storm);
+    this.near.set(hunted);
+    const next = NOTICES.find(([kind]) => notice[kind]);
+    this.notices.show(next?.[1], next?.[2]);
+    this.known.breath ||= vael.breath < 0.8;
+    this.known.gust ||= vael.state.spinSide !== 0;
+    if (!hunted) this.prompt.show();
+    else if (notice.incoming && !this.known.gust) this.prompt.show('tutorial.gust', KEYS.gust);
+    else if (!this.known.breath && fight.target) this.prompt.show('tutorial.breath', KEYS.breath);
+    else this.prompt.show();
+    this.prompt.tick(dt);
+    let i = 0;
+    for (const rival of fight.rivals) {
+      if (rival.vigour <= 0) continue;
+      if (i === this.marks.length) this.field.append(this.marks[this.marks.push(new RivalMark()) - 1]!.node);
+      this.marks[i++]!.show(rival, rival === fight.target, rival === fight.target && fight.locked, camera);
     }
+    for (; i < this.marks.length; i++) this.marks[i]!.show(undefined, false, false, camera);
   }
 }
