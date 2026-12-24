@@ -2,7 +2,7 @@
 Makes every sound file of the game from public domain (CC0) recordings.
 
     python3 -m venv .venv && .venv/bin/pip install numpy scipy
-    .venv/bin/python pipeline/audio/build_audio.py [music] [sounds] [name-prefix ...]
+    .venv/bin/python pipeline/audio/build_audio.py [music] [sounds] [name-prefix ... | act-four | scenes]
 
 Downloads go to .cache/audio/ and are only ever decoded by ffmpeg. Each source page is read again on every fresh
 download, and the build stops if the page no longer says CC0. Writes assets/raw/music and assets/raw/sounds, each with
@@ -13,6 +13,8 @@ import json
 import re
 import subprocess
 import sys
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -61,6 +63,17 @@ def opengameart(slug: str, ending: str, title: str, author: str) -> Path:
     return curl(url, CACHE / f'{slug}{Path(ending).suffix}')
 
 
+def member(slug: str, ending: str, title: str, author: str, name: str) -> Path:
+    """One file out of a zip from OpenGameArt. Only that file's bytes are taken, under a name made here."""
+    pack = opengameart(slug, ending, title, author)
+    to = CACHE / 'members' / f'{slug}_{Path(name).name}'
+    if not to.exists():
+        to.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(pack) as z:
+            to.write_bytes(z.read(next(i for i in z.infolist() if Path(i.filename).name == name)))
+    return to
+
+
 decoded: dict[tuple, np.ndarray] = {}
 
 
@@ -101,13 +114,23 @@ def band(x, low=None, high=None, order=2):
 
 
 def cut(number, start, length, low=60, high=None, a=0.006, b=0.03):
-    """A piece of a recording, cleaned of rumble and brought to a common level."""
-    x = decode(freesound(number), 1)[0]
+    """A piece of a recording, cleaned of rumble and brought to a common level. number is one from Freesound, or a file."""
+    x = decode(freesound(number) if isinstance(number, int) else number, 1)[0]
     pad = int(0.05 * SR)  # lets the filter settle before the piece begins
     i, n = int(start * SR), int(length * SR)
     piece = band(x[max(i - pad, 0):i + n], low, high)[-n:] if i >= pad else band(x[i:i + n], low, high)
     piece = fade(piece, a, b)
     return piece / level(piece)
+
+
+def cut_all(pack, name, low=60, high=None):
+    """A whole short file of a pack."""
+    return pack(name, 0, 9, low, high, .003, .04)
+
+
+def cut_long(x, start, length, low, high):
+    piece = fade(band(x[int(start * SR):int((start + length) * SR)], low, high), .05, .3)
+    return piece / level(piece, .4)
 
 
 def bend(x, *points):
@@ -203,15 +226,20 @@ def safe(x, ceiling=-3):
 
 # ---------------------------------------------------------------- music
 
-# name: page, end of the file name, title, author, start, loop from, loop to, blend. All in seconds; None is the whole file,
-# for pieces that their author already made to go round.
+# name: page, end of the file name, title, author, (start, loop from, loop to, blend), (length of a bar, first bar line in the finished file).
+# All in seconds; no loop is the whole file, for pieces that their author already made to go round. Music changes over on bar lines.
 MUSIC = {
-    'title': ('fantasy-orchestral-theme', 'FantasyOrchestralTheme_1.mp3', 'Fantasy Orchestral Theme', 'Joth', (0, 7.92, 85.57, 2.5)),
-    'calm_flight': ('shades-of-a-forest', 'shades_of_a_forest_loop.flac', 'Shades of a Forest', 'Tsorthan Grove', (0, 6.66, 146.29, 1.5)),
-    'grotto': ('lonely-echoes', 'lonely_echoes_loop_0.flac', 'Lonely Echoes', 'Tsorthan Grove', None),
-    'village_night': ('medieval-exploration', 'Exploration_0.mp3', 'Medieval: Exploration', 'RandomMind', (82.2, 82.2, 160.75, 2.0)),
-    'fight': ('determined-pursuit-epic-orchestra-loop', 'determined_pursuit_loop.wav', 'Determined Pursuit (epic orchestra loop)', 'Emma_MA', (0, 25.26, 97.27, 0.3)),
-    'last_fight': ('boss-battle-music', 'Looping%5D.wav', 'Boss Battle Music', 'Juhani Junkala (SubspaceAudio)', None),
+    'title': ('fantasy-orchestral-theme', 'FantasyOrchestralTheme_1.mp3', 'Fantasy Orchestral Theme', 'Joth', (0, 25.56, 87.5, 1.0), (60 / 124 * 4, .4)),
+    'calm_flight': ('shades-of-a-forest', 'shades_of_a_forest_loop.flac', 'Shades of a Forest', 'Tsorthan Grove', (0, 6.66, 146.29, 1.5), (60 / 82.5 * 4, 1.63)),
+    'grotto': ('lonely-echoes', 'lonely_echoes_loop_0.flac', 'Lonely Echoes', 'Tsorthan Grove', None, (2.4, .05)),
+    'village_night': ('medieval-exploration', 'Exploration_0.mp3', 'Medieval: Exploration', 'RandomMind', (82.2, 82.2, 160.75, 2.0), (60 / 110 * 4, 1.84)),
+    'fight': ('determined-pursuit-epic-orchestra-loop', 'determined_pursuit_loop.wav', 'Determined Pursuit (epic orchestra loop)', 'Emma_MA', (0, 25.26, 97.27, 0.3), (1.5, .02)),
+    'last_fight': ('boss-battle-music', 'Looping%5D.wav', 'Boss Battle Music', 'Juhani Junkala (SubspaceAudio)', None, (60 / 153.125 * 3, .27)),
+    'tension': ('stealth-music', 'Woods_0.mp3', 'Stealth in the Woods', 'Lisboa', (32.76, 32.76, 102.53, 1.0), (60 / 137.6 * 4, 0)),
+    'soar': ('adventurers-path', 'adventurers_path_0.mp3', "Adventurer's Path", 'vitalezzz', (0, 57.56, 120.06, 1.2), (2.5, .06)),
+    'duel': ('hopeorchestral-battle-music', 'bpm165_0.ogg', 'Hope (Orchestral battle music)', 'MintoDog', None, (240 / 165, .01)),
+    'awakening': ('epic-transformation-124', 'Transformation.ogg', 'Epic transformation', 'Dizzy Crow', (0, 34.3, 75.44, .4), (240 / 140, .01)),
+    'academy': ('the-ancient-legend', 'the_ancient_legend_2.mp3', 'The Ancient Legend', 'vitalezzz', (0, 1.77, 65.86, 1.36), (240 / 176, .41)),
 }
 
 
@@ -225,7 +253,7 @@ def line_up(x, at, length) -> int:
 def build_music(only) -> None:
     folder = ROOT / 'assets/raw/music'
     listing = json.loads((folder / 'SOURCES.json').read_text()) if (folder / 'SOURCES.json').exists() else {'files': {}}
-    for name, (slug, ending, title, author, loop) in MUSIC.items():
+    for name, (slug, ending, title, author, loop, bar) in MUSIC.items():
         if only and not any(name.startswith(o) for o in only):
             continue
         used.clear()
@@ -242,7 +270,7 @@ def build_music(only) -> None:
             x, begin = x[:, s:j], a - start
         x = safe(x * db(-18 - loudness(x)))
         write(folder / f'{name}.ogg', x, 2.5)
-        listing['files'][f'{name}.ogg'] = {'loop': [round(begin, 4), round(x.shape[1] / SR, 4)], 'changes': 'trimmed, blended at the loop, level set to -18 LUFS', 'sources': list(used.values())}
+        listing['files'][f'{name}.ogg'] = {'loop': [round(begin, 4), round(x.shape[1] / SR, 4)], 'bar': [round(bar[0], 4), bar[1]], 'changes': 'trimmed, blended at the loop, level set to -18 LUFS', 'sources': list(used.values())}
         print(name, f'{x.shape[1] / SR:.1f}s', (folder / f'{name}.ogg').stat().st_size // 1024, 'KB')
         listing['files'] = dict(sorted(listing['files'].items()))
         (folder / 'SOURCES.json').write_text(json.dumps(listing, indent=2, ensure_ascii=False) + '\n')
@@ -416,7 +444,187 @@ def effects() -> dict:
         out[f'step_wood_{i}'] = cut(543685, at, 0.36, 60, None, .004, .1)
     for i, at in enumerate([1.02, 2.13, 4.44, 6.62, 7.10], 1):
         out[f'step_grass_{i}'] = cut(764531, at, 0.2, 120, 9000, .01, .08)
+    out.update(storm())
+    out.update(scenes())
     out.update(village())
+    return out
+
+
+def storm() -> dict:
+    """Act IV: thunder near and far, lightning that runs over wings, Tempest-Fire, a dragon's flames, and the voice of Ignis-Maw."""
+    b, out = bend, {}
+    # Close strokes tear the air first and roll afterwards
+    for i, (number, at, n) in enumerate([(840628, .42, 4.6), (434359, 2.85, 5.4), (243614, 7.15, 5.2)], 1):
+        out[f'thunder_{i}'] = shape(cut(number, at, n, 45, None, .004, 1.8), 1, .95, .7, .45, .2)
+    for i, (number, at, n) in enumerate([(717844, 3.3, 9.5), (717888, 9.0, 8.5)], 1):
+        out[f'thunder_far_{i}'] = cut(number, at, n, 130, 1500, .25, 3.5)
+    snap = lambda at, n: cut(362975, at, n, 500, None, .003, .12)
+    crack = cut(840628, .48, .9, 90, None, .002, .6)
+    for i in (1, 2):
+        out[f'storm_bolt_{i}'] = mix((b(crack, 1.15 if i == 1 else .95), 0, 0), (snap(3.0 + 4 * i, .8), -7, .02), (sparks(1.3, 90), -9, .05), (b(cut(434359, 3.3, 2.0, 60, 1500, .01, 1.4), .8), -6, .05))
+    # Tempest-Fire: coils and arcs above, a torn roar of air beneath
+    long = 6.0
+    coil, weld, bed = cut(362975, 8, long, 350), cut(264827, 0.05, 1.45, 300), cut(871766, .3, long, 700)
+    hum = noise(long, 85, 420)
+    out['tempest_beam'] = seamless(mix((tremble(coil, 23, .4), -3, 0), (bed, -9, 0), *[(weld, -10, .1 + 1.45 * k) for k in range(4)], (hum, -1, 0), (tremble(noise(long, 200, 1500), 11, .5), -5, 0))[:int(long * SR)], .8)
+    out['storm_drink'] = seamless(mix((tremble(bed, 7, .6), -4, 0), (tremble(noise(long, 160, 900), 1.3, .5), -3, 0), (sparks(long, 260), -8, 0))[:int(long * SR)], .8)
+    out['tempest_start_1'] = mix((b(crack, 1.3), -2, .1), (shape(noise(.5, 300, 5000), 0, .4, 1, .3, 0), -5, 0), (snap(20, .5), -5, .08), (sparks(.8, 60), -8, .1))
+    fire = decode(freesound(813328), 1)[0]
+    gust = noise(long, 70, 900)
+    out['fire_breath'] = seamless(mix((tremble(gust, 6.3, .45), 0, 0), (tremble(noise(long, 500, 3200), 9.7, .5), -9, 0), (band(fire[3 * SR:9 * SR], 90) / level(fire), -5, 0))[:int(long * SR)], .8)
+    # Older and far bigger than any other: a chest like a cave, stone and thunder in the breath
+    rumble = cut(717844, 5.0, 4.0, 45, 500, .5, 2.0)
+    out['ignis_roar_1'] = body(mix((b(sealion2(), .3, .24), 0, 0), (b(pup4(), .24, .36, .28, .2), -1, .15), (b(mad(), .3, .38, .24), -2, .1), (b(gator(3.0), .5, .4), -3, 0), (b(camel(), .36, .3), -3, .4), (rumble, -5, .2)), .19)
+    out['ignis_roar_2'] = body(mix((b(camel(), .34, .46, .28), 0, 0), (b(sealion(), .3, .22), -1, .2), (b(lynx(), .28, .34, .24), -2, .3), (b(gator(3.2), .46, .36), -3, 0), (b(sealion2(), .28, .22), -2, 1.7), (rumble, -5, .3)), .19)
+    out['ignis_pain_1'] = body(tremble(mix((b(pup(), .32, .3, .22), 0, 0), (b(sealion2(), .28, .2), -4, .2), (b(gator(2.4), .42, .34), -5, 0)), 4, .3), .19)
+    out['ignis_calm_1'] = body(mix((b(coo(), .22, .26), -2, .3), (b(pup2(), .24, .27, .2), 0, 0), (b(gator(2.4), .4, .34), -7, 0)), .19)
+    return out
+
+
+def scenes() -> dict:
+    """What the story's scenes need beyond flight and storm: feet, claws, water, stone, fire, crowds, horns, and Vael's smaller moods."""
+    b, out = bend, {}
+    water, crash, gear, ice = '40-cc0-water-splash-slime-sfx', '75-cc0-breaking-falling-hit-sfx', 'fantasy-weapons-and-apparel-sfx-library', 'ice-breakingshattering'
+    drop = lambda name, *a, **k: cut(member(water, '.zip', '40 CC0 water / splash / slime SFX', 'rubberduck', name + '.ogg'), *a, **k)
+    hit = lambda name, *a, **k: cut(member(crash, '.zip', '75 CC0 breaking / falling / hit sfx', 'rubberduck', f'bfh1_{name}.ogg'), *a, **k)
+    strap = lambda name, *a, **k: cut(member(gear, '.zip', 'Fantasy Weapons and Apparel SFX Library', 'Vehicle', name + '.wav'), *a, **k)
+    shard = lambda name, *a, **k: cut(member(ice, '.zip', 'Ice breaking/shattering', 'IgnasD', name + '.ogg'), *a, **k)
+    sole = lambda name, *a, **k: cut(member('footsteps-leather-cloth-armor', '.zip', 'Footsteps Leather, Cloth, Armor', 'HaelDB', name + '.ogg'), *a, **k)
+    thump = lambda f, n=.35: shape(np.sin(2 * np.pi * np.cumsum(f * (1 + 1.4 * np.exp(-seconds(n) * 38))) / SR), 1, .5, .15, 0)
+
+    # Feet. Moss is grass without its crackle on something soft
+    for i, (at, cloth) in enumerate([(1.02, 1), (2.13, 2), (4.44, 3), (6.62, 1), (7.10, 2)], 1):
+        out[f'step_moss_{i}'] = mix((b(cut(764531, at, 0.2, 110, 2600, .012, .08), .72), 0, 0), (cut_all(sole, f'step_cloth{cloth}', 70, 1800), -5, .01), (drop('slime_12', 0, .2, 200, 2500), -17, .02))
+    # A hatchling's claws tick; a grown one's paws land with all their weight
+    for i, at in enumerate([.62, 1.9, 3.3, 5.1], 1):
+        out[f'claws_small_{i}'] = mix((b(cut(386063, at, .13, 500, 9000, .003, .06), .9), 0, 0), (cut_all(sole, f'step_cloth{1 + i % 3}', 120, 2200), -9, .005))
+    for i, (at, claw) in enumerate([(0.45, .5), (1.54, 1.59), (2.65, 2.39), (7.53, 3.37)], 1):
+        out[f'paw_{i}'] = mix((b(cut(770085, at, .26, 60, 3000, .006, .1), .55), 0, 0), (thump(68, .3), -3, 0), (b(cut(844109, claw, .2, 600, None, .01, .08), .7), -13, .05))
+    for i, (one, two) in enumerate([('quiver-leather-squeeze-04', 'quiver-leather-squeeze-09'), ('quiver-leather-squeeze-06', 'quiver-leather-squeeze-01'), ('sheath-squeeze-04', 'quiver-leather-squeeze-02')], 1):
+        out[f'leather_{i}'] = mix((b(cut_all(strap, one, 120, 7000), .8), 0, 0), (b(cut_all(strap, two, 120, 7000), .7), -7, .3))
+    out['buckle_1'] = mix((cut_all(strap, 'belt-buckle-03', 200), 0, 0), (b(cut_all(strap, 'quiver-leather-squeeze-04', 120, 7000), .75), -3, .2), (b(cut_all(strap, 'belt-buckle-02', 200), .8), -5, .75))
+    out['buckle_2'] = mix((b(cut_all(strap, 'quiver-leather-squeeze-06', 120, 7000), .7), 0, 0), (b(cut_all(strap, 'belt-buckle-05', 200), .8), -2, .9))
+
+    # Water
+    for i, name in enumerate(['splash_04', 'splash_11', 'splash_12'], 1):
+        out[f'fish_{i}'] = b(cut_all(drop, name, 200, 7000), 1.05)
+    out['splash_1'] = mix((b(cut_all(drop, 'splash_07', 70), .5), 0, 0), (b(cut_all(drop, 'splash_01', 70), .62), -3, .05), (thump(60, .5), -4, 0))
+    out['splash_2'] = mix((b(cut_all(drop, 'splash_11', 70), .5), 0, 0), (b(cut_all(drop, 'splash_08', 70), .55), -3, .1), (thump(66, .5), -4, 0))
+    for i, (wet, dry) in enumerate([('slime_09', .94), ('slime_15', 2.68)], 1):
+        out[f'munch_{i}'] = mix((cut_all(drop, wet, 150, 5000), 0, 0), (b(cut(757512, dry, .3, 200, 4500), .8), -6, .16), (b(cut_all(drop, 'slime_16', 150, 4000), 1.2), -3, .42), (b(cut(757512, 3.7, .3, 200, 4500), .9), -9, .62))
+    drips = 'dripping-water-loop', '.flac', 'Dripping water loop', 'Independent.nu'
+    wet = decode(opengameart(*drips), 2)
+    brook = decode(freesound(829633), 2)[:, SR:SR + int(18.5 * SR)]
+    room = np.stack([np.interp(np.arange(int(18.5 * SR)) * .8 % wet.shape[1], np.arange(wet.shape[1]), w) for w in wet])
+    # Drops near the walls, and the great fall outside as a dull rush through the cleft
+    out['glade'] = seamless(np.stack([band(r, 250) / level(r) + band(f, 90, 900) / level(f, .4) * db(-13) for r, f in zip(room, brook)]), 1.5)
+    rains = [decode(member('rain-loopable', 'OGG.zip', 'Rain (loopable)', 'Ylmir', f'{i}.ogg'), 1)[0] for i in (1, 3)]
+    out['rain'] = seamless(np.stack([band(r[2 * SR:20 * SR], 150, 9000) / level(r[2 * SR:20 * SR], .4) for r in rains]), 2)
+    spray = band(brook[0][:9 * SR], 700, 9000)
+    out['skim'] = seamless(mix((spray / level(spray, .4), 0, 0), (tremble(noise(9, 200, 1400), 2.3, .5), -5, 0)), 1)
+
+    # Stone, bodies and wood
+    out['gate_stone_1'] = shape(mix((b(cut(844329, 5.2, 4.2, 50, 3500, .3, 1.2), .8), 0, 0), (b(cut(844329, .3, 3.0, 50, 2500, .2, 1), .6), -5, .4), (b(cut_all(hit, 'rock_falling_01', 80), .6), -8, 3.9)), .5, 1, 1, .7)
+    bowl = lambda f, n=2.6: shape(b(cut(202004, 12, n * f, 150, None, .004, .4), f), 1, .75, .45, .22, .08, 0)
+    out['gate_pass_1'] = mix((bowl(1.12), 0, 0), (bowl(1.68), -5, .02), (bowl(2.24, 1.8), -10, .04), (b(cut_all(hit, 'rock_hit_01', 100), .5), -12, 0), (shape(noise(.8, 300, 3000), 0, 1, .3, 0), -11, 0))
+    out['gate_pass_2'] = mix((bowl(1.26), 0, 0), (bowl(1.89), -5, .02), (bowl(2.52, 1.8), -10, .04), (shape(noise(.8, 300, 3000), 0, 1, .3, 0), -11, 0))
+    out['gate_miss_1'] = mix((bowl(.84, 1.6), 0, 0), (bowl(.89, 1.6), -2, .03), (b(cut_all(hit, 'rock_falling_02', 80), .5), -5, 0))
+    out['medal_1'] = mix(*[(bowl(f, 2.2), g, t) for f, g, t in [(1.0, 0, 0), (1.26, -1, .16), (1.5, -1, .32), (2.0, -2, .52)]])
+    for i, (one, two) in enumerate([('hit_06', .5), ('hit_07', 1.59), ('hit_02', 2.39)], 1):
+        out[f'strike_{i}'] = mix((b(cut_all(hit, one, 60, 5000), .6), 0, 0), (thump(74, .32), -1, 0), (cut(572216, .23 + i, .4, 70, 2500, .01, .2), -4, .02), (b(cut(844109, two, .24, 500, None, .01, .08), .8), -8, .01))
+    for i, (one, two) in enumerate([('rock_falling_01', 'hit_02'), ('rock_breaking_02', 'hit_07')], 1):
+        out[f'knock_{i}'] = mix((b(cut_all(hit, one, 60, 6000), .65), -2, .05), (b(cut_all(hit, two, 55), .55), 0, 0), (thump(58, .4), -1, 0))
+    fire = decode(freesound(386560), 1)[0]
+    near = band(decode(freesound(650574), 1)[0], 200)
+    cracks = [cut_all(hit, f'wood_breaking_0{i}', 150) for i in (1, 2, 3, 4)]
+    big = band(fire[2 * SR:15 * SR], 70, 7000)
+    out['timber_burn'] = seamless(mix((big / level(big, .4), 0, 0), (tremble(noise(13, 80, 500), 2.3, .5), -5, 0), *[(near[:int(4.9 * SR)] / level(near), -8, t) for t in (0, 4.3, 8)],
+                                      *[(b(cracks[i % 4], .55 + .1 * (i % 3)), -4 - i % 4, t) for i, t in enumerate([1.1, 3.2, 4.0, 6.7, 8.8, 10.9])])[:13 * SR], 1.2)
+    out['timber_fall_1'] = mix((b(cracks[2], .5), 0, 0), (b(cracks[3], .55), -1, .3), (b(cut_all(hit, 'wood_falling_01', 60), .5), 0, .55), (thump(62, .5), -2, .8), (shape(noise(1.6, 200, 3000), 0, 1, .4, 0), -9, .7))
+    flash = b(cut(244926, .25, .9, 90, 5000), 1.15)
+    out['ember_1'] = mix((shape(flash, 0, 1, .7, .15, 0), 0, 0), (b(gator(.8), 1.4), -7, 0), (thump(110, .2), -5, .02), (b(cut(813328, 5, .7, 900), 1), -10, .1))
+    out['ember_2'] = mix((shape(b(flash, .9), 0, 1, .7, .15, 0), 0, 0), (b(gator(.8), 1.25), -7, 0), (thump(98, .2), -5, .02), (b(cut(813328, 6.2, .7, 900), 1), -10, .1))
+    for i, f in enumerate((52, 60), 1):
+        out[f'fire_burst_{i}'] = mix((shape(b(flash, .55), .6, 1, .6, .2, 0), 0, 0), (thump(f, .7), 0, 0), (shape(noise(1.5, 90, 1500), 1, .5, .2, .05, 0), -4, 0), (b(cracks[i], .5), -9, .05))
+
+    # Static: a spark is a handful of ticks and a short buzz
+    for i, (n, count, f) in enumerate([(.28, 22, 95), (.4, 34, 120), (.2, 14, 140), (.5, 46, 105)], 1):
+        t = seconds(n)
+        buzz = band((signal.sawtooth(2 * np.pi * f * t) > .82) * rng.standard_normal(len(t)), 1200, 9000)
+        out[f'static_{i}'] = mix((sparks(n, count), 0, 0), (shape(buzz / level(buzz), 1, .4, .7, .1, 0), -13, 0))
+    out['ice_groan_1'] = mix((b(cut(844329, 6, 2.2, 60, 4000, .1, .7), 1.4), -4, 0), (b(cut_all(shard, 'LedasLuzta33', 150), .32), 0, 0), (b(cut_all(shard, 'LedasLuzta4', 150), .3), -2, .9), (b(cut_all(shard, 'LedasLuzta5', 150), .36), -3, 1.9), (thump(48, .8), -4, .05))
+    out['ice_shatter_1'] = mix((b(cut_all(shard, 'LedasLuzta5', 120), .5), 0, 0), (b(cut_all(shard, 'LedasLuzta33', 120), .55), 0, .3), (cut_all(shard, 'LedasLuzta4', 300), -7, .5), (b(cut_all(hit, 'glass_breaking_06', 200), .6), -5, .25), (thump(50, .9), 0, .1), (b(cut_all(shard, 'LedasLuzta', 300), .9), -11, 1.3), (cut_all(shard, 'LedasLuzta2', 300), -13, 1.8))
+
+    # Horns: a real one, slowed to the size of the great brass horn, with the bright edge of brass on top
+    lip = lambda n: cut(704440, 1.6, n, 120, None, .12, .35)
+    def call(notes):
+        out = []
+        for f, n, at in notes:
+            x = b(lip(n * f), f * .9, f, f, f * .985)
+            bright = band(np.tanh(3.2 * x / np.abs(x).max()), 250, 3800)
+            out += [(x, 0, at), (bright / level(bright), 0, at + .03), (shape(noise(n, 300, 2400), 1, .3, .3, 0), -27, at)]
+        return mix(*out)
+    out['horn_1'] = echo(call([(.36, 1.25, 0), (.54, 2.5, 1.05)]), (.42, -11), (.95, -15), (1.7, -20))
+    out['horn_answer_1'] = band(echo(call([(.54, 1.4, 0), (.72, 2.6, 1.2)]), (.5, -6), (1.1, -10), (1.9, -14)), 150, 1500)
+    out['watch_horn_1'] = echo(call([(.8, .42, 0), (.8, .42, .5), (.8, 1.3, 1.0)]), (.3, -11), (.7, -15))
+
+    # People, never close enough for words
+    crowd = decode(opengameart('crowd-shoutingspeaking-ambience', '.ogg', 'Crowd Shouting/Speaking Ambience', 'StarNinjas'), 1)[0]
+    far = lambda at, speed: b(cut_long(crowd, at, 13, 170, 1100), speed)[:12 * SR]
+    out['murmur'] = seamless(np.stack([mix((far(1, .8), 0, 0), (far(9, .7), -2, 0)), mix((far(4, .75), 0, 0), (far(12, .82), -2, 0))]), 1.5)
+    cheer = decode(freesound(675102), 1)[0]
+    out['cheer_1'] = echo(shape(cut_long(cheer, 31.4, 5.2, 200, 3200), .2, 1, .9, .5, .1, 0), (.25, -8), (.6, -13))
+    out['cheer_2'] = echo(shape(cut_long(cheer, 23.9, 4.4, 200, 3200), .2, 1, .8, .4, 0), (.25, -8), (.6, -13))
+    # The beam of a lantern: its iron swivel, and a flame that hums behind glass
+    glow = np.sin(2 * np.pi * 196 * seconds(8)) * .5 + np.sin(2 * np.pi * 294.5 * seconds(8)) * .3 + np.sin(2 * np.pi * 393 * seconds(8)) * .2
+    out['beam'] = seamless(mix((tremble(glow / level(glow), 5.1, .4), -3, 0), (tremble(noise(8, 250, 1600), 9, .6), -7, 0), (b(cut(844329, 6, 3, 300, 2500, .8, .8), 1.7), -12, 2)), 1)
+    # Glimmer-Rays sing to each other
+    for i, points in enumerate([(1.4, 1.9, 1.6), (1.9, 1.5, 2.1), (1.2, 1.6, 1.3)], 1):
+        out[f'ray_{i}'] = body(tremble(mix((b(shape(cut(202004, 8 + i * 4, 3.2, 200, None, .4, .8), 0, 1, .8, 0), *points), 0, 0), (b(shape(cut(850104, .17, .68, 200, 3000, .2, .3), 0, 1, 0), .5, .8, .45), -9, .2)), 5.5, .35), .1)
+    out['gull_1'] = band(echo(b(eagles(), .82, .95, .7), (.3, -12)), 400, 5000)
+    out['gull_2'] = band(echo(mix((b(eagle2(), .9, .7), 0, 0), (b(eagle(), .95, .7), -2, .5), (b(eagle2(), .85, .62), -4, .95)), (.35, -12)), 400, 5000)
+
+    # Lynx
+    hiss = lambda at, n: cut(656619, at, n, 900, None, .02, .25)
+    out['lynx_hiss_1'] = mix((shape(b(noise(.9, 1500, 7000), .9), .3, 1, .8, .2, 0), -5, 0), (b(hiss(10.2, .9), .85), 0, 0), (b(lynx(), 1.1), -4, 0))
+    out['lynx_hiss_2'] = mix((shape(noise(.7, 1300, 6500), .2, 1, .6, 0), -5, .03), (b(hiss(10.7, .8), .8), 0, 0), (b(lynx(), .95), -5, 0))
+    for i, (at, claw) in enumerate([(.45, 1.59), (1.54, 3.37)], 1):
+        out[f'lynx_land_{i}'] = mix((b(cut(770085, at, .26, 60, 2500, .006, .1), .7), 0, 0), (thump(92, .22), -4, 0), (b(cut(844109, claw, .24, 700, None, .01, .08), 1.0), -6, .03))
+        out[f'lynx_climb_{i}'] = mix(*[(b(cut(844109, [.5, 1.59, 2.39, 3.37][(k + i) % 4], .23, 500, None, .01, .08), 1.1 + .1 * (k % 2)), -k, .19 * k) for k in range(5)], (b(cut_all(hit, 'rock_falling_05', 200), .9), -9, .5))
+
+    # Vael's smaller moods, at every age
+    breath = lambda n, low, high: shape(noise(n, low, high), 0, .6, 1, .7, .3, 0)
+    small = {
+        'hiss_1': mix((b(hiss(10.2, .9), 1.7), 0, 0), (breath(.6, 2000, 9000), -4, 0), (b(lynx(), 1.6), -6, 0)),
+        'hiss_2': mix((b(hiss(10.7, .7), 1.8), 0, 0), (breath(.4, 2200, 9000), -4, 0)),
+        'beg_1': mix((b(mew3(), .95, 1.2), 0, 0), (b(trill(), 1.5, 1.8), -4, .5), (b(mew3(), 1.05, 1.35), 0, .85), (b(mew(), .8, 1.05), -7, 1.3)),
+        'beg_2': mix((b(mew2(), .95, 1.2, 1.05), 0, 0), (b(trill3(), 1.5, 1.9), -3, .75)),
+        'sulk_1': mix((b(trill2(), 1.25, .85), 0, 0), (breath(.45, 700, 5000), -11, .55)),
+        'sulk_2': mix((b(coo()[:int(.5 * SR)], 1.3, .85), 0, 0), (b(mew3(), .75, .5), -7, .25)),
+        'sigh_1': mix((breath(1.0, 500, 4500), -7, 0), (b(trill2(), 1.0, .7), -9, .15), (b(mew3(), .6, .42), -12, .2)),
+    }
+    middle = {
+        'hiss_1': mix((b(gator(1.4), 1.3), 0, 0), (b(hiss(10.2, .9), 1.0), -3, 0), (b(lynx(), 1.0), -4, .05)),
+        'beg_1': mix((b(mew3(), .62, .8), -2, 0), (b(pup3(), .95, 1.2), 0, .02), (b(trill(), .9, 1.2), -3, .6), (b(pup3(), 1.0, 1.3), 0, 1.0)),
+        'sulk_1': mix((b(trill2(), .8, .55), 0, 0), (b(pup2(), .75, .5), -6, .1), (breath(.7, 400, 3500), -10, .8)),
+        'sigh_1': mix((breath(1.5, 300, 3000), -7, 0), (b(trill2(), .62, .45), -8, .2), (b(pup3(), .5, .4), -9, .4)),
+    }
+    large = {
+        'hiss_1': mix((b(gator(2.0), .8), 0, 0), (b(lynx(), .55), -2, .05), (b(hiss(10.2, .9), .6), -6, 0)),
+        'beg_1': mix((b(pup2(), .55, .75), 0, 0), (b(trill(), .5, .7), -2, .9), (b(pup3(), .5, .72), 0, 1.7)),
+        'sulk_1': mix((b(trill2(), .5, .34), 0, 0), (b(camel(), .7, .5), -4, 0), (breath(1.1, 200, 2200), -9, 1.3)),
+        'sigh_1': mix((breath(2.2, 150, 1900), -6, 0), (b(trill2(), .4, .3), -8, .3), (b(camel(), .5, .42), -10, .3)),
+    }
+    for stage, moods, size in (('hatchling', small, .035), ('scout', middle, .06), ('grown', large, .11)):
+        out |= {f'vael_{stage}_{name}': body(x, size) for name, x in moods.items()}
+
+    # Two that came without a recipe: Kael's whistle through the fingers, and the first breath of Tempest-Fire
+    t = seconds(.95)
+    glide = np.interp(t, [0, .1, .28, .36, .5, .95], [1650, 2350, 2350, 1750, 2700, 2500])
+    pipe = np.sin(2 * np.pi * np.cumsum(glide * (1 + .006 * np.sin(2 * np.pi * 31 * t))) / SR) * np.interp(t, [0, .04, .3, .36, .42, .85, .95], [0, 1, .9, .35, 1, .8, 0])
+    out['whistle_1'] = echo(mix((pipe / level(pipe), 0, 0), (noise(.95, 1500, 6000) * np.interp(t, [0, .05, .9, .95], [0, 1, .6, 0]), -20, 0)), (.33, -15), (.8, -20))
+    roar = mix((shape(noise(2.6, 80, 1600), .2, 1, .9, .7, .3, 0), 0, 0), (b(mad(), .5, .62, .45), -4, .05), (b(gator(2.4), .8), -4, .05), (sparks(2.5, 240), -5, .05), (thump(55, .6), -3, .05))
+    out['tempest_1'] = body(roar, .11)
     return out
 
 
@@ -445,25 +653,33 @@ def village() -> dict:
 
 
 RAVEN = (3.87, 4.5)
-LOOPS = {'waterfall', 'sea', 'glider_canvas', 'torch_burn', 'village_day', 'village_night', 'vael_hatchling_purr', 'vael_scout_purr', 'vael_grown_purr'}
+LOOPS = {'glade', 'rain', 'skim', 'timber_burn', 'murmur', 'beam', 'tempest_beam', 'storm_drink', 'fire_breath', 'waterfall', 'sea', 'glider_canvas', 'torch_burn', 'village_day', 'village_night', 'vael_hatchling_purr', 'vael_scout_purr', 'vael_grown_purr'}
 
 
 def build_sounds(only) -> None:
     folder = ROOT / 'assets/raw/sounds'
     used.clear()
-    made = effects()
-    for name, x in made.items():
-        if only and not any(name.startswith(o) for o in only):
-            continue
+    # `sounds act-four` or `sounds scenes` makes only those, without the recordings that everything else needs
+    alone = only in (['act-four'], ['scenes'])
+    made = {'act-four': storm, 'scenes': scenes}[only[0]]() if alone else effects()
+    if alone:
+        only = []
+    def finish(name, x):
         if name in LOOPS:
             x = x * db(-23 - loudness(np.tile(x, 3)))
         else:
             x = fade(ended(band(x, 40)), .003, .06)
             x = x / level(x) * db(-15)
-        # Compression adds a little to short peaks, most of all to the crackle of a fire
-        write(folder / f'{name}.ogg', safe(x, -7 if name == 'torch_burn' else -3), 3 if x.ndim == 1 else 2)
+        # Compression adds a little to short peaks, most of all to the crackle of a fire and to sparks
+        write(folder / f'{name}.ogg', safe(x, -7 if name == 'torch_burn' else -6 if name.startswith(('static', 'lynx_climb')) else -3), 3 if x.ndim == 1 else 2)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda n: finish(n, made[n]), [n for n in made if not only or any(n.startswith(o) for o in only)]))
     changes = 'cut, filtered, pitched and layered by pipeline/audio/build_audio.py'
-    (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(f'{n}.ogg' for n in made), 'changes': changes, 'sources': sorted(used.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
+    files, sources = {f'{n}.ogg' for n in made}, {s['page']: s for s in used.values()}
+    if alone:
+        before = json.loads((folder / 'SOURCES.json').read_text())
+        files, sources = files | set(before['files']), {s['page']: s for s in before['sources']} | sources
+    (folder / 'SOURCES.json').write_text(json.dumps({'files': sorted(files), 'changes': changes, 'sources': sorted(sources.values(), key=lambda s: s['page'])}, indent=2, ensure_ascii=False) + '\n')
     print(len(made), 'sounds,', sum(p.stat().st_size for p in folder.glob('*.ogg')) // 1024, 'KB')
 
 
