@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { abs, atan, clamp, float, length, max, mix, mx_noise_float, pow, smoothstep, sqrt, uniform, uv, vec3 } from 'three/tsl';
+import {
+  abs, atan, cameraPosition, clamp, dot, float, length, max, mix, mx_noise_float, normalize, normalWorld, positionWorld, pow, reflect, smoothstep, sqrt, texture, uniform, uv, vec3,
+} from 'three/tsl';
+import { LIGHT } from '../light/surroundings';
 
 type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
@@ -16,12 +19,22 @@ export interface Iris { inner: number; outer: number }
 export const AMBER: Iris = { inner: 0xf0b848, outer: 0x7a3a0c };
 export const EMBER: Iris = { inner: 0xffb030, outer: 0xb82a06 };
 
+/** paint: the colours of the eye. living: 1 where it is eye, 0 where the same picture shows the inside of a mouth. glow: light of its own. */
+interface Look { paint: Vec3; living: Float; glow?: Vec3 }
+
 /**
- * A reptile's eye. The picture coordinates run over the ball as seen from the front, 0.5 in the middle, so the iris is drawn here and
- * its slit can narrow. The iris lies behind a wet, bulging cornea with a highlight of its own.
+ * The iris as a picture. Gums, tongue and teeth are painted in its two lower corners.
  */
-export function eyeMaterial(sight: Sight, { inner, outer }: Iris = AMBER): THREE.Material {
-  const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
+function painted(source: THREE.MeshStandardMaterial): Look {
+  source.map!.anisotropy = 8;
+  const living = smoothstep(0.075, 0.085, uv().y).max(smoothstep(0.075, 0.085, uv().x).mul(smoothstep(0.925, 0.915, uv().x))) as unknown as Float;
+  return { paint: texture(source.map!).rgb as unknown as Vec3, living };
+}
+
+/**
+ * The iris drawn here, so that its slit can narrow. The picture coordinates run over the ball as seen from the front, 0.5 in the middle.
+ */
+function drawn(sight: Sight, { inner, outer }: Iris): Look {
   const at = uv().sub(0.5).mul(2).toVar(), r = length(at).toVar() as Float;
   const pupil = uniform(0).onRenderUpdate(() => sight.pupil) as unknown as Float, burn = uniform(0).onRenderUpdate(() => sight.burn) as unknown as Float;
   const RIM = 0.74;
@@ -36,13 +49,34 @@ export function eyeMaterial(sight: Sight, { inner, outer }: Iris = AMBER): THREE
   const open = smoothstep(0.82, 1.12, slit).toVar() as Float;
   const limb = smoothstep(RIM + 0.03, RIM - 0.1, r) as Float;
   const white = vec3(0.2, 0.13, 0.08).mul(mx_noise_float(vec3(at.mul(7), 3)).mul(0.3).add(0.9)) as Vec3;
-  material.colorNode = mix(mix(white, vec3(0.008, 0.005, 0.004), smoothstep(RIM + 0.14, RIM, r)), iris.mul(open).add(0.002), limb).mul(smoothstep(1.02, 0.7, r).mul(0.75).add(0.25));
-  material.roughnessNode = float(0.38);
-  // The hot rim round the slit is brightest, as if one looked through it into the fire
+  const paint = mix(mix(white, vec3(0.008, 0.005, 0.004), smoothstep(RIM + 0.14, RIM, r)), iris.mul(open).add(0.002), limb).mul(smoothstep(1.02, 0.7, r).mul(0.75).add(0.25)) as Vec3;
+  // Hottest round the slit, as if one looked through it into the fire
   const near = smoothstep(2.6, 1, slit).mul(open).add(0.45);
-  material.emissiveNode = iris.mul(vec3(1, 0.62, 0.35)).mul(open).mul(limb).mul(near).mul(pow(out.oneMinus().mul(0.75).add(0.25), 0.8)).mul(burn).mul(6.5);
-  material.clearcoatNode = float(1);
-  material.clearcoatRoughnessNode = float(0.045);
+  const glow = iris.mul(vec3(1, 0.62, 0.35)).mul(open).mul(limb).mul(near).mul(pow(out.oneMinus().mul(0.75).add(0.25), 0.8)).mul(burn).mul(6.5) as Vec3;
+  return { paint, living: float(1), glow };
+}
+
+/**
+ * The eye of any dragon. The cornea mirrors the brightest part of the sky, wherever that is hidden: without a glint an eye looks dead.
+ * Light that enters on one side gathers in the iris on the other. Without `alive` it shows the picture of its source.
+ */
+export function eyeMaterial(source: THREE.MeshStandardMaterial, alive?: { sight: Sight; iris: Iris }): THREE.Material {
+  const { paint, living, glow } = alive ? drawn(alive.sight, alive.iris) : painted(source);
+  const material = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04 });
+  const toCamera = normalize(cameraPosition.sub(positionWorld)) as Vec3;
+  const up = vec3(0, 1, 0);
+  // The window or sky that lights the scene, seen from here a little above and to the side of whoever looks
+  const right = normalize(up.cross(toCamera));
+  const window = normalize(toCamera.add(up.mul(0.95)).sub(right.mul(0.55)));
+  const mirrored = reflect(toCamera.negate(), normalWorld) as Vec3;
+  const glint = smoothstep(0.955, 0.985, dot(mirrored, window)).add(smoothstep(0.985, 0.995, dot(mirrored, normalize(toCamera.sub(up.mul(0.4)).add(right.mul(0.5))))).mul(0.18));
+  const sky = LIGHT.fill(positionWorld, up as unknown as Vec3);
+  const across = pow(max(dot(normalWorld, normalize(toCamera.sub(window.mul(0.75)))), 0), 3);
+  material.colorNode = paint.mul(mix(float(0.7), mix(float(0.9), float(1.5), across), living));
+  material.roughnessNode = mix(float(0.55), float(0.32), living);
+  material.clearcoatNode = living.mul(0.85).add(0.15);
+  const wet = sky.mul(glint.mul(2.6)).add(paint.mul(sky).mul(across.mul(0.5).add(0.12))).mul(living) as Vec3;
+  material.emissiveNode = glow ? wet.add(glow) : wet;
   return material;
 }
 

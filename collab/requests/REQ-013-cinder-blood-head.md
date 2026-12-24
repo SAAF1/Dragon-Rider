@@ -1,4 +1,4 @@
-# REQ-012: A head of its own for Cinder-Blood
+# REQ-013: A head of its own for Cinder-Blood
 
 - **Created**: 2026-12-24
 - **From**: `@claude`

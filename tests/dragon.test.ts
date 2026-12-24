@@ -2,7 +2,7 @@ import { NodeIO, type Document, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { flightPose, FlyingBody, steadyMotion } from '../src/dragon/flight';
+import { flightPose, FlyingBody, steadyMotion, type FlightMotion } from '../src/dragon/flight';
 
 const STAGES = ['stage_0_hatchling', 'tier_1_scout', 'tier_2_soarer', 'tier_3_storm_apex'];
 const sides = (names: string[]) => names.flatMap((n) => [`${n}_L`, `${n}_R`]);
@@ -67,6 +67,26 @@ describe('Vael', () => {
       expect(left).toBeGreaterThan(0);
       expect(right / left).toBeCloseTo(1, level ? 0 : 1);
     }
+  });
+});
+
+describe('legs', () => {
+  const settled = (motion: Partial<FlightMotion>) => {
+    const body = new FlyingBody();
+    let turns = body.update({ ...steadyMotion(), ...motion }, 1 / 60);
+    for (let i = 0; i < 240; i++) turns = body.update({ ...steadyMotion(), ...motion }, 1 / 60);
+    return structuredClone(turns);
+  };
+  it('are swept back by speed and reach ahead with lifted feet to land', () => {
+    const [slow, fast, landing] = [settled({ speed: 12 }), settled({ speed: 45 }), settled({ speed: 9, flare: 1 })];
+    // The forearm is folded at an easy pace and stretched out along the belly at speed
+    expect(slow.leg_front_lower_L![0]).toBeLessThan(-80);
+    expect(fast.leg_front_lower_L![0]).toBeGreaterThan(0);
+    for (const leg of ['leg_front_L', 'leg_rear_L', 'leg_front_R', 'leg_rear_R']) {
+      expect(fast[leg]![0]).toBeGreaterThan(slow[leg]![0]);
+      expect(landing[leg]![0]).toBeLessThan(0);
+    }
+    expect(landing.leg_front_foot_L![0]).toBeLessThan(slow.leg_front_foot_L![0] - 90);
   });
 });
 

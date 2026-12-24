@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { tornWater, vapour } from '../src/rendering/froth';
+import { fallCourse, STEPS } from '../src/world/fallCourse';
+import { findShore } from '../src/world/shore';
+import { buildSurf } from '../src/world/terrainWater';
+
+const path = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector3(x, y, 0));
+
+describe('course of a waterfall', () => {
+  it('leaves the lip slowly, speeds up as far as the air lets it, and reaches the sea', () => {
+    const { points, speed, half, seconds, arrives, hits } = fallCourse(path([[0, 201], [6, 200], [7, 150], [8, 80], [9, -20]]), 12);
+    expect(points).toHaveLength(STEPS);
+    expect(arrives).toBe(true);
+    expect(points[STEPS - 1]!.y).toBeCloseTo(0.4, 1);
+    expect(speed[0]!).toBeLessThan(5);
+    expect(speed[STEPS - 1]!).toBeGreaterThan(20);
+    expect(speed[STEPS - 1]!).toBeLessThan(32);
+    expect(seconds).toBeGreaterThan(7);
+    expect(half[STEPS - 1]!).toBeGreaterThan(half[0]! * 1.3);
+    expect(hits).toHaveLength(0);
+    for (let i = 1; i < STEPS; i++) expect(points[i]!.y).toBeLessThanOrEqual(points[i - 1]!.y);
+  });
+  it('strikes a ledge that stands out, slows down there, and never goes into the rock', () => {
+    const rock: [number, number][] = [[0, 300], [1, 200], [2, 160], [45, 130], [46, 100], [47, 10]];
+    const { points, speed, hits } = fallCourse(path(rock), 12);
+    expect(hits).toHaveLength(1);
+    const at = Math.round(hits[0]!.at * (STEPS - 1));
+    expect(points[at]!.y).toBeGreaterThan(125);
+    expect(points[at]!.y).toBeLessThan(162);
+    expect(Math.min(...speed.slice(at, at + 5))).toBeLessThan(speed[at - 2]! * 0.8);
+    for (const p of points) {
+      const i = Math.max(rock.findIndex(([, y]) => y <= p.y), 1), [x0, y0] = rock[i - 1]!, [x1, y1] = rock[i]!;
+      expect(p.x).toBeGreaterThan(x0 + ((x1 - x0) * (y0 - p.y)) / (y0 - y1) - 0.5);
+    }
+  });
+  it('breaks into mist in the air when it is too thin for the drop', () => {
+    const { much, arrives } = fallCourse(path([[0, 900], [1, 700], [2, 300]]), 8);
+    expect(arrives).toBe(false);
+    expect(much[STEPS - 1]!).toBeLessThan(0.05);
+    expect(much[4]!).toBeGreaterThan(0.6);
+  });
+});
+
+describe('torn water', () => {
+  it.each([['water', tornWater], ['vapour', vapour]] as const)('joins up at its edges: %s', (_, make) => {
+    const n = 128, data = make(n).image.data as Uint8Array;
+    let across = 0, down = 0, inside = 0;
+    for (let i = 0; i < n; i++) {
+      across += Math.abs(data[i * n * 4]! - data[(i * n + n - 1) * 4]!);
+      down += Math.abs(data[i * 4]! - data[((n - 1) * n + i) * 4]!);
+      inside += Math.abs(data[(i * n + 60) * 4]! - data[(i * n + 59) * 4]!);
+    }
+    expect(across).toBeLessThan(inside * 2.5 + n);
+    expect(down).toBeLessThan(inside * 2.5 + n);
+  });
+});
+
+describe('surf', () => {
+  it('breaks all along the waterline of a rock', () => {
+    const rock = new THREE.InstancedMesh(new THREE.CylinderGeometry(60, 60, 200, 64, 4), new THREE.MeshBasicMaterial(), 1);
+    rock.setMatrixAt(0, new THREE.Matrix4().makeTranslation(300, 0, -100));
+    const { geometry } = buildSurf(findShore([rock], 256)).object as THREE.Mesh;
+    const count = (geometry as THREE.InstancedBufferGeometry).instanceCount;
+    expect(count).toBeGreaterThan(40);
+    expect(count).toBeLessThan(140);
+  });
+});

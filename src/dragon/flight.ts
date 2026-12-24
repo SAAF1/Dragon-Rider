@@ -5,6 +5,7 @@ import { Spring } from './spring';
 export type Turns = Record<string, [x: number, y: number, z: number]>;
 
 const TAU = Math.PI * 2;
+const SIDES = [['_L', 1], ['_R', -1]] as const;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Reuses what an earlier frame left in turns, so a flying dragon creates nothing per frame. */
@@ -61,16 +62,34 @@ export function flightPose({ beat, effort, time }: FlightPose, turns: Turns = {}
   for (let i = 1; i <= 4; i++) put(turns, `neck_0${i}`, 3.5 - 1.5 * effort * swing(0.1), 1.5 * sway(0.7, i * 0.3), 0);
   put(turns, 'head', -9 + 4 * effort * swing(0.15), 2 * sway(0.7, 1.6), 0);
   for (let i = 1; i <= 8; i++) put(turns, `tail_0${i}`, TAIL_CURVE[i - 1]! + 1.6 * effort * swing(0.2 + i * 0.06), 3.2 * sway(1.1, i * 0.55), 0);
-  // Legs trail behind, folded against the body
-  pair(turns, 'leg_front', 48, 0, 4);
-  pair(turns, 'leg_front_lower', -62, 0, 0);
-  pair(turns, 'leg_front_foot', 80, 0, 0);
-  pair(turns, 'leg_rear', 78, 0, 4);
-  pair(turns, 'leg_rear_lower', -8, 0, 0);
-  pair(turns, 'leg_rear_hock', 34, 0, 0);
-  pair(turns, 'leg_rear_foot', 48, 0, 0);
+  for (const [side, sign] of SIDES) legPose(turns, side, sign, sweptAt(steadyMotion().speed), 0, 0, legRock(side, beat, effort, time));
   return turns;
 }
+
+/**
+ * Degrees about the x axis, shoulder or hip first. Folded: forearms under the chest, claws curled, hind legs hanging back. Swept: all four
+ * stretched back along the body, soles up. Landing: reaching for the ground ahead, toes lifted and spread.
+ */
+const LEGS = {
+  leg_front: { bones: ['leg_front', 'leg_front_lower', 'leg_front_foot'], folded: [58, -98, 122], swept: [68, 14, 62], landing: [-18, -20, 6] },
+  leg_rear: { bones: ['leg_rear', 'leg_rear_lower', 'leg_rear_hock', 'leg_rear_foot'], folded: [60, -2, 20, 48], swept: [74, -4, 24, 58], landing: [-20, -14, 14, -4] },
+} as const;
+
+/** One side's legs. swept: 0 folded to 1 streamlined. front and rear: 0 in flight to 1 reaching for the ground. */
+function legPose(turns: Turns, side: '_L' | '_R', sign: 1 | -1, swept: number, front: number, rear: number, rock: number): void {
+  for (const [leg, down] of [[LEGS.leg_front, front], [LEGS.leg_rear, rear]] as const) {
+    leg.bones.forEach((bone, i) => put(turns, bone + side, mix(mix(leg.folded[i]!, leg.swept[i]!, swept), leg.landing[i]!, down), 0, i ? 0 : sign * mix(4, 9, down)));
+  }
+  add(turns, `leg_front${side}`, rock, 0, 0);
+  add(turns, `leg_front_foot${side}`, rock * 1.6, 0, 0);
+  add(turns, `leg_rear${side}`, rock * 0.7, 0, 0);
+  add(turns, `leg_rear_hock${side}`, rock, 0, 0);
+}
+
+/** The wind presses the legs back against the body as it grows. */
+const sweptAt = (speed: number) => Math.min(Math.max((speed - 17) / 17, 0), 1);
+/** Legs are heavy, so the beat rocks them, and the two sides never move quite alike. */
+const legRock = (side: '_L' | '_R', beat: number, effort: number, time: number) => Math.sin((beat - Math.floor(beat) - 0.12) * TAU) * 3.2 * effort + Math.sin(time * 0.9 + (side === '_L' ? 0 : 1.7)) * 1.6;
 
 const TAIL = 8;
 /** Down from the hips, level, and up again at the fin, as on plate 1. Positive raises the tip. */
@@ -104,7 +123,6 @@ export const steadyMotion = (): FlightMotion => ({
 /** v above 0 and 0 below, without a corner between them. */
 const onlyUp = (v: number) => (v > 0 ? (v * v) / (v + 0.3) : 0);
 const limit = (v: number, most: number) => Math.max(-most, Math.min(most, v));
-const SIDES = [['_L', 1], ['_R', -1]] as const;
 const TAIL_BONES = Array.from({ length: TAIL }, (_, i) => `tail_0${i + 1}`);
 /** Folding starts at the hand and ends at the shoulder; opening starts at the shoulder and the hand snaps out last. */
 const JOINTS = [
@@ -166,6 +184,7 @@ export class FlyingBody {
   private readonly brake = new Spring(12, 0.8);
   /** The legs swing down after the wings have opened. */
   private readonly legs = new Spring(7.5, 0.7);
+  private readonly sweep = new Spring(3.5, 0.9);
   private readonly flex = new Spring(12, 0.5);
   private readonly warp = new Spring(15, 0.8);
   private readonly look = new Spring(9, 0.9);
@@ -252,6 +271,7 @@ export class FlyingBody {
       this.effort.settle(motion.effort);
       this.brake.settle(motion.flare);
       this.legs.settle(motion.flare);
+      this.sweep.settle(Math.max(sweptAt(motion.speed), motion.tuck));
       this.flex.settle(limit(motion.load - 1, 2.4));
       for (const wing of this.wings) for (const joint of wing.fold) joint.settle(motion.tuck);
     }
@@ -264,6 +284,7 @@ export class FlyingBody {
     flightPose(beating, turns);
 
     const flare = this.brake.toward(motion.flare, dt), legs = this.legs.toward(motion.flare, dt);
+    const swept = this.sweep.toward(Math.max(sweptAt(motion.speed), motion.tuck), dt);
     const bend = this.flex.toward(limit(motion.load - 1, 2.4), dt), warp = this.warp.toward(motion.warp, dt);
     for (const [w, [side, sign]] of SIDES.entries()) {
       const wing = this.wings[w]!;
@@ -292,11 +313,13 @@ export class FlyingBody {
       add(turns, `wing_elbow${side}`, twist * 0.4, 0, sign * (drag * open + limbs.raise * 7 + thrown * 0.4));
       add(turns, `wing_wrist${side}`, twist * 0.5, 0, sign * ((bend * 3.5 + drag) * open + limbs.raise * 5));
       for (let i = 1; i <= 5; i++) add(turns, `wing_finger_${i}${side}`, 0, 0, sign * bend * 2 * open);
-      add(turns, `leg_front${side}`, -34 * legs - 62 * limbs.reach, 0, sign * 6 * onlyUp(limbs.reach));
-      add(turns, `leg_front_lower${side}`, 30 * legs + 26 * limbs.reach, 0, 0);
-      add(turns, `leg_front_foot${side}`, -40 * onlyUp(limbs.reach), 0, 0);
-      add(turns, `leg_rear${side}`, -52 * legs - 18 * limbs.reach, 0, 0);
-      add(turns, `leg_rear_foot${side}`, -26 * legs, 0, 0);
+      const grab = Math.min(onlyUp(limbs.reach), 1);
+      const front = legs + (1 - legs) * grab * 0.4, rock = legRock(side, motion.beat, beating.effort, motion.time) * (1 - legs * 0.6);
+      legPose(turns, side, sign, swept, front, legs + (1 - legs) * grab * 0.25, rock);
+      // A turn swings them outwards
+      const swing = limit(roll, 200) * -0.025 + limit(motion.turnRate, 60) * 0.05;
+      add(turns, `leg_front${side}`, -24 * limbs.reach, 0, swing);
+      add(turns, `leg_rear${side}`, 0, 0, swing * 0.8);
     }
 
     // Turning right is towards -x, which is a negative turn about the vertical; looking up is one about x

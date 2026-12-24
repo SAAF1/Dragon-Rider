@@ -336,10 +336,10 @@ SHEETS = {"timber": (timber, 6.0), "stone": (stone, 12.0)}
 
 
 def load(name):
-    """Return (paths, bands, metres), building the sheet only when this file has changed since the last build."""
+    """Return (paths, bands, metres), building the sheet only when this file, or the one that describes the sheet, has changed since the last build."""
     make, metres = SHEETS[name]
     record = OUT / f"{name}.json"
-    stamp = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    stamp = hashlib.sha256(Path(__file__).read_bytes() + Path(make.__code__.co_filename).read_bytes()).hexdigest()
     if not (record.exists() and json.loads(record.read_text())["stamp"] == stamp):
         sheet = make()
         paths = sheet.save()

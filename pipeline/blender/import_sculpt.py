@@ -30,10 +30,12 @@ import build_dragon as build
 import common
 import dragon_skin as skin
 from build_dragon import log
+from creatures.paint import Canvas
 from dragon_rig import STAGES
 from dragon_traces import VAEL
 from head_graft import LAP, Graft, around, leaning
 from sculpt_fit import Fit, oriented
+from wing_bones import WingBones
 
 LENGTH_M = 10.0     # rough size the sculpt is brought to for fitting; the fit finds the real scale
 TARGET = 29000      # triangles for one side
@@ -564,8 +566,8 @@ def scaly(dragon, v, f, uv, n, hints, size):
     return *skin.SkinPainter(dragon, scales).paint({"uv": uv, "kind": kind, **{k: x[f] for k, x in fields.items()}}, size), *skin.fill_gaps([own, inner], on)
 
 
-def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
-    """Save the baked maps the way the game's materials read them. Returns colour, normal and data map paths."""
+def paint(baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
+    """Save the baked maps the way the game's materials read them. wing: WingBones, where the fingers are to be made slender. Returns colour, normal and data map paths."""
     label = ("skin", "membrane")[slot]
     colour, rough, hollow = baked["DIFFUSE"], baked["ROUGHNESS"][..., 1], baked["AO"][..., 1]
     normal = baked["NORMAL"]
@@ -592,6 +594,11 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         # The sculpt's speckles make way for veins that grow out of the struts
         rng, spot = np.random.default_rng(5), np.einsum("ij,ijk->ik", share, v[f[covering[on]]]).astype(np.float32)
         firm = deep > THIN[1]
+        if wing:
+            blend = lambda x: np.einsum("ij,ij->i", share, x[f[covering[on]]]).astype(np.float32)
+            bony, horny, lift, groove = wing.paint(spot, blend(deep), skin.Noise())
+            third[on] = bony
+            firm = wing.paint(v.astype(np.float32), deep, skin.Noise())[0] > 0.6
         soft, strut = v[~firm, :2], v[firm, :2]
         targets = soft[rng.choice(len(soft), 2600)] + rng.normal(size=(2600, 2)) * 0.05
         vein, fibre = skin.vein_tree(spot[:, :2], targets, strut[rng.choice(len(strut), 60)], strut[np.abs(strut[:, 0]).argmin()], skin.Noise(), rng)
@@ -600,9 +607,9 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         third[on] = np.maximum(third[on], 0.10 * fibre + 0.22 * vein)
         first, = skin.fill_gaps([first], on)
         smooth = np.dstack([ndimage.gaussian_filter(colour[..., k], 22) for k in range(3)])
-        shade = np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / 0.10)[:, None] * (1 - third[on][:, None])
+        shade = np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / (0.05 if wing else 0.10))[:, None] * (1 - third[on][:, None])
         under = skin.lin("#4a130c")
-        colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, (0.62 * vein + 0.10 * fibre) * (1 - third[on])), under, 0.4 * shade[:, 0]))
+        colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, (0.62 * vein + 0.10 * fibre) * (1 - third[on])), under, (0.2 if wing else 0.4) * shade[:, 0]))
         grey = colour.mean(2)
         # Seen from above the wings are charcoal with patches of rust
         blend = lambda x: np.einsum("ij,ijk->ik", share, x[f[covering[on]]]).astype(np.float32)
@@ -613,6 +620,25 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None):
         rough = np.maximum(rough, 0.55 + 0.12 * third)
         detail = np.clip(grey / np.maximum(ndimage.gaussian_filter(grey, 25), 0.02), 0.6, 1.5)[on][:, None]
         colour[on] += above[:, None] * (np.minimum(top * detail, 1) - colour[on])
+        if wing:  # skin over bone, pebbled on the arm, stretched along the fingers, and horn towards their tips
+            patch = noise(spot, 3.1, 3)[:, None]
+            hide = skin.mix(skin.lin("#4b515c"), skin.lin("#5c4a45"), np.clip(1.4 * patch - 0.2, 0, 1)[:, 0])
+            finger = np.clip(skin.smoothstep(0.35, 1.1, np.linalg.norm(spot[:, :2] - wing.wrist[:2], axis=1)) * (spot[:, 0] > 1.5), 0, 1)
+            hide = skin.mix(hide, skin.lin("#7b5343"), 0.75 * finger)
+            hide = hide * (1.12 - 0.50 * groove[:, None])
+            horn = skin.mix(skin.lin("#8d785d"), skin.lin("#4a3a2e"), noise(spot * np.float32([1, 1, 4]), 26, 2))
+            bone = skin.to_srgb(np.clip(skin.mix(hide, horn, horny), 0, 1)) * (0.65 + 0.35 * hollow[on])[:, None]
+            colour[on] += (bone - colour[on]) * bony[:, None]
+            rough[on] += (0.78 - 0.30 * horny + 0.10 * groove - rough[on]) * bony
+            surface = Canvas(len(rough), v, n, f, uv)
+            height = np.zeros_like(rough)
+            height[on] = lift
+            height, = skin.fill_gaps([height], on)  # no cliffs at the edges of the islands
+            bumps = surface.normal_map(surface.n - surface.slope(height[::-1][surface.mask]))[::-1]
+            slope = sum((x[..., :2] - 0.5) / np.maximum(x[..., 2:] - 0.5, 0.12) for x in (normal, bumps))
+            normal = np.dstack([slope, np.ones_like(rough)])
+            normal = normal / np.linalg.norm(normal, axis=2, keepdims=True) / 2 + 0.5
+            normal, rough = skin.fill_gaps([normal, rough], on)
         colour, = skin.fill_gaps([colour], on)
     save = lambda kind, x: build.save(folder, f"{label}_{kind}", np.clip(x, 0, 1))
     return save("colour", colour), save("normal", normal), save("orm", np.stack([first, rough, third], -1))
@@ -725,6 +751,17 @@ def main(name, path):
 
     np.savez(folder / "half.npz", v=hv, f=hf, wing=wing)
 
+    # The skeleton with the sculpt's own proportions, taken from the left and mirrored
+    def proportioned():
+        bones = {}
+        for b, (a, tail, parent) in rig.bones.items():
+            source = col[b[:-2] + "_L"] if b.endswith("_R") else col[b]
+            side = flip if b.endswith("_R") else 1
+            head = joints[source] * side
+            bones[b] = (head, head + (np.array(tail, float) - a) * sizes[source], parent)
+        bones["root"] = rig.bones["root"]
+        return bones
+
     # Paint
     maps, parts = [], split(hv, hf, wing)
     out = {k: [] for k in ("v", "f", "uv", "n", "w", "slot", "slot_v", *STAGES)}
@@ -739,7 +776,10 @@ def main(name, path):
         baked = patch(bake(sculpt, low, size if slot == 0 else 2048, folder, name), uv, pf, pv, rest, colours, eye)
         bpy.data.objects.remove(low)
         coat = None if slot else scaly(dragon, pv, pf, uv, hn[used], hh[used], size)
-        maps.append(paint(baked, uv, pv, pf, hn[used], deep[used], slot, folder, coat))
+        fingers = WingBones(pv, pf, deep[used], proportioned()) if slot and WingBones else None
+        maps.append(paint(baked, uv, pv, pf, hn[used], deep[used], slot, folder, coat, fingers))
+        if fingers:  # only now, because the sculpt that was baked still has the thick ones
+            pv = np.where(pv[:, :1] == 0, pv, fingers.slender(pv, hv[np.intersect1d(used, parts[0][0])]))
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
         for k, x in (("v", mv), ("f", mf + start), ("uv", mu), ("n", mn), ("w", np.r_[hw[used], hw[used][~mid][:, rig.mirror]]),
                      ("slot", np.full(len(mf), slot)), ("slot_v", np.full(len(mv), slot))):
@@ -769,14 +809,7 @@ def main(name, path):
             joints[col["eyelid_L"]] = (pv.min(0) + pv.max(0)) / 2
     out = {k: np.concatenate(x) for k, x in out.items()}
 
-    # The skeleton with the sculpt's own proportions, taken from the left and mirrored
-    bones = {}
-    for b, (a, tail, parent) in rig.bones.items():
-        source = col[b[:-2] + "_L"] if b.endswith("_R") else col[b]
-        side = flip if b.endswith("_R") else 1
-        head = joints[source] * side
-        bones[b] = (head, head + (np.array(tail, float) - a) * sizes[source], parent)
-    bones["root"] = rig.bones["root"]
+    bones = proportioned()
     sockets = {s: (b, bones[b][0] + (np.array(at) - rig.bones[b][0]) * sizes[col[b]]) for s, (b, at) in rig.sockets().items()}
     skeleton = SimpleNamespace(bones=bones, names=rig.names, sockets=lambda: sockets)
     build.finish(name, skeleton, out, [build.material(f"{name}_skin", maps[0]), build.material(f"{name}_membrane", maps[1], True),

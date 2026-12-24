@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
@@ -6,7 +7,7 @@ import type { WorldPart } from '../world';
 import type { Act } from './acts';
 import { kindleHide, kindleWings, type Hearth } from './embers';
 import { AMBER, EMBER, eyeMaterial, Gaze, type Iris } from './eye';
-import { hideMaterial, membraneMaterial } from './hide';
+import { hideMaterial, membraneMaterial, type WingAir, type WingRest } from './hide';
 import { flightPose, FlyingBody, type Build, type FlightMotion, type Mood, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
@@ -28,7 +29,7 @@ export interface Placement {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [45, 160] as const;
+const LOD_AT = [22, 160] as const;
 const BEATS_PER_SECOND = 0.62;
 /** Height of the body's middle above its feet at tier 1: the point that the flight model moves and turns. */
 const MIDDLE = 1.45;
@@ -40,8 +41,10 @@ export interface FlightAttitude { x: number; y: number; z: number; heading: numb
 interface Nature extends Build {
   /** Times the size of the model. */
   size: number;
-  /** Given one, its eyes are drawn by eye.ts and it blinks. */
-  iris?: Iris;
+  /** With an iris, its eyes are drawn, their slits narrow, and it blinks by itself. 'painted': they come from a picture, and whoever plays it says when to blink(). */
+  eye?: Iris | 'painted';
+  /** How far the upper lid turns to shut the eye, in degrees. The left one's sign: it depends on which way the lid was modelled. */
+  lid?: number;
   /** What its hide is multiplied with. */
   tint?: THREE.Color;
   /** Its skin has holes, through which its other side shows. */
@@ -51,20 +54,33 @@ interface Nature extends Build {
   /** Fire shows through its hide. */
   hearth?: boolean;
 }
+/** The lids that maw.eye_parts() makes, in degrees. */
+const LID = -64;
 const VAEL: Nature = { size: 1, weight: 1, gape: 27 };
 const NATURES: Record<string, Nature> = {
-  cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, iris: AMBER, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
-  crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, iris: AMBER },
-  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, iris: EMBER, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, ragged: true, hearth: true },
+  vael_hatchling: { ...VAEL, eye: 'painted', lid: 94 },
+  cinder_blood: { size: 1, weight: 1, gape: 27, hang: 3.5, eye: AMBER, lid: LID, tint: new THREE.Color(0.92, 0.66, 0.47), torn: true },
+  crimson_drake: { size: 1, weight: 1, gape: 33, hang: 3.5, eye: AMBER, lid: LID },
+  ignis_maw: { size: 3.6, weight: 1.75, gape: 43, hang: 4, eye: EMBER, lid: LID, tint: new THREE.Color(0.6, 0.47, 0.43), torn: true, ragged: true, hearth: true },
 };
-/** How far the upper lid turns to shut the eye, in radians: see Dragon.eyelids() in dragon_shape.py. */
-const LID = 1.12;
 
 const turn = new THREE.Quaternion();
-const lidAxis = new THREE.Vector3(0, 1, 0);
 const facing = new THREE.Quaternion();
 const angles = new THREE.Euler();
 const lift = new THREE.Vector3();
+
+const LIDS = [['eyelid_L', 1], ['eyelid_R', -1]] as const;
+const HINGE = new THREE.Vector3(0, 1, 0);
+const closed = (wrist?: Turns[string]) => (wrist ? Math.min(Math.abs(wrist[1]) / 92, 1) : 0);
+
+/** Files store positions packed into -1..1. The skeleton holds what unpacks them. */
+function restOf(mesh: THREE.SkinnedMesh, rig: THREE.Object3D): WingRest {
+  const bone = mesh.skeleton.bones[0]!, home = mesh.worldToLocal(rig.getWorldPosition(new THREE.Vector3()));
+  const unpack = mesh.matrixWorld.clone().invert().multiply(bone.matrixWorld).multiply(mesh.skeleton.boneInverses[0]!).multiply(mesh.bindMatrix);
+  const [scale, offset] = [new THREE.Vector3(), new THREE.Vector3()];
+  unpack.decompose(offset, new THREE.Quaternion(), scale);
+  return { scale, offset: offset.sub(home), wrist: mesh.worldToLocal(rig.getObjectByName('wing_wrist_L')!.getWorldPosition(new THREE.Vector3())).sub(home) };
+}
 
 export class Dragon implements WorldPart {
   readonly object = new THREE.Group();
@@ -72,8 +88,7 @@ export class Dragon implements WorldPart {
   private readonly bones = new Map<string, { bone: THREE.Object3D; rest: THREE.Quaternion; frame: THREE.Quaternion; back: THREE.Quaternion }>();
   private readonly stages: Record<Stage, StageShape>;
   private readonly storm = { value: 0 };
-  /** What the wing skin feels: seconds, and airspeed as a share of 30 m/s. */
-  private readonly air = { time: 0, speed: 0.6 };
+  private readonly air: WingAir = { time: 0, speed: 0.6, foldLeft: 0, foldRight: 0 };
   private readonly tipMesh: THREE.SkinnedMesh;
   private readonly tips: { vertex: number; at: THREE.Vector3 }[];
   private placement?: Placement;
@@ -100,22 +115,11 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
-  /** Several wild ones of another colour and build that share one model. They are never drawn at the finest level. */
-  static async wild(name: string, count: number, tint: THREE.Color, stage: Stage): Promise<Dragon[]> {
-    const { scene } = await loadAsset(name);
-    return Array.from({ length: count }, () => {
-      const dragon = new Dragon(name, clone(scene) as THREE.Group, false, tint);
-      dragon.build = stage;
-      dragon.finest = 1;
-      return dragon;
-    });
-  }
-
   /** Its build in flight, and the finest level of detail it is worth. */
   private build: Stage = 'tier_1_scout';
   finest = 0;
 
-  private constructor(name: string, model: THREE.Group, hero = true, tint?: THREE.Color) {
+  private constructor(name: string, model: THREE.Group, hero = true) {
     const nature = this.nature = NATURES[name] ?? VAEL;
     this.gaze = new Gaze(nature.weight);
     this.object.add(model);
@@ -155,18 +159,20 @@ export class Dragon implements WorldPart {
       node.castShadow = hero && !(node.material as THREE.Material).name.endsWith('_eye');
       if (hero && node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
+      if (/_(membrane|skin)$/.test(source.name)) node.userData.rest = restOf(node, rig);
       const make = source.name.endsWith('_membrane') ? () => {
-        const wing = membraneMaterial(source, this.storm, this.air, tint);
+        const wing = membraneMaterial(source, this.storm, this.air);
         if (nature.torn) wing.side = THREE.DoubleSide;
         if (nature.ragged) wing.alphaTest = 0.5; // holes and torn edges are in the picture's alpha
         if (nature.hearth) kindleWings(wing as THREE.MeshStandardNodeMaterial, source, this.hearth);
         return wing;
       } : source.name.endsWith('_skin') ? () => {
-        const hide = hideMaterial(source, tint ?? nature.tint);
+        const hide = hideMaterial(source) as THREE.MeshPhysicalNodeMaterial;
+        if (nature.tint) hide.colorNode = (hide.colorNode as THREE.Node<'vec3'>).mul(uniform(nature.tint) as unknown as THREE.Node<'vec3'>);
         if (nature.torn) hide.side = THREE.DoubleSide;
-        if (nature.hearth) kindleHide(hide as THREE.MeshPhysicalNodeMaterial, source, this.hearth);
+        if (nature.hearth) kindleHide(hide, source, this.hearth);
         return hide;
-      } : nature.iris && source.name.endsWith('_eye') ? () => eyeMaterial(this.gaze.sight, nature.iris) : undefined;
+      } : nature.eye && source.name.endsWith('_eye') ? () => eyeMaterial(source, nature.eye === 'painted' ? undefined : { sight: this.gaze.sight, iris: nature.eye! as Iris }) : undefined;
       if (!make) return;
       if (!made.has(source)) made.set(source, make());
       node.material = made.get(source)!;
@@ -218,19 +224,26 @@ export class Dragon implements WorldPart {
       turn.setFromEuler(angles).premultiply(back).multiply(frame);
       bone.quaternion.premultiply(turn);
     }
+    // A closed wing has its wrist turned by about 90 degrees
+    [this.air.foldLeft, this.air.foldRight] = [closed(turns.wing_wrist_L), closed(turns.wing_wrist_R)];
+  }
+
+  /** Close the eyes: 0 is open, 1 shut. Each lid turns about its own bone, which lies along the hinge. */
+  blink(shut: number): void {
+    for (const [name, sign] of LIDS) {
+      const lid = this.bones.get(name);
+      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(HINGE, sign * shut * THREE.MathUtils.degToRad(this.nature.lid ?? 0)));
+    }
   }
 
   /** Move the lids and pupils, and stir the fire. */
   private live(time: number, dt: number): void {
     const { gaze, hearth, nature } = this;
     hearth.time = time;
-    if (!nature.iris) return;
+    if (!nature.eye || nature.eye === 'painted') return;
     gaze.sight.burn = nature.hearth ? 0.12 + 0.88 * hearth.heat : 0;
     gaze.update(dt);
-    for (const [name, side] of [['eyelid_L', 1], ['eyelid_R', -1]] as const) {
-      const lid = this.bones.get(name);
-      if (lid) lid.bone.quaternion.copy(lid.rest).multiply(turn.setFromAxisAngle(lidAxis, -LID * side * gaze.lids));
-    }
+    this.blink(gaze.lids);
   }
 
   /** Put the dragon in front of the camera, or away if the view has none. */

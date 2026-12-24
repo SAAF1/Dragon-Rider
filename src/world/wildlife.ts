@@ -233,7 +233,7 @@ export interface ClipNames {
 /** One clip in a mix: how far into it, in seconds, and how strongly it shows. */
 export type Layer<K extends keyof ClipNames> = readonly [clip: ClipNames[K], time: number, weight: number];
 
-const COATS: Record<keyof ClipNames, Coat> = {
+export const COATS: Record<keyof ClipNames, Coat> = {
   crag_lynx: { long: 0.034, lie: [0, -0.45, -1], tint: [1.5, 1.24, 0.98] },
   crag_ram: { long: 0.05, lie: [0, -1, -0.5], tint: [1.35, 1.2, 1.02] },
 };

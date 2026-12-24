@@ -33,10 +33,10 @@ def formation(name, review):
         mesh = o.data
         where = np.empty(len(mesh.vertices) * 3, np.float32)
         mesh.vertices.foreach_get("co", where)
-        # Red: grotto light. Green: wet from a waterfall.
+        # Red: grotto light. Green: wet from a waterfall. Blue: never dry.
         glow, wet = scatter.cave_mask(where.reshape(-1, 3), s.rows), scatter.wet_mask(where.reshape(-1, 3), falls)
         colour = mesh.color_attributes.new("glow", "FLOAT_COLOR", "POINT")
-        colour.data.foreach_set("color", np.stack([glow, wet, np.zeros_like(glow), np.ones_like(glow)], 1).ravel())
+        colour.data.foreach_set("color", np.stack([glow, wet, s.shape.damp * np.clip(1.15 - where[2::3] / 160, 0.3, 1), np.ones_like(glow)], 1).ravel())
         o.data.materials.clear()
     common.export(lods, name)
     sculpt.log(f"{name}: LODs {[common.triangles(o) for o in lods]}")

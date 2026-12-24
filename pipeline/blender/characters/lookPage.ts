@@ -3,6 +3,7 @@ import { Dragon } from '../../../src/dragon/dragon';
 import type { Act } from '../../../src/dragon/acts';
 import { steadyMotion, type FlightMotion } from '../../../src/dragon/flight';
 import { Figure } from '../../../src/characters/figure';
+import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
 import { MOODS, type Mood } from '../../../src/light/moods';
 import { Atmosphere } from '../../../src/rendering/atmosphere';
@@ -13,8 +14,10 @@ import { Picture } from '../../../src/rendering/picture';
 export interface View { clip?: string; time?: number; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number; /** Another figure on its back: its name, clip and moment. */ wear?: [string, string, number] }
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
 export interface Ride { motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
+/** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
+export interface Chick { wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 declare global {
-  interface Window { drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
+  interface Window { drawChick?: (views: Chick[], columns: number, width: number, height: number) => Promise<void>; drawRides?: (rides: Ride[], columns: number, width: number, height: number, dragon?: string) => Promise<void>; drawViews?: (name: string, views: View[], columns: number, width: number, height: number) => Promise<void> }
 }
 
 /** Hours and weathers of the game. aside: degrees that the sun stands to the side of straight behind the subject (180 lights the face from the front). */
@@ -167,6 +170,57 @@ window.drawRides = async (rides, columns, width, height, name = 'vael') => {
       void renderer.setAnimationLoop(() => {
         picture.restart();
         picture.render(scene, camera, 0, frame ? 4 : 1);
+        if (!frame++) return;
+        void renderer.setAnimationLoop(null);
+        ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);
+        done();
+      });
+    });
+  }
+  document.body.replaceChildren(sheet);
+};
+
+window.drawChick = async (views, columns, width, height) => {
+  const [grown, young] = [await Dragon.load('vael'), await Dragon.load('vael_hatchling')];
+  scene.add(grown.object, young.object);
+  const chick = new Hatchling(grown, young);
+  const sheet = document.createElement('canvas');
+  sheet.width = width * columns;
+  sheet.height = height * Math.ceil(views.length / columns);
+  const ink = sheet.getContext('2d')!;
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.near = 0.05;
+  const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
+  ahead.lookAt(0, 0, -1);
+  let lit = '';
+  for (const [i, { wants = {}, after = 2, walk = false, blink, watch, from, at, lens = 26, light = 'noon' }] of views.entries()) {
+    if (light !== lit) {
+      const { aside, ...mood } = LIGHTS[light];
+      atmosphere.apply('arches_golden', ahead, aside, mood);
+      lit = light;
+    }
+    chick.put(PLACE.clone(), 0);
+    if (walk) { chick.at.z -= 3; chick.goal = PLACE.clone().add(new THREE.Vector3(0, 0, 3)); }
+    if (watch) chick.watch = new THREE.Vector3(...watch).add(PLACE);
+    Object.assign(chick.wants, wants);
+    for (let t = 0; t < after; t += 1 / 60) chick.update(1 / 60, t);
+    if (blink !== undefined) young.blink(blink);
+    young.object.updateMatrixWorld(true);
+    const here = new THREE.Vector3(PLACE.x, PLACE.y, chick.at.z);
+    target.set(...at).add(here);
+    camera.position.set(...from).add(here);
+    camera.up.set(0, 1, 0);
+    camera.fov = lens;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    atmosphere.update(camera, 40, target);
+    await new Promise<void>((done) => {
+      let frame = 0;
+      void renderer.setAnimationLoop(() => {
+        picture.restart();
+        picture.render(scene, camera, 0, frame ? 6 : 1);
         if (!frame++) return;
         void renderer.setAnimationLoop(null);
         ink.drawImage(renderer.domElement, (i % columns) * width, Math.floor(i / columns) * height, width, height);

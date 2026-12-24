@@ -415,7 +415,7 @@ def tears(uv, v, f, thick, size):
 THIN_ENOUGH = importer.THIN[1] * 0.9
 
 
-def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None):
+def paint(rival, baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
     """import_sculpt.paint() without the charcoal and rust that belong to Vael."""
     if not slot:
         colour = baked["DIFFUSE"]
@@ -573,6 +573,7 @@ def make(name):
     Fit.span, Fit.spine = SPAN.get(name, 1.0), SPINE.get(name, ())
     importer.Fit, importer.Graft = Fit, HEAD.get(name, Grin)
     importer.TARGET, importer.HEAD_TARGET = BUDGET.get(name, TARGETS)
+    importer.WingBones = None  # their pictures already show slender, painted fingers
     importer.load = load
     if name in CLEAN:
         importer.drop_lining = lambda obj: None
