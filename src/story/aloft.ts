@@ -28,8 +28,9 @@ export function aloft(say: readonly CopyKey[], shots: Readonly<Record<string, (w
       rest.enter?.(w);
     },
     update(w, dt, t) {
-      const { cue, count, part } = w.hud.talk;
-      if (cue && part !== 'before' && count !== seen) {
+      const { cue, count, part, t: into } = w.hud.talk;
+      // On the breath before the words
+      if (cue && count !== seen && (part !== 'before' || into > cue.before - 0.15)) {
         seen = count;
         const picture = shots[cue.id]?.(w);
         if (picture) { film(w, last = picture, 0, 60); began = t; }

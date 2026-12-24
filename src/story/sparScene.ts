@@ -14,7 +14,7 @@ import type { Stage } from './stage';
 import { lines } from './talk';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-export const spot = (s: Pick<FlightState, 'position'>) => v(s.position.x, s.position.y, s.position.z);
+export const spot = (s: FlightState) => v(s.position.x, s.position.y, s.position.z);
 
 /** Gold afternoon with a dark edge in the north, and what comes out of it: an indigo squall. */
 const EVENING: Mood = { ...HIGH_MOODS.above, height: 15, haze: 3.2, cover: 0.55, veil: 0.1, storm: 0.12, key: 0 };
@@ -36,7 +36,7 @@ const BRONZE: Tuning = { ...TUNING, thrust: 15, thrustEnds: 70, bank: (68 * Math
 const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
 
 /** From beside one flyer at the rider on it, on a long lens. side: 1 looks from its right. */
-export function rider(s: Pick<FlightState, 'position' | 'heading'>, face: () => THREE.Vector3, side: 1 | -1, fov = 32, far = 4.6): Shot {
+export function rider(s: FlightState, face: () => THREE.Vector3, side: 1 | -1, fov = 32, far = 4.6): Shot {
   return { from: (t) => beside(spot(s), s.heading, side * (far - t * 0.08), 1.75, 3.6 - t * 0.25), at: () => face().add(v(0, -0.12, 0)), fov, hand: 1.3 };
 }
 

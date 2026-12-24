@@ -5,7 +5,7 @@ import { written } from '../core/copy';
 import { FOOT_KEYS, KEYS } from '../play/controls';
 import { aloft } from './aloft';
 import type { Hint, Scene, Step } from './runner';
-import { rider } from './sparScene';
+import type { Shot as Picture } from '../play/director';
 import { Spire } from './spire';
 import type { Stage } from './stage';
 import { lines } from './talk';
@@ -131,8 +131,13 @@ const a4_maelstrom: Scene<Stage> = {
     aloft(lines('a4_maelstrom', 3), {
       '03': (w) => onAstrid(w),
       '04': (w) => onAstrid(w, 24),
-      '05': (w) => onKael(w),
-    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: -260, y: 2090, z: -2000 }, 0.5), 2.2, {
+      // From above the horns: in this gale the wings beat hard, and would sweep through a camera beside Kael
+      '05': (w) => inSaddle(w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, 1, 32, 2, 0.75, 1.5),
+    }, (w) => (pilot) => {
+      // Straight on, however long they talk
+      const { state } = w.ride!, { x, z } = state.position;
+      flyTo(pilot, state, { x: x + Math.sin(LAUNCH) * 600, y: 2090, z: z + Math.cos(LAUNCH) * 600 }, 0.2);
+    }, 2.2, {
       update(w, dt) { beside(w, dt); across(w, w.hud.talk.cue?.id !== '04'); },
     }),
     {
@@ -200,10 +205,23 @@ function across(w: Stage, on = true): void {
   if (mine) mine.glance = on ? hers?.face : undefined;
   if (hers) hers.glance = on ? mine?.face : undefined;
 }
-const onKael = (w: Stage, side: 1 | -1 = 1, fov = 30) => rider(w.ride!.state, () => w.parts.rider!.face, side, fov, 4.2);
+/**
+ * Head and shoulders of somebody in the saddle. A grown dragon's horns stand as high as its rider, so the camera is close by and beside them, not ahead.
+ * It goes along with the place where the dragon is drawn, or it would tremble from this near.
+ */
+const inSaddle = (at: THREE.Vector3, heading: () => number, face: () => THREE.Vector3, side: 1 | -1, fov: number, ahead = 1.25, up = 0.16, aside = 2.5): Picture => {
+  const seat = face().sub(at);
+  return {
+    from: (t) => beside3(at.clone().add(seat), heading(), side * (aside - t * 0.03), up, ahead),
+    at: () => beside3(face(), heading(), 0, -0.12, 0.12), fov,
+  };
+};
+/** Metres to its left, up and ahead. */
+const beside3 = (at: THREE.Vector3, h: number, left: number, up: number, ahead: number) => at.add(new THREE.Vector3(Math.cos(h) * left + Math.sin(h) * ahead, up, -Math.sin(h) * left + Math.cos(h) * ahead));
+const onKael = (w: Stage, side: 1 | -1 = 1, fov = 30) => inSaddle(w.parts.vael.object.position, () => w.ride!.flyer.drawn.heading, () => w.parts.rider!.face, side, fov, 0.45); // Vael's horns reach back to Kael's face
 const onAstrid = (w: Stage, fov = 32) => {
-  const { astrid } = act(w);
-  return rider({ get position() { return astrid!.at; }, get heading() { return astrid!.attitude.heading; } }, () => astrid!.rider!.face, -1, fov, 4.2);
+  const astrid = act(w).astrid!;
+  return inSaddle(astrid.at, () => astrid.attitude.heading, () => astrid.rider!.face, -1, fov);
 };
 
 /** Kael looks down at Vael's head, as one does at somebody whom one carries on a talk with. */
@@ -904,7 +922,7 @@ const a4_dawn: Scene<Stage> = {
       until: (w) => w.near(RINGS, 70) || w.hero.position.z < -1960,
     },
     // Through all three rings, side by side, and out into the morning. First only Kael, who says it to Vael's neck
-    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, -1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20, z: RINGS.z - 900 }, 0.6), 0, {
+    aloft(lines('a4_dawn', 10, 10), { '10': (w) => onKael(w, 1, 28) }, (w) => (pilot) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 20, z: RINGS.z - 900 }, 0.6), 0, {
       update(w, dt) { beside(w, dt); toVael(w); },
     }),
     {
@@ -961,13 +979,20 @@ const a4_open_sky: Scene<Stage> = {
     // Nobody wants anything. Kael says so, asks, and Vael answers
     aloft(lines('a4_open_sky', 1), {
       '01': (w) => onKael(w, 1, 34),
-      '02': (w) => onKael(w, -1, 26),
+      '02': (w) => onKael(w, 1, 22),
       '02a': (w) => {
         audio.vael('joy', w.hero.position);
-        const s = w.ride!.state, head = w.parts.vael.object.getObjectByName('head')!, face = () => head.getWorldPosition(new THREE.Vector3());
-        return { from: (t) => new THREE.Vector3(s.position.x, s.position.y, s.position.z).add(new THREE.Vector3(Math.sin(s.heading + 0.42) * (13 - t * 0.5), 1.6, Math.cos(s.heading + 0.42) * (13 - t * 0.5))), at: face, fov: 40 };
+        const { position } = w.parts.vael.object, { drawn } = w.ride!.flyer, head = w.parts.vael.object.getObjectByName('head')!, face = () => head.getWorldPosition(new THREE.Vector3());
+        return { from: (t) => beside3(position.clone(), drawn.heading, 3.6 - t * 0.1, 2.4, 9.5 - t * 0.3), at: face, fov: 34 };
       },
-    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, 0.5), 2.6, { update: (w) => toVael(w, w.hud.talk.cue?.id !== '01') }),
+    }, (w) => (pilot) => flyTo(pilot, w.ride!.state, EYE, 0.5), 2.6, {
+      update(w) {
+        toVael(w, w.hud.talk.cue?.id !== '01');
+        // First out over the clouds, to the side where the light is
+        const { position: p, heading: h } = w.ride!.state;
+        if (w.hud.talk.cue?.id === '01') w.parts.rider!.glance = new THREE.Vector3(p.x + Math.sin(h + 0.85) * 200, p.y + 12, p.z + Math.cos(h + 0.85) * 200);
+      },
+    }),
     {
       enter(w) { toVael(w, false); w.free(25); },
       // The rest belongs to the player
