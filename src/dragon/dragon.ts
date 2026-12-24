@@ -119,6 +119,8 @@ export class Dragon implements WorldPart {
     return [scene, ...models].map((model) => new Dragon(name, model, false));
   }
 
+  /** How many times as large as Vael it is. */
+  bulk: number;
   /** Its build in flight. */
   build: Stage = 'tier_1_scout';
   /** The finest level of detail to draw, for scenes with much else to draw. */
@@ -139,6 +141,7 @@ export class Dragon implements WorldPart {
 
   private constructor(readonly name: string, model: THREE.Group, hero = true) {
     const nature = this.nature = NATURES[name] ?? VAEL;
+    this.bulk = nature.size;
     this.gaze = new Gaze(nature.weight);
     this.object.add(model);
     this.object.visible = false;
@@ -199,6 +202,18 @@ export class Dragon implements WorldPart {
     });
   }
 
+  /** The build it flies with from the next take-off on, or at once if it is in the air. */
+  become(stage: Stage): void {
+    this.build = stage;
+    if (this.body) this.grow(stage);
+  }
+
+  /** Part of the way from one build to the next, in mid-flight. */
+  change(from: Stage, to: Stage, share: number): void {
+    const size = THREE.MathUtils.lerp(this.stages[from].size, this.stages[to].size, share) * this.bulk;
+    this.between(from, to, share, size);
+  }
+
   /** Cast a sharp shadow from now on, for a dragon that stands next to people. */
   sharp(): void {
     if (this.shade) return;
@@ -234,7 +249,7 @@ export class Dragon implements WorldPart {
   /** Grow into a stage: proportions through bone scales, surface through the shape key of the same name. */
   grow(stage: Stage): void {
     const { size, bones } = this.stages[stage];
-    this.object.scale.setScalar(size * this.nature.size);
+    this.object.scale.setScalar(size * this.bulk);
     for (const [name, { bone }] of this.bones) bone.scale.setScalar(bones[name] ?? 1);
     this.storm.value = stage === 'tier_3_storm_apex' ? 1 : 0;
     this.object.traverse((node) => {
@@ -346,11 +361,6 @@ export class Dragon implements WorldPart {
     return this.nature.weight;
   }
 
-  /** How many times as large as Vael it is. */
-  get bulk(): number {
-    return this.nature.size;
-  }
-
   /** The way that a bone looks in the world, where every bone of the resting dragon looks straight ahead. As last posed and with its matrices up to date. */
   ahead(name: string, out: THREE.Vector3): THREE.Vector3 {
     const { bone, rest, frame } = this.bones.get(name)!;
@@ -383,6 +393,11 @@ export class Dragon implements WorldPart {
     this.object.position.copy(at);
     this.object.rotation.set(0, heading, 0, 'YXZ');
     this.pose(turns);
+  }
+
+  /** Show one level of detail while standing. */
+  detail(level: number): void {
+    this.levels.forEach((node, i) => { node.visible = i === Math.min(level, this.levels.length - 1); });
   }
 
   update(camera: THREE.Camera, time: number): void {

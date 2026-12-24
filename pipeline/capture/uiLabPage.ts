@@ -53,8 +53,8 @@ function fight(notice: object, vigour: number, locked: boolean, storm?: number, 
   const air = teaches ? flightHud(place) : undefined;
   const hud = new FightHud(ui, teaches), rival = (x: number, y: number, far: number, plan: string, left: number) => ({ state: { position: at(x, y, far) }, vigour: left, mind: { plan } });
   const rivals = [rival(0.42, 0.34, 90, 'breathe', 0.6), rival(-0.5, 0.42, 200, 'chase', 1), rival(-1.7, 0.1, 160, 'chase', 1)];
-  const skirmish = { hunted: true, notice: { downed: false, incoming: false, staggered: false, cleared: false, ...notice }, fight: { rivals, target: rivals[0], locked, vael: { vigour, breath: 0.72, state: { spinSide: 0 } } } } as unknown as Skirmish;
-  for (let t = 0; t < seconds; t += 0.1) { hud.show(skirmish, camera, 0.1, storm); if (air) air.show(flight({}), none, 0.1, true); else along?.(); }
+  const skirmish = { hunted: true, notice: { downed: false, incoming: false, staggered: false, cleared: false, ...notice }, fight: { rivals, target: rivals[0], locked, storm: { awake: storm !== undefined, charge: storm ?? 0, drinking: false }, vael: { vigour, breath: 0.72, state: { spinSide: 0 } } } } as unknown as Skirmish;
+  for (let t = 0; t < seconds; t += 0.1) { hud.show(skirmish, camera, 0.1); if (air) air.show(flight({}), none, 0.1, true); else along?.(); }
 }
 /** The displays of Act III lie inside the story's own. */
 function trial(show: (hud: TrialHud) => void): void {
@@ -113,7 +113,7 @@ const STATES: Record<string, () => void> = {
       rival.state.position.copy(at(swing * 1.3, 0.3, 90));
       vael.vigour = 0.6 + 0.3 * swing;
       vael.breath = 0.5 - 0.4 * swing;
-      wild.show({ hunted: true, notice: {}, fight: { rivals: [rival], target: rival, locked: swing > 0, vael } } as unknown as Skirmish, camera);
+      wild.show({ hunted: true, notice: {}, fight: { rivals: [rival], target: rival, storm: { awake: true, charge: 0.5 + 0.4 * swing, drinking: false }, locked: swing > 0, vael } } as unknown as Skirmish, camera);
     };
     frame();
     (window as unknown as { play: (n: number) => Promise<number> }).play = async (n) => {
@@ -124,6 +124,8 @@ const STATES: Record<string, () => void> = {
   lesson_talk: () => { localStorage.removeItem('dragonsky.learnt'); story({ does: { walk: false, look: false }, marks: [goal] }, (hud) => hud.say([speech])); },
   lesson_walk: () => { localStorage.removeItem('dragonsky.learnt'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
   lesson_look: () => { localStorage.setItem('dragonsky.learnt', 'walk'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
+  hurry: () => { story({ quiet: true }, (hud) => { hud.say([speech]); hud.offerHurry(); }); },
+  boss: () => { story({ boss: { name: 'combat.boss_ignis_maw', left: 0.78 }, flying: { speed: 41, height: 1480 } }, undefined, 0.4); fight({ incoming: true }, 0.8, true, undefined, false); },
   mouse_sign: () => { story({ marks: [goal] }, undefined, 7.5); const sign = new MouseSign(document.body); for (let i = 0; i < 5; i++) sign.show(true, 0.5); },
   watch_calm: () => story({ watch: { near: false, seen: 0 } }, undefined, 7.5),
   watch_near: () => story({ watch: { near: true, seen: 0.55 } }, undefined, 0.6),

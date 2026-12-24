@@ -31,6 +31,10 @@ One pool, two draws, for everything small that burns, sparks, smokes or drifts. 
 `node pipeline/capture/effects.mjs --only torch,sneeze` films each of them alone in the finished game. The films of the flame and the smoke puff come from a
 simulation: `pipeline/effects/bake_fire.py`.
 
+`wash.ts` is what wings do to the air: vapour off the tips when they pull hard, a ring torn out of a cloud, dust and straw under them near the
+ground, and `dustRing()` for a landing. It follows load, speed and the way flown, never the length of a step. `spray.ts` throws up what leaves
+a great waterfall within 190 m of the player; the falls themselves, and their far view, are in `world/terrainWater.ts`.
+
 ## Sound (`/src/audio/`)
 
 ```ts

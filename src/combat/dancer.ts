@@ -32,7 +32,7 @@ export class Dancer implements Brain {
   private readonly way: Vec3 = { x: 0, y: 0, z: 1 };
 
   constructor(private readonly random: () => number) {
-    this.inner = new Mind(random, 44);
+    this.inner = new Mind(random, 44, true);
     this.inner.become('stalk');
   }
 
@@ -117,7 +117,7 @@ export class Dancer implements Brain {
     const long = Math.max(Math.hypot(way.x, way.y, way.z), 1);
     const reach = Math.max(s.airspeed * 2, 50), end = { x: p.x + (way.x / long) * reach, y: p.y + (way.y / long) * reach, z: p.z + (way.z / long) * reach };
     if (senses.open(p, end) < 1) { way.y += long * 1.1; way.x += r.x * side * long * 0.6; way.z += r.z * side * long * 0.6; }
-    steer(s, way, pace, this.pilot);
+    steer(s, way, pace, this.pilot, 1, false);
     return this.pilot;
   }
 }

@@ -171,5 +171,5 @@ describe('screens', () => {
     expect(zoneAt({ x: 900, y: 1000, z: -200 })).toBe('arches');
     expect(zoneAt({ x: 0, y: 2900, z: 0 })).toBeUndefined();
   });
-  it('lists the acts that are built', () => expect(ACTS.map((a) => a.id)).toEqual(['a1', 'a2', 'a3']));
+  it('lists the acts that are built', () => expect(ACTS.map((a) => a.id)).toEqual(['a1', 'a2', 'a3', 'a4']));
 });

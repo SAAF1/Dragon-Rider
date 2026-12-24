@@ -1,7 +1,5 @@
 /** Shares of the full resolution that the game may draw at, and never fewer pixels than this per point of the screen. */
 const STEPS = [1, 0.88, 0.77, 0.67, 0.58, 0.5] as const, LEAST = 0.6;
-/** Milliseconds per picture: slower than this feels heavy in the hand, and faster than this leaves room to spare. */
-const HEAVY = 24, LIGHT = 17.6;
 /** Pictures that are judged together, and rounds of plenty before it dares to draw finer again. */
 const ROUND = 36, PLENTY = 8;
 /** Milliseconds until a resolution that was too much is tried again. */
@@ -12,6 +10,8 @@ const FORGET = 90_000;
  * far between, because each one makes the renderer build its pictures anew.
  */
 export class Pace {
+  /** Milliseconds per picture: slower than heavy feels heavy in the hand, and faster than light leaves room to spare. */
+  aim = { heavy: 24, light: 17.6 };
   private step = 0;
   private readonly times: number[] = [];
   private plenty = 0;
@@ -41,11 +41,11 @@ export class Pace {
     if (this.times.length < ROUND) return false;
     const typical = this.typical = this.times.sort((a, b) => a - b)[ROUND >> 1]!, before = this.ratio(cap), from = this.step;
     this.times.length = 0;
-    this.plenty = typical < LIGHT ? this.plenty + 1 : 0;
-    if (typical > HEAVY && this.step < STEPS.length - 1) {
+    this.plenty = typical < this.aim.light ? this.plenty + 1 : 0;
+    if (typical > this.aim.heavy && this.step < STEPS.length - 1) {
       this.spoilt = { step: this.step, at: now };
       // Far too slow: two at once
-      this.step = Math.min(this.step + (typical > HEAVY * 1.6 ? 2 : 1), STEPS.length - 1);
+      this.step = Math.min(this.step + (typical > this.aim.heavy * 1.6 ? 2 : 1), STEPS.length - 1);
     } else if (this.plenty >= PLENTY && this.step > 0 && (this.step - 1 > this.spoilt.step || now - this.spoilt.at > FORGET)) {
       this.step--;
       this.plenty = 0;

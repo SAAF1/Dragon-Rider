@@ -20,6 +20,14 @@ export const HEARD = {
   armory: ['buckle', 'leather', 'murmur', 'vael_grown_roar', 'mood:academy'],
   spar: ['gate_pass', 'ember', 'strike', 'rain', 'thunder_far', 'vael_grown_roar', 'mood:duel', 'mood:tension'],
   awakening: ['rain', 'thunder', 'storm_bolt', 'static', 'ice_groan', 'ice_shatter', 'vael_grown_roar', 'mood:last_fight', 'mood:null', 'mood:awakening', 'mood:title'],
+  maelstrom: ['static', 'storm_drink', 'thunder', 'mood:calm_flight', 'mood:tension'],
+  beacon1: ['ember', 'fire_breath', 'tempest_start', 'egg_hatch', 'thunder', 'mood:tension', 'mood:fight', 'mood:soar'],
+  beacon2: ['ember', 'fire_breath', 'step_rock', 'egg_crack', 'egg_hatch', 'mood:soar', 'mood:fight', 'mood:tension'],
+  beacon3: ['ember', 'tempest_start', 'tempest_beam', 'ignis_roar', 'mood:last_fight', 'mood:soar'],
+  apex: ['storm_bolt', 'static', 'vael_grown_roar', 'ignis_roar', 'mood:tension', 'mood:null', 'mood:awakening', 'mood:last_fight'],
+  ignis: ['ignis_roar', 'ignis_pain', 'ignis_calm', 'wing_flare', 'ember', 'tempest_beam', 'mood:last_fight', 'mood:calm_flight'],
+  dawn: ['vael_grown_joy', 'vael_grown_roar', 'mood:title'],
+  open_sky: ['mood:calm_flight'],
 };
 
 /** Names on the list of a leg that were not heard. */

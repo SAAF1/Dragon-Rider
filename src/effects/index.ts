@@ -6,6 +6,8 @@ import { loadTexture } from '../rendering/ktx2';
 import { LAMPS } from '../world/lamps';
 import { Pool, type Hold } from './pool';
 import { Shimmer } from './shimmer';
+import { FallSpray } from './spray';
+import type { Course } from '../world/fallCourse';
 
 /** Colours of light from small fires and from static electricity. */
 export const FIRELIGHT = new THREE.Color(1, 0.43, 0.12), STATIC = new THREE.Color(0.22, 0.5, 1);
@@ -36,6 +38,12 @@ class Effects {
   /** Hot air over a fire bends what is seen through it: EFFECTS.shimmer.over(at, 1.5, 4) in every picture. */
   readonly shimmer = new Shimmer();
   private flashes: Flash[] = [];
+  /** How thick the cloud is at a place, 0..1. Set by whoever knows where the clouds are. */
+  cloudAt: (p: Vec3) => number = () => 0;
+  /** Every waterfall of the world, set once it is built. */
+  falls: () => readonly Course[] = () => [];
+  private readonly spray = new FallSpray();
+  private drawn = -1;
   /** For players who asked for less motion: no flashes of light. */
   calm = false;
   now = 0;
@@ -69,6 +77,9 @@ class Effects {
   /** Once per picture, before the lamps are counted. */
   update(camera: THREE.Camera, time: number): void {
     this.tick(time);
+    // A clock that stands still, or goes back, throws up no spray
+    if (time !== this.drawn) this.spray.update(this.pool, this.falls(), camera.position, Math.max(time - this.drawn, 0));
+    this.drawn = time;
     this.arcs.update(camera.position, time);
     this.shimmer.update();
     this.flashes = this.flashes.filter((flash) => time - flash.born < flash.fades * 5);

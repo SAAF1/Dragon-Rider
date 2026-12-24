@@ -49,7 +49,7 @@ export function flank(w: Stage, side: 1 | -1, far = 15, fov = 38): Shot {
 type Part = 'brief' | 'run' | 'won' | 'lost';
 
 /** One course from its explanation to its medal. It can be flown again as often as one likes. */
-export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: readonly [number, CopyKey]; end?: readonly CopyKey[] } = {}): Step<Stage> {
+export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: readonly [number, readonly CopyKey[]]; end?: readonly CopyKey[] } = {}): Step<Stage> {
   const course: Course = COURSES[id], look = LOOKS[id];
   let part: Part = 'brief', since = 0, leaving = false, again = false, setter = 0, catches = 0, landed = 0;
   const { start } = course, length = course.gates.reduce((sum, g, i) => sum + Math.hypot(g.x - (course.gates[i - 1] ?? start).x, g.y - (course.gates[i - 1] ?? start).y, g.z - (course.gates[i - 1] ?? start).z), 0);
@@ -133,7 +133,7 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
             w.sparks.throw(news === 'clean' ? 60 : 26, w.hero.position, v(s.air.x, s.air.y, s.air.z).multiplyScalar(0.6), 14, new THREE.Color(3, 1.9, 0.7), 0.9, 0.09);
             audio.play('wing_flare', w.hero.position, { speed: news === 'clean' ? 1.5 : 1.2, gain: 0.8 });
           }
-          if (say.gate && run.next === say.gate[0]) w.say([say.gate[1]]);
+          if (say.gate && run.next === say.gate[0]) w.say(say.gate[1]);
         }
         w.trial.run(run);
         // A moment to enjoy it before the numbers come
