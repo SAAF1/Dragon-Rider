@@ -115,6 +115,8 @@ export interface FlightMotion extends FlightPose {
   /** -1..1: where the rider wants to go. The eyes are there first. */
   wishRoll: number;
   wishPitch: number;
+  /** Degrees to the right and up that the head is turned to look at something, from where the body points. */
+  gaze?: { side: number; up: number } | undefined;
 }
 export const steadyMotion = (): FlightMotion => ({
   beat: 0, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, speed: 20, bank: 0, roll: 0, warp: 0, turnRate: 0, climbRate: 0, wishRoll: 0, wishPitch: 0,
@@ -189,6 +191,8 @@ export class FlyingBody {
   private readonly warp = new Spring(15, 0.8);
   private readonly look = new Spring(9, 0.9);
   private readonly nod = new Spring(9, 0.9);
+  private readonly gazeSide = new Spring(8, 0.95);
+  private readonly gazeUp = new Spring(8, 0.95);
   /** The neck after a blow, base first: sideways, and up. */
   private readonly whip = [12, 10.5, 9, 8, 7.5].map((rate) => [new Spring(rate, 0.32), new Spring(rate, 0.38)] as const);
   /** What is left of the latest blows. It passes into the body within a few pictures, as flesh gives before bones move. */
@@ -329,20 +333,21 @@ export class FlyingBody {
     const quick = passed / Math.sqrt(weight), lead = Math.sqrt(weight);
     const look = this.look.toward(limit((motion.turnRate + motion.wishRoll * 28) * lead, 68) * awake, quick);
     const nod = this.nod.toward(limit((motion.climbRate + motion.wishPitch * 18) * lead, 58) * awake, quick);
+    const aside = this.gazeSide.toward(limit(motion.gaze?.side ?? 0, 126) * awake, quick), above = this.gazeUp.toward(limit(motion.gaze?.up ?? 0, 60) * awake, quick);
     // The head stays closer to level than the body does, as a bird's
-    const level = limit(bank, 70) * -0.1;
+    const level = limit(bank, 70) * -0.1, free = 1 - Math.min(Math.abs(aside) / 60, 1);
     for (let i = 0; i < 5; i++) {
       const [side, up] = this.whip[i]!;
       const [x, y] = [-up.toward(0, dt), side.toward(0, dt)];
       // Drawing back bends the base of the neck up and the top down; a lunge straightens it
       const curl = onlyUp(limbs.coil) * DRAWN[i]! + onlyUp(-limbs.coil) * THROWN[i]!;
-      if (i < 4) add(turns, `neck_0${i + 1}`, -nod * 0.09 + flare * 5 - motion.tuck * 2.5 + curl + x, -look * 0.13 + y + limbs.sweep * SWEPT[i]!, level);
-      else add(turns, 'head', -nod * 0.08 + flare * 6 + motion.tuck * 7 + curl + x, -look * 0.14 + y + limbs.sweep * SWEPT[i]!, level * 1.5);
+      if (i < 4) add(turns, `neck_0${i + 1}`, -nod * 0.09 - above * 0.18 + flare * 5 - motion.tuck * 2.5 + curl + x, -look * 0.13 * free - aside * 0.2 + y + limbs.sweep * SWEPT[i]!, level);
+      else add(turns, 'head', -nod * 0.08 - above * 0.18 + flare * 6 + motion.tuck * 7 + curl + x, -look * 0.14 * free - aside * 0.2 + y + limbs.sweep * SWEPT[i]!, level * 1.5);
     }
     add(turns, 'jaw', hang + limbs.jaw * gape + onlyUp(this.cry.toward(0, dt) / 20) * 20, 0, 0);
     if (tired > 1e-3 || calm > 1e-3) this.carry(motion.time, tired, calm);
 
-    let [sway, dip, spin] = [limit(motion.turnRate, 70), limit(motion.climbRate, 60), limit(roll, 300)];
+    let [sway, dip, spin] = [limit(motion.turnRate, 70) + limbs.tail * 130, limit(motion.climbRate, 60), limit(roll, 300)];
     for (let i = 0; i < TAIL; i++) {
       sway = this.swayed[i]!.toward(sway, dt);
       dip = this.dipped[i]!.toward(dip, dt);

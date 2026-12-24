@@ -24,6 +24,8 @@ const { values: args } = parseArgs({
 const SHOTS = {
   climb: { before: [[[], 1]], during: ['KeyW', 'Space'] },
   turn: { before: [[['KeyD'], 0.6]], during: ['KeyD', 'Space'] },
+  carve: { before: [[['ShiftLeft', 'KeyS'], 30, 7], [['KeyS'], 1.5], [['KeyD'], 1.4]], during: ['KeyD'] },
+  fast: { before: [[['ShiftLeft', 'KeyS'], 30, 9], [['ShiftLeft', 'KeyS'], 0.4], [['KeyS'], 0.9]], during: ['ShiftLeft'] },
   // A steep turn with the nose held up, and a dive that is pulled out of
   haul: { put: () => ({ x: -200, y: 330, z: 700, heading: 0.4, pace: 46 }), before: [[['Space'], 0.6], [['KeyD', 'KeyW'], 0.4]], during: ['KeyD', 'KeyW'] },
   pullout: { put: () => ({ x: -200, y: 400, z: 700, heading: 0.4, pace: 40 }), before: [[['ShiftLeft', 'KeyS'], 2.4]], during: ['KeyW'] },
@@ -52,8 +54,6 @@ const SHOTS = {
       return {};
     },
   },
-  carve: { before: [[['ShiftLeft', 'KeyS'], 30, 7], [['KeyS'], 1.5], [['KeyD'], 1.4]], during: ['KeyD'] },
-  fast: { before: [[['ShiftLeft', 'KeyS'], 30, 9], [['ShiftLeft', 'KeyS'], 0.4], [['KeyS'], 0.9]], during: ['ShiftLeft'] },
   skim: { before: [[['ShiftLeft', 'KeyS'], 30, 7], [['KeyS'], 2.5]], during: ['KeyS', 'Space'] },
 };
 const shot = SHOTS[args.shot];
@@ -102,7 +102,7 @@ await step(1 / fps, 6); // the clouds and shadows settle at the new size
 const count = Math.round(Number(args.seconds) * fps);
 for (let i = 0; i < count; i++) {
   state = await step(1 / fps);
-  if (i % 6 === 0) { const f = await page.evaluate((s) => { return `${s.load.toFixed(2)} g  ${s.airspeed.toFixed(0)} m/s  y ${s.position.y.toFixed(0)}  cloud ${window.__EFFECTS__.EFFECTS.cloudAt(s.position).toFixed(2)}  ${s.drawCalls} draws`; }, state); console.log(f); }
+  if (i % 6 === 0) { const f = await page.evaluate(() => { const s = window.__FLIGHT__(); return `${s.load.toFixed(2)} g  ${s.airspeed.toFixed(0)} m/s  y ${s.position.y.toFixed(0)}  cloud ${window.__EFFECTS__.EFFECTS.cloudAt(s.position).toFixed(2)}  ${s.drawCalls} draws`; }); console.log(f); }
   await page.screenshot({ path: join(frames, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: 180_000 });
 }
 await browser.close();

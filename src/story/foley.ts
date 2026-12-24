@@ -9,6 +9,9 @@ import type { Stage } from './stage';
 /** What the music does now. undefined leaves it to the scene. */
 interface Cue extends Change { mood: Mood | null; /** How far forward, 1 by itself. */ level?: number }
 
+const APEX: Cue = { mood: 'awakening', now: true, fade: 0.8, from: 31.6, level: 1.35 };
+const hunted = (w: Stage) => !!w.storm?.skirmish.hunted;
+
 /**
  * Which music goes with what happens, scene by scene. It is asked on every step, looks only at how things stand, and is silent where
  * that says more: while the egg breaks, before the bolt, after the ice.
@@ -19,7 +22,7 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
   // The growl in the dark comes first, then the fight; and when the last lynx is gone, only the hum of the egg
   a1_defend: (w) => (!w.fight ? { mood: 'tension', level: 0.55 } : w.fight.repelled < w.fight.pack.length ? { mood: 'fight', fade: 1 } : { mood: null, fade: 4 }),
   a1_hatch: (w) => (w.egg.heat.value > 0.02 ? { mood: null, fade: 1.5 } : { mood: 'grotto', level: w.chick.shown ? 0.9 : 0.6 }),
-  a2_tithe: () => ({ mood: 'village_night', level: 0.7 }),
+  a2_tithe: () => ({ mood: 'village_night', level: 1.2 }),
   a2_first_catch: () => ({ mood: 'calm_flight' }),
   a2_growing: () => ({ mood: 'grotto' }),
   a2_lanterns: (w) => ({ mood: 'tension', level: 0.6 + 0.6 * (w.watch?.seen ?? 0) }),
@@ -27,7 +30,7 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
   a2_raid: (w) => (w.raid && w.routed > 1 ? { mood: null, fade: 5 } : { mood: 'fight', fade: 1.5 }),
   a2_horn: (w) => ({ mood: 'village_night', level: w.ride ? 0.5 : 0.7, fade: 4 }),
   a3_ascent: (w) => (w.hero.position.y < 1440 && w.ride ? { mood: 'calm_flight', level: 0.55 } : { mood: 'academy', now: true, fade: 2 }),
-  a3_welcome: () => ({ mood: 'academy', level: 0.75 }),
+  a3_welcome: () => ({ mood: 'academy', level: 1.2 }),
   a3_trials: (w) => (w.ride ? { mood: 'soar', fade: 2 } : { mood: 'academy', level: 0.75 }),
   a3_armory: () => ({ mood: 'academy', level: 0.6 }),
   a3_spar: (w) => (w.rain.strength > 0.3 ? { mood: 'tension', fade: 5, level: 1.1 } : w.run || w.skirmish.fight ? { mood: 'duel', fade: 1.5 } : { mood: 'academy', level: 0.5 }),
@@ -37,9 +40,26 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
     if (w.parts.vael.veins > 0.05) return !w.ice.whole && w.ice.heat.value > 0.9 ? { mood: null, fade: 7 } : { mood: 'awakening', now: true, fade: 0.8, from: 31.6, level: 1.35 };
     return w.tempo < 0.97 ? { mood: null, fade: 0.8 } : { mood: 'last_fight', fade: 1.5 };
   },
+  // The storm: dread while one searches it, drums while something hunts, and the open sound of wings on every road of golden air
+  a4_maelstrom: (w) => ((w.storm?.gale ?? 0) < 0.3 ? { mood: 'calm_flight', level: 0.9 } : { mood: 'tension', fade: 6, level: 1.2 }),
+  a4_beacon_1: (w) => (hunted(w) ? { mood: 'fight', fade: 1.5 } : w.storm?.beacons[0]?.lit ? { mood: 'soar', fade: 2, level: 1.1 } : { mood: 'tension', fade: 4 }),
+  // Alone on the spire there is only wind and ice, until the fire is lit
+  a4_beacon_2: (w) => (w.storm?.spire ? (w.storm.beacons[1]?.lit ? { mood: 'soar', fade: 2 } : { mood: 'tension', fade: 5, level: 0.45 }) : hunted(w) ? { mood: 'fight', fade: 1.5 } : { mood: 'soar', fade: 4 }),
+  a4_beacon_3: (w) => (w.storm?.beacons[2]?.lit ? { mood: 'soar', fade: 2, level: 1.15 } : { mood: 'last_fight', fade: 2 }),
+  // While Vael drinks, only the lightning speaks. The great chord falls on the new shape's first roar, as it did over the ice
+  a4_apex: (w) => {
+    const s = w.storm;
+    if (!s?.drinks && !s?.heart) return s?.tyrant?.dragon.object.visible ? { mood: 'last_fight', fade: 1 } : s?.skirmish.fight ? APEX : undefined;
+    return s.heart ? (s.drinks ? { mood: null, fade: 2.5 } : { mood: 'tension', fade: 3 }) : APEX;
+  },
+  a4_ignis: (w) => ((w.storm?.tyrant?.calm ?? 0) > 0.02 ? { mood: 'calm_flight', fade: 7 } : { mood: 'last_fight', fade: 1 }),
+  a4_dawn: () => ({ mood: 'title', fade: 3, level: 1.1 }),
+  a4_open_sky: () => ({ mood: 'calm_flight', fade: 5 }),
 };
 
 const V = (stage: 'hatchling' | 'scout' | 'grown', ...calls: string[]) => calls.map((c) => `vael_${stage}_${c}` as OnceName);
+const STORM = ['tension', 'thunder', 'thunder_far', 'storm_bolt', 'static', 'storm_drink', 'tempest_start', 'tempest_beam'] as const;
+const FIGHT = ['fight', 'ember', 'fire_burst', 'fire_breath', 'strike', 'wing_flare', ...V('grown', 'roar', 'anger', 'worry', 'joy', 'question')] as const;
 /** Fetched as each scene begins, so that nothing comes late. Nothing of an act is fetched before that act. */
 const NEEDS: Readonly<Record<string, readonly (OnceName | LoopName | Mood)[]>> = {
   a1_hum: ['step_wood', 'glider_open', 'glider_canvas', 'gull', 'murmur', 'leather'],
@@ -59,6 +79,14 @@ const NEEDS: Readonly<Record<string, readonly (OnceName | LoopName | Mood)[]>> =
   a3_armory: ['buckle', 'leather', 'paw', 'wing_fold', ...V('grown', 'chirp')],
   a3_spar: ['duel', 'ember', 'fire_breath', 'fire_burst', 'strike', 'rain', 'thunder', 'thunder_far', 'tension', 'gate_pass'],
   a3_awakening: ['rain', 'static', 'thunder', 'thunder_far', 'storm_bolt', 'awakening', 'ice_groan', 'ice_shatter', 'tempest_beam'],
+  a4_maelstrom: ['rain', ...STORM],
+  a4_beacon_1: [...STORM, ...FIGHT, 'egg_hatch', 'soar'],
+  a4_beacon_2: [...STORM, ...FIGHT, 'soar', 'step_rock', 'torch_whoosh', 'egg_crack', 'egg_hatch', 'leather'],
+  a4_beacon_3: [...STORM, ...FIGHT, 'last_fight', 'egg_hatch', 'soar', 'ignis_roar'],
+  a4_apex: [...STORM, 'awakening', 'last_fight', 'ignis_roar', 'vael_grown_roar'],
+  a4_ignis: [...STORM, ...FIGHT, 'last_fight', 'egg_hatch', 'ignis_roar', 'ignis_pain', 'ignis_calm', 'vael_grown_chirp'],
+  a4_dawn: ['title', 'cheer', 'murmur', 'skim', ...V('grown', 'joy', 'roar')],
+  a4_open_sky: ['calm_flight', ...V('grown', 'joy')],
 };
 
 /** Middle of the seats of the amphitheatre, from which the cadets watch. */
@@ -171,7 +199,7 @@ export class Foley {
     // Scenes set a tune when they begin; the score has the last word
     const { mood, level = 1, ...change } = cue;
     audio.mood(mood, change);
-    audio.score(level * (w.hud.speaking ? 0.5 : 1));
+    audio.score(level * (w.hud.speaking ? 0.8 : 1));
   }
 
   /** Echoes, and cloud round the head. */
@@ -179,7 +207,9 @@ export class Foley {
     const { w } = this, p = w.hero.position;
     const space: Space = p.distanceTo(GROTTO.origin) < 13 ? 'grotto' : p.distanceTo(LEDGE.origin) < 55 ? 'arch' : p.distanceTo(DECK.spawn) < 45 ? 'cliffs' : p.distanceTo(COURT_AT) < 45 ? 'court' : 'open';
     audio.space(space);
-    audio.wrapped(THREE.MathUtils.smoothstep(w.mist, 0.0012, 0.005) * 0.85);
+    // Mist lies everywhere, a cloud only round whoever flies through it
+    const { smoothstep } = THREE.MathUtils, cloud = w.ride ? smoothstep(w.parts.clouds.thicknessAt(p), 0.05, 0.6) * 0.8 : 0;
+    audio.wrapped(Math.max(smoothstep(w.mist, 0.0012, 0.005) * 0.85, cloud));
     this.keep('glade', near(9, 34, p.distanceTo(GROTTO.origin)), GROTTO.origin);
   }
 

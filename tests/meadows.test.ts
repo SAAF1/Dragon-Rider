@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { GRASS, QUALITIES } from '../src/core/settings';
 import { clumpTriangles, GRASS_LIMIT } from '../src/world/terrainGrass';
 import { meadowCells, scatter, SPOT } from '../src/world/terrainMeadow';
 import { plantKind } from '../src/world/terrainPlants';
@@ -36,6 +37,20 @@ describe('level ground', () => {
       for (let i = 0; i < s.length; i += SPOT) expect(s[i]! > 10 && s[i]! < 20 && s[i + 2]! > 10 && s[i + 2]! < 20).toBe(false);
     }
   });
+  it('fills the corners round a round place, up to a ragged edge', () => {
+    const nest = { inverse: new Matrix4(), low: new Vector3(10, 49, 10), high: new Vector3(20, 60, 20), round: true };
+    const away = cells.flatMap((c) => {
+      const s = scatter(c, 0, 4, [nest]);
+      return Array.from({ length: s.length / SPOT }, (_, i) => Math.hypot(s[i * SPOT]! - 15, s[i * SPOT + 2]! - 15) / 5);
+    });
+    expect(Math.min(...away)).toBeGreaterThan(0.79);
+    expect(away.some((d) => d < 0.95)).toBe(true);
+    expect(cells.some((c) => {
+      const s = scatter(c, 0, 4, [nest]);
+      for (let i = 0; i < s.length; i += SPOT) if (s[i]! > 10 && s[i]! < 11 && s[i + 2]! > 10 && s[i + 2]! < 11) return true;
+      return false;
+    })).toBe(true);
+  });
 });
 
 describe('plants with real shape', () => {
@@ -58,6 +73,13 @@ describe('plants with real shape', () => {
 });
 
 it('has room for a useful amount of grass', () => {
-  expect(GRASS_LIMIT).toBeLessThanOrEqual(100_000);
-  for (const t of clumpTriangles) expect(t).toBeLessThan(GRASS_LIMIT / 1000);
+  // A gaming computer may have more of it than a laptop may have of everything
+  expect(GRASS.cinematic.triangles).toBeLessThanOrEqual(100_000);
+  for (const t of clumpTriangles) expect(t).toBeLessThan(GRASS.cinematic.triangles / 1000);
+});
+
+it('grows more and further with every step up in quality', () => {
+  const steps = QUALITIES.map((q) => GRASS[q]);
+  for (let i = 1; i < steps.length; i++) for (const k of ['triangles', 'reach', 'density'] as const) expect(steps[i]![k]).toBeGreaterThan(steps[i - 1]![k]);
+  expect(GRASS_LIMIT).toBe(GRASS.ultra.triangles);
 });

@@ -20,7 +20,7 @@ export class FightSounds {
         audio.play('claws_small', at, { gain: 6, speed: 0.45, delay: 0.08 });
       }
     }
-    const who = [fight.vael, ...fight.rivals].find((f) => f.blowing);
+    const who = [fight.vael, ...fight.rivals].find((f) => f.blowing && !f.tempest);
     if (who) {
       this.breath ??= audio.loop('fire_breath', who.mouth);
       this.breath.move(who.mouth);

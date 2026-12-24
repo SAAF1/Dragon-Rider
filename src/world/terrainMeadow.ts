@@ -32,8 +32,8 @@ export interface Cell {
 /** Numbers per scattered thing: x, y, z, rank + seed, slope x, slope z, smooth normal y, and how well it does there. */
 export const SPOT = 8;
 
-/** A box that nothing may grow in, such as a house. */
-export interface Footprint { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3 }
+/** A box that nothing may grow in, such as a house. round: only the round of it seen from above, with a ragged edge. */
+export interface Footprint { inverse: THREE.Matrix4; low: THREE.Vector3; high: THREE.Vector3; round?: boolean }
 
 /** How far the close-up rock stands out from the coarse one at a place on a slope, given its flat normal and the y of its smooth one. */
 export type Lift = (x: number, y: number, z: number, nx: number, nz: number, up: number, relief: number, blocked: readonly Footprint[]) => number;
@@ -169,9 +169,10 @@ export function scatter(
     if (u + v > 1) [u, v] = [1 - u, 1 - v];
     const w = 1 - u - v, k = low * STRIDE, seed = random();
     p.set(t[k]! * w + t[k + 3]! * u + t[k + 6]! * v, t[k + 1]! * w + t[k + 4]! * u + t[k + 7]! * v, t[k + 2]! * w + t[k + 5]! * u + t[k + 8]! * v);
-    if (blocked.some(({ inverse, low: l, high: h }) => {
+    if (blocked.some(({ inverse, low: l, high: h, round }) => {
       q.copy(p).applyMatrix4(inverse);
-      return q.x > l.x && q.x < h.x && q.z > l.z && q.z < h.z && q.y > l.y && q.y < h.y;
+      if (!(q.x > l.x && q.x < h.x && q.z > l.z && q.z < h.z && q.y > l.y && q.y < h.y)) return false;
+      return !round || Math.hypot((2 * q.x - l.x - h.x) / (h.x - l.x), (2 * q.z - l.z - h.z) / (h.z - l.z)) < 0.8 + 0.2 * seed;
     })) continue;
     const well = thrives(p.x, p.y, p.z, seed);
     if (well <= 0) continue;

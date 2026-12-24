@@ -194,6 +194,15 @@ def kneel_offer():
     return curve([(0, down), (0.32, turn), (0.75, {**out, "handR": (-0.02, 0.45, -0.22)}), (1.0, out)], False, 1.0, lag={"head": -0.05})
 
 
+def kneel_throw():
+    """From what kneel_offer ends in: a dip of the open hand, a short toss, and back to what kneel ends in."""
+    out = kneel_offer()(9)
+    dip = {"handR": (0.03, 0.33, -0.36), "pointR": (-0.05, 0.98, -0.18), "spine": (20, 0, 9), "pos": (0.015, 0.02, -0.435), "gripR": (0.3,)}
+    toss = {"handR": (0.0, 0.46, -0.06), "pointR": (-0.05, 0.78, 0.62), "palmR": (-0.2, -0.6, 0.78), "spine": (13, 0, 14), "head": (14, 0, -8), "pos": (0.015, 0.05, -0.42), "gripR": (0.05,), "shrugR": (6, 14)}
+    after = {**toss, "handR": (0.03, 0.38, 0.08), "pointR": (0.0, 0.55, 0.84), "head": (10, 0, -6)}
+    return curve([(0, out), (0.22, dip), (0.42, toss), (0.58, after), (0.78, after), (1.35, kneel()(9))], False, 1.35, lag={"head": -0.03})
+
+
 def still(*beats, seconds, loop=False):
     """Standing: from IDLE through (seconds, pose) beats and back to it."""
     return curve([(0, IDLE), *((t, {**IDLE, **pose}) for t, pose in beats), (seconds, IDLE)], loop, seconds, lag={"hand": 0.05, "wrist": 0.08, "head": -0.04})
@@ -303,6 +312,7 @@ CLIPS = {
     "reach": (1.7, False, reach(), {"at": 0.84}),
     "kneel": (1.25, False, kneel(), {}),
     "kneel_offer": (1.0, False, kneel_offer(), {}),
+    "kneel_throw": (1.35, False, kneel_throw(), {"at": 0.42}),
     "talk": (5.6, True, talk(), {}),
     "nod": (1.4, False, nod(), {}),
     "offer": (1.1, False, offer(), {}),
@@ -316,4 +326,4 @@ CLIPS = {
     "ride_lean_right": (2.4, True, lean(-1), {}),
     "ride_crouch": (2.4, True, ride({"hip": (32, 0, 0), "spine": (32, 0, 0), "head": (16, 0, 0), "pos": (0, -0.05, SEAT + 0.05), **both(elbow=(1.0, -0.2, -0.2))}, 0.6), {}),
 }
-GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "kneel_offer", "talk", "nod", "offer", "throw", "pick_up", "put_down", "touch", "hook_throw")
+GROUNDED = ("idle", "walk", "run", "land", "torch_idle", "torch_swing_left", "torch_swing_right", "stagger", "reach", "kneel", "kneel_offer", "kneel_throw", "talk", "nod", "offer", "throw", "pick_up", "put_down", "touch", "hook_throw")

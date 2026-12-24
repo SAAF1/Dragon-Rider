@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, max, pow, smoothstep, vec3 } from 'three/tsl';
+import { attribute, max, pow, smoothstep, vec3 } from 'three/tsl';
+import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 
 type Float = THREE.Node<'float'>;
@@ -41,14 +42,11 @@ export class Arcs {
     shape.setAttribute('look', this.look);
     for (let i = 0; i < PIECES; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
     shape.setIndex(index);
-    const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    // Adds its light and marks the pixel as shining, like the flames
-    Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: false });
+    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const look = attribute<'vec3'>('look', 'vec3'), across = look.x.abs(), light = look.y as Float, heat = look.z;
     const core = smoothstep(2.1 / GLOW, 0.5 / GLOW, across), round = pow(max(across.oneMinus(), 0), 2.6);
     const tint = vec3(0.36, 0.3, 1).mul(heat.oneMinus()).add(vec3(0.16, 0.46, 1).mul(heat));
-    material.colorNode = tint.mul(round).mul(2.2).add(vec3(0.58, 0.8, 1).mul(core).mul(7)).mul(light);
-    material.opacityNode = max(core, round.mul(0.35)).mul(light).min(1).mul(float(0.6));
+    shines(material, tint.mul(round).mul(2.2).add(vec3(0.58, 0.8, 1).mul(core).mul(7)).mul(light) as unknown as THREE.Node<'vec3'>, false);
     this.object = new THREE.Mesh(shape, material);
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;
@@ -74,7 +72,7 @@ export class Arcs {
     for (let step = count - 1, stray = long * rough; step > 1; step /= 2, stray *= 0.58) {
       for (let i = step / 2; i < count; i += step) for (let k = 0; k < 3; k++) points[i * 3 + k] = (points[(i - step / 2) * 3 + k]! + points[(i + step / 2) * 3 + k]!) / 2 + off() * stray * 2;
     }
-    for (let i = 0; i < count; i++) weak[i] = light * (sky ? 1 : 1 - 0.55 * (i / (count - 1)));
+    for (let i = 0; i < count; i++) weak[i] = light * (sky ? Math.min(1, (count - 1 - i) / 2) : 1 - 0.55 * (i / (count - 1))); // out of the sky it thins out to nothing, as it has no end that can be seen
     this.arcs.push({ points, light: weak, on, width, heat, born: time, life, linger, sky });
     for (let n = 0; n < forks; n++) {
       const i = 1 + Math.floor(Math.random() * (count - 3)), reach = (0.18 + Math.random() * 0.3) * long * (1 - i / count);
@@ -104,7 +102,9 @@ export class Arcs {
         // One thread and not a row of sticks: both pieces that meet at a corner share its edge
         way.subVectors(joints[Math.min(k + 1, count - 1)]!, joints[Math.max(k - 1, 0)]!);
         eyeWay.subVectors(eye, joints[k]!);
-        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(arc.width, eyeWay.length() * 0.0011) * GLOW);
+        // Never thinner than can be drawn, and never a broad band when it falls close by
+        const away = eyeWay.length();
+        edges[k]!.crossVectors(way, eyeWay).normalize().multiplyScalar(Math.max(Math.min(arc.width, away * 0.009), away * 0.0011) * GLOW);
       }
       for (let k = 0; k < count - 1 && n < PIECES; k++, n++) {
         for (const [c, end, s] of CORNERS) {
