@@ -132,7 +132,7 @@ const page = await browser.newPage({ viewport: { width: width * columns, height:
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
-await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
+await page.waitForFunction(() => window.drawRides, null, { timeout: gpu ? 400_000 : 60_000 });
 if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
