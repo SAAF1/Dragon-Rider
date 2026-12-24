@@ -155,7 +155,7 @@ export class Stage {
     ]);
     if (!kael) throw new Error('No model of Kael');
     const solids = gatherSolids(parts.world);
-    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young, rays);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael, solids), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young, rays);
   }
 
   /** Films a scene when asked to, and then gives the camera back. */

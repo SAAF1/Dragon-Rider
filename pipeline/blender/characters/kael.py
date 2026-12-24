@@ -89,6 +89,7 @@ def collar(p):
 
 def joined_sculpt():
     body, head = sculpt.load("kael_base", HEIGHT), sculpt.load("kael_head_base")
+    body = sculpt.mended(body, (0.05, 0.14), (1.16, 1.29))  # beside the strap on the left of the chest
     v, _ = build.arrays(head)
     c, s = np.cos(BUST_PITCH), np.sin(BUST_PITCH)
     sculpt.move(head, v @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) * BUST_SCALE + BUST_AT)
@@ -158,7 +159,7 @@ def textured(name, sculpted, v, f, share, projection, back, skin_zone, red):
     """Unwrap one part, carry over the sculpt's surface, and lay the picture on it. back() goes to the space of the picture's camera.
 
     red: how much redder than leather the generator painted skin."""
-    uv, n, baked = sculpt.surface(name, sculpted, v, f, share, TEXTURE)
+    uv, n, baked = sculpt.surface(name, sculpted, v, f, share, TEXTURE, near=sculpt.LIMBS_APART)
     canvas = Canvas(TEXTURE, v, n, f, uv)
     rows = lambda image: image[canvas.mask]
     p, noise = canvas.p, Noise(5)

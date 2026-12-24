@@ -147,7 +147,7 @@ def textured(name, sculpted, v, f, share, sights, skin_zone, double=False, look=
     """Unwrap, carry over the sculpt's surface, and lay the pictures on it.
 
     sights: [(projection, how to get to its space, zone(p) 0..1)], the best first."""
-    uv, n, baked = sculpt.surface(name, sculpted, v, f, share, TEXTURE)
+    uv, n, baked = sculpt.surface(name, sculpted, v, f, share, TEXTURE, near=sculpt.LIMBS_APART)
     canvas = Canvas(TEXTURE, v, n, f, uv)
     rows = lambda image: image[canvas.mask]
     p, noise = canvas.p, Noise(5)

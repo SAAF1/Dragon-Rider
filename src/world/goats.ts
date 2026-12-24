@@ -31,7 +31,7 @@ export class Goats extends THREE.Group {
     super();
     this.herd = new Herd('crag_ram', model, homes.length, {
       switchAt: [1.6, 6, 18], until: 55,
-      look: (source, tint) => {
+      look: (source, { tint }) => {
         const material = new THREE.MeshStandardNodeMaterial().copy(source as never) as THREE.MeshStandardNodeMaterial;
         material.colorNode = (source.map ? texture(source.map).rgb : vec3(0.075, 0.065, 0.055)).mul(tint) as unknown as THREE.Node<'vec3'>;
         return material;
