@@ -50,7 +50,7 @@ async function work() {
   let errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 600)));
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`${server.resolvedUrls.local[0]}?shot=eye&eye=${chosen[0][1]}&settle=0&renderer=${args.renderer}`);
+  await page.goto(`${server.resolvedUrls.local[0]}?shot=eye&eye=${chosen[0][1]}&settle=0${args.cost ? '&probe' : ''}&renderer=${args.renderer}`);
   await page.waitForFunction(() => window.__LOOK__ || window.__DRAGONSKY__?.ready === false);
   if (!(await page.evaluate(() => !!window.__LOOK__))) throw new Error(`the game did not start:\n${errors.join('\n')}`);
   for (let next = queue.shift(); next; next = queue.shift()) {
