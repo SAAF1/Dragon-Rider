@@ -7,7 +7,7 @@ import { loadTexture } from '../rendering/ktx2';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { swatch } from '../rendering/looks';
 import type { Collider } from '../physics/collider';
-import type { Thermal } from '../physics/wind';
+import type { Jet, Thermal } from '../physics/wind';
 import { AIR } from '../light/worldField';
 import { fbm, noise3, rng } from '../world/noise';
 import { solidMesh } from './figures';
@@ -102,6 +102,15 @@ function slab([cx, cz]: [number, number], [w, d]: [number, number], thick: numbe
   return g;
 }
 
+/** 20 triangles, smoothly shaded: there are thousands of them. */
+function cushion(): THREE.BufferGeometry {
+  const ball = new THREE.IcosahedronGeometry(1, 0);
+  for (const name of ['uv', 'normal']) ball.deleteAttribute(name);
+  const smooth = mergeVertices(ball);
+  smooth.computeVertexNormals();
+  return smooth;
+}
+
 /** Little cushions of Lumen-Moss and mushrooms of light, on whatever surface is nearest to random points in a region. */
 function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: number, size: number): THREE.InstancedMesh {
   const random = rng(77);
@@ -124,7 +133,7 @@ function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: num
   const speck = mx_noise_float(positionWorld.mul(9)).mul(0.5).add(0.5);
   material.colorNode = vec3(0.02, 0.11, 0.09);
   material.emissiveNode = mix(vec3(0, 0.07, 0.065), vec3(0.05, 0.85, 0.7), speck.mul(speck).mul(speck)).mul(0.6);
-  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, Math.max(matrices.length, 1));
+  const mesh = new THREE.InstancedMesh(cushion(), material, Math.max(matrices.length, 1));
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.count = matrices.length;
   return mesh;
@@ -311,7 +320,7 @@ export function sowGrotto(set: Set, solids: Collider): void {
 }
 
 /** Warm rising air that can be seen: pale streaks climbing in a wide column. */
-export function updraftColumns(): { object: THREE.Object3D; show(thermals: readonly Thermal[]): void; update(time: number): void } {
+export function updraftColumns(): { object: THREE.Object3D; show(thermals: readonly Thermal[], jets?: readonly Jet[]): void; update(time: number): void } {
   const time = uniform(0);
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const u = uv();
@@ -328,12 +337,19 @@ export function updraftColumns(): { object: THREE.Object3D; show(thermals: reado
   object.frustumCulled = false;
   object.renderOrder = 4;
   const helper = new THREE.Object3D();
-  const show = (thermals: readonly Thermal[]) => {
-    object.visible = thermals.length > 0;
-    object.count = Math.min(thermals.length, 4);
-    thermals.slice(0, 4).forEach(({ x, z, radius, low, high }, i) => {
-      helper.position.set(x, (high + low) / 2, z);
-      helper.scale.set(radius, high - low, radius);
+  const up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3();
+  const show = (thermals: readonly Thermal[], jets: readonly Jet[] = []) => {
+    const columns = [
+      ...thermals.map(({ x, z, radius, low, high }) => ({ from: [x, low, z], to: [x, high, z], radius })),
+      ...jets.map(({ from, to, radius }) => ({ from, to, radius: radius * 0.8 })),
+    ].slice(0, 4);
+    object.visible = columns.length > 0;
+    object.count = columns.length;
+    columns.forEach(({ from, to, radius }, i) => {
+      way.set(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
+      helper.position.set((from[0]! + to[0]!) / 2, (from[1]! + to[1]!) / 2, (from[2]! + to[2]!) / 2);
+      helper.scale.set(radius, way.length(), radius);
+      helper.quaternion.setFromUnitVectors(up, way.normalize());
       helper.updateMatrix();
       object.setMatrixAt(i, helper.matrix);
     });

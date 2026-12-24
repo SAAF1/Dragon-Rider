@@ -14,7 +14,7 @@ import { FIRES } from '../light/fires';
 import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
 import { AIR } from '../light/worldField';
-import type { Thermal } from '../physics/wind';
+import type { Jet, Thermal } from '../physics/wind';
 import type { Mark, StoryHud } from '../ui/storyHud';
 import { Egg, loadFish, loadGlider, riggingPack, Torch } from './figures';
 import { Person } from './person';
@@ -83,6 +83,9 @@ export class Stage {
   private beat = 0;
   private inUpdraft = false;
   private gliding = false;
+  private inJet = false;
+  /** Seconds that the glider has dragged through the water. */
+  soaked = 0;
   private flare = 0;
   private drawnAt = 0;
   private readonly columns = updraftColumns();
@@ -209,7 +212,7 @@ export class Stage {
   }
 
   /** Mount Vael in mid-air. */
-  takeWing(at: THREE.Vector3, heading: number): void {
+  takeWing(at: THREE.Vector3, heading: number, jets: readonly Jet[] = []): void {
     const { camera, vael, effects } = this.parts;
     this.chick.hide();
     this.hero.away = true;
@@ -217,7 +220,8 @@ export class Stage {
     // The camera starts right behind them
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
-    this.ride = new FlightSession(camera, vael, this.solids, effects, this.calm, this.rider, { at, heading });
+    this.ride = new FlightSession(camera, vael, this.solids, effects, this.calm, this.rider, { at, heading, jets });
+    this.columns.show([], jets);
     this.hero.position.copy(at);
   }
 
@@ -310,7 +314,7 @@ export class Stage {
     this.beam.position.copy(top);
     this.beam.lookAt(on);
     this.beam.scale.set(1, 1, top.distanceTo(on));
-    this.glow = { at: on.clone().setY(on.y + 1.2), to: top, colour: GOLD, strength: 0.36, size: 0.9 };
+    this.glow = { at: on.clone().setY(on.y - 0.6), to: top, colour: GOLD, strength: 0.36, size: 0.9 };
   }
 
   /** Kael's open hand. */
@@ -422,6 +426,9 @@ export class Stage {
       }
     }
 
+    if (this.ride?.notice.jet && !this.inJet) this.hud.tell('hud.jetstream_entered');
+    this.inJet = !!this.ride?.notice.jet;
+    this.soaked = this.hero.flight && this.height < 1.4 ? this.soaked + dt : 0;
     const lifted = this.ride ? +this.ride.notice.thermal : hero.lift;
     const up = lifted > (this.inUpdraft ? 0.2 : 0.35);
     if (up && !this.inUpdraft) this.hud.tell('hud.thermal_detected');

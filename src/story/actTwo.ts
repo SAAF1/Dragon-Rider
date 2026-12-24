@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import type { CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ARCHES, CLIMBS, DECK, FISHING, GROTTO, PORCH, SKIM, WAY_HOME } from './places';
+import { ARCHES, DECK, FISHING, GROTTO, PORCH, SKIM, UPSTREAM, WAY_HOME } from './places';
 import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
@@ -53,7 +53,7 @@ const a2_first_catch: Scene<Stage> = {
     audio.prepare('hook_throw', 'hook_catch', 'grotto');
   },
   // Into the surf
-  failed: (w) => w.height < 1.1,
+  failed: (w) => w.soaked > 1 || (w.hero.mode === 'walk' && w.height < 1.1),
   steps: [
     {
       say: ['dialogue.a2_first_catch.01_kael', 'dialogue.a2_first_catch.02_kael'],
@@ -207,8 +207,7 @@ const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
   w.clear('world');
   w.egg.visible = false;
   w.glow = undefined;
-  w.takeWing(at, heading);
-  w.blowUp(CLIMBS);
+  w.takeWing(at, heading, [UPSTREAM]);
   w.set(STORY_MOODS.first_flight, 1.1, 'calm_flight');
   audio.stage = 'scout';
 };

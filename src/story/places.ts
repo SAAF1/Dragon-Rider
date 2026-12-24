@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Thermal } from '../physics/wind';
+import type { Jet, Thermal } from '../physics/wind';
 import { NEST, Site } from './sets';
 
 /** Where Act I happens, in world metres. */
@@ -44,8 +44,6 @@ export const ARCHES = [
   { at: new THREE.Vector3(900, 1040, -220), heading: 0.06 + Math.PI, radius: 58 },
   { at: new THREE.Vector3(670, 1165, -900), heading: -0.35 + Math.PI, radius: 48 },
 ] as const;
-/** Warm columns on the way up there. They blow in free flight too. */
-export const CLIMBS: readonly Thermal[] = [
-  { x: -1340, z: 780, radius: 95, low: 0, high: 1100, lift: 9 }, { x: 480, z: 220, radius: 100, low: 200, high: 1600, lift: 9 },
-];
+/** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
+export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 95, speed: 34 };
 export const SKIM = new THREE.Vector3(150, 12, 420);

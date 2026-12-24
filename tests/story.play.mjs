@@ -174,7 +174,7 @@ const LEGS = {
       const off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading), above = n.at.y - height;
       const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
       if (above > 9) keys.push('KeyS');
-      if (above < 0) keys.push('KeyW');
+      if (above < 4) keys.push('KeyW');
       return keys;
     };
     let skimmed = false;
@@ -185,7 +185,7 @@ const LEGS = {
       await hold(...fly(n, n.goal, 11 + Math.max(0, d - 40) * 0.55));
       if (!skimmed && n.prey) { skimmed = true; await picture('catch_shoal'); }
     });
-    check(s.caught === 1 && s.failures === 0, `hooks a leaping fish from ${s.height.toFixed(0)} m above the sea`);
+    check(s.caught === 1 && s.failures === 0, `hooks a leaping fish from ${s.height.toFixed(0)} m above the sea, after ${s.failures} dunkings`);
     s = await watch(120, (n) => n.scene !== 'a2_first_catch' || n.failures > 0, async (n) => {
       if (n.mode !== 'glide' || !n.goal) return hold();
       // Into the warm air first, round and round, then to the door
@@ -310,7 +310,7 @@ async function play(leg) {
   }, n);
   const picture = async (name) => {
     await pace(0, 1);
-    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.setViewportSize({ width: 960, height: 540 });
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
