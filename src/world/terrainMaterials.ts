@@ -11,6 +11,7 @@ import { SUN } from '../rendering/sun';
 import { SWELL, washOver } from '../rendering/surge';
 import { pour, washed, wetted } from '../light/wetness';
 import { AIR } from '../light/worldField';
+import { besidePool } from './pool';
 import { inFragment, MOSS, SOIL, sodDamp, sodDrift, sodHold, swardShare, turfHue, type Sod } from './terrainSod';
 
 export interface Grain {
@@ -132,7 +133,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
   const seeping = smoothstep(0.56, 0.76, stain).mul(float(1).sub(weight.y)).mul(0.34);
   // Waves climb it, white at first, and run back in threads
   const wave = washOver(positionWorld as Vec3, normalWorldGeometry as unknown as Vec3, grain.fine);
-  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(washed(SWELL, drift), wave.wet)), max(sprayed.mul(1.15), max(seeping, hollow.mul(smoothstep(0.38, 0.62, stain)).mul(0.62))));
+  const damp = max(max(sodDamp(positionWorld, drift).mul(0.42), max(max(washed(SWELL, drift), wave.wet), besidePool(positionWorld as Vec3))), max(sprayed.mul(1.15), max(seeping, hollow.mul(smoothstep(0.38, 0.62, stain)).mul(0.62))));
 
   // Level ground: moss creeps over the rock first, then soil gathers, then turf closes over it. Whatever stands
   // higher in its own texture breaks through first, which leaves ragged edges.
