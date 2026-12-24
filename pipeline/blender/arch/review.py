@@ -4,7 +4,7 @@ import math
 import bpy
 
 import common
-from . import aether, mesh, skarhold
+from . import aether, court, mesh, near, skarhold
 
 
 def _place(kits, make, name, sheet, at=(0, 0, 0), turn=0.0, lod=0, ao=4.0):
@@ -141,10 +141,40 @@ def beacon_set(ice=False):
     return make
 
 
-SETS = {"skarhold": skarhold_set, "aether": aether_set, "beacon_lit": beacon_set(), "beacon_dormant": beacon_set(True)}
+def near_set():
+    """A stretch of the fishers' deck, seen from eye height."""
+    kits, out = {}, []
+    T = lambda name, at, turn=0.0: out.append(_place(kits, near.ASSETS[name], name, "near", at, math.radians(turn), ao=near.AO.get(name, 0.7)))
+    for x in (-12, 0, 12):
+        T("deck", (x, 0, 0))
+    for i in range(8):
+        T("rail", (-14 + i * 4.05, -6.1, 0))
+    for name, at, turn in (("boat", (-4, 1.5, 0), 6), ("coil", (0.2, -3.6, 0), 0), ("sacks", (2.6, -2.2, 0), 0), ("table", (3.4, 0.6, 0), 20), ("bench", (3.4, 2.0, 0), 10), ("tar", (-0.6, -0.6, 0), 0), ("rack", (8.5, 1.5, 0), -20),
+                           ("lantern", (1.4, -5.6, 0), 180), ("oars", (-0.6, 5.0, 0), 0), ("floats", (-5, -6.0, 0.95), 0), ("net_heap", (-5.2, -3.6, 0), 0), ("laundry", (6, 5, 0), 0), ("washing", (6, 5, 2.2), 0), ("crane", (-13, 0, 0), 0), ("drum", (-13, 0.95, 1.6), 0),
+                           ("load", (-13, -9.7, 1.6), 0), ("stair", (13, -3, 0), 0)):
+        T(name, at, turn)
+    return out, {"close": (12, 6), "front34": (35, 14)}
+
+
+def court_set():
+    """The row of buildings with a piece of the court before it."""
+    kits, out = {}, []
+    T = lambda name, x, y=0.0, z=0.0, turn=0.0: out.append(_place(kits, court.ASSETS[name], name, "court", (x, y, z), math.radians(turn), ao=court.AO.get(name, 0.8)))
+    T("court", 0)
+    for i, fill in enumerate(("stall", "stall", "mess", "mess", "forge")):
+        T("bay", (i - 2) * 7)
+        T(fill, (i - 2) * 7)
+    for x in (-7, 0, 7):
+        T("standard", x + 3.5, -1.4)
+        T("pennon", x + 3.5, -0.7, 7.4)
+    T("stand", 11, -2.2, 0, 30)
+    return out, {"close": (24, 5)}
+
+
+SETS = {"court": court_set, "near": near_set, "skarhold": skarhold_set, "aether": aether_set, "beacon_lit": beacon_set(), "beacon_dormant": beacon_set(True)}
 # Where each set's close view looks, and from how far.
-CLOSE = {"skarhold": ((-8, -6, 7), 42), "aether": ((-290, -60, 92), 520), "beacon_lit": ((0, -10, 175), 260), "beacon_dormant": ((0, -10, 165), 260)}
-FRAME = {"skarhold": ((-6, 0, 4), 158), "aether": ((0, 0, 195), 1980), "beacon_lit": ((0, 0, 126), 920), "beacon_dormant": ((0, 0, 126), 920)}
+CLOSE = {"court": ((0, 0, 2.6), 36), "near": ((0.5, 0, 0.8), 17), "skarhold": ((-8, -6, 7), 42), "aether": ((-290, -60, 92), 520), "beacon_lit": ((0, -10, 175), 260), "beacon_dormant": ((0, -10, 165), 260)}
+FRAME = {"court": ((0, -10, 2), 90), "near": ((-2, 0, 1.5), 34), "skarhold": ((-6, 0, 4), 158), "aether": ((0, 0, 195), 1980), "beacon_lit": ((0, 0, 126), 920), "beacon_dormant": ((0, 0, 126), 920)}
 
 
 def render(name, angles=None, samples=48):

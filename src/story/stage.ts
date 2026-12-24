@@ -6,10 +6,11 @@ import type { Collider } from '../physics/collider';
 import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
-import { FlightSession, gatherSolids } from '../play/session';
+import { FlightSession, gatherRock, gatherSolids } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
 import type { FlightEffects } from '../play/flightEffects';
+import { SUN } from '../rendering/sun';
 import { FIRES } from '../light/fires';
 import type { Mood } from '../light/moods';
 import { Weather, type Region } from '../light/weather';
@@ -25,11 +26,11 @@ import { swellHeight } from '../rendering/sea';
 import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
-import { Drakes } from './drakes';
-import { off, Raid, type Flyer } from './raid';
+import { Flames } from '../combat/flames';
+import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
-import { GROTTO, LEDGE, NEST_AT, PORCH, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
-import { buildGrotto, buildLedge, buildPorch, gateRing, solidsIn, sowGrotto, sowLedge, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
+import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
+import { buildNest, gateRing, Sparks, sunShaft, updraftColumns, type Set } from './sets';
 
 export interface StageParts {
   scene: THREE.Scene;
@@ -42,13 +43,15 @@ export interface StageParts {
   rider: Rider | undefined;
   /** The weather of each part of the world, for scenes that do not ask for their own. */
   regions: Region[];
+  /** Fetches the wild dragons, once. */
+  wild(): Promise<Skirmish>;
 }
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
-export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number }
-export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32);
+export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number; /** How much the mist round it glows, 1 by itself. */ haze?: number }
+export const TEAL = new THREE.Color(0.1, 0.85, 0.75), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
 
-const ORANGE = new THREE.Color(3, 1.1, 0.25), BLUE = new THREE.Color(0.12, 0.6, 3.2);
+const BLUE = new THREE.Color(0.12, 0.6, 3.2);
 const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
 const STRIKES = [0.14, 0.24];
@@ -73,9 +76,6 @@ export class Stage {
   timber = false;
   hud!: StoryHud;
   fight?: LynxFight;
-  raid?: Raid;
-  /** Hits on the drakes so far, for scenes that teach one thing after another. */
-  hits = 0;
   private weather!: Weather;
   /** Where the egg lies, and its hum. */
   private nest?: THREE.Vector3;
@@ -97,17 +97,17 @@ export class Stage {
   private drawnAt = 0;
   private readonly columns = updraftColumns();
   private readonly beam = sunShaft();
-  private readonly trail: ReturnType<typeof swingTrail>;
+  private readonly flames = new Flames();
+  private readonly lickAt = new THREE.Vector3();
+  private lickNew = true;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [folkA, folkB, kael, ledge, grotto, porch, glider, egg, pack, fish, shoal, drakes, young] = await Promise.all([
-      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('kael'), buildLedge(LEDGE), buildGrotto(GROTTO), buildPorch(PORCH), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Drakes.load(), Dragon.load('vael_hatchling'),
+    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Dragon.load('vael_hatchling'),
     ]);
     if (!kael) throw new Error('No model of Kael');
-    const solids = gatherSolids(parts.world, [...solidsIn(ledge), ...solidsIn(grotto), ...solidsIn(porch)]);
-    sowLedge(ledge, solids);
-    sowGrotto(grotto, solids);
-    return new Stage(parts, solids, ledge, grotto, new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, porch, shoal, calm, [folkA, folkB].filter((f) => f !== undefined), drakes, young);
+    const solids = gatherSolids(parts.world);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young);
   }
 
   private readonly gate = gateRing();
@@ -128,14 +128,12 @@ export class Stage {
   private constructor(
     private readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    private readonly porch: Set, readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], private readonly drakes: Drakes, young: Dragon,
+    readonly shoal: Shoal, private readonly calm: boolean, private readonly folk: readonly Figure[], young: Dragon,
   ) {
     this.chick = new Hatchling(parts.vael, young);
     this.gate.visible = false;
-    this.trail = swingTrail();
-    this.trail.frustumCulled = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), porch.object, shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.trail, this.beam, drakes.object, young.object,
+      ledge.object, grotto.object, hero.object, egg, lynxes.object, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.fish, this.sparks, this.columns.object, this.flames.object, this.beam, young.object,
     );
     hero.on.landed = () => audio.play('step_rock', hero.position, { gain: 2 });
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
@@ -153,7 +151,7 @@ export class Stage {
     camera.updateProjectionMatrix();
     if (active) return;
     world.visible = true;
-    this.fight = this.raid = undefined;
+    this.fight = undefined;
     this.glow = undefined;
     FIRES.near.glow.value.setRGB(0, 0, 0);
     this.lit.colour.setRGB(0, 0, 0);
@@ -192,14 +190,14 @@ export class Stage {
   /** Clear the stage for a scene: nothing on it but Kael. */
   clear(place: 'world' | 'grotto'): void {
     const outside = place === 'world';
-    this.parts.world.visible = this.ledge.object.visible = outside;
-    this.grotto.object.visible = !outside;
+    // At home in the glade Kael puts the wings down
+    this.hero.glider.object.visible = outside;
+    this.hero.glider.finest = 0;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
-    this.fight = this.raid = undefined;
+    this.fight = undefined;
     this.dismount();
     // The gear of the grown dragon hangs on the same bones
     this.parts.rider?.wear({ saddle: false, fin: false, winch: false });
-    this.porch.object.visible = outside;
     this.shoal.visible = this.gate.visible = false;
     this.gather();
     this.dim = this.caught = 0;
@@ -216,7 +214,7 @@ export class Stage {
     this.hero.thermals = [];
     this.root.attach(this.torch);
     // Lumen-Moss lights the nest's ledge a little, and the grotto on its own
-    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(3.6, 2.8, 4.6), colour: TEAL, strength: 15, size: 2 };
+    this.glow = outside ? { at: LEDGE.at(24, 2.6, 0), colour: TEAL, strength: 14, size: 3.5 } : { at: GROTTO.at(7.4, 1.7, 1.8), colour: TEAL, strength: 15, size: 2 };
     this.snap = true;
   }
 
@@ -236,6 +234,7 @@ export class Stage {
   }
 
   private dismount(): void {
+    this.endRaid();
     this.parts.vael.finest = 0;
     if (!this.ride) return;
     this.ride = undefined;
@@ -305,13 +304,15 @@ export class Stage {
 
   /** Much to draw: Vael makes do with fewer triangles until the stage is cleared. */
   crowded(): void {
-    this.parts.vael.finest = 1;
+    // Half a kilometre away and round the corner
+    this.ledge.object.visible = false;
+    this.parts.vael.finest = this.hero.glider.finest = 1;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
-  gather(...places: readonly { at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
-    this.folk.forEach((figure, i) => {
-      const place = places[i];
+  gather(...places: readonly { who: string; at: THREE.Vector3; facing: THREE.Vector3; clip: string }[]): void {
+    this.folk.forEach((figure) => {
+      const place = places.find((p) => p.who === figure.object.name);
       figure.object.visible = !!place;
       if (!place) return;
       figure.object.position.copy(this.ground(place.at));
@@ -334,14 +335,17 @@ export class Stage {
     this.hum.move(this.nest);
   }
 
-  /** One ray of sun through the cave's opening onto a place on the floor. */
+  /** One ray of sun through the cleft onto a place on the floor. */
   shaft(on: THREE.Vector3): void {
-    const top = GROTTO.at(-2.2, 5.6, -5);
     this.beam.visible = true;
-    this.beam.position.copy(top);
-    this.beam.lookAt(on);
-    this.beam.scale.set(1, 1, top.distanceTo(on));
-    this.glow = { at: on.clone().setY(on.y - 0.6), to: top, colour: GOLD, strength: 0.85, size: 1.7 };
+    this.shone.copy(on);
+  }
+  private readonly shone = new THREE.Vector3();
+
+  private aimShaft(): void {
+    this.beam.position.copy(this.shone).addScaledVector(SUN.direction.value, 11);
+    this.beam.lookAt(this.shone);
+    this.beam.scale.set(1, 1, 11);
   }
 
   /** Kael's open hand. */
@@ -373,6 +377,8 @@ export class Stage {
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
+    // Nobody fights with wings on the back: they lie with the pack
+    this.hero.glider.object.visible = false;
     this.hero.armed = !at;
     this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
@@ -437,6 +443,64 @@ export class Stage {
     this.sparks.throw(n, at, way.set(0, 0.6, 0), spread, BLUE, 0.6, 0.026);
   }
 
+  /**
+   * Film people who talk: whoever speaks is seen close, first from one side and then from the other, and the rest look at them. cast: who stands
+   * where, by the name under which they speak.
+   */
+  converse(cast: Readonly<Record<string, string>>, lamp: number, wide?: () => void): void {
+    const { speaker, left } = this.hud, who = cast[speaker];
+    if (!who) return wide?.();
+    const kael = who === 'kael', figure = this.folk.find((f) => f.object.name === who), face = kael ? this.hero.figure.face(new THREE.Vector3()) : this.face(who);
+    if (!kael && !figure) return;
+    const heading = kael ? this.hero.heading : figure!.object.rotation.y, side = left % 2 ? 1 : -1;
+    if (!kael) this.hero.gaze = face;
+    this.film(`${speaker}${left}`, face, { turn: heading + side * 0.5, up: -0.03, far: left % 3 ? 1.5 : 2.1, fov: 30, aside: side * 0.16, lamp });
+    for (const f of this.folk) if (f.object.visible && f.playing !== 'horn') f.play(f === figure ? 'talk' : 'listen', { fade: 0.4 });
+  }
+
+  /** The face of somebody on stage. */
+  face(who: string): THREE.Vector3 {
+    const figure = this.folk.find((f) => f.object.name === who)?.object, head = figure?.getObjectByName('head');
+    figure?.updateWorldMatrix(true, true);
+    return head ? new THREE.Vector3(0, 0.08, 0.06).applyMatrix4(head.matrixWorld) : this.hero.middle.clone();
+  }
+
+  /** Back to the player's own view. */
+  cutBack(): void {
+    this.hero.camera.shot = this.hero.gaze = this.hero.still = undefined;
+    this.filmed = '';
+  }
+
+  /** Somebody who is on stage starts something else. */
+  has(who: string, clip: string): void {
+    this.folk.find((f) => f.object.name === who)?.play(clip);
+  }
+
+  private cuts = 0;
+
+  private filmed = '';
+  /** The lamp that lights the face in a film shot. */
+  private key?: Glow | undefined;
+
+  /**
+   * A shot of a film. subject is what it is about, turn the side to look from (a heading, from the subject to the camera), up and far in metres, fov the lens.
+   * Asking again with the same name changes nothing, so scenes may ask on every step. It cuts, unless glide is set.
+   */
+  film(name: string, subject: THREE.Vector3, { turn, up, far, fov = 32, push = 0.03, glide = false, aside = 0, lamp = 0 }: { turn: number; up: number; far: number; fov?: number; push?: number; glide?: boolean; /** Metres that the subject stands left of the middle of the picture. */ aside?: number; /** Strength of a warm light on the subject, from beside the camera. */ lamp?: number }): void {
+    const { camera } = this.hero;
+    if (this.filmed === name && camera.shot) return;
+    this.filmed = name;
+    const at = subject.clone().add(new THREE.Vector3(Math.cos(turn) * aside, 0, -Math.sin(turn) * aside));
+    const from = subject.clone().add(new THREE.Vector3(Math.sin(turn) * far, up, Math.cos(turn) * far));
+    // Rock is in the way: stand closer
+    const share = this.solids.sweep(subject, from, 0.3);
+    if (share < 1) from.lerp(subject, 1 - Math.max(share, 0.3));
+    camera.shot = { from, at, fov, push, cut: !glide };
+    const side = turn + (aside > 0 ? -0.95 : 0.95);
+    this.key = lamp ? { at: subject.clone().add(new THREE.Vector3(Math.sin(side) * 1.9, 0.75, Math.cos(side) * 1.9)), colour: LAMP, strength: lamp, size: 0.7, haze: 0.17 } : undefined;
+    this.snap ||= !glide;
+  }
+
   /** Runs once per step of the game. Kael and the camera move first, then everything around them. */
   update(dt: number, time: number, feet: FootWish, pilot: Pilot | undefined): void {
     this.time = time;
@@ -444,13 +508,20 @@ export class Stage {
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
     hero.camera.attend = this.fight && this.worry();
+    if (hero.camera.attend !== undefined) hero.gaze = LEDGE.at(this.foe!.x, 0.5, this.foe!.z);
+    else if (this.fight) hero.gaze = undefined;
     if (this.ride) {
-      this.ride.update(pilot ?? idlePilot(), time, dt);
+      const wishes = pilot ?? idlePilot();
+      this.raid?.guide(wishes, dt);
+      this.ride.update(wishes, time, dt);
+      this.raid?.play(this.breathing, time, dt);
       const { x, y, z } = this.ride.state.position;
       hero.position.set(x, y, z);
       this.skimmed = this.height < 13 ? this.skimmed + dt : 0;
-      if (this.raid) this.battle(dt, this.raid, this.ride);
     } else hero.update(dt, time, feet, pilot);
+    // After a cut the old view must not melt into the new one
+    if (this.cuts !== hero.camera.cuts) this.parts.picture.restart();
+    this.cuts = hero.camera.cuts;
     if (this.shoal.visible) this.fishing(dt);
     this.shoal.update(time);
     if (this.fight) {
@@ -482,89 +553,70 @@ export class Stage {
     this.weather.update(hero.position.x, hero.position.y, hero.position.z, time);
     this.chick.update(dt, time);
     this.sparks.update(dt);
+    for (const figure of this.folk) if (figure.object.visible) figure.step(dt);
+    this.flames.begin(time);
+    if (this.torch.visible) {
+      const tip = this.torch.tip(way);
+      this.flames.torch(this.torch, this.lickNew ? tip : this.lickAt, tip, hero.armed ? Math.max(this.flare, hero.swinging < 0.45 ? 0.5 : 0) : 0, dt);
+      this.lickAt.copy(tip);
+    }
+    this.lickNew = !this.torch.visible;
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
   }
 
-  /** Two Crimson Sky-Drakes come down on the village. */
-  startRaid(): void {
-    const say = (name: 'roar' | 'anger' | 'worry', p: Vec3, speed: number) => audio.play(`vael_grown_${name}`, v.set(p.x, p.y, p.z), { speed, gain: 4 });
-    const burst = (p: Vec3, n: number) => this.drakes.burst(v.set(p.x, p.y, p.z), n);
-    this.hits = 0;
-    // Half a kilometre away and round the corner
-    this.ledge.object.visible = false;
-    // Three dragons and a village: nobody counts scales in a dogfight
+  /** The wild dragons of free flight, once they are here. */
+  private skirmish?: Skirmish;
+  /** Those that a scene has called, until it ends. */
+  raid?: Skirmish;
+
+  /** Fetch the drakes before they are needed. */
+  callDrakes(): void {
+    void this.parts.wild().then((s) => { this.skirmish = s; }, console.error);
+  }
+
+  /** Two Crimson Sky-Drakes come down on the village. False while they are not here yet. */
+  startRaid(): boolean {
+    const { skirmish, ride } = this;
+    if (!skirmish) return false;
+    if (!ride || this.raid) return !!this.raid;
     this.crowded();
-    this.raid = new Raid(RAID_MIDDLE, RAID_DECKS, {
-      diving: (r) => say('roar', r, 0.72),
-      warned: (r) => { say('anger', r, 0.8); this.hud.tell('combat.incoming'); },
-      spat: (r) => audio.play('torch_whoosh', v.set(r.x, r.y, r.z), { speed: 0.45, gain: 16 }),
-      hit: (r, how) => {
-        this.hits++;
-        burst(r, how === 'bolt' ? 30 : 110);
-        this.blaze = Math.max(this.blaze, 0.5);
-        if (r.mood !== 'reel' && how === 'bolt') return void audio.play('torch_whoosh', v.set(r.x, r.y, r.z), { speed: 1.5, gain: 8 });
-        say('worry', r, 0.75);
-        if (r.resolve > 0) this.hud.tell('combat.staggered');
-      },
-      fled: (r) => say('worry', r, 0.62),
-      burnt: (deck) => burst(RAID_DECKS[deck]!, 90),
-      struck: (b) => {
-        burst(b, 120);
-        this.blaze = 1;
-        this.ride?.strike(b.vx * 0.16, 1, b.vz * 0.16, 0.6);
-        audio.play('torch_whoosh', v.set(b.x, b.y, b.z), { speed: 0.7, gain: 12 });
-        audio.vael('worry', this.hero.position);
-      },
-      parried: () => { burst(this.hero.position, 100); this.blaze = 1; audio.play('wing_flare', this.hero.position, { gain: 8 }); audio.vael('anger', this.hero.position); },
-    }, (a, b) => this.solids.sweep(a, b, 1.5));
+    skirmish.enter(ride, this.solids);
+    skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.2, finest: 1 });
+    this.raid = skirmish;
+    return true;
   }
 
-  /** Light from fire that has just burst, fading. */
-  private blaze = 0;
-  private readonly flyer: Flyer = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, rolling: false };
-
-  private battle(dt: number, raid: Raid, ride: FlightSession): void {
-    const { flyer } = this, s = ride.state;
-    Object.assign(flyer, { ...s.position, heading: s.heading, pitch: Math.asin(THREE.MathUtils.clamp(s.air.y / Math.max(s.airspeed, 1), -1, 1)), speed: s.airspeed, rolling: s.spinSide !== 0 });
-    if (this.spitting && raid.shoot(flyer, this.parts.vael.socket('socket_breath_origin')?.getWorldPosition(way) ?? flyer)) {
-      ride.act('breath');
-      this.blaze = Math.max(this.blaze, 0.35);
-      audio.play('torch_whoosh', this.hero.position, { speed: 1.15, gain: 6 });
-    }
-    raid.update(dt, flyer);
-    this.blaze *= Math.exp(-3.5 * dt);
-    // The one fire that lights things: whatever just burst by Vael, or else the nearest burning deck
-    const deck = [...raid.burning].map((i) => RAID_DECKS[i]!).sort((a, b) => a.distanceTo(this.hero.position) - b.distanceTo(this.hero.position))[0];
-    this.glow = this.blaze > 0.08 ? { at: this.hero.position.clone(), colour: FLAME, strength: 90 * this.blaze, size: 7 }
-      : deck && { at: deck.clone().setY(deck.y + 2.5), colour: FLAME, strength: 150 + Math.sin(this.time * 9) * 20, size: 4 };
+  /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */
+  get routed(): number {
+    return this.raid ? 2 - this.raid.left : 0;
   }
 
-  /** The player holds the key that makes Vael spit. */
-  spitting = false;
-
-  /** Wildfire on its way to Vael, close enough to answer. */
-  get inbound(): boolean {
-    return !!this.raid?.bolts.some((b) => b.at < 0 && this.near(b, 75) && off({ x: b.x, y: b.y, z: b.z, heading: Math.atan2(b.vx, b.vz), pitch: Math.atan2(b.vy, Math.hypot(b.vx, b.vz)) }, this.hero.position) < 1);
+  get worn(): number {
+    return this.raid ? 1 - this.raid.fight!.rivals.reduce((sum, r) => sum + r.vigour, 0) / 2 : 0;
   }
 
-  /** The drake in Vael's line of fire. */
-  get target(): number {
-    return this.raid ? this.raid.aim(this.flyer) : -1;
+  private endRaid(): void {
+    this.raid?.leave();
+    this.raid = undefined;
   }
+
+  /** The player holds the key that makes Vael breathe fire. */
+  breathing = false;
 
   /** Where the camera should look in the fight: at a lynx about to jump, or else over Kael at the egg's nearest hunter. */
+  private foe?: { x: number; z: number } | undefined;
   private worry(): number | undefined {
     const at = LEDGE.local(this.hero.position, new THREE.Vector3());
     const pack = this.fight!.pack.filter((l) => l.mood !== 'wait' && l.mood !== 'gone' && l.mood !== 'flee');
     const rank = (m: string) => (m === 'lunge' ? 0 : m === 'crouch' ? 1 : m === 'recover' ? 2 : 3);
     const lynx = pack.sort((a, b) => rank(a.mood) - rank(b.mood) || Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+    this.foe = lynx;
     return lynx && Math.atan2(lynx.x - at.x, lynx.z - at.z) + LEDGE.turn;
   }
 
   private useTorch(dt: number): void {
-    const { hero, fight, feet, torch } = this;
-    torch.update(dt, this.time);
+    const { hero, fight, feet } = this;
     this.flare = Math.max(0, this.flare - dt * 2.6);
     const at = LEDGE.local(hero.position, new THREE.Vector3());
     const facing = () => hero.heading - LEDGE.turn;
@@ -573,19 +625,17 @@ export class Stage {
         hero.face(fight.aimFrom(at, facing()) + LEDGE.turn);
         hero.swing();
         this.strikes = [...STRIKES];
-        torch.flare.value = 1;
         audio.play('torch_whoosh', hero.position);
       } else if (feet.burst && fight.charge >= 1) {
         hero.face(fight.aimFrom(at, facing(), FIGHT.burst.reach) + LEDGE.turn);
         hero.swing();
         fight.burst(at, facing());
-        torch.flare.value = 2.2;
         this.flare = 1;
         audio.play('torch_whoosh', hero.position, { speed: 0.6, gain: 5 });
         for (const turn of [-0.6, -0.3, 0, 0.3, 0.6]) {
           const a = hero.heading + turn;
           v.copy(hero.position).add(way.set(Math.sin(a) * 0.7, 1.2, Math.cos(a) * 0.7));
-          this.sparks.throw(24, v, way.set(Math.sin(a) * 9, 1.6, Math.cos(a) * 9), 2.4, ORANGE, 0.75, 0.05);
+          this.flames.cinders(v, way.set(Math.sin(a) * 11, 1.8, Math.cos(a) * 11), 40, 2.4);
         }
       }
     }
@@ -595,33 +645,31 @@ export class Stage {
       if (!fight.strike(at, facing())) continue;
       this.flare = Math.max(this.flare, 0.6);
       v.copy(hero.position).add(way.set(Math.sin(hero.heading) * 1.7, 0.9, Math.cos(hero.heading) * 1.7));
-      this.sparks.throw(34, v, way.set(0, 1.5, 0), 3, ORANGE, 0.5, 0.035);
+      this.flames.cinders(v, way.set(0, 1.5, 0), 44, 2.6);
     }
-    const swept = THREE.MathUtils.clamp((hero.swinging - 0.08) / 0.26, 0, 1);
-    this.trail.visible = swept > 0 && hero.swinging < 0.42;
-    this.trail.userData.strength.value = 0.8 * (1 - THREE.MathUtils.smoothstep(hero.swinging, 0.2, 0.42));
-    this.trail.position.copy(hero.position).setY(hero.position.y + 1.05);
-    // The ring's first edge lies along +x; the sweep goes from Kael's left to the right
-    this.trail.rotation.y = hero.heading - Math.PI / 2 + 0.75 - 1.5 * swept;
   }
 
   /** The parts of the picture that only need doing once per frame. */
   draw(): void {
-    const { hero, torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
+    const { torch, lit } = this, { near } = FIRES, { atmosphere, camera } = this.parts;
     const dt = THREE.MathUtils.clamp(this.time - this.drawnAt, 0, 0.25);
     this.drawnAt = this.time;
     atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
-    this.grotto.update(this.time);
-    this.porch.update(this.time);
-    for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
-    this.drakes.update(this.raid, RAID_DECKS, camera, this.time, dt);
+    if (this.beam.visible) this.aimShaft();
+    for (const figure of this.folk) if (figure.object.visible) figure.choose(camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
-    let glow = this.glow;
+    // The fight's own fires hold the light
+    if (this.raid) {
+      near.haze.value = 1;
+      return void (this.snap = true);
+    }
+    let glow = this.hero.camera.shot && this.key ? this.key : this.glow;
+    near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
-      torch.updateWorldMatrix(true, false);
       const flicker = 1 + Math.sin(this.time * 17) * 0.07 + Math.sin(this.time * 29) * 0.05;
-      glow = { at: v.set(0, 0.8, 0).applyMatrix4(torch.matrixWorld), colour: FLAME, strength: 3.4 * flicker + this.flare * 9, size: 1.1 };
+      glow = { at: torch.tip(v).setY(v.y + 0.12), colour: FLAME, strength: 6.5 * flicker + this.flare * 12, size: 0.5 };
+      near.haze.value = 0.38;
     }
     // Light given off by a ball so big that this much arrives a metre away
     const share = this.snap ? 1 : 1 - Math.exp(-dt * 6);
@@ -632,7 +680,28 @@ export class Stage {
       near.set(near.from.value.lerp(glow.at, share), near.to.value.lerp(glow.to ?? glow.at, share), lit.size);
     }
     near.glow.value.copy(lit.colour);
-    if (!hero.armed) this.trail.visible = false;
+  }
+
+  /** For tests: who is on stage, how far from the player, and whether the camera sees their head. */
+  cast(camera: THREE.PerspectiveCamera): { who: string; far: number; seen: boolean }[] {
+    const heads = this.folk.filter((f) => f.object.visible).map((f) => ({ who: f.object.name, at: f.object.position.clone().setY(f.object.position.y + 1.6) }));
+    const { x, y, z } = this.hero.position;
+    heads.push({ who: 'kael', at: new THREE.Vector3(x, y + (this.ride ? 1.6 : this.hero.still === 'kneel' ? 1.05 : 1.6), z) });
+    if (this.ride || this.chick.shown) heads.push({ who: 'vael', at: this.ride ? new THREE.Vector3(x, y, z) : this.chick.mouth(new THREE.Vector3()) });
+    camera.updateMatrixWorld();
+    return heads.map(({ who, at }) => {
+      const p = at.clone().project(camera), eye = camera.position;
+      const inside = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+      return { who, far: Math.hypot(at.x - x, at.y - y, at.z - z), seen: inside && this.solids.sweep(eye, at, 0.05) * eye.distanceTo(at) > eye.distanceTo(at) - 0.5 };
+    });
+  }
+
+  /** For tests: where the soles of Kael's feet are, to find out whether they slide. */
+  get soles(): number[][] {
+    return ['foot_L', 'foot_R', 'toe_L', 'toe_R'].flatMap((name) => {
+      const bone = this.hero.figure.object.getObjectByName(name);
+      return bone ? [bone.getWorldPosition(new THREE.Vector3()).toArray()] : [];
+    });
   }
 
   /** What the sharp shadows and the eye should stay with. */
@@ -646,11 +715,6 @@ export class Stage {
 
   /** Warnings over lynx that are about to jump. */
   dangers(): Mark[] {
-    const { raid } = this;
-    if (raid) {
-      const up = raid.raiders.filter((r) => r.mood !== 'flee' && r.mood !== 'gone');
-      return up.map((r) => ({ at: new THREE.Vector3(r.x, r.y + 5, r.z), kind: r.mood === 'dive' || r.mood === 'burn' || r.mood === 'warn' ? 'danger' as const : 'goal' as const }));
-    }
     return (this.fight?.pack ?? []).filter((l) => l.mood === 'crouch' || l.mood === 'lunge').map((l) => ({ at: LEDGE.at(l.x, 1.75, l.z), kind: 'danger' as const }));
   }
 

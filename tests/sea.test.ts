@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { rippleTexture } from '../src/rendering/ripples';
-import { swellHeight } from '../src/rendering/sea';
+import { MIRROR, swellHeight } from '../src/rendering/sea';
 import { findShore, SHORE_REACH } from '../src/world/shore';
 
 /** Copies of a cylinder that stands in the water. */
@@ -49,6 +49,11 @@ describe('sea surface', () => {
     for (let i = 0; i < 400; i++) expect(Math.abs(swellHeight(i * 7.3, i * -3.1, i * 0.7))).toBeLessThan(3);
   });
 
+  it('comes in groups: a few high waves, then a few low ones', () => {
+    const highest = Array.from({ length: 24 }, (_, group) => Math.max(...Array.from({ length: 60 }, (_, i) => swellHeight(120, 340, group * 30 + i * 0.5))));
+    expect(Math.max(...highest)).toBeGreaterThan(Math.min(...highest) * 1.6);
+  });
+
   it('has ripples that lean every way equally and join up at the edges', () => {
     const n = 128;
     const data = rippleTexture(n).image.data as Uint8Array;
@@ -64,5 +69,17 @@ describe('sea surface', () => {
     expect(Math.abs(u / n / n - 127.5)).toBeLessThan(8);
     expect(Math.abs(v / n / n - 127.5)).toBeLessThan(8);
     expect(seam).toBeLessThan(inside * 1.8);
+  });
+});
+
+describe('screen mirror', () => {
+  it('costs nothing at performance and looks far enough at the others', () => {
+    expect(MIRROR.performance.steps + MIRROR.performance.halvings).toBe(0);
+    expect(MIRROR.balanced.steps + MIRROR.balanced.halvings).toBeLessThanOrEqual(10);
+    for (const { steps, growth } of [MIRROR.balanced, MIRROR.cinematic]) {
+      let far = 1.2;
+      for (let i = 1; i < steps; i++) far = far * growth + 1;
+      expect(far).toBeGreaterThan(500);
+    }
   });
 });

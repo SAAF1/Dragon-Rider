@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { Figure } from '../characters/figure';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, float, mix, mx_noise_float, positionLocal, uniform, vec3 } from 'three/tsl';
 import { HERO_LAYER } from '../rendering/atmosphere';
-import { hasAsset, loadAsset } from '../world/assets';
+import { loadAsset } from '../world/assets';
 
 /** Close things need the sharp shadow map as well. */
 function heroShadows(object: THREE.Object3D): void {
@@ -12,15 +12,6 @@ function heroShadows(object: THREE.Object3D): void {
     node.frustumCulled = false;
     node.layers.enable(HERO_LAYER);
   });
-}
-
-/** assets/processed/<name>.glb if it exists, at its finest level only. */
-async function finished(name: string): Promise<{ object: THREE.Object3D; clips: THREE.AnimationClip[] } | undefined> {
-  if (!hasAsset(name)) return undefined;
-  const { scene, animations } = await loadAsset(name);
-  scene.traverse((node) => { if (/_LOD[1-9]$/.test(node.name)) node.visible = false; });
-  heroShadows(scene);
-  return { object: scene, clips: animations };
 }
 
 function paint(shape: THREE.BufferGeometry, colour: number): THREE.BufferGeometry {
@@ -45,32 +36,12 @@ export function solidMesh(pieces: THREE.BufferGeometry[], side: THREE.Side = THR
   return mesh;
 }
 
-/** Bat-like canvas wings on brass spars, 6 m across, with the bar that Kael holds. Origin at the harness, nose towards +z. */
-export async function loadGlider(): Promise<THREE.Object3D> {
-  const model = await finished('kael_glider');
-  if (model) return model.object;
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const pieces: THREE.BufferGeometry[] = [];
-  const BRASS = 0x8a6a34;
-  for (const s of [1, -1]) {
-    const root = v(s * 0.12, 0, 0.1), wrist = v(s * 1.15, 0.3, 0.55);
-    const tips = [v(s * 3.05, 0.42, 0.25), v(s * 2.85, 0.3, -0.55), v(s * 2.2, 0.18, -1.15), v(s * 1.25, 0.06, -1.45), v(s * 0.1, -0.02, -1.25)];
-    pieces.push(rod(root, wrist, 0.035, BRASS), ...tips.slice(0, 4).map((t) => rod(wrist, t, 0.022, BRASS)));
-    const cloth: number[] = [];
-    const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => cloth.push(...a.toArray(), ...b.toArray(), ...c.toArray());
-    for (let i = 0; i + 1 < tips.length; i++) {
-      // Canvas hangs in a shallow curve between two spars
-      const edge = tips[i]!.clone().lerp(tips[i + 1]!, 0.5).lerp(wrist, 0.16);
-      edge.y += 0.06;
-      tri(wrist, tips[i]!, edge); tri(wrist, edge, tips[i + 1]!);
-    }
-    tri(wrist, tips[4]!, root);
-    const sheet = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cloth, 3));
-    pieces.push(paint(sheet, 0xb79a6b));
-    pieces.push(rod(v(s * 0.55, 0.12, 0.35), v(s * 0.28, -0.62, 0.62), 0.008, 0x3a2f22));
-  }
-  pieces.push(rod(v(-0.36, -0.62, 0.62), v(0.36, -0.62, 0.62), 0.02, 0x5a3a22), rod(v(0, 0, 0.35), v(0, 0, -1.25), 0.03, 0x5a3a22));
-  return solidMesh(pieces, THREE.DoubleSide);
+/** Kael's canvas glider: snaps open, then soars. */
+export async function loadGlider(): Promise<Figure> {
+  const glider = await Figure.load('kael_glider');
+  if (!glider) throw new Error('No model of the glider');
+  glider.detail = 0.4;
+  return glider;
 }
 
 const turn = new THREE.Quaternion();
@@ -168,39 +139,18 @@ export class Egg extends THREE.Group {
   }
 }
 
-/** The flare-torch: a pitch-soaked head whose flame flickers by itself. */
+/** The flare-torch: a pitch-soaked head. Its flame is drawn by combat/flames.ts. */
 export class Torch extends THREE.Group {
-  /** Grows for a moment with a swing or a burst. */
-  readonly flare = uniform(0);
-  private readonly time = uniform(0);
-
   constructor() {
     super();
     const v = (y: number) => new THREE.Vector3(0, y, 0);
-    const wood = solidMesh([rod(v(-0.12), v(0.5), 0.022, 0x4a3220), paint(new THREE.CapsuleGeometry(0.05, 0.1, 4, 10).translate(0, 0.55, 0), 0x1c1410)]);
-    const fire = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const up = attribute<'float'>('up', 'float');
-    const lick = mx_noise_float(positionLocal.mul(vec3(7, 4, 7)).sub(vec3(0, this.time.mul(3.4), 0)));
-    fire.positionNode = positionLocal.mul(vec3(1, float(1).add(this.flare.mul(0.7)).add(lick.mul(up).mul(0.7)), 1)).add(vec3(lick.mul(up).mul(0.09), 0, lick.mul(up).mul(-0.07)));
-    fire.colorNode = mix(vec3(2.6, 1.5, 0.45), vec3(1.7, 0.32, 0.04), up).mul(float(1).add(this.flare));
-    fire.opacityNode = float(1).sub(up).mul(0.85);
-    const flames = [0.085, 0.05].map((r, i) => {
-      const g = new THREE.ConeGeometry(r, 0.42 - i * 0.12, 12, 6, true).translate(0, 0.21 - i * 0.06, 0);
-      const p = g.attributes.position!;
-      const height = 0.42 - i * 0.12;
-      g.setAttribute('up', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, k) => p.getY(k) / height), 1));
-      return g;
-    });
-    const flame = new THREE.Mesh(mergeGeometries(flames), fire);
-    flame.position.y = 0.53;
-    flame.frustumCulled = false;
-    flame.name = 'flame';
-    this.add(wood, flame);
+    this.add(solidMesh([rod(v(-0.12), v(0.5), 0.022, 0x4a3220), paint(new THREE.CapsuleGeometry(0.05, 0.1, 4, 10).translate(0, 0.55, 0), 0x1c1410)]));
   }
 
-  update(dt: number, time: number): void {
-    this.time.value = time;
-    this.flare.value *= Math.exp(-5 * dt);
+  /** The top of the pitch-soaked head in the world, where the flame sits. */
+  tip(out: THREE.Vector3): THREE.Vector3 {
+    this.updateWorldMatrix(true, false);
+    return out.set(0, 0.6, 0).applyMatrix4(this.matrixWorld);
   }
 }
 

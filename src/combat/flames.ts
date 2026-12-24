@@ -19,6 +19,9 @@ const JET: Puff = { size: 4.2, heat: 1, life: 1.15, drag: 1.35 };
 const SPARK: Puff = { size: 0.16, heat: 1.2, life: 1.5, drag: 1.1 };
 const TRAIL: Puff = { size: 1.5, heat: 0.95, life: 0.42, drag: 2.2 };
 const BLAST: Puff = { size: 3.6, heat: 1, life: 0.8, drag: 3.2 };
+const HEARTH: Puff = { size: 3.4, heat: 0.95, life: 1.5, drag: 0.9 };
+const CINDER: Puff = { size: 0.03, heat: 1.2, life: 0.9, drag: 1.4 };
+const LICK: Puff = { size: 0.3, heat: 0.92, life: 0.42, drag: 2.6 };
 const VAPOUR: Puff = { size: 4.4, heat: 0, life: 1.1, drag: 2.6 };
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), tip = new THREE.Vector3();
@@ -69,7 +72,7 @@ export class Flames {
     const fade = varying(smoothstep(0, 0.05, share).mul(smoothstep(1, 0.72, share)));
     const veil = shape.mul(mix(float(0.5), mix(float(0.62), float(0.4), smoothstep(0.35, 0.8, core)), smoothstep(0, 0.3, hot))).mul(fade).toVar() as Float;
     // Sparks are too small for wisps
-    const small = varying(smoothstep(0.5, 0.2, speed.w)), dot_ = smoothstep(1, 0.2, length(at));
+    const small = varying(smoothstep(1.05, 1.15, heat)), dot_ = smoothstep(1, 0.2, length(at));
     const glow = mix(fire.mul(shape), vec3(1, 0.42, 0.1).mul(FIERCE * 1.6).mul(dot_).mul(max(core.oneMinus(), 0)), small);
     material.colorNode = glow.mul(fade).add(soot.mul(veil).mul(small.oneMinus()));
     material.opacityNode = veil.mul(small.oneMinus());
@@ -130,6 +133,37 @@ export class Flames {
       this.puff(v, w, Math.random() < 0.15 ? SPARK : TRAIL, before);
     }
     this.shine(v.copy(at as THREE.Vector3), v, 0.55, 3);
+  }
+
+  /** A hand-held flame for one frame. Swung about, it leaves an arc of fire behind. from: where it was one frame ago. */
+  torch(who: object, from: Vec3, to: Vec3, fierce: number, dt: number): void {
+    const n = this.due(who, 85 + 260 * fierce, dt);
+    for (let k = 0; k < n; k++) {
+      const share = (k + Math.random()) / n, spark = Math.random() < 0.05 + fierce * 0.12;
+      v.set(from.x + (to.x - from.x) * share + off() * 0.035, from.y + (to.y - from.y) * share + off() * 0.03, from.z + (to.z - from.z) * share + off() * 0.035);
+      w.set((to.x - from.x) / Math.max(dt, 1e-3) * 0.12 + off() * 0.25, 1.15 + Math.random() * 0.5 + fierce, (to.z - from.z) / Math.max(dt, 1e-3) * 0.12 + off() * 0.25);
+      this.puff(v, w, spark ? CINDER : LICK, (1 - share) * dt);
+    }
+  }
+
+  /** Glowing chips that fly off where a torch strikes. */
+  cinders(at: Vec3, going: Vec3, n: number, spread: number): void {
+    for (let k = 0; k < n; k++) {
+      w.set(going.x + off() * spread, going.y + off() * spread, going.z + off() * spread);
+      this.puff(at, w, k % 5 ? CINDER : LICK);
+    }
+  }
+
+  /** Something on the ground burns for one frame. */
+  smoulder(at: Vec3, dt: number): void {
+    const n = this.due(at, 26, dt);
+    for (let k = 0; k < n; k++) {
+      const spark = Math.random() < 0.25;
+      v.set(at.x + off() * 3, at.y + 0.3, at.z + off() * 3);
+      w.set(off() + 1.2, spark ? 9 : 4.5 + Math.random() * 2, off());
+      this.puff(v, w, spark ? SPARK : HEARTH);
+    }
+    this.shine(v.set(at.x, at.y + 3, at.z), v, 0.5, 5);
   }
 
   /** Fire bursts against something. */

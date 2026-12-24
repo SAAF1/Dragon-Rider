@@ -1,18 +1,18 @@
 import * as THREE from 'three/webgpu';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
+import { CLEFT, DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
 import { audio } from '../audio';
 import { STORY_MOODS } from '../light/moods';
 import type { Hint, Scene } from './runner';
-import { GAP, LANDING } from './sets';
+import { GAP, HORN, LANDING } from './sets';
 import type { Stage } from './stage';
 
 const USE: Hint = { text: 'hud.pickup_prompt', keys: FOOT_KEYS.use };
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
 const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS };
 const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare };
-const HOOK: Hint = { text: 'tutorial.grapple', keys: [FOOT_KEYS.tool[0]] };
-const TORCH: Hint = { text: 'tutorial.torch', keys: [FOOT_KEYS.tool[0]] };
+const HOOK: Hint = { text: 'tutorial.grapple', keys: FOOT_KEYS.tool };
+const TORCH: Hint = { text: 'tutorial.torch', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
@@ -20,8 +20,8 @@ const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
 const entrance = LEDGE.at(-31, 0, 3.5);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
-const across = LEDGE.at(GAP.to + 2.8, 0, 7.6);
-const hold = { at: LEDGE.at(GAP.to + 2.6, 5.2, 6), to: across, reach: 14 };
+const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
+const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 18 };
 const pack = LEDGE.at(NEST_AT.x + 4.4, 0, NEST_AT.z + 3.4);
 const torchAt = LEDGE.at(NEST_AT.x + 4.1, 0.22, NEST_AT.z + 3.0);
 
@@ -45,7 +45,7 @@ const a1_hum: Scene<Stage> = {
     w.clear('world');
     w.putEgg(nest);
     w.dressDeck();
-    w.gather({ at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
+    w.gather({ who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
     w.hero.put(DECK.spawn, DECK.heading);
     w.hero.mayGlide = true;
     w.hero.perch = landing;
@@ -102,15 +102,22 @@ const a1_nest: Scene<Stage> = {
       say: ['dialogue.a1_nest.02_kael', 'dialogue.a1_nest.03_kael', 'dialogue.a1_nest.04_kael'],
       enter(w) {
         w.hero.still = 'kneel';
+        w.hero.glider.object.visible = false; // off with the wings: this may take a while
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
-        const { x, z } = w.hero.position;
-        const off = Math.atan2(x - nest.x, z - nest.z);
-        w.hero.camera.shot = { from: new THREE.Vector3(nest.x + Math.sin(off + 0.85) * 3, nest.y + 1.15, nest.z + Math.cos(off + 0.85) * 3), at: new THREE.Vector3(nest.x, nest.y + 0.6, nest.z).lerp(w.hero.middle, 0.3) };
+      },
+      update(w, _, t) {
+        const { x, z } = w.hero.position, back = Math.atan2(x - nest.x, z - nest.z), warm = overNest.clone().setY(nest.y + 0.35);
+        // The last line is about what is behind: the head comes round before the words do
+        w.hero.gaze = w.hud.left < 2 && t > 1 ? LEDGE.at(38, 2, -5) : warm;
+        const face = w.hero.figure.face(new THREE.Vector3());
+        if (w.hud.left > 2 || t < 1) w.film('egg', warm, { turn: back + 1.15, up: 0.45, far: 2.3, fov: 38, push: 0.07, aside: 0.35 });
+        else if (w.hud.left > 1) w.film('face', face, { turn: back + Math.PI + 0.55, up: -0.16, far: 1.35, fov: 28, aside: 0.1 });
+        else w.film('behind', face, { turn: back + Math.PI - 0.5, up: 0.02, far: 1.5, fov: 32, aside: -0.3 });
       },
       until: (w, t) => t > 2 && !w.hud.speaking,
     },
   ],
-  end: (w) => { w.hero.still = w.hero.camera.shot = undefined; },
+  end: (w) => { w.hero.still = w.hero.camera.shot = w.hero.gaze = undefined; },
 };
 
 const beside = LEDGE.at(NEST_AT.x + 1, 0, NEST_AT.z + 2.6);
@@ -162,6 +169,8 @@ const a1_defend: Scene<Stage> = {
 const g = (x: number, y: number, z: number) => GROTTO.at(x, y, z);
 const cradle = g(0, 0.06, 0);
 const seat = g(0.15, 0, 2.75);
+/** From the nest towards the pool. */
+const TO_WATER = GROTTO.turn + Math.PI;
 const face = g(0.1, 1.05, 2.65);
 const hatched = g(0, 0.03, 1.42);
 
@@ -170,8 +179,8 @@ const a1_hatch: Scene<Stage> = {
   begin(w) {
     w.clear('grotto');
     w.putEgg(cradle);
-    w.hero.put(g(0.8, 0, 6), Math.PI + 0.1);
-    w.set(STORY_MOODS.hatching, Math.PI + 0.4, 'grotto');
+    w.hero.put(g(0.8, 0, 6), TO_WATER + 0.1);
+    w.set(STORY_MOODS.hatching, CLEFT, 'grotto');
     audio.stage = 'hatchling';
     audio.prepare('egg_hatch', 'vael_hatchling_chirp', 'vael_hatchling_sneeze', 'vael_hatchling_question', 'vael_hatchling_purr');
   },
@@ -189,7 +198,7 @@ const a1_hatch: Scene<Stage> = {
         audio.play('egg_crack', cradle);
       },
       update(w, dt, t) {
-        w.hero.face(Math.PI, dt * 3);
+        w.hero.face(TO_WATER, dt * 3);
         w.egg.heat.value = Math.min(t / 3.2, 1) ** 2 * 1.4;
         w.egg.shake(0.25 + t * 0.22);
         if (Math.random() < dt * (3 + t * 4)) w.static(5);
@@ -206,7 +215,7 @@ const a1_hatch: Scene<Stage> = {
         // The storm breaks, and one shaft of sun finds the nest
         w.shift(STORY_MOODS.hatched, 5);
         w.shaft(cradle);
-        w.chick.put(g(0, 0.2, 0.05), 0);
+        w.chick.put(g(0, 0.2, 0.05), GROTTO.turn);
         w.chick.wants.crouch = 1;
         w.chick.watch = face;
       },
@@ -214,7 +223,7 @@ const a1_hatch: Scene<Stage> = {
         if (t > 1.3 && !w.hero.still?.startsWith('kneel')) {
           // Down to its height, slowly
           w.hero.still = 'kneel';
-          w.hero.walker.put(seat, Math.PI);
+          w.hero.walker.put(seat, TO_WATER);
           w.hero.camera.shot = { from: g(1.95, 0.8, 1.95), at: g(0, 0.52, 2.05) };
         }
         if (t > 1.6 && t < 1.7) w.chick.goal = hatched;

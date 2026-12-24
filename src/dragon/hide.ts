@@ -14,11 +14,11 @@ type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
 
 /** Scales. The data map holds how open each point is (red) and its roughness (green). */
-/** tint makes a drake of another colour out of the same hide. */
-export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Color): THREE.Material {
+export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const data = texture(source.roughnessMap!), open = data.r as unknown as Float;
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
+  material.userData.hero = true;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
@@ -26,7 +26,6 @@ export function hideMaterial(source: THREE.MeshStandardMaterial, tint?: THREE.Co
   // Vael is charcoal: the colours that his hide seems to have are those of the light. The rivals wear their own
   const vael = source.name.startsWith('vael');
   material.colorNode = mix(vec3(grey).mul(vec3(1.05, 1, 0.94)), horn, vael ? 0.45 : 1).mul(mix(float(vael ? 0.5 : 0.6), float(vael ? 1.75 : 1.25), worn)).mul(wet.mul(0.35).oneMinus());
-  if (tint) material.colorNode = (material.colorNode as Vec3).mul(uniform(tint) as unknown as Vec3);
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
   material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.74), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
   // Little of the sky finds its way down between the scales
@@ -45,10 +44,10 @@ export interface WingRest { scale: THREE.Vector3; offset: THREE.Vector3; wrist: 
 const ofMesh = (what: keyof WingRest) => uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => (object!.userData.rest as WingRest)[what]) as unknown as Vec3;
 
 /** Light shines through thin wing skin. Blue holds the skin's thickness and red its veins: see dragon_skin.py. */
-export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir, tint?: THREE.Color): THREE.Material {
+export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: number }, air: WingAir): THREE.Material {
   for (const map of [source.map, source.normalMap, source.roughnessMap]) map!.anisotropy = 8;
   const material = new THREE.MeshStandardNodeMaterial({ map: source.map, metalness: 0 });
-  if (tint) material.color.copy(tint);
+  material.userData.hero = true;
   const data = texture(source.roughnessMap!), vein = data.r as unknown as Float;
   const wet = AIR.soaked(normalWorldGeometry.y as Float, float(0.8)).toVar();
   material.roughnessNode = data.g.mul(wet.mul(0.55).oneMinus());
@@ -81,7 +80,7 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(LIGHT.sunShare(positionWorld));
   // Light that has been through the skin comes out redder, and the more so the darker the skin. Blood in the veins lets only deep red past
   const dye = mix(texture(source.map!).rgb, texture(source.map!).bias(float(3)).rgb, 0.6);
-  const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).mul(tint ? (uniform(tint) as unknown as Vec3) : vec3(1)).toVar();
+  const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);

@@ -57,6 +57,24 @@ def polyhaven(slug, maps=("Diffuse", "nor_gl", "Rough"), resolution="2k"):
     return out
 
 
+def polyhaven_model(slug, resolution="1k"):
+    """Download a CC0 model from Poly Haven once and return the path of its .gltf. The cache is not committed."""
+    folder = ROOT / ".cache" / "models" / slug
+    agent = {"User-Agent": "asset-build-script"}
+    fetch = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers=agent), timeout=120).read()
+    found = list(folder.glob("*.gltf"))
+    if found:
+        return found[0]
+    entry = json.loads(fetch(f"https://api.polyhaven.com/files/{slug}"))["gltf"][resolution]["gltf"]
+    for name, url in [(name, f["url"]) for name, f in entry["include"].items()] + [(entry["url"].rsplit("/", 1)[1], entry["url"])]:
+        path = (folder / name).resolve()
+        if folder.resolve() not in path.parents:
+            raise ValueError(f"{name} would be written outside {folder}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(fetch(url))
+    return path
+
+
 def triangles(obj):
     obj.data.calc_loop_triangles()
     return len(obj.data.loop_triangles)

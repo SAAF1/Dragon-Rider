@@ -2,8 +2,10 @@ import * as THREE from 'three/webgpu';
 import { t, written, type CopyKey } from '../core/copy';
 import { FOOT_KEYS } from '../play/controls';
 import type { Hint } from '../story/runner';
-import { el } from './dom';
-import { caps, gauge } from './flightScreens';
+import { el, svg, words } from './dom';
+import { Fade, Instruments, Meter, moveTo, Notices, nowhere, project, Shy, type Seen } from './hudParts';
+import { icon } from './icons';
+import { caps, perDevicePrompt, Prompt } from './prompts';
 
 export interface Mark { at: THREE.Vector3; kind: 'goal' | 'danger' }
 /** What the lynx fight shows: how many lynx are gone, how often the egg was jostled, and the torch's charge. */
@@ -16,63 +18,126 @@ export interface HudState {
   quiet: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number };
-  /** Who is in a fight, and how much each has left, 0..1. */
-  bars?: readonly Bar[];
 }
-export interface Bar { name: CopyKey; left: number; foe: boolean }
 
 const NOTICE_FOR = 3.2;
+/** How long the mission stays in the corner before it steps back, in seconds. */
+const MISSION_FOR = 9;
 /** Reading time for a line of speech, in seconds. */
 export const lineSeconds = (text: string): number => 1.6 + text.length * 0.052;
+const DANGERS: ReadonlySet<CopyKey> = new Set<CopyKey>(['combat.incoming', 'hud.stall_warning', 'hud.pull_up_warning', 'hud.downdraft_warning', 'hud.spotted', 'hud.stealth_alert']);
 
-const point = new THREE.Vector3();
+/** A place to go, or something that is about to strike. */
+class WorldMark {
+  readonly node: HTMLElement;
+  readonly seen: Seen = nowhere();
+  private readonly fade: Fade;
+  private readonly goal = new Fade(svg('-20 -20 40 40', 'goal-mark', { d: 'M0 -11L11 0L0 11L-11 0Z' }, { d: 'M0 -4.5L4.5 0L0 4.5L-4.5 0Z', className: 'filled' }));
+  private readonly danger = new Fade(svg('-20 -20 40 40', 'danger-mark', { d: 'M0 -13L13 0L0 13L-13 0Z' }));
+  private readonly arrow = new Fade(svg('-20 -20 40 40', 'pointer', { d: 'M-5 -14L0 -19L5 -14' }));
+  private readonly metres = words('small', '', '');
+  private readonly far = new Fade(this.metres);
+  private count = -1;
+  private turned = 9;
 
-/** Everything on screen during the story: goal, speech, keys to press, and marks in the world. Follows plates 23 and 24. */
+  constructor() {
+    this.node = el('div', 'mark', undefined, ...[this.arrow, this.goal, this.danger, this.far].map(({ node }) => node as HTMLElement));
+    this.fade = new Fade(this.node);
+  }
+
+  show(mark: Mark | undefined, camera: THREE.PerspectiveCamera): void {
+    this.fade.set(!!mark);
+    if (!mark) return;
+    const { seen } = this, goal = mark.kind === 'goal';
+    project(mark.at, camera, seen);
+    moveTo(this.node, seen.x, seen.y);
+    this.goal.set(goal);
+    this.danger.set(!goal);
+    this.arrow.set(seen.outside);
+    if (seen.outside && Math.abs(seen.turn - this.turned) > 0.02) (this.arrow.node.style as CSSStyleDeclaration).transform = `rotate(${(this.turned = seen.turn).toFixed(2)}rad)`;
+    this.far.set(goal && seen.away > 12);
+    // Every five metres is often enough, and hardly ever lays the number out again
+    const metres = seen.away > 100 ? Math.round(seen.away / 10) * 10 : Math.round(seen.away / 5) * 5;
+    if (metres !== this.count) this.metres.textContent = String(this.count = metres);
+  }
+}
+
+/** Everything on screen during the story. It is empty unless there is something to say. After plates 23 and 24. */
 export class StoryHud {
-  private readonly goal = el('section', 'goal');
-  private readonly notice = el('p', 'notice');
+  private readonly mission = el('section', 'mission');
+  private readonly missionFade: Fade;
+  private missionLeft = 0;
+  private readonly notices = new Notices();
+  private readonly news: { key: CopyKey; left: number }[] = [];
   private readonly speech = el('p', 'speech');
-  private readonly key = el('p', 'key');
-  private readonly marks = el('div', 'marks');
+  private readonly speechFade: Fade;
+  private readonly prompt = new Prompt();
+  private readonly field = el('div', 'marks');
+  private readonly marks: WorldMark[] = [];
   private readonly tally = el('div', 'tally');
+  private readonly tallyFade: Fade;
+  private readonly charge = new Meter('charge', 'hud.stamina_label', 'flame');
+  private readonly counts = el('div', 'counts');
+  private readonly spark = el('div', 'spark');
+  private readonly instruments = new Instruments();
   private readonly curtain = el('div', 'curtain');
   private readonly card = el('h2', 'card');
-  private readonly speed = gauge('hud.airspeed_label');
-  private readonly height = gauge('hud.altitude_label');
-  private readonly gauges = el('div', 'gauges', undefined, this.speed.node, this.height.node);
-  private readonly charge = el('i');
+  private readonly cardFade: Fade;
+  private readonly shy = new Shy();
+  private readonly seen: Seen[] = [];
   private readonly queue: CopyKey[] = [];
   private lineLeft = 0;
-  private noticeLeft = 0;
-  private cardLeft = 0;
-  private readonly bars = el('div', 'bars');
-  private hinted = '';
-  private tallied = '';
 
-  constructor(root: HTMLElement) {
+  private cardLeft = 0;
+  private tallied = '';
+  private readonly stopSpark: () => void;
+
+  /** misty: the story comes out of the same mist that the title went into, and not out of darkness. */
+  constructor(root: HTMLElement, private misty = false) {
     this.speech.setAttribute('role', 'status');
-    this.notice.setAttribute('role', 'status');
-    this.gauges.hidden = this.tally.hidden = this.card.hidden = this.key.hidden = this.speech.hidden = true;
-    root.replaceChildren(el('div', 'story', undefined, this.marks, this.goal, this.tally, this.bars, this.notice, el('div', 'low', undefined, this.speech, this.key), this.gauges, this.curtain, this.card));
+    this.stopSpark = perDevicePrompt(() => this.spark.replaceChildren(...caps(FOOT_KEYS.burst, 'foot'), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])));
+    this.tally.append(this.counts, el('div', 'torch', undefined, this.charge.node, this.spark));
+    const corner = el('div', 'corner', undefined, this.mission), side = el('div', 'side', undefined, this.instruments.node), low = el('div', 'low', undefined, this.speech, this.prompt.node);
+    root.replaceChildren(el('div', 'story', undefined, this.field, corner, this.tally, this.notices.node, low, side, this.curtain, this.card));
+    this.missionFade = new Fade(this.mission);
+    this.speechFade = new Fade(this.speech);
+    this.tallyFade = new Fade(this.tally);
+    this.cardFade = new Fade(this.card);
+    this.curtain.style.opacity = '1';
+    this.curtain.classList.toggle('misty', misty);
+    this.card.classList.toggle('dark', misty);
+    for (const part of [corner, side]) this.shy.add(part);
+  }
+
+  dispose(): void {
+    this.stopSpark();
+    this.prompt.dispose();
+    this.shy.dispose();
   }
 
   scene(place: CopyKey, objective: CopyKey): void {
-    this.goal.replaceChildren(el('h3', '', place), el('p', '', objective));
-    this.goal.classList.remove('fresh');
-    void this.goal.offsetWidth; // so that the animation starts again
-    this.goal.classList.add('fresh');
+    this.mission.replaceChildren(el('h3', '', place), el('p', '', objective));
+    this.remind();
+  }
+
+  /** Show the mission again for a while, for example after a pause. */
+  remind(): void {
+    this.missionLeft = MISSION_FOR;
   }
 
   /** A title across the picture, for a few seconds. */
   title(key: CopyKey, seconds: number): void {
     this.card.textContent = t(key);
-    this.card.hidden = false;
     this.cardLeft = seconds;
+    // The mission waits until the title has gone
+    this.missionLeft = MISSION_FOR + seconds;
   }
 
   tell(key: CopyKey): void {
-    this.notice.replaceChildren(el('span', '', key));
-    this.noticeLeft = NOTICE_FOR;
+    // The mission in the corner already says that it is new
+    if (key === 'hud.objective_new') return;
+    if (DANGERS.has(key)) this.news.length = 0;
+    if (this.news.at(-1)?.key !== key) this.news.push({ key, left: NOTICE_FOR });
   }
 
   /** Lines wait for each other. */
@@ -90,7 +155,8 @@ export class StoryHud {
   hush(): void {
     this.queue.length = 0;
     this.lineLeft = 0;
-    this.speech.hidden = true;
+    this.speaker = '';
+    this.speechFade.set(false);
   }
 
   /** True while someone speaks or is about to. */
@@ -98,96 +164,66 @@ export class StoryHud {
     return this.lineLeft > 0 || this.queue.length > 0;
   }
 
+  /** Lines still to be heard, with the one being spoken. Shots change with it. */
+  get left(): number {
+    return this.queue.length + (this.lineLeft > 0 ? 1 : 0);
+  }
+
+  /** Who is speaking, as in names.*, or nobody. */
+  speaker = '';
+
   update(state: HudState, camera: THREE.PerspectiveCamera, dt: number): void {
+    const { curtain, quiet } = state, covered = curtain > 0.5;
     this.lineLeft -= dt;
     if (this.lineLeft <= 0) {
       const next = this.queue.shift();
-      this.speech.hidden = !next;
+      this.speechFade.set(!!next);
+      this.speaker = '';
       if (next) {
         // The end of a line's key says who speaks: 01_kael
         const who = `names.${next.slice(next.lastIndexOf('_') + 1)}` as CopyKey;
         this.speech.replaceChildren(el('b', '', who), el('span', '', next));
         this.lineLeft = lineSeconds(t(next));
+        this.speaker = who.slice(who.indexOf('.') + 1);
       }
     }
-    if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
-    if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.card.hidden = true;
-    this.goal.classList.toggle('away', state.quiet);
-    this.curtain.style.opacity = state.curtain.toFixed(2);
-    this.showHint(state.curtain > 0.5 ? undefined : state.hint);
-    this.showTally(state.tally);
-    this.showBars(state.bars);
-    this.gauges.hidden = !state.flying;
-    if (state.flying) {
-      this.speed.set(state.flying.speed);
-      this.height.set(state.flying.height);
-    }
-    this.showMarks(state.curtain > 0.3 ? [] : state.marks, camera);
-  }
-
-  private showHint(hint: Hint | undefined): void {
-    const id = hint ? hint.text + hint.keys.join() : '';
-    if (id === this.hinted) return;
-    this.hinted = id;
-    this.key.hidden = !hint;
-    if (!hint) return;
-    const [before, after] = t(hint.text).split('{key}') as [string, string?];
-    const words = (text: string) => {
-      const span = el('span');
-      span.textContent = text;
-      return span;
-    };
-    // The key stands inside the sentence, or in front of a bare label
-    this.key.replaceChildren(...(after === undefined ? [...caps(hint.keys), words(before)] : [words(before), ...caps(hint.keys), words(after)]));
+    const [news] = this.news;
+    this.notices.show(quiet ? undefined : news?.key, news && DANGERS.has(news.key) ? 'danger' : 'news');
+    if (news && (news.left -= dt) <= 0) this.news.shift();
+    this.cardLeft -= dt;
+    this.cardFade.set(this.cardLeft > 0);
+    if (!covered && !quiet && this.cardLeft <= 0) this.missionLeft -= dt;
+    this.missionFade.set(this.missionLeft > 0 && !quiet && !covered && this.cardLeft <= 0);
+    this.curtain.style.opacity = curtain.toFixed(2);
+    if (this.misty && curtain < 0.55) this.card.classList.remove('dark');
+    if (this.misty && curtain < 0.01) this.curtain.classList.toggle('misty', this.misty = false);
+    const { hint } = state;
+    this.prompt.show(covered ? undefined : hint?.text, hint?.keys, state.flying ? 'air' : 'foot');
+    this.prompt.tick(dt);
+    this.showTally(quiet ? undefined : state.tally);
+    this.instruments.show(quiet || covered ? undefined : state.flying, dt);
+    this.showMarks(quiet || curtain > 0.3 ? [] : state.marks, camera);
   }
 
   private showTally(tally: Tally | undefined): void {
-    this.tally.hidden = !tally;
+    this.tallyFade.set(!!tally);
     if (!tally) return;
+    this.charge.set(tally.charge);
+    this.spark.style.opacity = tally.charge >= 1 ? '1' : '0.35';
     const id = `${tally.gone}/${tally.of}/${tally.jostles}`;
-    this.charge.style.width = `${Math.round(tally.charge * 100)}%`;
-    this.charge.classList.toggle('full', tally.charge >= 1);
     if (id === this.tallied) return;
     this.tallied = id;
-    const row = (kind: string, n: number, off: number) => el('span', kind, undefined, ...Array.from({ length: n }, (_, i) => el('i', i < off ? 'off' : '')));
-    this.tally.replaceChildren(
-      row('lynxes', tally.of, tally.gone), row('eggs', tally.lives, tally.jostles),
-      el('span', 'charge', undefined, ...caps(FOOT_KEYS.burst), el('span', 'bar', undefined, this.charge), ...(written('ui.controls.spark') ? [el('small', '', 'ui.controls.spark')] : [])),
-    );
-  }
-
-  private showBars(bars: readonly Bar[] = []): void {
-    this.bars.hidden = !bars.length;
-    if (this.bars.children.length !== bars.length) this.bars.replaceChildren(...bars.map((b) => el('div', b.foe ? 'foe' : 'own', undefined, el('span', '', b.name), el('b', '', undefined, el('i')))));
-    bars.forEach(({ left }, i) => {
-      const row = this.bars.children[i] as HTMLElement;
-      row.classList.toggle('beaten', left <= 0);
-      row.classList.toggle('low', left < 0.35);
-      (row.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`;
-    });
+    const row = (name: 'lynx' | 'egg', n: number, off: number) => el('span', name, undefined, ...Array.from({ length: n }, (_, i) => icon(name, i < off ? 'off' : '') as Element as HTMLElement));
+    this.counts.replaceChildren(row('lynx', tally.of, tally.gone), row('egg', tally.lives, tally.jostles));
   }
 
   private showMarks(marks: readonly Mark[], camera: THREE.PerspectiveCamera): void {
-    while (this.marks.children.length < marks.length) this.marks.append(el('div', 'mark', undefined, el('i'), el('small')));
-    for (let i = 0; i < this.marks.children.length; i++) {
-      const node = this.marks.children[i] as HTMLElement, mark = marks[i];
-      node.hidden = !mark;
-      if (!mark) continue;
-      const away = camera.position.distanceTo(mark.at);
-      point.copy(mark.at).applyMatrix4(camera.matrixWorldInverse);
-      const behind = point.z > -0.1;
-      point.applyMatrix4(camera.projectionMatrix);
-      let { x, y } = point;
-      if (behind) { x = -x; y = -1; }
-      // Things out of view sit at the edge, on the side where they are
-      const reach = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.8);
-      const outside = behind || reach > 1;
-      if (outside && reach > 0) { x /= reach; y /= reach; }
-      node.className = `mark is-${mark.kind}${outside ? ' edge' : ''}`;
-      node.style.left = `${((x + 1) * 50).toFixed(2)}vw`;
-      node.style.top = `${((1 - y) * 50).toFixed(2)}vh`;
-      const far = mark.kind === 'goal' && away > 12;
-      node.lastElementChild!.textContent = far ? String(Math.round(away)) : '';
-    }
+    while (this.marks.length < marks.length) this.field.append(this.marks[this.marks.push(new WorldMark()) - 1]!.node);
+    this.seen.length = 0;
+    this.marks.forEach((node, i) => {
+      node.show(marks[i], camera);
+      if (marks[i]) this.seen.push(node.seen);
+    });
+    this.shy.check(this.seen);
   }
 }

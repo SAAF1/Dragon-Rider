@@ -6,13 +6,13 @@
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -22,6 +22,8 @@ const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machi
 const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export { FROM, LEGS, towards };
 
 /** Keys that walk or run towards a point, as seen by the camera. */
 function towards(s, to, run = true) {
@@ -79,8 +81,14 @@ const LEGS = {
     await page.keyboard.press('KeyE');
     s = await watch(3, (n) => n.step === 2);
     check(s.still === 'kneel', `kneels at the egg, at ${s.site.x.toFixed(1)}, ${s.site.z.toFixed(1)}`);
-    await watch(3);
+    await watch(2);
     await picture('nest_egg');
+    await watch(20, (n) => n.left === 2);
+    await watch(1.5);
+    await picture('nest_face');
+    await watch(20, (n) => n.left === 1);
+    await watch(1.8);
+    await picture('nest_behind');
     s = await watch(40, (n) => n.scene !== 'a1_nest');
     check(s.scene === 'a1_defend', `goes on to ${s.scene}`);
     void read;
@@ -161,6 +169,8 @@ const LEGS = {
   },
   async tithe({ page, hold, watch, check, picture }) {
     await picture('tithe_evening');
+    await watch(3, (n) => n.left === 2);
+    for (const name of ['villager', 'halvard']) { await watch(8, (n) => n.speaker === name); await watch(0.8); await picture(`tithe_${name}`); }
     let s = await watch(90, (n) => n.step === 3, () => page.keyboard.press('KeyE'));
     check(s.step === 3, `hears Halvard out, skipping through at ${s.clock.toFixed(0)} s`);
     s = await watch(30, (n) => n.scene !== 'a2_tithe', (n) => hold(...(n.goal && flat(n.at, n.goal) > 2.5 ? towards(n, n.goal, false) : [])));
@@ -264,35 +274,39 @@ const LEGS = {
     void read;
   },
   async raid({ hold, watch, check, picture }) {
-    // Chases whichever drake is easiest to turn to, spits when one is ahead and rolls when fire comes
+    // Chases whichever drake is easiest to turn to, breathes when one is ahead and rolls when fire comes
     const shown = new Set();
     const show = async (name) => { if (!shown.has(name)) { shown.add(name); await picture(`raid_${name}`); } };
-    let rolls = 0;
+    let most = 0, least = 1, downs = 0, down = 0;
     const fight = async (n) => {
-      if (n.mode !== 'ride' || !n.raid || n.phase !== 'playing') return hold();
-      const turn = (r) => wrap(Math.atan2(r.x - n.at.x, r.z - n.at.z) - n.flight.heading), far = (r) => Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z);
-      const foe = n.raid.raiders.filter((r) => r.mood !== 'flee' && r.mood !== 'gone').sort((a, b) => Math.abs(turn(a)) * 90 + far(a) - Math.abs(turn(b)) * 90 - far(b))[0];
+      if (n.mode !== 'ride' || n.phase !== 'playing') return hold();
+      if (!n.raid) return hold('Space', 'KeyW');
+      const { raid } = n, turn = (r) => wrap(Math.atan2(r.x - n.at.x, r.z - n.at.z) - n.flight.heading), far = (r) => Math.hypot(r.x - n.at.x, r.y - n.at.y, r.z - n.at.z);
+      most = Math.max(most, raid.burning); least = Math.min(least, raid.vigour);
+      if (raid.down > 0 && down <= 0) downs++;
+      down = raid.down;
+      const foe = raid.rivals.filter((r) => r.vigour > 0).sort((a, b) => Math.abs(turn(a)) * 90 + far(a) - Math.abs(turn(b)) * 90 - far(b))[0];
       if (!foe) return hold();
       const off = turn(foe), up = Math.atan2(foe.y - n.at.y, flat(foe, n.at)), keys = [];
       if (off > 0.06) keys.push('KeyA');
       if (off < -0.06) keys.push('KeyD');
       if (up > n.flight.pitch - 0.1) keys.push('KeyW');
       if (up < n.flight.pitch - 0.3) keys.push('KeyS');
-      if (n.at.y < 285 || far(foe) > 60) keys.push('Space');
-      if (n.raid.target >= 0) keys.push('KeyF');
-      if (n.raid.inbound) { keys.push('KeyQ'); rolls++; }
-      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), n.raid.health.toFixed(1), n.raid.raiders.map((r) => `${r.mood} ${r.resolve} ${far(r).toFixed(0)}`).join(' | '), keys.join());
+      if (n.flight.speed < 38) keys.push('Space');
+      if (Math.abs(off) < 0.45 && far(foe) < 170 && (far(foe) < 55 || Math.floor(n.clock / 0.3) % 2)) keys.push('KeyR');
+      if (raid.incoming && Math.floor(n.clock / 0.9) % 2) keys.push('KeyQ');
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), raid.vigour.toFixed(2), raid.rivals.map((r) => `${r.plan} ${r.vigour.toFixed(2)} ${far(r).toFixed(0)} c${r.clear.toFixed(0)}`).join(' | '), keys.join());
       await hold(...keys);
-      if (n.raid.inbound) await show('wildfire');
-      else if (n.raid.target >= 0 && far(foe) < 70 && n.raid.hits > 0) await show('ember');
-      else if (n.raid.burning > 0 && n.at.y > 290) await show('burning');
+      if (raid.incoming && far(foe) < 90) await show('wildfire');
+      else if (Math.abs(off) < 0.4 && far(foe) < 55) await show('ember');
+      if (raid.burning > 0 && n.at.y > 270) await show('burning');
     };
     let s = await watch(3, undefined, fight);
     await show('climb');
-    s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0 || n.failures > 1, fight);
-    check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s, with ${s.raid?.health.toFixed(1)} of 6 left and ${s.failures} defeats`);
-    s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1 || n.failures > 1, fight);
-    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s, after ${s.raid?.hits} hits`);
+    s = await watch(240, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 0, fight);
+    check(s.raid?.routed > 0, `drives the first drake off at ${s.clock.toFixed(0)} s`);
+    s = await watch(200, (n) => n.scene !== 'a2_raid' || n.raid?.routed > 1, fight);
+    check(s.raid?.routed === 2, `and the second at ${s.clock.toFixed(0)} s: ${most} decks burnt, least vigour ${least.toFixed(2)}, knocked down ${downs} times`);
     s = await watch(25, (n) => n.scene !== 'a2_raid', fight);
     check(s.scene === 'a2_horn', `goes on to ${s.scene}`);
   },
@@ -305,10 +319,13 @@ const LEGS = {
     await hold();
     await watch(3);
     await picture('horn_deck');
+    for (const name of ['halvard', 'kael']) { await watch(12, (n) => n.speaker === name); await watch(1); await picture(`horn_${name}`); }
     s = await watch(60, (n) => n.step > 3);
     check(s.step === 4, 'hears Halvard out');
     await hold();
     await watch(1.6);
+    await picture('horn_blown');
+    await watch(2.2);
     await picture('horn_roar');
     s = await watch(10, (n) => n.phase === 'over');
     check(s.phase === 'over', 'the story so far ends');
@@ -321,6 +338,8 @@ const LEGS = {
 };
 const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn' };
 
+// pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 const server = await preview({ root: ROOT, build: { outDir: process.env.DIST ?? args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
@@ -366,6 +385,8 @@ async function play(leg) {
         await pace(0, 1e9);
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
+        // Over the limit, the report says what the dearest picture was made of
+        if (triangles > budgets.triangles && triangles > worst.triangles) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 60));
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
@@ -384,7 +405,7 @@ async function play(leg) {
   }, n);
   const picture = async (name) => {
     await pace(0, 1);
-    await page.setViewportSize({ width: 960, height: 540 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);
     await pace(0, 1e9);
     await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
@@ -423,6 +444,7 @@ async function play(leg) {
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
+    for (const { name, layers, triangles } of worst.cost ?? []) console.log(`        ${Math.round(triangles).toString().padStart(7)} layers ${layers} ${name}`);
   } catch (e) {
     console.log(`FAILED  ${leg}: ${e}`);
     problems.push(`${leg}: ${e}`);
@@ -437,3 +459,4 @@ await browser.close();
 await server.close();
 console.log(problems.length ? `\nstory test failed:\n${problems.join('\n')}` : '\nstory test passed');
 process.exit(problems.length ? 1 : 0);
+}

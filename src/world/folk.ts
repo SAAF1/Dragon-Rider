@@ -1,0 +1,273 @@
+import * as THREE from 'three/webgpu';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { mix, saturate, texture, vec3 } from 'three/tsl';
+import { personMaterial } from '../characters/skin';
+import { HERO_LAYER } from '../rendering/atmosphere';
+import { mergePieces, placed, type Kit } from './architecture';
+import { loadAsset } from './assets';
+import { Bones, Herd, type Extra, type Member } from './herd';
+import { rng } from './noise';
+
+type Side = readonly ['L' | 'R', 1 | -1];
+const SIDES: readonly Side[] = [['L', 1], ['R', -1]];
+const wave = (t: number, times = 1, shift = 0) => Math.sin((t * times + shift) * Math.PI * 2);
+
+/** Down onto a seat 47 cm high, feet flat in front. */
+function seated(b: Bones): void {
+  b.get('hips').position.y -= 0.42;
+  for (const [s, x] of SIDES) {
+    b.aim(`thigh_${s}`, 0.22 * x, -0.02, 1);
+    b.aim(`shin_${s}`, 0.04 * x, -1, 0.06);
+    b.aim(`foot_${s}`, 0.12 * x, -0.42, 0.9);
+  }
+}
+function arms(b: Bones, upper: readonly [number, number, number], fore: readonly [number, number, number]): void {
+  for (const [s, x] of SIDES) {
+    b.aim(`upper_arm_${s}`, upper[0] * x, upper[1], upper[2]);
+    b.aim(`forearm_${s}`, fore[0] * x, fore[1], fore[2]);
+  }
+}
+const carrying = (b: Bones) => arms(b, [0.16, -0.9, 0.3], [-0.06, 0.02, 1]);
+
+/** What villagers can do besides the clips that they came with. */
+const EXTRAS: Record<string, Extra> = {
+  look_up: { from: 'idle', bend: (b) => { b.turn('spine_03', -9); b.turn('neck', -20); b.turn('head', -16); } },
+  lean: {
+    from: 'idle',
+    bend: (b, t) => {
+      b.get('hips').position.z -= 0.13;
+      b.turn('spine_01', 20); b.turn('spine_02', 15); b.turn('spine_03', 6);
+      b.turn('neck', -14); b.turn('head', -8 + 3 * wave(t), 22 * wave(t, 1, 0.2));
+      arms(b, [0.3, -0.72, 0.66], [-0.86, 0.02, 0.42]);
+    },
+  },
+  carry: { from: 'walk', bend: carrying },
+  carry_still: { from: 'idle', bend: carrying },
+  bucket: { from: 'walk', bend: (b) => { b.aim('upper_arm_R', -0.2, -1, 0); b.aim('forearm_R', -0.06, -1, 0.1); b.turn('spine_02', 0, 0, 4); } },
+  sit: { from: 'idle', bend: (b) => { seated(b); b.turn('spine_01', 10); arms(b, [0.25, -0.9, 0.35], [-0.2, -0.32, 0.92]); } },
+  sit_talk: { from: 'talk', bend: seated },
+  mend: {
+    from: 'idle', seconds: 4,
+    bend: (b, t) => {
+      seated(b);
+      b.turn('spine_01', 14); b.turn('spine_03', 12); b.turn('neck', 16); b.turn('head', 10, 5 * wave(t));
+      const pull = Math.max(0, wave(t, 2));
+      b.aim('upper_arm_L', 0.28, -0.88, 0.4); b.aim('forearm_L', -0.55, 0.05, 0.84);
+      b.aim('upper_arm_R', -0.32 - 0.25 * pull, -0.86 + 0.2 * pull, 0.4); b.aim('forearm_R', 0.6 - 0.75 * pull, 0.08 + 0.4 * pull, 0.8);
+    },
+  },
+  gut: {
+    from: 'idle', seconds: 3,
+    bend: (b, t) => {
+      b.get('hips').position.z -= 0.08;
+      b.turn('spine_01', 16); b.turn('spine_02', 12); b.turn('neck', 16); b.turn('head', 8);
+      const saw = wave(t, 3) * 0.5 + 0.5;
+      b.aim('upper_arm_L', 0.3, -0.85, 0.42); b.aim('forearm_L', -0.35, -0.12, 0.92);
+      b.aim('upper_arm_R', -0.35, -0.85, 0.5 - 0.35 * saw); b.aim('forearm_R', 0.3, -0.12, 0.92);
+    },
+  },
+};
+
+/** Sun-bleached wool, by the plants that dyed it. Multiplies the colours of the model. */
+const DYES = [[1.12, 1.06, 0.95], [1.2, 0.74, 0.64], [0.72, 0.88, 1.12], [0.66, 0.61, 0.57], [0.86, 0.98, 0.74], [1.24, 1.02, 0.68], [0.9, 0.8, 0.9]] as const;
+
+/** Riders wear leather, in blacks, browns and the academy's blue. */
+export const RIDERS = [[0.62, 0.72, 0.98], [0.95, 0.78, 0.62], [0.52, 0.52, 0.55], [0.8, 0.86, 1.05], [1.1, 0.72, 0.6]] as const;
+
+/** Someone's work or rest: a place, which way they face, what they do there and with what. */
+export interface Post {
+  at: THREE.Vector3;
+  heading: number;
+  clip: string;
+  rate?: number;
+  /** Things in their hands. */
+  holds?: 'mallet';
+}
+/** The way that somebody walks to and fro, over the ground of the deck, and what they carry. */
+export interface Round {
+  way: THREE.Vector3[];
+  holds?: 'crate' | 'bucket' | 'basket';
+  /** Seconds that they stand at either end. */
+  rest: number;
+}
+
+interface Model { name: string; model: Awaited<ReturnType<typeof loadAsset>> }
+interface Person { body: Member; herd: Herd; seed: number; post?: Post; round?: Round; along: number; back: boolean; wait: number; startled: number; hiding?: THREE.Vector3; hid: boolean; hears: number }
+
+const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), other = new THREE.Matrix4();
+const turnTo = (from: number, to: number, most: number) => from + THREE.MathUtils.clamp(Math.atan2(Math.sin(to - from), Math.cos(to - from)), -most, most);
+
+/** What villagers take notice of. The game writes it, once per picture. */
+export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean } = { raid: false };
+/** Metres at which a dragon overhead stops the work. */
+const STARTLES = 85;
+
+/** The people of Skarhold at their work. */
+export class Folk extends THREE.Group {
+  private readonly people: Person[] = [];
+  private readonly herds: Herd[];
+  private readonly held = new Map<string, THREE.InstancedMesh>();
+  private last = -1;
+
+  /** Fetch the villagers' models. */
+  static models(): Promise<Model[]> {
+    return MeshoptSimplifier.ready.then(() => Promise.all(['villager_a', 'villager_b'].map(async (name) => ({ name, model: await loadAsset(name) }))));
+  }
+
+  constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[], dyes: readonly (readonly [number, number, number])[] = DYES) {
+    super();
+    const random = rng(77), total = posts.length + rounds.length;
+    this.herds = models.map(({ name, model }) => new Herd(name, model, total, { extras: EXTRAS, points: ['socket_hand_R', 'socket_hand_L'], look }));
+    this.add(...this.herds);
+    [...posts.map((post) => ({ post })), ...rounds.map((round) => ({ round }))].forEach((job, i) => {
+      // Neighbours in the list stand next to each other: never the same model in the same colour
+      const herd = this.herds[i % 2]!, body = herd.join(), dye = dyes[(i * 3 + Math.floor(i / 2)) % dyes.length]!, pale = 0.85 + random() * 0.3;
+      body.tint.setRGB(dye[0] * pale, dye[1] * pale, dye[2] * pale);
+      body.size = 0.93 + random() * 0.13;
+      const post = 'post' in job ? job.post : undefined, round = 'round' in job ? job.round : undefined;
+      const start = post?.at ?? round!.way[0]!;
+      const near = shelters.map((s) => ({ s, d: s.distanceTo(start) })).filter(({ s, d }) => d < 26 && Math.abs(s.y - start.y) < 0.8).sort((a, b) => a.d - b.d)[0]?.s;
+      const hiding = near?.clone().add(v.set((random() - 0.5) * 2.2, 0, (random() - 0.5) * 2.2));
+      const person: Person = { body, herd, seed: random(), post, round, along: 0, back: false, wait: 0, startled: -20, hiding, hid: false, hears: 0.6 + random() * 0.6 };
+      if (post) {
+        body.position.copy(post.at);
+        body.heading = post.heading;
+        body.play(post.clip, { rate: (post.rate ?? 1) * (0.88 + person.seed * 0.24), fade: 0, at: random() * 5 });
+      } else {
+        person.along = random() * length(round!.way);
+        body.position.copy(pointOn(round!.way, person.along));
+      }
+      this.people.push(person);
+    });
+    for (const piece of ['crate', 'bucket', 'basket', 'mallet']) {
+      const mesh = new THREE.InstancedMesh(mergePieces(props, [placed(piece, new THREE.Vector3())], 1, new THREE.Vector3()), props.material, total);
+      mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.layers.enable(HERO_LAYER);
+      this.held.set(piece, mesh);
+      this.add(mesh);
+    }
+  }
+
+  update(time: number, camera: THREE.Camera): void {
+    const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.25);
+    this.last = time;
+    // Whoever is too far off to be seen as a person goes on later from where they were
+    for (const p of this.people) if (p.body.position.distanceTo(camera.position) < 330) this.live(p, dt, time);
+    for (const herd of this.herds) herd.update(dt, camera);
+    this.hand(camera);
+  }
+
+  private live(p: Person, dt: number, time: number): void {
+    const { body, post, round, seed } = p;
+    if (HEED.raid && p.hiding) return this.hide(p, dt);
+    if (HEED.raid) return body.play('cower', { rate: 0.8 + seed * 0.5 });
+    if (p.hid) {
+      // Out again when it is over, back to where they were
+      const home = post?.at ?? pointOn(round!.way, p.along);
+      if (!this.go(p, home, 1.35, 'walk', dt)) return;
+      p.hid = false;
+    }
+    const { dragon } = HEED, far = dragon ? dragon.distanceTo(body.position) : Infinity;
+    if (far < STARTLES * p.hears && p.startled <= -14) p.startled = 3.5 + seed * 3;
+    p.startled = Math.max(p.startled - dt, -20);
+    const seated = post && /sit|mend/.test(post.clip);
+    if (p.startled > 0 && dragon && !seated) {
+      body.heading = turnTo(body.heading, Math.atan2(dragon.x - body.position.x, dragon.z - body.position.z), dt * 3.2);
+      return body.play(round?.holds && round.holds !== 'bucket' ? 'carry_still' : seed > 0.8 ? 'wave' : 'look_up', { fade: 0.4 });
+    }
+    if (post) {
+      body.position.copy(post.at);
+      body.heading = turnTo(body.heading, post.heading, dt * 2.4);
+      return body.play(post.clip, { rate: (post.rate ?? 1) * (0.88 + seed * 0.24), fade: 0.5 });
+    }
+    this.walk(p, round!, dt, time);
+  }
+
+  private walk(p: Person, round: Round, dt: number, time: number): void {
+    const { body } = p, whole = length(round.way), still = round.holds && round.holds !== 'bucket' ? 'carry_still' : 'idle';
+    // Nobody walks into the player
+    const { player } = HEED, ahead = v.set(Math.sin(body.heading), 0, Math.cos(body.heading));
+    if (player && player.distanceTo(body.position) < 1.5 && ahead.dot(player.clone().sub(body.position)) > 0) return body.play(still, { fade: 0.25 });
+    if (p.wait > 0) {
+      p.wait -= dt;
+      return body.play(still, { fade: 0.3 });
+    }
+    const pace = 1.12 + p.seed * 0.3, clip = round.holds === 'bucket' ? 'bucket' : round.holds ? 'carry' : 'walk';
+    p.along += (p.back ? -1 : 1) * pace * dt;
+    if (p.along <= 0 || p.along >= whole) {
+      p.along = THREE.MathUtils.clamp(p.along, 0, whole);
+      p.back = p.along > 0;
+      p.wait = round.rest * (0.6 + ((time * 7.3 + p.seed) % 1) * 0.8);
+    }
+    const aim = pointOn(round.way, THREE.MathUtils.clamp(p.along + (p.back ? -0.7 : 0.7), 0, whole)).clone();
+    body.position.copy(pointOn(round.way, p.along));
+    if (aim.distanceTo(body.position) > 0.05) body.heading = turnTo(body.heading, Math.atan2(aim.x - body.position.x, aim.z - body.position.z), dt * 4.5);
+    body.play(clip, { rate: pace / (1.338 * body.size), fade: 0.3 });
+  }
+
+  /** Walk or run straight to a place. True on arrival. */
+  private go({ body }: Person, to: THREE.Vector3, pace: number, clip: string, dt: number): boolean {
+    v.copy(to).sub(body.position);
+    const far = Math.hypot(v.x, v.z);
+    if (far < 0.25) return true;
+    body.heading = turnTo(body.heading, Math.atan2(v.x, v.z), dt * 8);
+    body.position.addScaledVector(v, Math.min((pace * dt) / far, 1));
+    body.play(clip, { rate: pace / ((clip === 'run' ? 4.175 : 1.338) * body.size), fade: 0.2 });
+    return false;
+  }
+
+  private hide(p: Person, dt: number): void {
+    p.hid = true;
+    if (this.go(p, p.hiding!, 3.6 + p.seed * 1.1, 'run', dt)) p.body.play('cower', { rate: 0.8 + p.seed * 0.5, fade: 0.25 });
+  }
+
+  /** Put into every hand what belongs there. */
+  private hand(camera: THREE.Camera): void {
+    const count = new Map([...this.held.keys()].map((k) => [k, 0]));
+    for (const { body, herd, round, post, hid } of this.people) {
+      const what = round?.holds ?? post?.holds;
+      if (!what || hid || body.position.distanceTo(camera.position) > 70) continue;
+      const mesh = this.held.get(what)!, k = count.get(what)!;
+      herd.point('socket_hand_R', body, matrix);
+      if (what === 'mallet') matrix.multiply(other.makeRotationX(Math.PI).setPosition(0, 0.09, 0));
+      else {
+        const hand = v.setFromMatrixPosition(matrix).clone();
+        if (what === 'bucket') hand.y -= 0.5;
+        else hand.lerp(v.setFromMatrixPosition(herd.point('socket_hand_L', body, other)), 0.5).add(v.set(Math.sin(body.heading) * 0.04, what === 'crate' ? -0.14 : -0.09, Math.cos(body.heading) * 0.04));
+        matrix.makeRotationY(body.heading + Math.PI / 2 + (what === 'basket' ? Math.PI / 2 : 0)).scale(v.setScalar(what === 'crate' ? 0.62 : what === 'basket' ? 0.85 : 0.9)).setPosition(hand);
+      }
+      mesh.setMatrixAt(k, matrix);
+      count.set(what, k + 1);
+    }
+    for (const [what, mesh] of this.held) {
+      mesh.count = count.get(what)!;
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
+/** The people's own material, with clothes of every colour. Faces and hands keep theirs. The far model has its colours in its corners. */
+function look(source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>): THREE.Material {
+  if (source.userData.metres === undefined) {
+    const far = new THREE.MeshStandardNodeMaterial().copy(source as never) as THREE.MeshStandardNodeMaterial;
+    far.color.setRGB(1, 1, 1);
+    return far;
+  }
+  const material = personMaterial(source) as THREE.MeshStandardNodeMaterial;
+  const skin = saturate(texture(source.map!).a.mul(2).sub(1));
+  material.colorNode = (material.colorNode as unknown as THREE.Node<'vec3'>).mul(mix(tint, vec3(1), skin));
+  return material;
+}
+
+const length = (way: readonly THREE.Vector3[]) => way.reduce((sum, p, i) => sum + (i ? p.distanceTo(way[i - 1]!) : 0), 0);
+const spot = new THREE.Vector3();
+function pointOn(way: readonly THREE.Vector3[], along: number): THREE.Vector3 {
+  for (let i = 1; i < way.length; i++) {
+    const step = way[i]!.distanceTo(way[i - 1]!);
+    if (along <= step || i === way.length - 1) return spot.lerpVectors(way[i - 1]!, way[i]!, Math.min(along / step, 1));
+    along -= step;
+  }
+  return spot.copy(way[0]!);
+}

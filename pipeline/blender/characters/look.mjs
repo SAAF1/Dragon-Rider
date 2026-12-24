@@ -5,6 +5,7 @@
  *   node pipeline/blender/characters/look.mjs kael light           midday, low sun and storm
  *   node pipeline/blender/characters/look.mjs ride fit|moves|light Kael on Vael
  *   node pipeline/blender/characters/look.mjs shell noon           the egg as it breaks, and a fish
+ *   node pipeline/blender/characters/look.mjs ignis_maw near|sun|storm|acts|roar|slam|sweep  a dragon at 1280x720 (--only 0,2: some of them)
  *   node pipeline/blender/characters/look.mjs kael clips walk,run  strips of frames, one clip per row
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,8 +15,8 @@ import { createServer } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
-const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a) => a !== '--webgpu');
-const beast = ['crimson_drake', 'cinder_blood', 'vael'].includes(name);
+const [name = 'kael', kind = 'face', wanted, side = 'side'] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--only');
+const beast = ['crimson_drake', 'cinder_blood', 'ignis_maw', 'vael'].includes(name);
 const riding = name === 'ride' || beast;
 const chick = name === 'chick';
 const shell = name === 'shell';
@@ -101,7 +102,32 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     ],
     light: ['noon', 'gold', 'storm'].flatMap((light) => [{ from: [3.4, 1.5, 3.4], at: [0, 0.5, 0.4], lens: 34, light, motion: { effort: 0.8, beat: 0.1 } }]),
   };
+  // A dragon as it is met in the game, at full size. at and from count in the dragon's own metres, metres in the world's
+  const HEAD = [0, 0.55, 2.1], big = name === 'ignis_maw' ? 3.6 : 1;
+  const burst = (act, start, from, more = {}) => Array.from({ length: 4 }, (_, i) => ({ act, since: start + i * 0.1, from, at: [0, 0.3, 0.6], lens: 45, still: false, motion: { effort: 0.7, beat: 0.1 }, ...more }));
+  const met = (light) => [
+    { from: [2.4, 1.2, 4.2], at: HEAD, metres: 3 * big ** 0.6, lens: 45, light }, { from: [5, 1.6, 6], at: [0, 0.4, 0.3], metres: 15 * big ** 0.6, lens: 42, light, motion: { effort: 0.8, beat: 0.12 } },
+    { from: [6, 1.5, 5], at: [0, 0.2, 0], metres: 60, lens: 40, light, motion: { effort: 0.9, beat: 0.5 } }, { from: [-5, 3, -7], at: [0, 0.2, 0], metres: 15 * big ** 0.6, lens: 45, light },
+  ];
+  const FULL = {
+    eyes: [{ lids: 0 }, { lids: 0.5 }, { lids: 1 }, { pupil: 0.9, light: 'storm' }].map((v) => ({ from: [2.4, 0.9, 3.2], at: [0.1, 0.62, 1.7], metres: 1.5 * big, lens: 30, ...v })),
+    sun: met('noon'), storm: met('storm').map((v) => ({ ...v, heat: 0.45 })),
+    near: [
+      { from: [2.4, 0.5, 3.6], at: HEAD, metres: 1.9 * big, lens: 40 }, { from: [2.6, 0.2, 3.2], at: HEAD, metres: 1.9 * big, lens: 40, act: 'bellow', since: 1.7, heat: 1 },
+      { from: [0.3, 0.3, 4], at: HEAD, metres: 1.9 * big, lens: 40, act: 'bellow', since: 1.7, heat: 1, light: 'storm' }, { from: [2.4, 1.0, 3.3], at: [0.24, 0.98, 1.75], metres: 0.7 * big, lens: 38 },
+    ],
+    acts: [
+      { act: 'bellow', since: 1.7, heat: 1 }, { act: 'sweep_left', since: 1.1, heat: 1 }, { act: 'slam', since: 1.05, heat: 0.8 }, { act: 'slam', since: 1.6, heat: 0.8 }, { tired: 1, heat: 0.12, lids: 0.35, motion: { effort: 0.3, beat: 0.2 } }, { calm: 1, heat: 0.05, lids: 0.45, motion: { effort: 0.25, beat: 0.3 } },
+    ].map((v) => ({ from: [6, 1, 7], at: [0, 0.3, 0.3], lens: 44, motion: { effort: 0.6, beat: 0.1 }, ...v })),
+    roar: burst('bellow', 1.0, [5, 0.8, 7], { heat: 1 }), slam: burst('slam', 1.15, [6, 1, 7]), sweep: burst('sweep_left', 1.3, [4, 1.5, 9], { heat: 1 }),
+  };
   views = SETS[kind];
+  if (FULL[kind]) {
+    const only = process.argv.indexOf('--only'), some = only > 0 ? process.argv[only + 1].split(',').map(Number) : FULL[kind].map((_, i) => i);
+    views = FULL[kind].filter((_, i) => some.includes(i));
+    columns = views.length > 1 ? 2 : 1;
+    [width, height] = [1280, 720];
+  }
 } else if (kind === 'clips') {
   const names = wanted ? wanted.split(',') : Object.keys(facts);
   columns = 9;
@@ -144,13 +170,14 @@ const page = await browser.newPage({ viewport: { width: width * columns, height:
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && console.error(m.text().slice(0, 400)));
 page.on('pageerror', (e) => { process.exitCode = 1; console.error(String(e)); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/blender/characters/look.html${gpu ? '?renderer=webgpu' : ''}`);
-await page.waitForFunction(() => window.drawRides, null, { timeout: 60_000 });
+await page.waitForFunction(() => window.drawRides, null, { timeout: gpu ? 400_000 : 60_000 });
 if (shell) await page.evaluate((a) => window.drawEgg(...a), [views, columns, width, height]);
 else if (chick) await page.evaluate((a) => window.drawChick(...a), [views, columns, width, height]);
 else if (riding) await page.evaluate((a) => window.drawRides(...a), [views, columns, width, height, beast ? name : undefined]);
 else await page.evaluate((a) => window.drawViews(...a), [name, views, columns, width, height]);
 mkdirSync(`${ROOT}renders/characters`, { recursive: true });
-const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${gpu ? '_webgpu' : ''}.jpg`;
+const only_ = process.argv.indexOf('--only');
+const out = `${ROOT}renders/characters/${name}_${kind}${wanted ? `_${wanted.replaceAll(',', '_')}` : ''}${side === 'side' ? '' : `_${side}`}${only_ > 0 ? `_${process.argv[only_ + 1].replaceAll(',', '')}` : ''}${gpu ? '_webgpu' : ''}.jpg`;
 writeFileSync(out, await page.screenshot({ type: 'jpeg', quality: 90 }));
 console.log(out);
 await browser.close();
