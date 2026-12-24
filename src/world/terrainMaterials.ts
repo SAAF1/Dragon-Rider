@@ -94,7 +94,9 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStan
     .mul(float(1).sub(damp));
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-  const dry = mix(stone, turf, cover).mul(mix(float(0.42), float(1), occlusion));
+  // Grottos are dark, with light only from the moss inside.
+  const grotto = vertexColor().r;
+  const dry = mix(stone, turf, cover).mul(mix(float(0.55), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
   material.colorNode = dry.mul(mix(float(1), float(0.34), damp));
   material.roughnessNode = clamp(mix(broadNormal.value.b.add(0.12), float(0.95), cover).sub(damp.mul(0.5)), 0.28, 1);
   material.aoNode = occlusion;
@@ -104,6 +106,6 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStan
   // sun, or lies deep in a cleft, take out the sunward part of the fine normal, or stray chips sparkle in the shade.
   const facing = smoothstep(-0.12, 0.22, dot(normalize(normalWorldGeometry), sun)).mul(smoothstep(0.12, 0.42, occlusion));
   material.normalNode = transformNormalToView(normalize(bumpy.sub(sun.mul(max(dot(bumpy, sun), 0)).mul(float(1).sub(facing)))));
-  material.emissiveNode = material.colorNode.mul(bounce(bumpy)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(pow(vertexColor().r, 1.6)).mul(smoothstep(0.45, 0.75, fine.value.b).mul(1.5).add(0.45)));
+  material.emissiveNode = material.colorNode.mul(bounce(bumpy)).mul(occlusion).add(color(swatch('biolum_turquoise')).mul(pow(grotto, 2)).mul(smoothstep(0.5, 0.8, fine.value.b).mul(0.7).add(0.2)));
   return material;
 }

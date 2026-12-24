@@ -87,12 +87,13 @@ export class PlantCards extends THREE.Group {
     // Darker at the root, where the crown shades itself.
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
-    const leaf = image.rgb.mul(look.x).mul(shade).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
+    const leaf = image.rgb.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
     material.colorNode = leaf.mul(0.62);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
     const through = pow(max(dot(view, SUN.direction), 0), 6).mul(0.07);
-    const glow = vec3(0.12, 1.0, 0.92).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(0.5);
+    // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
+    const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
     material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(SUN.colour).mul(through).add(leaf.mul(bounce(normalWorld)).mul(1.3)).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
