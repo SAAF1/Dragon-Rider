@@ -128,7 +128,7 @@ export class FlightSession {
     const passed = Math.min(dt, LONGEST_FRAME);
     flyer.begin(passed);
     const { leap } = this, apart = leap?.away ? leap : undefined;
-    this.guide(apart ? apart.alone(s, passed) : pilot);
+    this.guide(apart ? apart.alone(s, passed) : pilot, passed);
     const { wish } = this;
     if (wish.gust > 0.5 && !this.gusting && rollOver(s, (wish.roll || s.bank) < 0 ? -1 : 1)) this.dragon.act('gust');
     this.gusting = wish.gust > 0.5;
@@ -204,9 +204,11 @@ export class FlightSession {
   }
 
   /** What the pilot asks for, plus a strong start and a turn for home at the edge of the world. */
-  private guide(pilot: Pilot): void {
+  private guide(pilot: Pilot, passed: number): void {
     const { wish, state: s } = this;
     Object.assign(wish, pilot);
+    if (this.flyer.guided !== undefined) wish.look = undefined;
+    this.chase.aim.steer(wish, s, passed);
     if (this.flyer.flown < 1.2) wish.beat = 1;
     const { x, z } = s.position;
     const away = Math.hypot(x, z);
