@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import './ui/style.css';
 import { audio } from './audio';
+import { fallCourses } from './world/terrainWater';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
 import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
@@ -91,6 +92,7 @@ async function main(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
+  EFFECTS.falls = fallCourses;
   EFFECTS.cloudAt = (p) => clouds.thicknessAt(p);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object, small);
@@ -219,7 +221,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses };
     return;
   }
 
@@ -488,7 +490,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   veil.open();
 
   if (params.has('probe') || params.has('film')) {
-    window.__EFFECTS__ = { EFFECTS, flight: () => flight }; // for the staged shots of pipeline/capture/film.mjs
+    window.__EFFECTS__ = { EFFECTS, flight: () => flight, fallCourses }; // for the staged shots of pipeline/capture/film.mjs
     window.__AUDIO__ = () => audio.report(); // for tests/audio.play.mjs
     window.__TAP__ = () => audio.tap(); // for tests/record.mjs
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.

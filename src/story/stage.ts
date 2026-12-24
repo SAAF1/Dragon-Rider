@@ -381,7 +381,7 @@ export class Stage {
     const { camera, vael, effects, rider } = this.parts;
     const { gear } = this.winnings;
     if (rider) {
-      rider.wear({ saddle: true, fin: gear.includes('fin'), winch: gear.includes('winch') });
+      this.gird(rider);
       rider.seated = true;
     }
     vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
@@ -436,11 +436,17 @@ export class Stage {
     audio.flight(null);
   }
 
+  /** What has been bought, and the makeshift harness for want of a saddle. */
+  private gird(rider: Rider): void {
+    const { gear } = this.winnings, saddle = gear.includes('saddle');
+    rider.wear({ saddle, harness: !saddle, fin: gear.includes('fin'), winch: gear.includes('winch') });
+  }
+
   /** Vael on the ground wears what has been bought, with Kael on foot. */
   dress(): void {
-    const { rider } = this.parts, { gear } = this.winnings;
+    const { rider } = this.parts;
     if (!rider) return;
-    rider.wear({ saddle: gear.includes('saddle'), fin: gear.includes('fin'), winch: gear.includes('winch') });
+    this.gird(rider);
     rider.seated = false;
   }
 

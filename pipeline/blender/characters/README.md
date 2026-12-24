@@ -27,7 +27,7 @@ Without `--model` only the clips are keyed again on the model kept in `.cache/ch
 | `rivals.py` | Crimson drake, Cinder-Blood and Ignis-Maw on Vael's skeleton, by way of `../import_sculpt.py`. `--draft` skips the slow texture compression, `--no-render` the pictures. Fits, unwraps and bakes are kept in `.cache/characters` until something they depend on changes |
 | `vael.py` | Vael grown: the portrait laid on the head, eyes with lids, a wet mouth. The body comes from `../import_sculpt.py` |
 | `../maw.py` | Mouths that open and eyes with lids, for any dragon with a sculpted head: see below |
-| `gear.py` | Saddle, tail fin and winch with lantern, fitted to Vael's body. Run it again when `vael.glb` changes shape |
+| `gear.py` | Saddle, tail fin and winch with lantern, fitted to Vael's body, and `gear_harness`: the folded blanket, straps and rope that Vael wears until there is a saddle. Run it again when `vael.glb` changes shape |
 | `finish.py` | Keys clips, adds sockets and clip facts |
 | `look.mjs` | Pictures from the game's renderer: `node .../look.mjs kael face`, `portrait`, `levels`, or `clips walk,run front` |
 
@@ -74,6 +74,7 @@ In the game, `src/characters/face.ts` belongs to a `Figure` and reads `figure.ex
 |---|---|---|
 | Sculpts `gear_*` (`gear_saddle` twice, for Vael and for Cinder-Blood), `kael_base`, `kael_head_base`, `crag_lynx_base`, `crag_ram_base`, `villager_a_base`, `villager_b_base`, `astrid_base`, `astrid_head_base`, `soren_base`, `halvard_base`, `storm_egg_base`, `kael_glider_base`, `prow_base`, `crimson_drake_base`, `crimson_drake_head_base`, `cinder_blood_base`, `ignis_maw_base`, `ignis_maw_head_base`, `hatchling_base` | Made for this project with TRELLIS.2 from the pictures below | MIT tool, own output |
 | Pictures `art_bible/turnarounds/*_three_quarter.jpg` | Made for this project | Own |
+| `gear_harness` and the strands at the back of Soren's hair | Woven, twisted and painted in code: there was no sculpt or picture of them | Own |
 | Clips | Posed in code here. No motion capture was used: mocap.cs.cmu.edu did not answer | Own |
 
 Nothing was downloaded.
