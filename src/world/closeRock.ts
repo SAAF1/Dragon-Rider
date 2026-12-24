@@ -16,15 +16,18 @@ export const HEIGHTS = 512;
 const CELL = 12;
 export const CLOSE_REACH = 125;
 /** Longest triangle edge next to the camera and further out, and where each takes over from the one before. */
-const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
-/** Room for this many corners in all, and at most this many in one cell. */
-const ROOM = 108_000, CELL_ROOM = 2600;
+const EDGES = [0.2, 0.45, 1, 1.9] as const, HAND_OVER = [3.5, 22, 52] as const;
+/** Room for this many corners in all, and at most this many in one cell. An arm's length from a wall, stones of half a metre are flat faces that fill the
+ * picture, so the cells right beside the camera get more. */
+const ROOM = 108_000, CELL_ROOM = [7000, 2600, 2600, 2600] as const;
 /** x y z, normal, uv, colour, turn, rise, lay. */
 const STRIDE = 18;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
 const PATIENCE = 2.5;
 
-interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array }
+interface Shell { points: Float32Array; normals: Float32Array; uv: Float32Array; colour: Float32Array; index: Uint32Array; /** Metres that the surface should be rounder at each corner than the coarse face it lies in. */ swell: Float32Array }
+/** Coarse triangles with longer edges than this are cut up before they are sorted into cells. A cliff has some of thirty metres. */
+const PIECE = 6;
 interface Cell { rock: Rock; centre: THREE.Vector3; radius: number; triangles: Uint32Array; /** Where its corners start in the buffer, or -1. */ start: number; level: number; vertices: number; faces: Uint32Array | undefined; prints: Near[] | undefined; seen: boolean; facing: Facing }
 interface Rock { formation: Formation; instance: RockInstance; shell?: Shell; cells?: Cell[]; /** How far blocks may stand out: little on small rocks. */ relief: number }
 interface Formation { source: THREE.BufferGeometry; geometry: THREE.BufferGeometry; index: THREE.BufferAttribute; mesh: THREE.Mesh; cells: Set<Cell>; changed: boolean }
@@ -67,6 +70,54 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 const v = new THREE.Vector3(), q = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3();
+
+/** How far a face should bulge at a place, to be as round as the normals at its corners say. */
+function bulging(points: Float32Array, normals: Float32Array, a: number, b: number, c: number, wa: number, wb: number, wc: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+  let bulge = 0;
+  for (let corner = 0; corner < 3; corner++) {
+    const o = (corner ? (corner > 1 ? c : b) : a) * 3, share = corner ? (corner > 1 ? wc : wb) : wa, mx = normals[o]!, my = normals[o + 1]!, mz = normals[o + 2]!;
+    bulge += share * ((points[o]! - x) * mx + (points[o + 1]! - y) * my + (points[o + 2]! - z) * mz) * (mx * nx + my * ny + mz * nz);
+  }
+  return bulge;
+}
+
+/** Cut the largest triangles into smaller ones that lie in the same planes, so that detail can be spent where the camera is and not on a whole face. */
+export function shatter(shell: Shell, longest = PIECE): Shell {
+  const { points, normals, uv, colour, index } = shell, extra = { points: [] as number[], normals: [] as number[], uv: [] as number[], colour: [] as number[], swell: [] as number[] }, out: number[] = [];
+  const first = points.length / 3, span = (i: number, j: number) => Math.hypot(points[i * 3]! - points[j * 3]!, points[i * 3 + 1]! - points[j * 3 + 1]!, points[i * 3 + 2]! - points[j * 3 + 2]!);
+  const steps = (length: number) => 2 ** Math.min(Math.max(Math.ceil(Math.log2(length / longest)), 0), 4);
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!], [ab, bc, ca] = [steps(span(a, b)), steps(span(b, c)), steps(span(c, a))], n = Math.max(ab, bc, ca);
+    if (n === 1) {
+      out.push(a, b, c);
+      continue;
+    }
+    const start = first + extra.swell.length, row = (i: number) => start + i * (n + 1) - (i * (i - 1)) / 2;
+    for (let i = 0; i <= n; i++) {
+      for (let j = 0; j <= n - i; j++) {
+        // As in build(): both sides of an edge cut it at the same places
+        let wb = j / n, wc = i / n;
+        if (i === 0) wb = Math.round(wb * ab) / ab;
+        else if (j === 0) wc = Math.round(wc * ca) / ca;
+        else if (i + j === n) [wb, wc] = [1 - Math.round(wc * bc) / bc, Math.round(wc * bc) / bc];
+        const wa = 1 - wb - wc, mix = (from: Float32Array, size: number, m: number) => from[a * size + m]! * wa + from[b * size + m]! * wb + from[c * size + m]! * wc;
+        const [x, y, z] = [mix(points, 3, 0), mix(points, 3, 1), mix(points, 3, 2)], [nx, ny, nz] = [mix(normals, 3, 0), mix(normals, 3, 1), mix(normals, 3, 2)], l = 1 / (Math.hypot(nx, ny, nz) || 1);
+        extra.points.push(x, y, z);
+        extra.normals.push(nx * l, ny * l, nz * l);
+        extra.uv.push(mix(uv, 2, 0), mix(uv, 2, 1));
+        extra.colour.push(mix(colour, 3, 0), mix(colour, 3, 1), mix(colour, 3, 2));
+        extra.swell.push(bulging(points, normals, a, b, c, wa, wb, wc, x, y, z, nx * l, ny * l, nz * l));
+      }
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      const p = row(i) + j, up = row(i + 1) + j;
+      out.push(p, p + 1, up);
+      if (j < n - i - 1) out.push(p + 1, up + 1, up);
+    }
+  }
+  const join = (own: Float32Array, more: number[]) => { const all = new Float32Array(own.length + more.length); all.set(own); all.set(more, own.length); return all; };
+  return { points: join(points, extra.points), normals: join(normals, extra.normals), uv: join(uv, extra.uv), colour: join(colour, extra.colour), swell: join(shell.swell, extra.swell), index: Uint32Array.from(out) };
+}
 
 /** Add the way that a triangle of the finished surface looks to what its corners know of it, by its size. */
 function lean(out: Float32Array, a: number, b: number, c: number): void {
@@ -175,8 +226,8 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) if (!wanted.has(cell)) this.drop(cell);
     for (const { cell, far } of near) {
       // A little give, so that hovering at the border does not rebuild it over and over
-      const inside = (k: 0 | 1) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? 5 : 0);
-      const level = inside(0) ? 0 : inside(1) ? 1 : 2;
+      const inside = (k: 0 | 1 | 2) => far < HAND_OVER[k] * this.share + (cell.level >= 0 && cell.level <= k ? (k ? 5 : 1.5) : 0);
+      const level = inside(0) ? 0 : inside(1) ? 1 : inside(2) ? 2 : 3;
       if (cell.level === level) continue;
       if (performance.now() > until) {
         this.busy = true;
@@ -209,7 +260,7 @@ export class CloseRock extends THREE.Group {
 
   /** Cut each triangle of a cell into smaller ones, and work out how far every corner stands out. False when there is no room left. */
   private build(cell: Cell, level: number): boolean {
-    const { points, normals, uv, colour, index } = cell.rock.shell!, { turn } = cell.rock.instance;
+    const { points, normals, uv, colour, index, swell } = cell.rock.shell!, { turn } = cell.rock.instance;
     const out = this.buffer.array as Float32Array, faces: number[] = [];
     cell.prints ??= this.prints.filter((p) => p.centre.distanceTo(cell.centre) < p.radius + cell.radius + 3);
     const prints = cell.prints.map((p) => p.print);
@@ -224,7 +275,7 @@ export class CloseRock extends THREE.Group {
         const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!], n = Math.max(steps(span(a, b)), steps(span(b, c)), steps(span(c, a)));
         corners += ((n + 1) * (n + 2)) / 2;
       }
-      return corners <= CELL_ROOM;
+      return corners <= CELL_ROOM[level]!;
     };
     while (!plan() && edge < 40) edge *= 1.4;
     const first = this.space.take(corners);
@@ -256,11 +307,7 @@ export class CloseRock extends THREE.Group {
           // Level ground belongs to the grass, and nothing may grow through a floor or a wall
           // The coarse rock is made of flat faces up to ten metres wide. Round them the way the normals at their corners say, but only outwards:
           // the coarse rock is still there underneath, and hollow edges make good cracks
-          let bulge = 0;
-          for (let corner = 0; corner < 3; corner++) {
-            const o = [a, b, c][corner]! * 3, share = [wa, wb, wc][corner]!, [mx, my, mz] = [normals[o]!, normals[o + 1]!, normals[o + 2]!];
-            bulge += share * ((points[o]! - x) * mx + (points[o + 1]! - y) * my + (points[o + 2]! - z) * mz) * (mx * nx + my * ny + mz * nz);
-          }
+          const bulge = mix(swell, 1, 0) + bulging(points, normals, a, b, c, wa, wb, wc, x, y, z, nx, ny, nz);
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
           out[k + 15] = out[k + 16] = out[k + 17] = 0;
@@ -337,13 +384,14 @@ function cut(rock: Rock): void {
   const position = source.getAttribute('position'), normal = source.getAttribute('normal'), map = source.getAttribute('uv'), tint = source.getAttribute('color'), index = source.getIndex()!;
   rock.relief = reliefOf(matrix);
   const count = position.count, turned = new THREE.Matrix3().getNormalMatrix(matrix);
-  const shell: Shell = { points: new Float32Array(count * 3), normals: new Float32Array(count * 3), uv: new Float32Array(count * 2), colour: new Float32Array(count * 3), index: Uint32Array.from(index.array) };
+  const whole: Shell = { swell: new Float32Array(count), points: new Float32Array(count * 3), normals: new Float32Array(count * 3), uv: new Float32Array(count * 2), colour: new Float32Array(count * 3), index: Uint32Array.from(index.array) };
   for (let i = 0; i < count; i++) {
-    v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(shell.points, i * 3);
-    v.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray(shell.normals, i * 3);
-    shell.uv[i * 2] = map.getX(i); shell.uv[i * 2 + 1] = map.getY(i);
-    shell.colour[i * 3] = tint.getX(i); shell.colour[i * 3 + 1] = tint.getY(i); shell.colour[i * 3 + 2] = tint.getZ(i);
+    v.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(whole.points, i * 3);
+    v.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray(whole.normals, i * 3);
+    whole.uv[i * 2] = map.getX(i); whole.uv[i * 2 + 1] = map.getY(i);
+    whole.colour[i * 3] = tint.getX(i); whole.colour[i * 3 + 1] = tint.getY(i); whole.colour[i * 3 + 2] = tint.getZ(i);
   }
+  const shell = shatter(whole);
   const bins = new Map<string, number[]>();
   for (let t = 0; t < shell.index.length; t += 3) {
     const [a, b, c] = [shell.index[t]!, shell.index[t + 1]!, shell.index[t + 2]!];
