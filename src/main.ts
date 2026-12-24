@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import './ui/style.css';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
-import { viewById, type View } from './core/shots';
+import { sunAside, viewById, type View } from './core/shots';
 import { Dragon } from './dragon/dragon';
 import { Atmosphere } from './rendering/atmosphere';
 import { CloudField } from './rendering/clouds';
@@ -9,7 +9,7 @@ import { Picture } from './rendering/picture';
 import { swellHeight } from './rendering/sea';
 import { Controls } from './play/controls';
 import { FlightEffects } from './play/flightEffects';
-import { FlightSession, gatherSolids } from './play/session';
+import { FlightSession, gatherSolids, solidTriangles } from './play/session';
 import type { Collider } from './physics/collider';
 import { flightHud, pauseDialog } from './ui/flightScreens';
 import { bootScreen, titleScreen } from './ui/screens';
@@ -40,7 +40,6 @@ async function main(): Promise<void> {
   if (shotId && !shot) throw new Error(`Unknown or unavailable shot: ${shotId}`);
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('renderer') === 'webgl' });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   await renderer.init();
@@ -49,9 +48,10 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
   const [world, vael, clouds] = await Promise.all([buildWorld(), Dragon.load('vael'), CloudField.load()]);
-  const atmosphere = new Atmosphere(renderer, scene, clouds);
+  const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
   scene.add(world.object, vael.object);
+  atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
   const parts: WorldPart[] = [world, vael];
 
   const applySettings = (s: Settings) => {
@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     camera.lookAt(target.set(...view.camera.target));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    atmosphere.apply(view.look, camera);
+    atmosphere.apply(view.look, camera, sunAside(view));
     picture.restart();
     vael.place(camera, view.dragon, !shot);
   };
@@ -196,8 +196,10 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   const draw = () => {
     atmosphere.update(camera, clock, vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
-    picture.render(scene, camera);
+    picture.render(scene, camera, clock - drawn);
+    drawn = clock;
   };
+  let drawn = 0;
   // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for
   let step: { dt: number; done: () => void } | undefined;
   const filming = params.has('film');
@@ -222,13 +224,15 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame({ renderer, scene, camera, atmosphere, parts, picture }: View3D, time: number, hero: THREE.Vector3): Promise<void> {
   atmosphere.update(camera, time, hero);
+  await atmosphere.light.ready;
   for (const part of parts) part.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
   let stats = { drawCalls: 0, triangles: 0 };
   for (let i = 0; i < 2; i++) {
     renderer.info.reset();
-    picture.render(scene, camera, i ? 12 : 1);
+    picture.restart();
+    picture.render(scene, camera, 0, i ? 12 : 1);
     stats = { drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
     await new Promise(requestAnimationFrame);
   }

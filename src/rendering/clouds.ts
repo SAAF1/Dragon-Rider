@@ -46,27 +46,44 @@ export class CloudField {
     this.wind.value.set(time * 5, 0, time * 2.4);
   }
 
-  /** How thick the cloud is at a point, from 0 to 1. fine adds the wisps at the edges. */
-  thickness(p: Vec3, fine: boolean): Float {
-    const near = (zone: 'academy' | 'crown', inner: number, outer: number) =>
-      smoothstep(outer, inner, length(p.xz.sub(vec2(...ZONES[zone].centre))));
-    const academy = near('academy', 1500, 2400), crown = near('crown', 1300, 2300);
+  /** The bank of cloud over or under a place: height of its floor, how tall it stands, and how much of the sky it fills. */
+  private bank(at: THREE.Node<'vec2'>): { floor: Float; tall: Float; cover: Float } {
+    const near = (zone: 'arches' | 'academy' | 'crown', inner: number, outer: number) =>
+      smoothstep(outer, inner, length(at.sub(vec2(...ZONES[zone].centre))));
+    const arches = near('arches', 1350, 2100), academy = near('academy', 1000, 1700), crown = near('crown', 1300, 2300);
     // Out past the last islands an endless sea of cloud hides the horizon
-    const beyond = smoothstep(2700, 4600, length(p.xz.sub(vec2(0, -800))));
-    // Each region has one bank of cloud: cumulus above the sea, a sea of cloud under the academy, a wall under the crown
-    const wide = texture3D(this.noise, vec3(p.xz.add(this.wind.xz).div(6800), 0.37), int(0)).r;
-    const floor = mix(mix(float(470), float(1050), academy), float(1330), crown);
-    const tall = mix(mix(wide.mul(520).add(130), float(330), academy), float(520), crown);
+    const beyond = smoothstep(2700, 4600, length(at.sub(vec2(0, -800))));
+    // Each region has one bank of cloud: cumulus above the sea, seas of cloud under the arches and the academy, a wall under the crown
+    const wide = texture3D(this.noise, vec3(at.add(this.wind.xz).div(6800), 0.37), int(0)).r;
+    return {
+      floor: mix(mix(mix(float(470), float(520), arches), float(1050), academy), float(1330), crown) as Float,
+      tall: mix(mix(mix(wide.mul(520).add(130), wide.mul(110).add(160), arches), wide.mul(200).add(290), academy), wide.mul(240).add(420), crown) as Float,
+      cover: clamp(this.cover.mul(0.62).add(wide.sub(0.5).mul(0.75)).add(max(max(max(arches.mul(0.62), academy.mul(0.56)), crown.mul(0.56)), beyond.mul(0.34))), 0, 0.96) as Float,
+    };
+  }
+
+  /** Share of the ground hidden by cloud below a point, 0..1: that cloud lights things from underneath. */
+  below(p: Vec3): Float {
+    const { floor, tall, cover } = this.bank(p.xz as THREE.Node<'vec2'>);
+    return smoothstep(0.45, 0.85, cover).mul(smoothstep(0.1, 0.9, p.y.sub(floor).div(tall))) as Float;
+  }
+
+  /** How thick the cloud is at a point, from 0 to 1. fine adds the wisps at the edges, and away, in metres, finer ones still when it is near. */
+  thickness(p: Vec3, fine: boolean, away?: Float): Float {
+    const { floor, tall, cover } = this.bank(p.xz as THREE.Node<'vec2'>);
     const level = p.y.sub(floor).div(tall);
     const profile = smoothstep(0, 0.14, level).mul(smoothstep(1, 0.3, level));
-    const cover = clamp(this.cover.mul(0.62).add(wide.sub(0.5).mul(0.75)).add(max(max(academy.mul(0.34), crown.mul(0.44)), beyond.mul(0.3))), 0, 0.96);
     const drift = p.add(this.wind);
     const billow = texture3D(this.noise, drift.div(vec3(980, 760, 980)), int(0)).r;
     const base = billow.mul(profile).sub(cover.oneMinus()).div(max(cover, 0.05));
     if (!fine) return clamp(base.mul(1.6), 0, 1);
     const wisp = texture3D(this.noise, drift.add(this.wind.mul(0.6)).div(210), int(0)).g;
-    const wear = mix(wisp, wisp.oneMinus(), clamp(level.mul(4), 0, 1)).mul(0.34);
-    return clamp(base.sub(wear.mul(base.oneMinus())).mul(2.4), 0, 1);
+    let worn = mix(wisp, wisp.oneMinus(), clamp(level.mul(4), 0, 1));
+    if (away) {
+      const curl = texture3D(this.noise, drift.add(this.wind.mul(1.1)).div(vec3(61, 53, 61)), int(0)).g;
+      worn = worn.add(curl.oneMinus().sub(0.42).mul(smoothstep(1500, 300, away)).mul(0.62));
+    }
+    return clamp(base.sub(worn.mul(0.38).mul(base.oneMinus())).mul(3.2), 0, 1);
   }
 
   /** Share of sunlight that reaches a point through the clouds above it. */
@@ -175,7 +192,7 @@ export class Clouds {
         If(t.greaterThan(end).or(clear.lessThan(0.015)), () => { Break(); });
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).toVar(), long = short.mul(4.5);
-        const thick = this.field.thickness(p, true).toVar();
+        const thick = this.field.thickness(p, true, t).toVar();
         If(thick.greaterThan(0.004), () => {
           If(empty.greaterThan(4), () => {
             t.subAssign(long.mul(0.8)); // walked into it in one long stride: go back and enter slowly

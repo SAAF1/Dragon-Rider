@@ -20,7 +20,7 @@ const START_SPEED = 21;
 const EDGE = WORLD_SIZE * 0.72;
 
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
-export function gatherSolids(world: THREE.Object3D): Collider {
+function solidsOf(world: THREE.Object3D): Solid[] {
   const solids: Solid[] = [];
   const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
     solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements });
@@ -33,7 +33,22 @@ export function gatherSolids(world: THREE.Object3D): Collider {
       for (const { geometry, matrix } of node.solids()) add(geometry, matrix);
     }
   });
-  return new Collider(solids);
+  return solids;
+}
+
+export const gatherSolids = (world: THREE.Object3D): Collider => new Collider(solidsOf(world));
+
+/** Every rock and building as plain triangles where they stand, nine numbers each. */
+export function solidTriangles(world: THREE.Object3D): Float32Array {
+  const solids = solidsOf(world), out = new Float32Array(solids.reduce((sum, s) => sum + s.index.length * 3, 0));
+  let at = 0;
+  for (const { position, index, matrix: m } of solids) {
+    for (let i = 0; i < index.length; i++) {
+      const v = index[i]! * 3, x = position[v]!, y = position[v + 1]!, z = position[v + 2]!;
+      for (let k = 0; k < 3; k++) out[at++] = m[k]! * x + m[k + 4]! * y + m[k + 8]! * z + m[k + 12]!;
+    }
+  }
+  return out;
 }
 
 /** The straightest way ahead of the camera that is open for a good while. */

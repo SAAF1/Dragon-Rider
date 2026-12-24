@@ -4,6 +4,7 @@ import {
   positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec3, type vec4,
 } from 'three/tsl';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { LIGHT } from '../light/surroundings';
 import { loadAsset, pickLod } from './assets';
 import { RockLods } from './terrainRocks';
 
@@ -367,7 +368,7 @@ export function smoke(sources: THREE.Vector3[], puffs = 14): THREE.Sprite {
   material.scaleNode = age.mul(13).add(1.8);
   const d = length(uv().sub(0.5)).mul(2);
   const wisps = mx_noise_float(vec3(uv().mul(3.2), at.w.mul(13).add(windTime.mul(0.12)))).mul(0.55).add(0.6);
-  material.colorNode = color(0xb9b2a4);
+  material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(vec3(0.62, 0.6, 0.58));
   material.opacityNode = smoothstep(1, 0.1, d).mul(wisps).mul(smoothstep(0, 0.08, age)).mul(float(1).sub(age).pow(1.3)).mul(0.3);
   const sprite = new THREE.Sprite(material);
   sprite.count = count;

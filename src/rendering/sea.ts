@@ -6,20 +6,14 @@ import {
 import { rippleTexture, SLOPE_RANGE } from './ripples';
 import { SHORE_REACH, type Shore } from '../world/shore';
 import { SUN } from './sun';
+import type { Surroundings } from '../light/surroundings';
 
-type Colour = ReturnType<typeof uniform<'color', THREE.Color>>;
 type Scalar = ReturnType<typeof uniform<'float', number>>;
 
-/** The parts of the sky that the sea reflects, shared with the dome. */
+/** What the sea reflects, shared with the dome. */
 export interface SeaSky {
-  zenith: Colour;
-  deep: Colour;
-  horizon: Colour;
-  glow: Colour;
-  sea: Colour;
-  cloud: Colour;
+  light: Surroundings;
   cover: Scalar;
-  fogDensity: Scalar;
   time: Scalar;
 }
 
@@ -90,10 +84,7 @@ function rings(first = 1.2, growth = 1.095, count = 104, around = 144): THREE.Bu
 }
 
 export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THREE.Vector3): void } {
-  const { time, cover, fogDensity } = shared;
-  const sky = {
-    zenith: rgb(shared.zenith), deep: rgb(shared.deep), horizon: rgb(shared.horizon), glow: rgb(shared.glow), sea: rgb(shared.sea), cloud: rgb(shared.cloud),
-  };
+  const { time, cover, light } = shared;
   const white = rgb(color(0xdfe8e6));
   const at = uniform(new THREE.Vector2());
   const ripples = rippleTexture();
@@ -156,13 +147,14 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   const met = shore(p.add(course.mul(run))).toVar();
   const rise = run.mul(mirror.y).div(flat);
   const blocked = float(1).sub(smoothstep(4, 22, met.x)).mul(float(1).sub(smoothstep(0.55, 1.0, rise.div(max(met.y, 1)))));
-  const toSun = max(dot(mirror, SUN.direction), 0);
-  const up = mirror.y;
-  const clear = mix(sky.horizon, sky.deep, pow(up, 0.55));
-  const cloudy = mix(sky.cloud, sky.zenith, 0.45);
-  const above = mix(clear, cloudy, cover.mul(0.6).mul(smoothstep(0.02, 0.2, up))).add(sky.glow.mul(pow(toSun, 10).mul(0.4)));
-  const stone = rgb(color(0x3b3a33)).mul(dot(sky.horizon, vec3(0.2126, 0.7152, 0.0722))).mul(rise.div(max(met.y, 1)).mul(0.9).add(0.35));
-  const cliff = mix(sky.horizon, stone, exp(run.mul(fogDensity).negate()));
+  const clear = light.skyAt(mirror, float(0.1));
+  const cloudy = rgb(light.cloudShade).mul(1.15);
+  const above = mix(clear, cloudy, cover.mul(0.6).mul(smoothstep(0.02, 0.2, mirror.y)));
+  // Cliffs in the mirror are lit like the cliffs themselves: a dark foot, a paler top, and sun on the sides that face it
+  const lit = rgb(SUN.colour).mul(max(dot(course, SUN.direction.xz).negate(), 0).mul(0.55)).add(rgb(light.down).mul(0.24));
+  const stone = lit.mul(vec3(0.052, 0.049, 0.043)).mul(rise.div(max(met.y, 1)).mul(0.9).add(0.35));
+  const there = p.add(course.mul(run));
+  const cliff = mix(stone, light.haze(vec3(course.x, 0, course.y)), light.mistShare(cameraPosition, vec3(there.x, rise, there.y)));
   const mirrored = mix(above, cliff, blocked);
   const facing = max(dot(normal, view), 0.001);
   // Fresnel, averaged over the unseen waves in the pixel
@@ -171,28 +163,36 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   // Water: dark from above, and green where light comes through the thin top of a wave
   const height = lift.mul(SWELL).add(wide.fold.mul(1.4)).toVar();
   const through = smoothstep(0.1, 2.4, height).mul(pow(max(dot(view.negate(), SUN.direction), 0), 2).mul(0.7).add(0.3)).mul(smoothstep(0.75, 0.15, view.y)).mul(exp(distance.mul(-0.0035)));
-  const body = mix(sky.sea.mul(vec3(0.2, 0.42, 0.5)), sky.sea.mul(vec3(0.6, 2.1, 2.05)), through);
+  const body = mix(vec3(0.006, 0.036, 0.041), vec3(0.016, 0.16, 0.15), through);
 
   // Foam: caps on folding crests, thin drifting streaks, and surf that swells and drains against the rocks
   const net = texture(ripples, vec2(p.x.add(p.y.mul(0.35)), p.y.sub(p.x.mul(0.35))).div(23).sub(time.mul(0.011))).a;
   const grain = texture(ripples, vec2(p.y, p.x).div(7.7).add(time.mul(0.013))).a;
-  const lace = mix(net.mul(0.62).add(grain.mul(0.5)), float(0.45), smoothstep(150, 900, distance)).toVar();
+  const coarse = texture(ripples, vec2(p.x.sub(p.y.mul(0.4)), p.y.add(p.x.mul(0.4))).div(97).add(time.mul(0.004))).a;
+  const lace = mix(net.mul(0.62).add(grain.mul(0.5)), coarse.mul(0.7).add(0.22), smoothstep(150, 900, distance)).toVar();
   const cap = smoothstep(0.16, 0.46, bunch.mul(0.7 / TOTAL_STEEPNESS * 0.6).add(wide.fold.mul(0.34)).add(middle.fold.mul(0.42)).mul(chop));
   const streak = smoothstep(0.9, 1.45, gust).mul(0.26).add(0.09).mul(SWELL);
   const ragged = mx_noise_float(vec3(p.mul(0.07), time.mul(0.12))).toVar();
   const breath = sin(toRock.mul(0.24).add(time.mul(0.85)).add(ragged.mul(5))).mul(0.5).add(0.5);
-  const reach = ragged.mul(9).add(19).add(breath.mul(7)).mul(SWELL.mul(0.6).add(0.4));
-  const surf = pow(clamp(float(1).sub(toRock.sub(2.5).div(reach)), 0, 1), 1.6).mul(mix(float(1.2), breath.mul(0.45).add(0.6), smoothstep(3, 12, toRock)));
-  const amount = clamp(max(cap.mul(0.85), surf).add(streak), 0, 1.25).toVar();
+  const reach = ragged.mul(16).add(27).add(breath.mul(9)).mul(SWELL.mul(0.6).add(0.4));
+  const surf = pow(clamp(float(1).sub(toRock.sub(2.5).div(reach)), 0, 1), 1.15).mul(mix(float(1.2), breath.mul(0.45).add(0.6), smoothstep(3, 12, toRock)));
+  // Long lines of old foam that the wind and currents have drawn out, bending round each other
+  const bend = vec2(mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008))), mx_noise_float(vec3(p.mul(0.0031), time.mul(0.008).add(40)))).mul(95);
+  const lines = mx_noise_float(vec3(p.add(bend).mul(vec2(0.0052, 0.0125)), time.mul(0.012))).abs();
+  const patches = smoothstep(0.02, 0.34, mx_noise_float(vec3(p.mul(0.0024), 7)));
+  // Broken where the wind has torn them, and spread wide in some places
+  const torn = mx_noise_float(vec3(p.mul(0.021), time.mul(0.03))).mul(0.5).add(0.5).toVar();
+  const trail = smoothstep(torn.mul(0.2).add(0.05), 0, lines).mul(patches).mul(smoothstep(0.28, 0.62, torn)).mul(SWELL.mul(0.5).add(0.5)).mul(0.92);
+  const amount = clamp(max(max(cap.mul(0.95), surf.mul(1.1)), trail).add(streak), 0, 1.25).toVar();
   const foam = smoothstep(float(1).sub(amount), float(1.62).sub(amount), lace).mul(smoothstep(0.02, 0.2, amount)).toVar();
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   material.positionNode = moved;
   material.normalNode = transformNormalToView(normal);
-  material.envNode = vec3(0, 0, 0); // the mirror above replaces the usual sky reflection
+  material.userData.ownMirror = true; // the mirror above replaces the usual sky reflection
   material.colorNode = mix(body, white, foam);
   material.roughnessNode = mix(min(blur.mul(1.6).add(0.16), 0.5), float(0.9), foam);
-  material.emissiveNode = mirrored.mul(fresnel).mul(0.85).add(body.mul(sky.horizon).mul(1.25)).mul(float(1).sub(foam)).add(white.mul(sky.horizon).mul(foam).mul(0.3));
+  material.emissiveNode = mirrored.mul(fresnel).mul(float(1).sub(foam));
 
   const mesh = new THREE.Mesh(rings(), material);
   mesh.receiveShadow = true;

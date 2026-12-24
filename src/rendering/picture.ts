@@ -1,57 +1,69 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, dot, float, Fn, exp, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
+  abs, clamp, dot, float, Fn, exp, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
   screenCoordinate, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Quality } from '../core/settings';
 import type { Atmosphere } from './atmosphere';
 import { Clouds, type CloudField } from './clouds';
+import { Develop } from './develop';
+import { NearLight } from './nearLight';
 import { SUN } from './sun';
 
 /** Draws the finished picture: the scene, the clouds in front of and behind things, sunbeams, and then what a camera does: glare, contrast, film. */
 export class Picture {
   private readonly scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   private readonly clouds: Clouds;
+  private readonly near: NearLight;
   /** Scene and clouds together, still in the full range of real light. */
   private readonly whole = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly beams = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly wholeQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
   private readonly beamQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
-  private readonly pipeline: THREE.RenderPipeline;
+  private readonly film: Develop;
   private readonly size = new THREE.Vector2();
-  private readonly u = { unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), project: uniform(new THREE.Matrix4()), small: uniform(new THREE.Vector2(1, 1)), sun: uniform(new THREE.Vector3()) };
+  private readonly u = { unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), project: uniform(new THREE.Matrix4()), small: uniform(new THREE.Vector2(1, 1)), half: uniform(new THREE.Vector2(1, 1)), eye: uniform(new THREE.Vector3()), sun: uniform(new THREE.Vector3()) };
 
   constructor(private readonly renderer: THREE.WebGPURenderer, private readonly atmosphere: Atmosphere, field: CloudField) {
     const depth = this.scene.depthTexture = new THREE.DepthTexture(1, 1);
     this.clouds = new Clouds(field, depth);
+    this.near = new NearLight(this.scene.texture, depth);
     (this.beamQuad.material as THREE.NodeMaterial).fragmentNode = this.beamNode(texture(depth));
     (this.wholeQuad.material as THREE.NodeMaterial).fragmentNode = this.compose(texture(this.scene.texture), texture(depth));
-    this.pipeline = new THREE.RenderPipeline(renderer, this.develop(texture(this.whole.texture)));
+    this.film = new Develop(renderer, this.whole.texture, atmosphere.light);
   }
 
   setQuality(quality: Quality): void {
     this.clouds.setQuality(quality);
+    this.near.setQuality(quality);
   }
 
   /** Call when the camera jumps. */
   restart(): void {
     this.clouds.restart();
+    this.near.restart();
+    this.film.restart();
   }
 
   /** settle repeats the clouds on a frozen scene, so that still pictures are as clean as a running game. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, settle = 1): void {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, settle = 1): void {
     const { renderer, u } = this;
     const { x, y } = renderer.getDrawingBufferSize(this.size);
     if (this.scene.width !== x || this.scene.height !== y) {
       this.scene.setSize(x, y);
       this.whole.setSize(x, y);
       this.beams.setSize(Math.ceil(x / 2), Math.ceil(y / 2));
+      this.film.setSize(x, y);
     }
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    for (let i = 0; i < settle; i++) this.clouds.render(renderer, camera, x, y);
+    for (let i = 0; i < settle; i++) {
+      this.clouds.render(renderer, camera, x, y);
+      this.near.render(renderer, camera, x, y);
+    }
+    u.half.value.copy(this.near.pixel);
+    u.eye.value.setFromMatrixPosition(camera.matrixWorld);
     u.unproject.value.copy(camera.projectionMatrixInverse);
     u.toWorld.value.copy(camera.matrixWorld);
     u.small.value.set(this.clouds.width, this.clouds.height);
@@ -62,7 +74,8 @@ export class Picture {
     renderer.setRenderTarget(this.whole);
     this.wholeQuad.render(renderer);
     renderer.setRenderTarget(null);
-    this.pipeline.render();
+    this.film.key.value = this.atmosphere.mood.key;
+    this.film.render(dt);
   }
 
   /** Light streaming past clouds and cliffs: how much open sky lies between each pixel and the sun. */
@@ -87,22 +100,9 @@ export class Picture {
     })();
   }
 
-  /** What a film camera makes of the light. */
-  private develop(whole: THREE.TextureNode): THREE.Node {
-    const glare = bloom(whole, 0.09, 0.7, 1.4);
-    const light = vec3(whole.rgb.add(glare.rgb));
-    const grey = dot(light, vec3(0.2126, 0.7152, 0.0722));
-    // Deeper shadows and a little more colour, with cool darks and warm brights, as on the plates
-    const firm = light.mul(float(pow(max(grey, 1e-4).div(0.18), 0.2))).mul(0.8);
-    const rich = max(mix(vec3(1, 1, 1).mul(dot(firm, vec3(0.2126, 0.7152, 0.0722))), firm, 1.1), 0);
-    const tint = mix(vec3(0.94, 1.0, 1.08), vec3(1.03, 1.0, 0.95), smoothstep(0.02, 0.5, grey) as THREE.Node<'float'>);
-    const corner = length(uv().sub(0.5).mul(vec2(1, 0.8)));
-    return vec4(rich.mul(tint).mul(smoothstep(0.95, 0.3, corner).mul(0.28).add(0.72)), 1);
-  }
-
   private compose(seen: THREE.TextureNode, depth: THREE.TextureNode): THREE.Node {
     const { u } = this;
-    const colours = this.atmosphere.colours;
+    const { light } = this.atmosphere;
     return Fn(() => {
       const here = uv();
       const reach = (place: THREE.Node<'vec2'>) => length(getViewPosition(place, depth.sample(place).r, u.unproject));
@@ -122,17 +122,41 @@ export class Picture {
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
-      const shade = vec3(0.38, 0.45, 0.56).mul(colours.zenith as unknown as THREE.Node<'vec3'>);
-      const white = SUN.colour.mul(cloud.x).mul(1.0).add(shade.mul(cloud.y));
+      const white = SUN.colour.mul(cloud.x).add((light.cloudShade as unknown as THREE.Node<'vec3'>).mul(cloud.y).mul(1.25));
       // Far clouds fade into the haze like everything else
-      const haze = exp(cloud.z.mul(colours.fogDensity).negate()).oneMinus();
-      const lit = mix(white, colours.haze(way).mul(cloud.w.oneMinus()), max(haze, smoothstep(8000, 11000, cloud.z)));
+      const haze = exp(pow(cloud.z.mul(light.mist), 1.6).negate()).oneMinus();
+      const lit = mix(white, light.haze(way as THREE.Node<'vec3'>).mul(cloud.w.oneMinus()), max(haze, smoothstep(8000, 11000, cloud.z)));
       const beams = float(0).toVar();
       for (const [x, y] of [[0, 0], [2, 1], [-1, 2], [-2, -1], [1, -2]] as const) {
         beams.addAssign(texture(this.beams.texture).sample(here.add(vec2(x, y).div(u.small))).x.mul(0.2));
       }
       const streaming = SUN.colour.mul(beams).mul(pow(max(dot(way, SUN.direction), 0), 4)).mul(0.085).mul(smoothstep(20, 1500, far));
-      return vec4(seen.sample(here).rgb.mul(cloud.w).add(lit).add(streaming), 1);
+
+      // What near things do to each other's light, taken from the half-size pixels that lie on the same surface
+      const bounce = vec4(0).toVar(), contact = float(0).toVar(), total = float(1e-4).toVar();
+      const halfCell = here.div(u.half).sub(0.5), halfCorner = floor(halfCell).toVar(), halfShare = halfCell.sub(halfCorner);
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        const place = halfCorner.add(vec2(x + 0.5, y + 0.5)).mul(u.half).toVar();
+        const part = (x ? halfShare.x : halfShare.x.oneMinus()).mul(y ? halfShare.y : halfShare.y.oneMinus());
+        const weight = part.add(0.02).div(abs(reach(place).sub(far)).div(far).mul(120).add(1)).toVar();
+        bounce.addAssign(this.near.bounce.sample(place).mul(weight));
+        contact.addAssign(this.near.contact.sample(place).x.mul(weight));
+        total.addAssign(weight);
+      }
+      bounce.divAssign(total);
+      contact.divAssign(total);
+      const LUMA = vec3(0.2126, 0.7152, 0.0722);
+      const raw = seen.sample(here).toVar(), solid = far.lessThan(5000);
+      const p = u.eye.add(way.mul(far)) as THREE.Node<'vec3'>;
+      const mist = light.haze(way as THREE.Node<'vec3'>).mul(light.mistShare(u.eye as unknown as THREE.Node<'vec3'>, p)).toVar();
+      const own = max(raw.rgb.sub(mist), 0).toVar(), level = max(dot(own, LUMA), 1e-4).toVar();
+      const sunny = clamp(raw.a.div(level), 0, 1).toVar();
+      const hue = min(own.div(level), 3).toVar();
+      // Light that enters a crease bounces about in it and comes out coloured, so creases are never plain grey
+      const open = pow(vec3(bounce.a), mix(vec3(1.35), hue.mul(0.5).add(0.35).oneMinus().mul(1.1).add(1), 0.6)).toVar();
+      const relit = own.mul(mix(open, vec3(contact), sunny)).add(bounce.rgb.mul(hue).mul(0.16)).add(min(mist, raw.rgb));
+      const near = solid.select(relit, raw.rgb);
+      return vec4(near.mul(cloud.w).add(lit).add(streaming), 1);
     })();
   }
 }

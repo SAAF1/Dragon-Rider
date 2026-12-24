@@ -49,7 +49,7 @@ function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { value: nu
   const toCamera = normalize(cameraPosition.sub(positionWorld));
   const behind = max(dot(normalWorld, SUN.direction).negate(), 0);
   const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
-  const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(data.b.oneMinus().pow(1.6)).mul(data.r.mul(0.75).oneMinus());
+  const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(data.b.oneMinus().pow(1.6)).mul(data.r.mul(0.38).oneMinus());
   // Light that has been through the skin comes out redder, and the more so the darker the skin
   const skin = texture(source.map!).rgb.pow(vec3(1.15, 1.55, 1.9)).mul(vec3(1.15, 0.95, 0.8));
   const veins = vec3(0.13, 0.42, 0.9).mul(data.r).mul(uniform(0).onRenderUpdate(() => storm.value)).mul(4);

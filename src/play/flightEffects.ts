@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, cross, dot, float, instancedBufferAttribute, instanceIndex, hash, length, max, mix, mod, mx_noise_float, normalize,
+  attribute, cameraPosition, clamp, cross, float, instancedBufferAttribute, instanceIndex, hash, length, mod, mx_noise_float, normalize,
   positionGeometry, positionWorld, pow, smoothstep, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
 import type { FlightState } from '../physics/flightModel';
-import { SUN } from '../rendering/sun';
+import { LIGHT } from '../light/surroundings';
 
 const DROPS = 420;
 const DROP_LIFE = 1.5;
@@ -100,8 +100,7 @@ export class FlightEffects {
     const place = uv().sub(0.5).mul(2);
     const disc = smoothstep(1, 0.1, length(place));
     const torn = mx_noise_float(vec3(place.mul(2.6), from.w.mul(9).add(age))).mul(0.8).add(0.5);
-    const glow = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), SUN.direction), 0), 3);
-    material.colorNode = vec3(0.66, 0.71, 0.73).add(SUN.colour.mul(glow.mul(0.16).add(0.05)));
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
     material.opacityNode = disc.mul(clamp(torn, 0, 1)).mul(varying(pow(share.oneMinus(), 1.4).mul(smoothstep(0, 0.06, share)))).mul(0.62);
     const spray = new THREE.Sprite(material);
     spray.count = DROPS;
@@ -124,8 +123,7 @@ export class FlightEffects {
     const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const look = attribute<'vec2'>('look', 'vec2');
     const wisps = mx_noise_float(positionWorld.mul(1.3)).mul(0.5).add(0.75);
-    const glow = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), SUN.direction), 0), 4);
-    material.colorNode = vec3(0.78, 0.8, 0.82).add(SUN.colour.mul(glow.mul(0.18).add(0.03)));
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>).mul(1.15);
     material.opacityNode = look.y.mul(smoothstep(4, 14, length(positionWorld.sub(cameraPosition)))).mul(look.x.abs().oneMinus().max(0).pow(1.5)).mul(wisps).mul(0.5);
     const mesh = new THREE.Mesh(this.ribbon, material);
     mesh.renderOrder = 4;
@@ -163,7 +161,7 @@ export class FlightEffects {
     const stretch = length(this.velocity).mul(0.022).add(0.05);
     material.positionNode = cameraPosition.add(near).add(way.mul(positionGeometry.x.mul(stretch))).add(side.mul(positionGeometry.y.mul(0.022)));
     const away = varying(length(near));
-    material.colorNode = mix(vec3(0.8, 0.82, 0.84), SUN.colour.mul(0.3), 0.35);
+    material.colorNode = LIGHT.white(positionWorld, normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>);
     material.opacityNode = smoothstep(3, 9, away).mul(smoothstep(MOTE_BOX / 2, MOTE_BOX / 4, away)).mul(this.rush).mul(0.3)
       .mul(float(1).sub(uv().x.sub(0.5).abs().mul(2)));
     const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, MOTES);

@@ -1,16 +1,12 @@
 import * as THREE from 'three/webgpu';
-import {
-  abs, cameraPosition, clamp, dot, exp, float, fog, length, max, mix, mx_fractal_noise_float, normalize,
-  positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3,
-} from 'three/tsl';
+import { cameraPosition, clamp, dot, float, fog, max, mix, mx_fractal_noise_float, normalize, positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { blend, MOODS, type LookName, type Mood } from '../light/moods';
+import { LIGHT, SkyLight } from '../light/surroundings';
 import type { CloudField } from './clouds';
-import { getLook, type LookName } from './looks';
 import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
-/** Height in metres over which the mist above the sea thins to a third. */
-const MIST = 230;
 /** Simplified stand-ins that only cast shadows live on this layer. */
 export const SHADOW_ONLY_LAYER = 1;
 /** Things that also need fine shadows on themselves and each other: the dragon, the rider and nearby creatures. */
@@ -29,43 +25,23 @@ function aim(shadow: THREE.DirectionalLightShadow, range: number, ...layers: num
   for (const layer of layers) cam.layers.enable(layer);
 }
 
-/**
- * Sky, sun, sea and haze, all coloured from art_bible_spec.json. The thin high clouds are painted on the sky; the ones with volume are in clouds.ts.
- */
+/** Sky, sun, sea and haze for any mood. The thin high clouds are painted on the sky; the ones with volume are in clouds.ts. */
 export class Atmosphere {
   readonly group = new THREE.Group();
-  private readonly u = {
-    zenith: uniform(new THREE.Color()),
-    deep: uniform(new THREE.Color()),
-    horizon: uniform(new THREE.Color()),
-    glow: uniform(new THREE.Color()),
-    sea: uniform(new THREE.Color()),
-    cloud: uniform(new THREE.Color()),
-    sunDir: SUN.direction,
-    cover: uniform(0.5),
-    fogDensity: uniform(0.0002),
-    time: uniform(0),
-  };
-  /** For drawing clouds in the same light and haze as the rest. */
-  readonly colours = {
-    zenith: this.u.zenith, cloud: this.u.cloud, fogDensity: this.u.fogDensity,
-    haze: (way: THREE.Node<'vec3'>) => mix(this.u.horizon, this.u.glow, pow(max(dot(way, this.u.sunDir), 0), 6).mul(0.8)),
-  };
-  private readonly sun = new THREE.DirectionalLight();
-  private readonly ambient = new THREE.HemisphereLight();
+  /** The light that everything stands in. */
+  readonly light = LIGHT;
+  mood: Mood = MOODS.arches_golden;
+  private readonly cover = uniform(0.5);
+  private readonly time = uniform(0);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   private readonly dome: THREE.Mesh;
-  private readonly sea = makeSea(this.u);
-  private readonly renderer: THREE.WebGPURenderer;
-  private readonly scene: THREE.Scene;
-  private readonly pmrem: THREE.PMREMGenerator;
+  private readonly sea = makeSea({ light: this.light, cover: this.cover, time: this.time });
   /** Holds the sharp shadow map. Not in the scene, so it adds no light of its own. */
   private readonly hero = new THREE.DirectionalLight();
-  private skyLight?: THREE.RenderTarget;
+  private change?: { from: Mood; to: Mood; since: number; seconds: number };
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, private readonly field: CloudField) {
-    this.renderer = renderer;
-    this.scene = scene;
-    this.pmrem = new THREE.PMREMGenerator(renderer);
+  constructor(scene: THREE.Scene, private readonly field: CloudField) {
+    this.light.cloudBelow = (p) => field.below(p);
     this.dome = this.makeDome();
     this.sun.castShadow = true;
     aim(this.sun.shadow, SHADOW_RANGE, SHADOW_ONLY_LAYER);
@@ -73,17 +49,11 @@ export class Atmosphere {
     // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
     const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
     (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero)).mul(field.sunlight(positionWorld));
-    this.group.add(this.dome, this.sea.mesh, this.sun, this.sun.target, this.ambient);
+    this.group.add(this.dome, this.sea.mesh, this.sun, this.sun.target, new SkyLight(this.light));
     scene.add(this.group);
 
-    // Distance haze takes the sky's colour in each direction, warmer towards the sun.
-    const viewDir = normalize(positionWorld.sub(cameraPosition));
-    // It lies thickest over the sea: this is its average between the two heights
-    const low = exp(cameraPosition.y.div(-MIST)), high = exp(max(positionWorld.y, 0).div(-MIST));
-    const fall = positionWorld.y.sub(cameraPosition.y).div(MIST);
-    const mist = abs(fall).greaterThan(0.02).select(low.sub(high).div(fall), low);
-    const dist = length(positionWorld.sub(cameraPosition)).mul(this.u.fogDensity).mul(mist.mul(2.4).add(0.55));
-    scene.fogNode = fog(this.colours.haze(viewDir), float(1).sub(exp(dist.negate())));
+    // Distance haze takes the sky's colour in each direction
+    scene.fogNode = fog(this.light.haze(normalize(positionWorld.sub(cameraPosition))), this.light.mistShare(cameraPosition, positionWorld));
   }
 
   setShadowSize(size: number): void {
@@ -97,53 +67,37 @@ export class Atmosphere {
     }
   }
 
-  /** azimuth 0 puts the sun straight ahead of the view, so each look keeps its plate's backlighting. */
-  apply(name: LookName, camera: THREE.PerspectiveCamera): void {
-    const look = getLook(name);
+  /** Cut to a look, with the sun as far to the side of the view as its plate has it. */
+  apply(name: LookName, camera: THREE.PerspectiveCamera, sunAside: number): void {
     const forward = camera.getWorldDirection(new THREE.Vector3());
-    const heading = Math.atan2(forward.x, forward.z) + THREE.MathUtils.degToRad(look.sun_azimuth_deg);
-    const elevation = THREE.MathUtils.degToRad(look.sun_elevation_deg);
-    const { u } = this;
-    u.sunDir.value.set(
-      Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), Math.cos(heading) * Math.cos(elevation),
-    );
-    u.zenith.value.set(look.zenith);
-    // Plates only show sky near the horizon, so overhead is a bluer, darker version of what was measured.
-    u.deep.value.set(look.zenith).multiply(new THREE.Color(0.34, 0.58, 0.98));
-    u.horizon.value.set(look.horizon);
-    u.glow.value.set(look.glow).multiply(new THREE.Color(1, 0.86, 0.62));
-    u.sea.value.set(look.sea);
-    u.cloud.value.set(look.cloud);
-    u.cover.value = this.field.cover.value = look.cloud_cover;
-    u.fogDensity.value = look.fog_density;
-    SWELL.value = look.swell;
-
-    // Low sun is gold; the plates' brightest swatch has already been bleached by the camera
-    this.sun.color.set(look.glow).multiply(new THREE.Color(1.06, 0.84, 0.56));
-    this.sun.intensity = look.sun_intensity;
-    SUN.colour.value.copy(this.sun.color).multiplyScalar(look.sun_intensity);
-    this.ambient.color.set(look.zenith);
-    this.ambient.groundColor.set(look.horizon).multiplyScalar(0.45);
-    // Most fill light now comes from the painted sky itself, so shiny and curved surfaces pick up its colours.
-    this.ambient.intensity = look.ambient_intensity * 0.55;
-    this.lightFromSky(look.ambient_intensity);
-    this.renderer.toneMappingExposure = look.exposure;
+    this.change = undefined;
+    this.set(MOODS[name], true);
+    this.light.aim(Math.atan2(forward.x, forward.z) + THREE.MathUtils.degToRad(sunAside));
+    this.sun.color.copy(SUN.colour.value);
   }
 
-  private lightFromSky(intensity: number): void {
-    const sky = new THREE.Scene();
-    this.dome.position.set(0, 0, 0);
-    sky.add(this.dome);
-    this.skyLight?.dispose();
-    this.skyLight = this.pmrem.fromScene(sky, 0, 1, DOME_RADIUS * 2);
-    this.group.add(this.dome);
-    this.scene.environment = this.skyLight.texture;
-    this.scene.environmentIntensity = intensity * 0.6;
+  /** Let the hour and the weather move to another mood over some seconds. */
+  drift(to: Mood, seconds: number): void {
+    this.change = { from: { ...this.mood }, to, since: this.time.value, seconds };
+  }
+
+  private set(mood: Mood, atOnce: boolean): void {
+    this.mood = mood;
+    this.cover.value = this.field.cover.value = mood.cover;
+    SWELL.value = mood.swell;
+    this.light.become(mood, atOnce);
   }
 
   /** hero is what the sharp shadow map follows. */
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
-    this.u.time.value = time;
+    this.time.value = time;
+    if (this.change) {
+      const { from, to, since, seconds } = this.change, share = Math.min((time - since) / Math.max(seconds, 0.01), 1);
+      this.set(blend(from, to, share * share * (3 - 2 * share)), false);
+      if (share >= 1) this.change = undefined;
+    }
+    this.light.update();
+    this.sun.color.copy(SUN.colour.value);
     this.field.update(time);
     this.dome.position.copy(camera.position);
     this.sea.follow(camera.position);
@@ -152,28 +106,35 @@ export class Atmosphere {
     this.sun.target.position.copy(ahead.divideScalar(20).round().multiplyScalar(20));
     this.hero.target.position.copy(hero);
     for (const light of [this.sun, this.hero]) {
-      light.position.copy(light.target.position).addScaledVector(this.u.sunDir.value, 3000);
+      light.position.copy(light.target.position).addScaledVector(SUN.direction.value, 3000);
       light.updateMatrixWorld();
       light.target.updateMatrixWorld();
     }
   }
 
   private makeDome(): THREE.Mesh {
-    const { u } = this;
-    const dir = normalize(positionWorld.sub(cameraPosition));
+    const { light, cover, time } = this;
+    const dir = normalize(positionWorld.sub(cameraPosition)) as THREE.Node<'vec3'>;
     const up = clamp(dir.y, 0, 1);
-    const toSun = max(dot(dir, u.sunDir), 0);
-    const base = mix(u.horizon, u.deep, pow(up, 0.5).mul(toSun.mul(-0.25).add(1.15)).min(1));
-    const glow = u.glow.mul(pow(toSun, 10).mul(0.45).add(pow(toSun, 600).mul(3)));
-    const plane = dir.xz.div(up.add(0.12)).mul(1.3).add(vec2(u.time.mul(0.002), 0));
-    const density = mx_fractal_noise_float(vec3(plane, 3.7), 5, 2.1, 0.52).mul(0.5).add(0.5);
-    const edge = float(1).sub(u.cover);
-    const cover = smoothstep(edge, edge.add(0.28), density).mul(smoothstep(0.01, 0.16, dir.y));
-    const lit = mix(u.cloud.mul(1.1), u.zenith.mul(0.6), smoothstep(edge.add(0.1), edge.add(0.5), density))
-      .add(u.glow.mul(pow(toSun, 5)).mul(0.35));
+    const toSun = max(dot(dir, SUN.direction), 0);
+    const sun = SUN.colour as unknown as THREE.Node<'vec3'>;
+    const base = light.skyAt(dir);
+    const disc = sun.mul(pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5)));
+    const plane = dir.xz.div(up.add(0.12)).mul(1.3).add(vec2(time.mul(0.002), 0));
+    const noise = (at: THREE.Node<'vec2'>) => mx_fractal_noise_float(vec3(at, 3.7), 5, 2.1, 0.52).mul(0.5).add(0.5);
+    const density = noise(plane).toVar();
+    const edge = float(1).sub(cover);
+    const thick = smoothstep(edge, edge.add(0.42), density).mul(smoothstep(0.01, 0.16, dir.y)).toVar();
+    // How much cloud the sunlight has crossed: what lies a little nearer the sun
+    const towards = SUN.direction.xz.sub(dir.xz).mul(0.22);
+    const before = smoothstep(edge, edge.add(0.5), noise(plane.add(towards) as THREE.Node<'vec2'>));
+    const arrives = before.mul(-2.6).exp(), forward = pow(toSun, 6).mul(1.1).add(pow(toSun, 60).mul(2)).add(0.16);
+    const lit = (light.cloudShade as unknown as THREE.Node<'vec3'>).mul(mix(float(1.05), float(0.55), thick)).add(sun.mul(arrives).mul(forward).mul(mix(float(1), float(0.45), thick)));
+    // Far clouds are seen through as much air as the sky behind them
+    const cloudy = mix(base, lit, smoothstep(0, 0.22, dir.y).mul(0.75).add(0.25));
 
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-    material.colorNode = mix(base.add(glow), lit, cover.mul(0.9));
+    material.colorNode = mix(base.add(disc), cloudy, thick.mul(0.94));
     const dome = new THREE.Mesh(new THREE.SphereGeometry(DOME_RADIUS, 32, 16), material);
     dome.renderOrder = -1;
     dome.frustumCulled = false;

@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
-import { bounce } from './terrainMaterials';
+import { LIGHT } from '../light/surroundings';
 import type { RockInstance } from './terrainRocks';
 
 /** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
@@ -88,13 +88,13 @@ export class PlantCards extends THREE.Group {
     const shade = mix(float(0.55), float(1.15), uv().y.oneMinus());
     const hue = look.x.mul(7.3).fract(); // Some plants straw-warm, some blue-green.
     const leaf = image.rgb.mul(look.x).mul(shade).mul(look.y.mul(-0.75).add(1)).mul(vec3(hue.mul(0.55).add(0.78), 1, float(1.15).sub(hue.mul(0.5))));
-    material.colorNode = leaf.mul(0.62);
+    material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 6).mul(0.07);
+    const through = pow(max(dot(view, SUN.direction), 0), 5).mul(0.045).mul(LIGHT.sunShare(positionWorld));
     // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
     const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
-    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(SUN.colour).mul(through).add(leaf.mul(bounce(normalWorld)).mul(1.3)).add(glow);
+    material.emissiveNode = leaf.mul(vec3(0.95, 1.1, 0.5)).mul(SUN.colour).mul(through).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
     caster.opacityNode = alpha;
