@@ -87,7 +87,7 @@ export class Figure {
       node.castShadow = node.receiveShadow = true;
       if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
-      if (!source.name.startsWith('kael')) return;
+      if (source.userData.metres === undefined) return; // only people carry it
       if (!made.has(source)) made.set(source, personMaterial(source));
       node.material = made.get(source)!;
     });
