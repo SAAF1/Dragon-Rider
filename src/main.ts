@@ -26,7 +26,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void> }
 }
 
 const params = new URLSearchParams(location.search);
@@ -159,7 +159,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   await renderer.compileAsync(scene, camera);
   title();
 
-  if (params.has('probe')) {
+  if (params.has('probe') || params.has('film')) {
     // For tests/flight.play.mjs: where the dragon and camera are, and whether they are clear of rock and sea.
     window.__FLIGHT__ = () => flight && {
       ...structuredClone(flight.session.state), paused: !!flight.pause, notice: { ...flight.session.notice }, log: { ...flight.session.log }, clock,
@@ -193,14 +193,29 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   };
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
-  renderer.setAnimationLoop((ms: number) => {
-    const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
-    last = ms / 1000;
-    if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
-    else advance(dt);
+  const draw = () => {
     atmosphere.update(camera, clock, vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.render(scene, camera);
+  };
+  // For pipeline/capture/film.mjs, which draws one picture for each step of time that it asks for
+  let step: { dt: number; done: () => void } | undefined;
+  const filming = params.has('film');
+  if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
+  renderer.setAnimationLoop((ms: number) => {
+    const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
+    last = ms / 1000;
+    if (filming) {
+      if (!step) return;
+      const { dt: asked, done } = step;
+      step = undefined;
+      advance(asked);
+      draw();
+      return done();
+    }
+    if (stepsPerPicture > 0) for (let i = 0; i < stepsPerPicture; i++) advance(1 / 20);
+    else advance(dt);
+    draw();
   });
 }
 

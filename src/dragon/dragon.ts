@@ -6,6 +6,7 @@ import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
+import type { Act } from './acts';
 import { flightPose, FlyingBody, type FlightMotion, type Turns } from './flight';
 
 export type Stage = 'stage_0_hatchling' | 'tier_1_scout' | 'tier_2_soarer' | 'tier_3_storm_apex';
@@ -177,21 +178,32 @@ export class Dragon implements WorldPart {
     );
   }
 
-  /** Follow the flight model, from the first call until the next place(). dt is the time since the last call. */
-  fly(at: FlightAttitude, motion: FlightMotion, dt: number): void {
+  /** Follow the flight model, from the first call until the next place(). dt is the time since the last call, spin a full roll on top of the bank. */
+  fly(at: FlightAttitude, motion: FlightMotion, dt: number, spin = 0): void {
     if (!this.body) {
       this.place(undefined, undefined, true);
       this.object.visible = true;
       this.grow('tier_1_scout');
       this.body = new FlyingBody();
     }
-    this.object.rotation.set(-at.pitch, at.heading, at.bank, 'YXZ');
+    this.pose(this.body.update(motion, dt));
+    const { lean } = this.body, { degToRad } = THREE.MathUtils;
+    this.object.rotation.set(-at.pitch - degToRad(lean.x), at.heading + degToRad(lean.y), at.bank + spin + degToRad(lean.z), 'YXZ');
     lift.set(0, -MIDDLE * this.object.scale.y, 0).applyQuaternion(this.object.quaternion);
     this.object.position.set(at.x, at.y, at.z).add(lift);
-    this.pose(this.body.update(motion, dt));
     this.breathe(motion.beat, motion.effort * (1 - motion.tuck));
     this.air.time += dt;
     this.air.speed = Math.min(motion.speed / 30, 2);
+  }
+
+  /** Begin a move, such as an attack. Only while flying. */
+  act(act: Act): void {
+    this.body?.act(act);
+  }
+
+  /** Be struck: push is the way the blow drives the body, about its own axes and 1 long. */
+  hit(push: THREE.Vector3, strength: number): void {
+    this.body?.hit(push.x, push.y, push.z, strength);
   }
 
   update(camera: THREE.Camera, time: number): void {

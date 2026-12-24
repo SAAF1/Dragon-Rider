@@ -1,7 +1,7 @@
 /**
- * Draws a sheet of flight poses, to judge how the dragon moves: a whole wingbeat, a dive, a flare and a hard turn.
+ * Draws a sheet of pictures to judge how the dragon moves: poses (beat, moves), or one move flowing into the next (turns, fight).
  *
- *   node pipeline/capture/poses.mjs [--out renders/poses.png] [--sheet beat|moves] [--name vael]
+ *   node pipeline/capture/poses.mjs [--out renders/poses.png] [--sheet beat|moves|turns|fight] [--name vael]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,18 +22,24 @@ const SHEETS = {
     ].flatMap((pose) => [SIDE, BEHIND, ABOVE, BELOW].map((from) => ({ ...pose, from }))),
   },
 };
+const FLOWS = {
+  turns: { from: [2, 5, -14], every: 0.15, moves: [['glide', 0.3], ['bank right', 1.2], ['dive', 1.05], ['pull up', 0.9], ['bank left', 1.05], ['flare', 0.9]] },
+  fight: { from: [11, 3, 7], every: 0.1, moves: [['glide', 0.2], ['hit from left', 1.2], ['strike', 1.0], ['gust roll', 1.2], ['breath', 0.4], ['hit from right', 0.8]] },
+};
 const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 await server.listen();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const { columns, poses } = SHEETS[args.sheet];
-const [width, height] = [480, 300];
+const flow = FLOWS[args.sheet];
+const { columns, poses } = flow ? { columns: 6, poses: Array(Math.round(flow.moves.reduce((sum, [, t]) => sum + Math.floor(t / flow.every + 1e-6), 0))) } : SHEETS[args.sheet];
+const [width, height] = flow ? [320, 200] : [480, 300];
 const page = await browser.newPage({ viewport: { width: width * columns, height: height * Math.ceil(poses.length / columns) } });
 let failed = false;
 page.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 page.on('pageerror', (e) => { failed = true; console.error(e); });
 await page.goto(`${server.resolvedUrls.local[0]}pipeline/capture/poses.html?name=${args.name}`);
 await page.waitForFunction(() => window.drawSheet, null, { timeout: 60_000 });
-await page.evaluate(([p, c, w, h]) => window.drawSheet(p, c, w, h), [poses, columns, width, height]);
+if (flow) await page.evaluate(([f, c, w, h]) => window.drawFlow(f.moves, f.every, f.from, c, w, h), [flow, columns, width, height]);
+else await page.evaluate(([p, c, w, h]) => window.drawSheet(p, c, w, h), [poses, columns, width, height]);
 const out = join(ROOT, args.out);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, await page.screenshot());

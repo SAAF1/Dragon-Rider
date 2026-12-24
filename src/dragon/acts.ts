@@ -1,0 +1,80 @@
+import { Spring } from './spring';
+
+/**
+ * Moves with a beginning and an end: a claw strike, a breath, the wing-gust roll. Each is a row of moments that say
+ * where parts of the body want to be. Springs carry the body from one to the next, so a move can start, be cut short
+ * by a hit or run into another at any time, and the body always goes on from wherever it is and however fast it moves.
+ */
+export type Act = 'strike' | 'breath' | 'gust';
+
+/** Every part that a move can use. 0 is the normal flight pose. */
+export interface Limbs {
+  /** 1 draws the neck back into an S, -1 throws the head forwards. */
+  coil: number;
+  jaw: number;
+  /** 1 swings the forelegs out in front, -1 cocks them back. */
+  reach: number;
+  /** 1 lifts both wings high, -1 drives them down. */
+  raise: number;
+  /** 0..1: how far the wings fold. */
+  fold: number;
+  /** Degrees that the nose tips up. */
+  tip: number;
+}
+interface Moment { lasts: number; to: Partial<Limbs> }
+
+export const ACTS: Record<Act, Moment[]> = {
+  strike: [
+    { lasts: 0.3, to: { coil: 1.1, reach: -0.5, raise: 1.1, tip: -8 } },
+    { lasts: 0.26, to: { coil: -1.1, jaw: 1, reach: 1.15, raise: -0.8, tip: 24 } },
+    { lasts: 0.26, to: { coil: -0.5, jaw: 0.35, reach: 0.8, raise: -0.3, tip: 14 } },
+  ],
+  breath: [
+    { lasts: 0.32, to: { coil: 0.9, jaw: 0.1, reach: -0.2, raise: 0.35, tip: 7 } },
+    { lasts: 0.85, to: { coil: -0.75, jaw: 0.85, raise: -0.15, tip: -3 } },
+  ],
+  gust: [
+    { lasts: 0.14, to: { coil: 0.35, raise: 0.6 } },
+    { lasts: 0.44, to: { coil: 0.5, fold: 0.62 } },
+    { lasts: 0.24, to: { coil: -0.2, raise: -0.9, reach: 0.4 } },
+  ],
+};
+
+const REST: Limbs = { coil: 0, jaw: 0, reach: 0, raise: 0, fold: 0, tip: 0 };
+/** How quickly a muscle comes to full pull, per second. */
+const MUSCLE = 20;
+const PARTS = Object.keys(REST) as (keyof Limbs)[];
+
+export class Acting {
+  readonly limbs: Limbs = { ...REST };
+  private readonly aims: Limbs = { ...REST };
+  private readonly springs: Record<keyof Limbs, Spring> = {
+    coil: new Spring(15, 0.8), jaw: new Spring(22, 0.9), reach: new Spring(14, 0.75),
+    raise: new Spring(13, 0.8), fold: new Spring(15, 0.95), tip: new Spring(11, 0.85),
+  };
+  private act?: Moment[];
+  private since = 0;
+
+  start(act: Act): void {
+    this.act = ACTS[act];
+    this.since = 0;
+  }
+
+  stop(): void {
+    this.act = undefined;
+  }
+
+  update(dt: number): Limbs {
+    this.since += dt;
+    let end = 0;
+    const now = this.act?.find(({ lasts }) => this.since < (end += lasts));
+    if (!now) this.act = undefined;
+    // Muscles take a moment to pull, so the goal itself slides over instead of switching
+    const pull = 1 - Math.exp(-MUSCLE * dt);
+    for (const part of PARTS) {
+      this.aims[part] += ((now?.to[part] ?? 0) - this.aims[part]) * pull;
+      this.limbs[part] = this.springs[part].toward(this.aims[part], dt);
+    }
+    return this.limbs;
+  }
+}

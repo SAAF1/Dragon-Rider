@@ -1,3 +1,6 @@
+import { Acting, type Act } from './acts';
+import { Spring } from './spring';
+
 /** Bone turns in degrees about the dragon's own axes: x to its left, y up, z forwards. */
 export type Turns = Record<string, [x: number, y: number, z: number]>;
 
@@ -31,6 +34,10 @@ export interface FlightPose {
   time: number;
 }
 
+/** Degrees about the vertical and about the length of the body that fold a wing: the arm goes back, the forearm forwards and the hand back over it. */
+const FOLD = { wing_shoulder: [34, -2], wing_elbow: [-58, -6], wing_wrist: [92, -4] } as const;
+const closeFinger = (i: number) => (3 - i) * 13;
+
 /**
  * Wings, legs, neck and tail in flight. The downstroke is slower than the upstroke, on which the wings fold a little
  * to shed air, and each joint follows the one before it, as in plate 15.
@@ -42,13 +49,12 @@ export function flightPose({ beat, effort, time }: FlightPose, turns: Turns = {}
   const swing = (lag: number) => Math.cos((stroke - lag) * TAU);
   const upstroke = Math.max(0, -Math.sin((stroke - 0.03) * TAU)) * effort;
 
-  pair(turns, 'wing_shoulder', 0, -14 * upstroke, mix(9, 8 + 40 * swing(0), effort));
-  pair(turns, 'wing_elbow', 0, 24 * upstroke, mix(-3, 4 + 15 * swing(0.09), effort));
-  pair(turns, 'wing_wrist', 0, -34 * upstroke, mix(-3, -2 + 13 * swing(0.16), effort));
-  for (let i = 1; i <= 5; i++) {
-    // Fingers close towards the leading edge, and the skin between them pushes the tips the other way
-    pair(turns, `wing_finger_${i}`, 0, (i - 2) * 7 * upstroke, mix(0, 6 * swing(0.24) * (1 - i * 0.1), effort));
-  }
+  const shed = 0.34 * upstroke;
+  const wing = (name: keyof typeof FOLD, up: number) => pair(turns, name, 0, FOLD[name][0] * shed, up + FOLD[name][1] * shed);
+  wing('wing_shoulder', mix(9, 8 + 40 * swing(0), effort));
+  wing('wing_elbow', mix(-3, 4 + 15 * swing(0.09), effort));
+  wing('wing_wrist', mix(-3, -2 + 13 * swing(0.16), effort));
+  for (let i = 1; i <= 5; i++) pair(turns, `wing_finger_${i}`, 0, closeFinger(i) * shed, mix(0, 6 * swing(0.24) * (1 - i * 0.1), effort));
 
   const sway = (rate: number, lag: number) => Math.sin(time * rate - lag);
   put(turns, 'jaw', -3.5, 0, 0); // sculpted slightly open
@@ -79,71 +85,214 @@ export interface FlightMotion extends FlightPose {
   load: number;
   /** Metres per second. */
   speed: number;
+  /** Right wing down, and how fast it goes down. */
+  bank: number;
   roll: number;
+  /** -1..1: how much further the dragon still means to roll to the right. The wings twist to bring it about. */
+  warp: number;
   /** How fast the body turns: right and up are positive. */
   turnRate: number;
   climbRate: number;
+  /** -1..1: where the rider wants to go. The eyes are there first. */
+  wishRoll: number;
+  wishPitch: number;
+}
+export const steadyMotion = (): FlightMotion => ({
+  beat: 0, effort: 0, time: 0, tuck: 0, flare: 0, load: 1, speed: 20, bank: 0, roll: 0, warp: 0, turnRate: 0, climbRate: 0, wishRoll: 0, wishPitch: 0,
+});
+
+/** v above 0 and 0 below, without a corner between them. */
+const onlyUp = (v: number) => (v > 0 ? (v * v) / (v + 0.3) : 0);
+const limit = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+const SIDES = [['_L', 1], ['_R', -1]] as const;
+const TAIL_BONES = Array.from({ length: TAIL }, (_, i) => `tail_0${i + 1}`);
+/** Folding starts at the hand and ends at the shoulder; opening starts at the shoulder and the hand snaps out last. */
+const JOINTS = [
+  { bones: ['wing_shoulder'], closing: 9, opening: 16 },
+  { bones: ['wing_elbow'], closing: 12, opening: 13.5 },
+  { bones: ['wing_wrist'], closing: 15, opening: 11 },
+  { bones: ['wing_finger_1', 'wing_finger_2', 'wing_finger_3', 'wing_finger_4', 'wing_finger_5'], closing: 17, opening: 9.5 },
+] as const;
+/** Degrees that each part of the neck, base first and the head last, bends when it is drawn back and when it is thrown forwards. */
+const DRAWN = [-20, -14, 12, 18, 8] as const;
+const THROWN = [-9, -7, -3, 4, 12] as const;
+/** Seconds that a struck wing stays crumpled before it opens again. */
+const CRUMPLED = 0.16;
+
+/** One wing: how far each joint is folded, and what a blow does to it. */
+class Wing {
+  readonly fold = JOINTS.map(() => new Spring(12, 0.82));
+  readonly thrown = new Spring(8, 0.45);
+  /** Push from a blow that has not reached the wing yet. */
+  flung = 0;
+  hurt = 0;
+  hurtFor = 0;
 }
 
-/** The pose in free flight. Neck and head lead into a turn, and each tail bone follows the one before it. */
+/**
+ * The pose in free flight. Everything that can change passes through a spring, so any move runs into any other without
+ * a jerk. In a turn the eyes go first, then the wings twist, the body rolls, and each tail bone follows the one before it.
+ */
 export class FlyingBody {
   readonly turns: Turns = {};
-  /** Turn and climb rates as each tail bone feels them, base first. */
-  private readonly swayed = new Float64Array(TAIL);
-  private readonly dipped = new Float64Array(TAIL);
-  private look = 0;
-  private nod = 0;
+  /** How the whole body is thrown about on top of its path, in degrees about its own axes. */
+  readonly lean = { x: 0, y: 0, z: 0 };
+  private readonly acting = new Acting();
+  private readonly wings = [new Wing(), new Wing()] as const;
+  private readonly effort = new Spring(13);
+  private readonly brake = new Spring(12, 0.8);
+  /** The legs swing down after the wings have opened. */
+  private readonly legs = new Spring(7.5, 0.7);
+  private readonly flex = new Spring(12, 0.5);
+  private readonly warp = new Spring(15, 0.8);
+  private readonly look = new Spring(9, 0.9);
+  private readonly nod = new Spring(9, 0.9);
+  /** The neck after a blow, base first: sideways, and up. */
+  private readonly whip = [12, 10.5, 9, 8, 7.5].map((rate) => [new Spring(rate, 0.32), new Spring(rate, 0.38)] as const);
+  /** What is left of the latest blows. It passes into the body within a few pictures, as flesh gives before bones move. */
+  private readonly blow = { x: 0, y: 0, z: 0, size: 0 };
+  /** 1 when struck, fading: until it clears, the eyes do not lead. */
+  private daze = 0;
+  private readonly cry = new Spring(11, 0.7);
+  private readonly jolt = { x: new Spring(9, 0.42), y: new Spring(8, 0.42), z: new Spring(9, 0.4) };
+  /** Turn, climb and roll as each tail bone feels them, base first. */
+  private readonly swayed = Array.from({ length: TAIL }, () => new Spring(15, 0.75));
+  private readonly dipped = Array.from({ length: TAIL }, () => new Spring(15, 0.75));
+  private readonly twisted = Array.from({ length: TAIL }, () => new Spring(15, 0.75));
+  private readonly beating: FlightPose = { beat: 0, effort: 0, time: 0 };
+  private started = false;
+
+  /** Begin a move. It takes over from whatever the body is doing. */
+  act(act: Act): void {
+    this.acting.start(act);
+  }
+
+  /**
+   * Take a blow. x, y and z are the way it pushes the body, about the dragon's own axes, together 1 long.
+   * strength runs from 0 to 1. Whatever move was under way is lost.
+   */
+  hit(x: number, y: number, z: number, strength: number): void {
+    this.acting.stop();
+    this.daze = Math.max(this.daze, Math.min(1, strength * 1.3));
+    // The body is thrown away from the blow and the head and tail stay behind, so both bend towards it
+    const { blow } = this;
+    blow.x += x * strength; blow.y += y * strength; blow.z += z * strength; blow.size += strength;
+    this.wings.forEach((wing, i) => {
+      const struck = Math.max(0, -x * SIDES[i]![1]);
+      wing.hurt = Math.max(wing.hurt, strength * (0.12 + 0.7 * struck));
+      wing.hurtFor = CRUMPLED + strength * 0.12;
+      // The other wing is flung up to catch the fall
+      wing.flung += strength * (struck > 0.3 ? -60 : 190);
+    });
+  }
+
+  /** Pass a share of the latest blow into the springs of the neck, tail, wings and trunk. */
+  private absorb(share: number): void {
+    const { blow } = this;
+    if (blow.size > 1e-4) {
+      const [x, y, z] = [blow.x * share, blow.y * share, blow.z * share];
+      this.whip.forEach(([side, up], i) => {
+        side.speed -= x * (190 + i * 25);
+        up.speed += (y - Math.abs(z) * 0.4) * 115;
+      });
+      this.swayed[0]!.speed += x * 1500;
+      this.dipped[0]!.speed += y * 1100;
+      this.jolt.z.speed -= x * 230;
+      this.jolt.y.speed += x * 95;
+      this.jolt.x.speed -= (z + y * 0.5) * 130;
+      this.cry.speed += blow.size * share * 340;
+      const left = 1 - share;
+      blow.x *= left; blow.y *= left; blow.z *= left; blow.size *= left;
+    }
+    for (const wing of this.wings) {
+      wing.thrown.speed += wing.flung * share;
+      wing.flung *= 1 - share;
+    }
+  }
 
   update(motion: FlightMotion, dt: number): Turns {
-    const { turns } = this;
-    const { tuck, flare, load, roll } = motion;
-    flightPose(motion, turns);
-    const limit = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+    const { turns, beating } = this;
+    const { bank, roll } = motion;
+    if (!this.started) {
+      this.started = true;
+      this.effort.settle(motion.effort);
+      this.brake.settle(motion.flare);
+      this.legs.settle(motion.flare);
+      this.flex.settle(limit(motion.load - 1, 2.4));
+      for (const wing of this.wings) for (const joint of wing.fold) joint.settle(motion.tuck);
+    }
+    this.absorb(1 - Math.exp(-24 * dt));
+    const limbs = this.acting.update(dt);
+    beating.beat = motion.beat;
+    beating.time = motion.time;
+    beating.effort = this.effort.toward(motion.effort, dt) * (1 - 0.7 * limbs.fold) * (1 - 0.45 * Math.min(Math.abs(limbs.raise), 1));
+    flightPose(beating, turns);
 
-    // Folding turns the arm back along the body and closes the hand behind it; it fades the beat out as it goes
-    const open = 1 - tuck;
-    const fold = (name: string, x: number, y: number, z: number) => {
-      for (const [side, sign] of SIDES) {
-        const t = turns[name + side]!;
-        t[0] = t[0] * open + x * tuck; t[1] = t[1] * open + sign * y * tuck; t[2] = t[2] * open + sign * z * tuck;
+    const flare = this.brake.toward(motion.flare, dt), legs = this.legs.toward(motion.flare, dt);
+    const bend = this.flex.toward(limit(motion.load - 1, 2.4), dt), warp = this.warp.toward(motion.warp, dt);
+    for (const [w, [side, sign]] of SIDES.entries()) {
+      const wing = this.wings[w]!;
+      wing.hurtFor -= dt;
+      if (wing.hurtFor <= 0) wing.hurt = 0;
+      // The wing on the inside of a turn is held a little shorter than the other
+      const inside = Math.max(0, bank * -sign) / 64;
+      const goal = Math.max(motion.tuck, limbs.fold, wing.hurt, inside * 0.14 * (1 - motion.flare));
+      for (const [j, { bones, closing, opening }] of JOINTS.entries()) {
+        const spring = wing.fold[j]!;
+        const fold = spring.toward(goal, dt, goal > spring.value ? closing : opening), open = 1 - fold;
+        bones.forEach((bone, i) => {
+          const [y, z] = j < 3 ? FOLD[bone as keyof typeof FOLD] : [closeFinger(i + 1), -1];
+          const t = turns[bone + side]!;
+          t[0] *= open; t[1] = t[1] * open + sign * y * fold; t[2] = t[2] * open + sign * z * fold;
+        });
       }
-    };
-    fold('wing_shoulder', 0, 34, -2);
-    fold('wing_elbow', 0, -58, -6);
-    fold('wing_wrist', 0, 92, -4);
-    for (let i = 1; i <= 5; i++) fold(`wing_finger_${i}`, 0, (3 - i) * 13, -1);
+      const open = Math.max(0, 1 - wing.fold[0]!.value);
 
-    // Hard lift bends the wings up towards the tips. A flare lifts them, tips them back and drops the legs.
-    const bend = limit(load - 1, 2.4) * open;
-    for (const [side, sign] of SIDES) {
-      add(turns, `wing_shoulder${side}`, -16 * flare, sign * -10 * flare, sign * (bend * 4 + flare * 10));
-      add(turns, `wing_wrist${side}`, 0, 0, sign * bend * 3.5);
-      for (let i = 1; i <= 5; i++) add(turns, `wing_finger_${i}${side}`, 0, 0, sign * bend * 2);
-      // The wing on the inside of a roll drops and the other rises
-      add(turns, `wing_shoulder${side}`, limit(roll, 60) * 0.12 * -sign * open, 0, 0);
-      add(turns, `leg_front${side}`, -34 * flare, 0, 0);
-      add(turns, `leg_front_lower${side}`, 30 * flare, 0, 0);
-      add(turns, `leg_rear${side}`, -52 * flare, 0, 0);
-      add(turns, `leg_rear_foot${side}`, -26 * flare, 0, 0);
+      // Hard lift bends the wings up towards the tips, and rolling drags the tips behind. A flare lifts the wings,
+      // tips them back and drops the legs.
+      const drag = limit(roll, 260) * -sign * 0.026;
+      const thrown = wing.thrown.toward(0, dt);
+      const twist = warp * -sign * 11 * open;
+      add(turns, `wing_shoulder${side}`, -16 * flare + twist, sign * -10 * flare, sign * ((bend * 4 + drag) * open + flare * 10 + limbs.raise * 26 + thrown));
+      add(turns, `wing_elbow${side}`, twist * 0.4, 0, sign * (drag * open + limbs.raise * 7 + thrown * 0.4));
+      add(turns, `wing_wrist${side}`, twist * 0.5, 0, sign * ((bend * 3.5 + drag) * open + limbs.raise * 5));
+      for (let i = 1; i <= 5; i++) add(turns, `wing_finger_${i}${side}`, 0, 0, sign * bend * 2 * open);
+      add(turns, `leg_front${side}`, -34 * legs - 62 * limbs.reach, 0, sign * 6 * onlyUp(limbs.reach));
+      add(turns, `leg_front_lower${side}`, 30 * legs + 26 * limbs.reach, 0, 0);
+      add(turns, `leg_front_foot${side}`, -40 * onlyUp(limbs.reach), 0, 0);
+      add(turns, `leg_rear${side}`, -52 * legs - 18 * limbs.reach, 0, 0);
+      add(turns, `leg_rear_foot${side}`, -26 * legs, 0, 0);
     }
 
-    const follow = (rate: number) => 1 - Math.exp(-rate * dt);
-    this.look += (limit(motion.turnRate, 60) - this.look) * follow(5);
-    this.nod += (limit(motion.climbRate, 50) - this.nod) * follow(5);
     // Turning right is towards -x, which is a negative turn about the vertical; looking up is one about x
-    for (let i = 1; i <= 4; i++) add(turns, `neck_0${i}`, -this.nod * 0.09 + flare * 5 - tuck * 2.5, -this.look * 0.13, 0);
-    add(turns, 'head', -this.nod * 0.08 + flare * 6 + tuck * 7, -this.look * 0.14, limit(roll, 60) * -0.25);
-
-    const chase = follow(9);
-    for (let i = 0; i < TAIL; i++) {
-      this.swayed[i]! += ((i ? this.swayed[i - 1]! : limit(motion.turnRate, 70)) - this.swayed[i]!) * chase;
-      this.dipped[i]! += ((i ? this.dipped[i - 1]! : limit(motion.climbRate, 60)) - this.dipped[i]!) * chase;
-      // The tail trails along the arc that the body has just flown, so it bends the same way as the neck
-      add(turns, TAIL_BONES[i]!, this.dipped[i]! * 0.075 + flare * -2 + tuck * 1.5, this.swayed[i]! * 0.1, 0);
+    this.daze *= Math.exp(-3 * dt);
+    const awake = 1 - this.daze;
+    const look = this.look.toward(limit(motion.turnRate + motion.wishRoll * 28, 68) * awake, dt);
+    const nod = this.nod.toward(limit(motion.climbRate + motion.wishPitch * 18, 58) * awake, dt);
+    // The head stays closer to level than the body does, as a bird's
+    const level = limit(bank, 70) * -0.1;
+    for (let i = 0; i < 5; i++) {
+      const [side, up] = this.whip[i]!;
+      const [x, y] = [-up.toward(0, dt), side.toward(0, dt)];
+      // Drawing back bends the base of the neck up and the top down; a lunge straightens it
+      const curl = onlyUp(limbs.coil) * DRAWN[i]! + onlyUp(-limbs.coil) * THROWN[i]!;
+      if (i < 4) add(turns, `neck_0${i + 1}`, -nod * 0.09 + flare * 5 - motion.tuck * 2.5 + curl + x, -look * 0.13 + y, level);
+      else add(turns, 'head', -nod * 0.08 + flare * 6 + motion.tuck * 7 + curl + x, -look * 0.14 + y, level * 1.5);
     }
+    add(turns, 'jaw', limbs.jaw * 27 + onlyUp(this.cry.toward(0, dt) / 20) * 20, 0, 0);
+
+    let [sway, dip, spin] = [limit(motion.turnRate, 70), limit(motion.climbRate, 60), limit(roll, 300)];
+    for (let i = 0; i < TAIL; i++) {
+      sway = this.swayed[i]!.toward(sway, dt);
+      dip = this.dipped[i]!.toward(dip, dt);
+      spin = this.twisted[i]!.toward(spin, dt);
+      // The tail trails along the arc that the body has just flown, so it bends the same way as the neck
+      add(turns, TAIL_BONES[i]!, dip * 0.075 + flare * -2 + motion.tuck * 1.5, sway * 0.1, spin * -0.02);
+    }
+
+    this.lean.x = this.jolt.x.toward(0, dt) + limbs.tip;
+    this.lean.y = this.jolt.y.toward(0, dt);
+    this.lean.z = this.jolt.z.toward(0, dt);
     return turns;
   }
 }
-
-const SIDES = [['_L', 1], ['_R', -1]] as const;
-const TAIL_BONES = Array.from({ length: TAIL }, (_, i) => `tail_0${i + 1}`);
