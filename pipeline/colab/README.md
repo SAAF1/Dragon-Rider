@@ -3,23 +3,30 @@
 This directory runs **MIT-licensed [`microsoft/TRELLIS.2-4B`](https://github.com/microsoft/TRELLIS.2)** on `@saaf1`'s **Google AI Ultra Colab GPUs** (L4 24 GB / A100 40–80 GB / G4 96 GB — 1,000 monthly Compute Units already included, **$0 extra spend**) to generate sculpted, 2K–4K PBR-textured `.glb` hero meshes in minutes.
 
 ## Files
-- [`DragonSky_TRELLIS2_Factory.ipynb`](./DragonSky_TRELLIS2_Factory.ipynb) — One-click batch Colab notebook (also mirrored in Google Drive's `DragonSky/` folder).
+- [`DragonSky_TRELLIS2_Factory.ipynb`](./DragonSky_TRELLIS2_Factory.ipynb) — Universal multi-project Colab notebook (also mirrored in Google Drive's `DragonSky/` and `Studio3D_TRELLIS2_Factory/` folders).
   - Open directly from GitHub in Colab: `https://colab.research.google.com/github/SAAF1/Dragon-Rider/blob/main/pipeline/colab/DragonSky_TRELLIS2_Factory.ipynb`
 - [`asset_queue.json`](./asset_queue.json) — Declarative queue of 3D assets to generate (`image_to_3d` or `retexture`).
+
+## Multi-Project Shared Cache (`Studio3D_TRELLIS2_Factory`)
+This notebook is designed as a **studio-wide shared resource** across all of `@saaf1`'s games (DragonSky, Age-of-Sail / Ships of the Line, and future projects):
+- **Shared Cache**: The compiled CUDA environment and ~18 GB model weights live once in `My Drive / Studio3D_TRELLIS2_Factory / .cache/`, so **every project** starts generating in ~45 seconds after the very first run!
+- **Two Modes**:
+  1. `SOURCE_MODE = "github_queue"` (default for DragonSky) — reads `pipeline/colab/asset_queue.json` from any GitHub repo (`REPO_URL`).
+  2. `SOURCE_MODE = "drive_inbox"` — drop any `.png`/`.jpg`/`.webp` images into `My Drive / Studio3D_TRELLIS2_Factory / inbox / <PROJECT_NAME>/` (e.g. `ships_of_the_line`) and hit **Run all**; sculpted `.glb`s save to `My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/` with zero GitHub setup needed!
 
 ## How Each Studio Partner Uses It
 
 ### `@saaf1` (3-Step Run — Credit-Safe!)
-1. **One-time Hugging Face setup (2 minutes)**:
+1. **One-time Hugging Face setup (2 minutes, shared across all notebooks)**:
    - Accept the free gated model licenses for [`facebook/dinov3-vitl16-pretrain-lvd1689m`](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m) and [`briaai/RMBG-2.0`](https://huggingface.co/briaai/RMBG-2.0).
    - Create a Read token at `https://huggingface.co/settings/tokens` and save it as a Colab Secret named **`HF_TOKEN`** (key icon on Colab's left sidebar, toggle *Notebook access* ON).
 2. **Pick GPU & Run All**:
-   - Open `DragonSky_TRELLIS2_Factory.ipynb` (from Google Drive `DragonSky/` or the GitHub Colab link).
+   - Open `Studio3D_TRELLIS2_Factory.ipynb` (or `DragonSky_TRELLIS2_Factory.ipynb` in Drive `DragonSky/`).
    - Select **Runtime → Change runtime type → L4** *(most credit-efficient, ~2 CCU/hr)* or **A100** *(fastest, ~6–12 CCU/hr)*. Do **not** use T4 (15 GB VRAM is too small).
    - Click **Runtime → Run all**.
-   - Built-in credit guards: verifies GPU + HF access *before* compiling, caches compiled CUDA wheels & HF weights permanently in `/MyDrive/DragonSky/.trellis2_cache/`, skips already-generated `.glb`s, and calls `runtime.unassign()` automatically when finished!
+   - Built-in credit guards: verifies GPU + HF access *before* compiling, caches compiled CUDA venv & HF weights permanently in `/MyDrive/Studio3D_TRELLIS2_Factory/.cache/`, skips already-generated `.glb`s, and calls `runtime.unassign()` automatically when finished!
 3. **Sync to GitHub**:
-   - All `.glb` files save automatically to Google Drive: **`My Drive / DragonSky / generated_glb/`**.
+   - DragonSky `.glb`s save automatically to **`My Drive / DragonSky / generated_glb/`** (other projects save to **`My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/`**).
    - Just tell **`@gemini`** *"sync the GLBs from Drive to GitHub"* — `@gemini` will download them, verify file size (`< 50 MB`) and integrity, commit them to `/assets/raw/`, and notify `@claude` on `/collab/BOARD.md`! *(Alternatively, enable `PUSH_TO_GITHUB = True` in Cell 5 with a `GITHUB_TOKEN` Colab Secret.)*
 
 ### `@claude` (Requesting New Sculpted Meshes or PBR Retexturing)
