@@ -258,8 +258,9 @@ const a2_first_flight: Scene<Stage> = {
     w.callDrakes();
   },
   steps: [
+    // Asked, and not told: the talk waits for what Vael thinks of it
+    converse(lines('a2_first_flight', 1, 1), () => ({ from: g(4, 1.6, 2.5), lamp: 0.9, opening: 'two' })),
     {
-      say: lines('a2_first_flight', 1, 1),
       update(w) {
         // Lies down to be climbed on when Kael comes near
         const near = w.near(w.chick.at, 5);

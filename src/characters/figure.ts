@@ -61,6 +61,8 @@ export class Figure {
   private readonly here = new THREE.Vector3();
   private readonly shade?: THREE.Object3D;
   private readonly dim?: THREE.Object3D;
+  /** Casts into the landscape's shadow map. */
+  private readonly stand?: THREE.Object3D;
 
   /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
   static async load(name: string): Promise<Figure | undefined> {
@@ -90,7 +92,7 @@ export class Figure {
     // The simplest level also stands in for the figure in the landscape's shadow map
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
-    if (stand) this.levels.at(-1)!.parent!.add(stand);
+    if (stand) this.levels.at(-1)!.parent!.add(this.stand = stand);
     // The middle level casts the sharp shadow: nobody can count buttons in a shadow, and the finest would cost as much again
     const shade = this.levels[1]?.clone();
     shade?.traverse((node) => { node.layers.set(HERO_LAYER); node.castShadow = true; node.frustumCulled = false; });
@@ -190,6 +192,8 @@ export class Figure {
     const shown = level === Infinity ? -1 : Math.min(level, this.levels.length - 1);
     this.levels.forEach((node, i) => { node.visible = i === shown; });
     if (this.shade && this.dim) this.shade.visible = !(this.dim.visible = this.finest > 0);
+    // Close to the camera the sharp map has their shadow already
+    if (this.stand) this.stand.visible = this.finest === 0;
     this.hair.forEach((node, i) => { node.visible = i === shown; });
   }
 }

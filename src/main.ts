@@ -32,7 +32,7 @@ import { bootScreen, pauseDialog, titleScreen } from './ui/screens';
 import { Veil } from './ui/veil';
 import { buildWorld, type WorldPart } from './world';
 import { HEED } from './world/folk';
-import { CLOSE } from './world/closeRock';
+import { CLOSE, CLOSE_REACH } from './world/closeRock';
 import { ZONES, type ZoneId } from './world/zones';
 
 /** What the capture harness reads: set after a ?shot= frame is drawn, or with ready false if startup failed. */
@@ -486,7 +486,8 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     HEED.player = story && !HEED.dragon ? stage!.focus : undefined;
     HEED.raid = !!story && !!stage!.raid;
     HEED.talk = story ? stage!.performance.heard : undefined;
-    CLOSE.share = HEED.talk ? 0.28 : 1;
+    CLOSE.share = HEED.talk ? 0.35 : 1;
+    CLOSE.reach.value = HEED.talk ? 55 : CLOSE_REACH;
     atmosphere.update(camera, clock, story ? stage!.focus : vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.hero = story && !stage!.flying ? { object: stage!.hero.figure.object, reach: 1.3, height: 0.9 } : { object: vael.object, reach: 9 * vael.bulk, height: 0 };

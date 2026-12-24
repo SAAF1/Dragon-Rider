@@ -97,7 +97,7 @@ const picture = async (label, facts) => {
   await pace(0, 1e9);
   const png = await page.screenshot({ timeout: 60_000 });
   const { triangles, drawCalls } = await page.evaluate(() => window.__STORY__());
-  if (process.env.COST) console.log(await page.evaluate(() => window.__COST__().slice(0, 24).map((c) => `${Math.round(c.triangles)} ${c.layers} ${c.name}`).join('\n')));
+  if (process.env.COST && triangles > Number(process.env.COST)) console.log(await page.evaluate(() => window.__COST__().slice(0, 24).map((c) => `${Math.round(c.triangles)} ${c.layers} ${c.name}`).join('\n')));
   const file = join(out, scene, `${String(n).padStart(2, '0')}_${label}.jpg`);
   await sharp(png).jpeg({ quality: 88 }).toFile(file);
   const shot = { n, file, label, triangles, drawCalls, ...facts };

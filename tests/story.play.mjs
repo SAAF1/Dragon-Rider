@@ -235,7 +235,8 @@ const LEGS = {
     check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
   },
   async flight({ page, hold, watch, read, check, picture }) {
-    let s = await watch(20, (n) => n.step > 0, async (n) => {
+    let s = await watch(20, (n) => n.step > 1, async (n) => {
+      if (n.step < 1 || !n.goal) return hold();
       if (flat(n.at, n.goal) > 3.2) return hold(...towards(n, n.goal, false));
       await hold();
       await page.keyboard.press('KeyE');
@@ -247,26 +248,26 @@ const LEGS = {
       if (n.mode !== 'ride' || !n.goal) return;
       const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
       const up = Math.atan2(n.goal.y - n.at.y, d);
-      const keys = n.step < 5 ? ['Space'] : [];
+      const keys = n.step < 6 ? ['Space'] : [];
       if (off > 0.07) keys.push('KeyA');
       if (off < -0.07) keys.push('KeyD');
       if (up > n.flight.pitch - 0.1) keys.push('KeyW');
       if (up < n.flight.pitch - 0.35) keys.push('KeyS');
       await hold(...keys);
     };
-    for (const [step, name] of [[3, 'sea arch'], [4, 'great arch'], [5, 'high arch']]) {
+    for (const [step, name] of [[4, 'sea arch'], [5, 'great arch'], [6, 'high arch']]) {
       let shown = false;
       s = await watch(200, (n) => n.step >= step, async (n) => {
         await fly(n);
-        if (!shown && Math.hypot(n.at.x - n.goal.x, n.at.y - n.goal.y, n.at.z - n.goal.z) < 190) { shown = true; await picture(`flight_${step - 2}`); }
+        if (!shown && Math.hypot(n.at.x - n.goal.x, n.at.y - n.goal.y, n.at.z - n.goal.z) < 190) { shown = true; await picture(`flight_${step - 3}`); }
       });
       check(s.step === step, `flies through the ${name} at ${s.clock.toFixed(0)} s, ${s.at.y.toFixed(0)} m up`);
     }
-    s = await watch(150, (n) => n.step === 6, async (n) => {
+    s = await watch(150, (n) => n.step === 7, async (n) => {
       if (n.height > 60) return hold('ShiftLeft', ...(Math.abs(wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading)) > 0.2 ? ['KeyA'] : []));
       return hold('KeyS');
     });
-    check(s.step === 6, `dives and skims the sea at ${s.flight?.speed.toFixed(0)} m/s`);
+    check(s.step === 7, `dives and skims the sea at ${s.flight?.speed.toFixed(0)} m/s`);
     await hold();
     await watch(1);
     await picture('flight_skim');
