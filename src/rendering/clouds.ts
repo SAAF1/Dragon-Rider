@@ -8,6 +8,7 @@ import { AIR } from '../light/worldField';
 import noiseUrl from '../../assets/processed/cloud_noise.bin?url';
 import type { Quality } from '../core/settings';
 import { ZONES } from '../world/zones';
+import { CLOUDS } from './behind';
 import { evenNoise } from './blueNoise';
 import { SUN } from './sun';
 
@@ -329,7 +330,7 @@ export class Clouds {
   private shrink = 2;
 
   constructor(private readonly field: CloudField, depth: THREE.DepthTexture) {
-    this.picture = texture(this.mixed.texture);
+    this.picture = CLOUDS;
     (this.measure.material as THREE.NodeMaterial).fragmentNode = this.endNode(texture(depth));
     (this.march.material as THREE.NodeMaterial).fragmentNode = this.marchNode();
     (this.blend.material as THREE.NodeMaterial).fragmentNode = this.blendNode();
