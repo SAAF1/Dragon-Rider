@@ -47,7 +47,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
 }
 
 const params = new URLSearchParams(location.search);
@@ -173,13 +173,19 @@ async function main(): Promise<void> {
     const seen = () => camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(camera.position);
     await captureFrame(stand, shot.time, eye && !params.has('vael') ? seen() : vael.object.position, Number(params.get('settle') ?? 10));
     // For pipeline/capture/look.mjs: more pictures without loading the world again. With dt, time goes on from the picture before
-    if (eye) window.__LOOK__ = async ({ eye: [a, b, c, d, e, f], mood, aside, time, settle, dt }) => {
+    if (eye) window.__LOOK__ = async ({ eye: [a, b, c, d, e, f], mood, aside, time, settle, dt, act, after = 0 }) => {
       const eyes: View = { ...shot!, time, camera: { position: [a!, b!, c!], target: [d!, e!, f!], fov: 60 } };
       if (!dt) {
         Object.assign(asked, mood, { aside });
         show(eyes);
         camera.near = 0.25;
         camera.updateProjectionMatrix();
+      }
+      // What people and gulls do in a raid, or as a dragon passes over the middle of the view, so many seconds on
+      if (after) {
+        HEED.raid = act === 'raid';
+        HEED.dragon = act ? new THREE.Vector3(d!, e! + 16, f!) : undefined;
+        for (let t = 0; t < after; t += 0.1) for (const part of parts) part.update?.(camera, time - after + t);
       }
       await captureFrame(stand, time, seen(), settle);
       return window.__DRAGONSKY__!;
