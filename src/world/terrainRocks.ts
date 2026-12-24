@@ -7,9 +7,10 @@ import { pickLod, type Placement } from './assets';
 export const SHADOW_LAYER = 1;
 
 /** Distances where each lower level starts, as multiples of the formation's own radius. */
-const SWITCH_AT = [1.2, 3.8];
-/** Casters further than this from the camera are outside the sun's shadow map. */
-const SHADOW_REACH = 1900;
+const SWITCH_AT = [1.0, 3.4];
+/** The part of the world inside the sun's shadow map: a ball ahead of the camera. Matches SHADOW_RANGE in atmosphere.ts. */
+const SHADOW_AHEAD = 770;
+const SHADOW_BALL = 1250;
 const LEVELS = [0, 1, 2] as const;
 
 export interface RockInstance {
@@ -26,6 +27,7 @@ export interface RockInstance {
 const frustum = new THREE.Frustum();
 const projection = new THREE.Matrix4();
 const sphere = new THREE.Sphere();
+const ahead = new THREE.Vector3();
 
 /** Copies of one formation. Each copy is culled on its own, and casts its shadow with a simpler mesh. */
 export class RockLods extends THREE.Group {
@@ -93,12 +95,13 @@ export class RockLods extends THREE.Group {
       r.visible = frustum.intersectsSphere(sphere.set(r.centre, r.radius));
       return pickLod(r.distance / r.radius, SWITCH_AT);
     });
-    const shaded = this.instances.map((r) => r.distance - r.radius < SHADOW_REACH);
+    camera.getWorldDirection(ahead).multiplyScalar(SHADOW_AHEAD).add(camera.position);
+    const shaded = this.instances.map((r) => r.centre.distanceTo(ahead) - r.radius < SHADOW_BALL);
     const key = this.instances.map((r, i) => `${levels[i]}${+r.visible}${+shaded[i]!}`).join();
     if (key === this.assigned) return;
     this.assigned = key;
     this.drawn.forEach((mesh, level) => fill(mesh, this.instances.filter((r, i) => r.visible && levels[i] === level), true));
-    this.casters.forEach((mesh, k) => fill(mesh, this.instances.filter((_, i) => shaded[i] && Math.min(levels[i]!, 1) === k), false));
+    this.casters.forEach((mesh, k) => fill(mesh, this.instances.filter((_, i) => shaded[i] && (levels[i] === 0 ? 0 : 1) === k), false));
   }
 }
 

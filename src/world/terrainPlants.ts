@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
+import { bounce, type Light } from './terrainMaterials';
 import { SHADOW_LAYER, type RockInstance } from './terrainRocks';
 
 /** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
@@ -62,11 +63,9 @@ export class PlantCards extends THREE.Group {
   private readonly drawn: THREE.InstancedMesh;
   private readonly casters: THREE.InstancedMesh;
   private readonly time = uniform(0);
-  private readonly sunDirection = uniform(new THREE.Vector3(0, 1, 0));
-  private readonly sunColour = uniform(new THREE.Color());
   private assigned = '';
 
-  constructor(sheet: THREE.Texture) {
+  constructor(sheet: THREE.Texture, light: Light) {
     super();
     const rect = varying(attribute<'vec4'>('rect', 'vec4'));
     const look = varying(attribute<'vec2'>('look', 'vec2'));
@@ -89,9 +88,9 @@ export class PlantCards extends THREE.Group {
     material.colorNode = leaf.mul(1.15);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, this.sunDirection), 0), 5).mul(0.22);
+    const through = pow(max(dot(view, light.sun), 0), 6).mul(0.07);
     const glow = vec3(0.12, 1.0, 0.86).mul(dot(image.rgb, vec3(1))).mul(look.y).mul(2.6);
-    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(this.sunColour).mul(through).add(glow);
+    material.emissiveNode = leaf.mul(vec3(1.25, 1.1, 0.5)).mul(light.colour).mul(through).add(leaf.mul(bounce(normalWorld, light)).mul(1.3)).add(glow);
 
     const caster = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42 });
     caster.opacityNode = alpha;
@@ -115,11 +114,6 @@ export class PlantCards extends THREE.Group {
 
   addHosts(rows: PlantRow[], rocks: RockInstance[]): void {
     if (rows.length) this.hosts.push(...rocks.map((rock) => ({ rock, rows })));
-  }
-
-  light(direction: THREE.Vector3, colour: THREE.Color, intensity: number): void {
-    this.sunDirection.value.copy(direction);
-    this.sunColour.value.copy(colour).multiplyScalar(intensity);
   }
 
   /** Call after the rocks have been updated: it uses their distance and visibility. */
@@ -155,8 +149,8 @@ const local = new THREE.Vector3();
 function place(mesh: THREE.InstancedMesh, i: number, rock: RockInstance, [card, x, y, z, tall, turn, bright]: PlantRow, grow: number): void {
   const kind = card % GLOW;
   const rect = cardRect(kind);
-  const size = tall * grow;
-  helper.position.copy(local.set(x, kind >= VINES ? y + tall - size : y, z).applyMatrix4(rock.matrix));
+  const size = kind >= VINES ? tall : tall * grow;
+  helper.position.copy(local.set(x, y, z).applyMatrix4(rock.matrix));
   helper.rotation.y = THREE.MathUtils.degToRad(turn) + Math.atan2(rock.turn[1], rock.turn[0]);
   helper.scale.set((size * rect[2]) / rect[3], size, (size * rect[2]) / rect[3]);
   helper.updateMatrix();

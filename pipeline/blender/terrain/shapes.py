@@ -17,6 +17,7 @@ class Shape:
     triangles: int
     floor: float | None = None  # Cut the mesh off below this height: it is under water.
     columnar: float = 0.4
+    slabs: float = 2.0  # How far the largest broken faces stand in or out.
     texture: int = 1024
     step: float = 1.0
     falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
@@ -78,7 +79,7 @@ def stack_wall(rng):
                                   tilt=(rng.uniform(-0.15, 0.15), -side * 0.3), blend=2.5))
     rows.append(cave((52, -52, 6), (17, 30, 34)))
     rows.append(cave((-70, 58, 0), (15, 26, 24)))
-    return Shape(np.array(rows), 103, 24000, floor=-8, columnar=0.45, falls=(((-40, 0, 270), 84, 7, 262),))
+    return Shape(np.array(rows), 103, 24000, floor=-8, columnar=0.45, falls=(((-40, 0, 270), 84, 8, 285),))
 
 
 def stack_split(rng):
@@ -96,11 +97,17 @@ def stack_split(rng):
 
 def spire(rng):
     """Skarhold's carrier, 560 m wide by 840 m tall at scale 1, so its faces sit where the greybox had them."""
-    rows = [prism(rng, (0, 0), (-14, 836), 232, (1.2, 1.1, 1.05, 1.0, 0.99, 0.97, 0.88), tilt=(0.05, -0.03), squash=0.94, rough=0.14)]
-    rows += _cluster(rng, (0, 0), 11, 196, 66, 800, (1.25, 1.12, 1.05, 1, 1, 0.98, 0.9), squash=0.94, drop=(0.0, 0.5))
-    rows += _cluster(rng, (0, 0), 9, 236, 42, 420, (1.3, 1.15, 1.05, 1, 1, 1, 0.9), squash=0.94, drop=(0.05, 0.85))
+    # A bundle of towers and not one drum: deep clefts between them, and tops at different heights.
+    profile = (1.22, 1.12, 1.06, 1.0, 0.98, 0.95, 0.86)
+    rows = [prism(rng, (0, 0), (-14, 790), 150, profile, tilt=(0.12, -0.05), rough=0.14, blend=4)]
+    for degrees, reach, radius, top in ((20, 118, 118, 836), (95, 112, 106, 742), (165, 122, 112, 808), (232, 116, 104, 668), (300, 120, 116, 770)):
+        a = math.radians(degrees)
+        rows.append(prism(rng, (reach * math.cos(a), reach * 0.94 * math.sin(a)), (-14, top), radius, profile,
+                          tilt=(0.16 * math.cos(a), 0.16 * math.sin(a)), rough=0.16, blend=3))
+    rows += _cluster(rng, (0, 0), 10, 206, 44, 760, profile, squash=0.94, drop=(0.05, 0.62))
+    rows += _cluster(rng, (0, 0), 9, 236, 34, 380, (1.3, 1.15, 1.05, 1, 1, 1, 0.9), squash=0.94, drop=(0.05, 0.85))
     rows.append(cave((0, -262, 10), (40, 62, 52)))
-    return Shape(np.array(rows), 105, 34000, floor=-8, texture=2048, step=1.7, columnar=0.35, falls=(((60, -120, 700), -80, 14, 700),))
+    return Shape(np.array(rows), 105, 38000, slabs=8.0, floor=-8, texture=2048, step=1.7, columnar=0.35, falls=(((40, -90, 760), -80, 17, 810),))
 
 
 def _hanging(rng, centre, radius, top, depth, count, squash=1.0, turn=0.0):

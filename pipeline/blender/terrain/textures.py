@@ -15,7 +15,7 @@ def _load(path):
 def _level(grey, radius):
     """Remove slow brightness drift so the repeat does not show, and centre on 0.5."""
     flat = grey - ndimage.gaussian_filter(grey, radius, mode="wrap")
-    return np.clip(0.5 + flat / (flat.std() * 6), 0, 1)
+    return np.clip(0.5 + flat / (flat.std() * 5), 0, 1)
 
 
 def _srgb(hex_colour):
@@ -36,8 +36,8 @@ def build():
     grey = colour.mean(2)
     tone = _level(grey, 90)[..., None]
     warm = _level((colour[..., 0] - colour[..., 2]) / (grey + 0.05), 90)[..., None]
-    dark, light, rust = _srgb("#2b2a28"), _srgb("#8e887c"), _srgb("#7d6a50")
-    rock = dark + (light - dark) * tone ** 1.15
+    dark, light, rust = _srgb("#1c1c1c"), _srgb("#9b978f"), _srgb("#7c6d59")
+    rock = dark + (light - dark) * tone ** 1.05
     rock += (rust * (0.45 + tone) - rock) * np.clip((warm - 0.52) * 1.7, 0, 0.5)
     save("terrain_rock_colour", rock)
     # Red and green: normal. Blue: roughness.

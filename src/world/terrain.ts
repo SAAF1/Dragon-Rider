@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { rng } from './noise';
 import { loadAsset, type Placement } from './assets';
 import { formationPlacements, type Formation } from './terrainLayout';
 import { RockLods, SHADOW_LAYER } from './terrainRocks';
-import { grainTextures, loadTexture, rockMaterial } from './terrainMaterials';
+import { grainTextures, loadTexture, rockMaterial, type Light } from './terrainMaterials';
 import { PlantCards, type PlantRow } from './terrainPlants';
 import { buildFalls, type Fall } from './terrainWater';
 import type { WorldPart } from './index';
@@ -59,19 +60,19 @@ export async function buildTerrain(): Promise<WorldPart> {
   };
   const layout = formationPlacements(reach, rng(7));
 
-  const plants = new PlantCards(plantSheet);
+  const light: Light = { sun: uniform(new THREE.Vector3(0, 1, 0)), colour: uniform(new THREE.Color()) };
+  const plants = new PlantCards(plantSheet, light);
   const falls: { fall: Fall; at: Placement }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
-    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain));
+    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, light));
     plants.addHosts(dressing.plants, lods.instances);
     for (const at of layout[name]) for (const fall of dressing.falls) falls.push({ fall, at });
     object.add(lods);
     return lods;
   });
-  const water = buildFalls(falls);
+  const water = buildFalls(falls, light);
   object.add(plants, water.object);
 
-  const sunDirection = new THREE.Vector3();
   let sun: THREE.DirectionalLight | null = null;
   return {
     object,
@@ -82,9 +83,8 @@ export async function buildTerrain(): Promise<WorldPart> {
         sun?.shadow.camera.layers.enable(SHADOW_LAYER);
       }
       if (sun) {
-        sunDirection.copy(sun.position).sub(sun.target.position).normalize();
-        plants.light(sunDirection, sun.color, sun.intensity);
-        water.light(sunDirection, sun.color, sun.intensity);
+        light.sun.value.copy(sun.position).sub(sun.target.position).normalize();
+        light.colour.value.copy(sun.color).multiplyScalar(sun.intensity);
       }
       for (const r of rocks) r.update(camera);
       plants.update(camera, time);

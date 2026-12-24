@@ -156,12 +156,12 @@ def masses(x, y, z, rows):
 
 @njit(cache=True)
 def field(x, y, z, rows, beds, seed, fine):
-    """The finished rock. beds rows: bottom height, offset, columnar flag. fine adds detail for the bake only."""
+    """The finished rock. beds rows: bottom height, offset, columnar flag, size of the largest breaks. fine adds detail for the bake only."""
     # Bend the space a little, so no big face is a perfect plane.
     wx = x + 9 * fbm(x / 95, y / 95, z / 130, seed, 2) + 1.2 * noise(x / 21, y / 21, z / 21, seed + 3)
     wy = y + 9 * fbm(x / 95, y / 95, z / 130, seed + 11, 2) + 1.2 * noise(x / 21, y / 21, z / 21, seed + 4)
     base = masses(wx, wy, z, rows)
-    if abs(base) > 17:
+    if abs(base) > 18 + beds[0, 3]:
         return base
     up = (masses(wx, wy, z + 1.5, rows) - base) / 1.5
     turf = min(max((up - 0.55) / 0.3, 0.0), 1.0)
@@ -177,7 +177,8 @@ def field(x, y, z, rows, beds, seed, fine):
     columnar = beds[bed, 2] > 0.5
 
     big, big_edge = blocks(wx, wy, z, 31.0, 31.0, 44.0, seed + 40, False)
-    out = 5.6 * big + beds[bed, 1] - 2.4 * math.exp(-((big_edge / 0.03) ** 2))
+    slab, slab_edge = blocks(wx, wy, z, 74.0, 74.0, 120.0, seed + 35, False)
+    out = beds[0, 3] * (slab - 0.6 * math.exp(-((slab_edge / 0.03) ** 2))) + 5.6 * big + beds[bed, 1] - 2.4 * math.exp(-((big_edge / 0.03) ** 2))
     if columnar:
         out += 1.7 * column - 1.5 * math.exp(-((column_edge / 0.11) ** 2))
         small, small_edge = blocks(wx, wy, z, 6.5, 6.5, 9.0, seed + 60, False)
@@ -208,7 +209,7 @@ def fill(origin, step, shape, rows, beds, seed):
                 i1, j1, k1 = min(i0 + c, nx), min(j0 + c, ny), min(k0 + c, nz)
                 x, y, z = (origin[0] + (i0 + c / 2) * step, origin[1] + (j0 + c / 2) * step, origin[2] + (k0 + c / 2) * step)
                 d = masses(x, y, z, rows)
-                if abs(d) > 32 + c * step * 1.6:
+                if abs(d) > 34 + beds[0, 3] + c * step * 1.6:
                     grid[i0:i1, j0:j1, k0:k1] = d
                     continue
                 for i in range(i0, i1):
@@ -244,9 +245,9 @@ def settle(points, normals, rows, beds, seed, reach):
     return out, grads
 
 
-def bedding(rng, low, high, columnar=0.4, ledge=2.4):
+def bedding(rng, low, high, columnar=0.4, ledge=2.4, slabs=2.0):
     rows, z = [], low - 40
     while z < high + 40:
-        rows.append((z, rng.uniform(-ledge, ledge * 0.7), float(rng.random() < columnar)))
+        rows.append((z, rng.uniform(-ledge, ledge * 0.7), float(rng.random() < columnar), slabs))
         z += rng.choice([rng.uniform(4, 9), rng.uniform(12, 24), rng.uniform(24, 46)], p=[0.35, 0.4, 0.25])
     return np.array(rows)

@@ -20,7 +20,7 @@ def log(*args):
 class Sculpt:
     """A finished formation: its field, a dense mesh and blurred solidity for occlusion."""
 
-    def __init__(self, name):
+    def __init__(self, name, mesh=True):
         rng = np.random.default_rng(sum(map(ord, name)))
         self.name = name
         self.shape = shape = SHAPES[name](rng)
@@ -28,7 +28,9 @@ class Sculpt:
         low, high = self._bounds()
         if shape.floor is not None:
             low[2] = shape.floor - 6 * shape.step
-        self.beds = rock.bedding(rng, low[2], high[2], shape.columnar)
+        self.beds = rock.bedding(rng, low[2], high[2], shape.columnar, slabs=shape.slabs)
+        if not mesh:
+            return  # Only the field is wanted, to place plants and water.
         size = np.ceil((high - low) / shape.step).astype(int)
         grid = rock.fill(low, shape.step, tuple(map(int, size)), self.rows, self.beds, self.seed)
         if shape.floor is not None:
