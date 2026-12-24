@@ -23,6 +23,8 @@ export class Flyer {
   /** The dragon one step ago, to draw it between steps. */
   private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
   private spun = 0;
+  /** The wingbeat one step ago. */
+  private beaten = 0;
   private left = 0;
   flown = 0;
 
@@ -113,7 +115,7 @@ export class Flyer {
     drawn.pitch = mix(before.pitch, s.pitch);
     drawn.bank = mix(before.bank, s.bank);
 
-    motion.beat = s.beat;
+    motion.beat = mix(this.beaten, s.beat);
     motion.effort = s.effort;
     motion.time = time;
     motion.tuck = s.tuck;
@@ -133,6 +135,7 @@ export class Flyer {
   }
 
   private remember(): void {
+    this.beaten = this.state.beat;
     const { before, state: s } = this;
     before.x = s.position.x; before.y = s.position.y; before.z = s.position.z;
     before.heading = s.heading; before.pitch = s.pitch; before.bank = s.bank;
