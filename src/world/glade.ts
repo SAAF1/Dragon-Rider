@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { dot, float, max, normalize, smoothstep, vec2 } from 'three/tsl';
 import { LIGHT } from '../light/surroundings';
 import { SUN } from '../rendering/sun';
-import { GLADE } from './terrainLayout';
+import type { Grove } from '../light/lumen';
+import { GLADE, NEST_LEDGE } from './terrainLayout';
 import type { Footprint } from './terrainMeadow';
 
 /** Where the glade lies in the world: its middle at the nest, -z towards the cleft that the low sun shines through. */
@@ -10,6 +11,15 @@ export const GLADE_MATRIX = new THREE.Matrix4().makeRotationY(GLADE.turn).setPos
 
 /** The pool under the glade's fall, in the glade's own metres: middle, half its size along x and z, and the height of the water. Its bed is 1 m deep. foot: where the fall strikes it, in the world. */
 export const POOL = { x: 2, z: -6.2, rx: 2.9, rz: 2.9, level: -0.15, foot: new THREE.Vector3(3.05, 0, -8.1).applyMatrix4(GLADE_MATRIX) };
+
+/** Where Lumen-Moss grows: in the recesses that shapes.py cuts into both hollows, along the foot of their walls, and round the egg. */
+export const GROVES: readonly Grove[] = [
+  { matrix: GLADE_MATRIX, seats: [[10.2, 1.7, 2.2, 3.6, 7], [4.2, 1.2, -10.2, 2.6, 4], [-10.2, 1.6, 4.4, 3.8, 7], [2.5, 0.8, 9.6, 3, 3], [-9, 1.2, -3.4, 3, 3], [0, 0, 0, 1.4, 0.8]] },
+  {
+    matrix: new THREE.Matrix4().makeRotationY(NEST_LEDGE.turn).setPosition(...NEST_LEDGE.position),
+    seats: [[27, 2.2, -8, 5.5, 26], [18.5, 2.4, -6.5, 4.5, 16], [36, 2.2, -6, 4.5, 16], [27, 8, -4, 6, 22], [26, 0, 4, 1.8, 2.4], [-37, 1.4, -6.4, 3.8, 14]],
+  },
+];
 
 /** Places in the glade where nothing grows, as round places in its own metres: round the nest, and in the pool. */
 const BARE = [

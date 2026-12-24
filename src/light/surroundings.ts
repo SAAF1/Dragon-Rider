@@ -4,6 +4,7 @@ import {
 } from 'three/tsl';
 import { fireOn } from './fires';
 import { KEY } from './key';
+import { LUMEN } from './lumen';
 import { shared } from './shared';
 import { arriving, directions, noGlow, shine, type Glow } from './harmonics';
 import type { Grid } from './openness';
@@ -439,6 +440,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
+    context.irradiance.addAssign(LUMEN.light(positionWorld as Vec3, normalWorld as Vec3));
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
       context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));

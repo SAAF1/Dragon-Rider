@@ -5,8 +5,8 @@ import {
 } from 'three/tsl';
 import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
 import { CHIP, CLOSE, CLOSE_TILE } from './closeRock';
-import { swatch } from '../rendering/looks';
 import { loadTexture } from '../rendering/ktx2';
+import { LUMEN } from '../light/lumen';
 import { SUN } from '../rendering/sun';
 import { SWELL, washOver } from '../rendering/surge';
 import { pour, washed, wetted } from '../light/wetness';
@@ -202,16 +202,21 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE.reach, CLOSE.reach.mul(0.62), length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // The moss that glows sits deep in the hollows. It needs a crack, a damp spot and the dark all at once, so it runs in thin broken veins. Only
-  // the tips of its cushions burn, and the stone right beside it catches a little. A wall that glowed all over would show the outline of the
-  // hollow's mouth, and look like a lit window
-  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a)).toVar();
+  // Lumen-Moss grows where light/lumen.ts has it, and in every deep hollow. It needs the shade: under ledges, on leaning walls, in the dark at their foot. In
+  // the cracks between stones it runs in thin broken veins, and where moss lies thick the tips of its cushions burn. A wall that glowed all over
+  // would show the outline of the hollow's mouth, and look like a lit window
+  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a));
+  const shade = max(smoothstep(0.35, -0.25, shape.y), smoothstep(0.85, 0.4, bake.a)).mul(smoothstep(0.2, 0.5, hollow));
+  const thick = LUMEN.field(positionWorld as Vec3).toVar(), grows = max(deep, thick.mul(shade)).toVar();
   const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
   // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
   const joints = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.5, 0.1, stands), beside);
   const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
-  const vein = seams.mul(clumps).mul(deep).toVar();
+  const vein = seams.mul(clumps).mul(grows).toVar();
   const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
+  // Its colonies: ragged patches of cushions on damp walls and floors, a hand to a metre wide, brightest in the middle
+  const colony = smoothstep(0.42, 0.62, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z).add(positionWorld.y.mul(0.35)), positionWorld.y.sub(positionWorld.x.mul(0.4))).div(9.3)).level(float(1.5)).b.mul(0.7).add(clumps.mul(0.12)).add(mossy.a.mul(0.22)));
+  const cushions = colony.mul(tips.mul(0.6).add(0.16)).mul(thick).mul(shade.mul(0.85).add(0.15)).mul(turfShare.mul(0.7).oneMinus());
+  material.emissiveNode = LUMEN.colour.mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).mul(thick.mul(2.5).add(1)).add(stone.mul(vein).mul(0.5)).add(cushions.mul(0.5)));
   return material;
 }

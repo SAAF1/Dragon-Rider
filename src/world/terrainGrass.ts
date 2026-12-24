@@ -4,6 +4,7 @@ import {
   attribute, cameraPosition, cross, dot, float, floor, fract, fwidth, length, max, mix, normalize, positionWorld, pow, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3,
 } from 'three/tsl';
 import { GRASS, type Quality } from '../core/settings';
+import { LUMEN } from '../light/lumen';
 import { AIR } from '../light/worldField';
 import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
@@ -225,6 +226,8 @@ export class Grass extends THREE.Group {
     // A thin blade also passes on what falls on its far side, from sky, cloud and rock all round
     const around = varying(LIGHT.fill(foot.add(vec3(0, 0.6, 0)) as THREE.Node<'vec3'>, vec3(0, 1, 0))).mul(up.mul(0.75).add(0.1)).mul(0.1);
     material.emissiveNode = colour.mul(vec3(1.02, 1, 0.5)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(through).mul(LIGHT.sunShare(positionWorld)).add(around));
+    // Among ordinary moss grows the kind that glows, at its tips and in clumps
+    if (ring.moss) material.emissiveNode = (material.emissiveNode as unknown as THREE.Node<'vec3'>).add(LUMEN.colour.mul(varying(LUMEN.field(foot).mul(smoothstep(0.45, 0.8, own.mul(0.35).add(inVertex(grain.fine, foot.xz.div(4.1)).b.mul(0.9)))))).mul(pow(up, 3)).mul(0.3));
     return material;
   }
 
