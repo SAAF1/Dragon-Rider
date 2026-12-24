@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/flight' }, leg: { type: 'string' } } });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/flight' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -98,7 +98,7 @@ const LEGS = {
 };
 const ZONE = { zones: 'altitude_arches', basics: 'altitude_cloudsea', sea: 'altitude_cloudsea', cliff: 'altitude_skarhold' };
 
-const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 

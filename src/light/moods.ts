@@ -35,6 +35,24 @@ export const MOODS: Record<LookName, Mood> = {
   academy_gold: from('academy_gold', { haze: 4, cover: 0.6, veil: 0.1, storm: 0, swell: 0.6, key: 0.1 }),
 };
 
+/** Light that scenes ask for through Weather.take, after Gemini's cues in MSG-026. */
+export const STORY_MOODS = {
+  /** Late morning over Skarhold's lower deck. */
+  hum: { ...MOODS.golden_clouds, height: 16, veil: 0.1, mist: 0.00012, key: 0.05 },
+  /** Afternoon under the sea arch. */
+  nest: { ...MOODS.arches_golden, height: 13, veil: 0.2, mist: 0.0003, key: -0.15 },
+  /** Dusk, with mist creeping in from the sea. */
+  ambush: { height: 4, haze: 4, cover: 0.85, veil: 0.55, storm: 0.35, mist: 0.0012, swell: 0.85, key: -0.8 },
+  /** Before the hatching: a storm sulks outside the falls. */
+  hatching: { height: 9, haze: 2, cover: 0.95, veil: 0.8, storm: 0.44, mist: 0.0007, swell: 0.9, key: -0.9 },
+  /** The sun breaks through as the shell opens. */
+  hatched: { height: 9, haze: 4, cover: 0.6, veil: 0.1, storm: 0.1, mist: 0.0007, swell: 0.6, key: -0.35 },
+  /** The far north's blue hour: no true night, but dark enough for lanterns. */
+  village_evening: { height: 1, haze: 1, cover: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 },
+  /** Plate 26: copper light from the very edge of the world. */
+  first_flight: { height: 3.5, haze: 3.5, cover: 0.62, veil: 0.08, storm: 0.05, mist: 0.00016, swell: 0.6, key: -0.2 },
+} satisfies Record<string, Mood>;
+
 export function blend(a: Mood, b: Mood, share: number): Mood {
   const out = { ...a };
   for (const key of Object.keys(a) as (keyof Mood)[]) out[key] = a[key] + (b[key] - a[key]) * share;

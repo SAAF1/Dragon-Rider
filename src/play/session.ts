@@ -8,7 +8,7 @@ import { steadyMotion } from '../dragon/flight';
 import { Collider, type Solid } from '../physics/collider';
 import { Bumper } from '../physics/contact';
 import { idlePilot, rollOver, startFlight, STEP, stepFlight, takeBlow, wrap, type FlightState, type Pilot, type Vec3 } from '../physics/flightModel';
-import { stillAir, windAt } from '../physics/wind';
+import { JETS, stillAir, THERMALS, windAt, type Jet } from '../physics/wind';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from '../world/architecture';
 import { RockLods } from '../world/terrainRocks';
@@ -39,7 +39,9 @@ function solidsOf(world: THREE.Object3D): Solid[] {
   return solids;
 }
 
-export const gatherSolids = (world: THREE.Object3D): Collider => new Collider(solidsOf(world));
+/** more: sets that the story brings along. */
+export const gatherSolids = (world: THREE.Object3D, more: readonly { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = []): Collider =>
+  new Collider([...solidsOf(world), ...more.map(({ geometry, matrix }) => ({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements }))]);
 
 /** Every rock and building as plain triangles where they stand, nine numbers each. */
 export function solidTriangles(world: THREE.Object3D): Float32Array {
@@ -81,6 +83,7 @@ export class FlightSession {
   private readonly bumper: Bumper;
   private readonly chase: ChaseCamera;
   private readonly air = stillAir();
+  private readonly jets: readonly Jet[];
   private readonly wish = idlePilot();
   /** The dragon one step ago, to draw it between steps. */
   private readonly before: FlightAttitude = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0 };
@@ -102,12 +105,14 @@ export class FlightSession {
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera, private readonly dragon: Dragon, private readonly rider: Rider | undefined, private readonly rocks: Collider,
-    private readonly effects: FlightEffects, calm: boolean,
+    private readonly effects: FlightEffects, calm: boolean, from?: { at: Vec3; heading: number; jets?: readonly Jet[] },
   ) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
     const start = camera.position.clone().addScaledVector(ahead, 14);
     start.y = Math.max(start.y - 1.5, 12);
-    const heading = openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
+    if (from) start.set(from.at.x, from.at.y, from.at.z);
+    const heading = from ? from.heading : openHeading(rocks, start, Math.atan2(ahead.x, ahead.z));
+    this.jets = [...JETS, ...(from?.jets ?? [])];
     this.state = startFlight(start, heading, START_SPEED);
     this.remember();
     this.bumper = new Bumper(rocks, start);
@@ -129,7 +134,7 @@ export class FlightSession {
       this.flown += STEP;
       this.remember();
       const water = swellHeight(s.position.x, s.position.z, time);
-      windAt(s.position, air);
+      windAt(s.position, air, THERMALS, this.jets);
       stepFlight(s, this.wish, air.wind, s.position.y - water);
       const { x, y, z } = s.air;
       this.bumper.resolve(s, water);

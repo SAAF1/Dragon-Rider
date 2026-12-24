@@ -68,7 +68,7 @@ export function sodDamp(p: Vec3, drift: Float): Float {
  */
 export function sodHold(p: Vec3, up: Float, drift: Float, grain: Grain, sample: Sampler): Float {
   const near = sample(grain.fine, p.xz.div(7)).b, wide = sample(grain.fine, p.zx.div(29)).b;
-  return up.add(near.sub(0.5).mul(0.3)).add(wide.sub(0.5).mul(0.3)).add(drift.sub(0.5).mul(0.4)).sub(0.5).div(0.24)
+  return up.add(near.sub(0.5).mul(0.3)).add(wide.sub(0.5).mul(0.3)).add(drift.sub(0.5).mul(0.4)).sub(0.44).div(0.24)
     .sub(sodDamp(p, drift).mul(6)) as unknown as Float;
 }
 

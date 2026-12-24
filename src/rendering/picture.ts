@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, dot, float, Fn, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
+  abs, clamp, dot, exp, float, Fn, floor, getScreenPosition, getViewPosition, interleavedGradientNoise, length, Loop, max, min, mix, normalize, pow,
   screenCoordinate, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
@@ -9,11 +9,12 @@ import { fireHalo, fireOn } from '../light/fires';
 import { Clouds, type CloudField } from './clouds';
 import { Develop } from './develop';
 import { NearLight } from './nearLight';
+import { Steady, type Followed } from './steady';
 import { SUN } from './sun';
 
 /** Draws the finished picture: the scene, the clouds in front of and behind things, sunbeams, and then what a camera does: glare, contrast, film. */
 export class Picture {
-  private readonly scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  private readonly scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
   private readonly clouds: Clouds;
   private readonly near: NearLight;
   /** Scene and clouds together, still in the full range of real light. */
@@ -22,6 +23,9 @@ export class Picture {
   private readonly wholeQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
   private readonly beamQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
   private readonly film: Develop;
+  private readonly steady: Steady;
+  /** What the camera follows. Smoothing over time needs to know what moves along with the view. */
+  hero?: Followed;
   private readonly size = new THREE.Vector2();
   private readonly u = { unproject: uniform(new THREE.Matrix4()), toWorld: uniform(new THREE.Matrix4()), project: uniform(new THREE.Matrix4()), small: uniform(new THREE.Vector2(1, 1)), half: uniform(new THREE.Vector2(1, 1)), eye: uniform(new THREE.Vector3()), sun: uniform(new THREE.Vector3()) };
 
@@ -31,7 +35,9 @@ export class Picture {
     this.near = new NearLight(this.scene.texture, depth);
     (this.beamQuad.material as THREE.NodeMaterial).fragmentNode = this.beamNode(texture(depth));
     (this.wholeQuad.material as THREE.NodeMaterial).fragmentNode = this.compose(texture(this.scene.texture), texture(depth));
-    this.film = new Develop(renderer, this.whole.texture, atmosphere.light);
+    this.film = new Develop(renderer, atmosphere.light);
+    this.steady = new Steady(this.whole.texture, depth, this.clouds.picture, this.film.exposure);
+    this.film.show(this.steady.picture);
   }
 
   setQuality(quality: Quality): void {
@@ -43,26 +49,43 @@ export class Picture {
   restart(): void {
     this.clouds.restart();
     this.near.restart();
+    this.steady.restart();
     this.film.restart();
   }
 
-  /** settle repeats the clouds on a frozen scene, so that still pictures are as clean as a running game. */
+  /** settle draws a frozen scene so many times over, so that still pictures are as clean as a running game. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, settle = 1): void {
-    const { renderer, u } = this;
+    const { renderer } = this;
     const { x, y } = renderer.getDrawingBufferSize(this.size);
     if (this.scene.width !== x || this.scene.height !== y) {
       this.scene.setSize(x, y);
       this.whole.setSize(x, y);
       this.beams.setSize(Math.ceil(x / 2), Math.ceil(y / 2));
       this.film.setSize(x, y);
+      this.steady.setSize(x, y);
     }
+    const { render } = renderer.info;
+    for (let i = 0; i < settle; i++) {
+      const { drawCalls, triangles } = render;
+      this.atmosphere.shadowsMove = i === 0;
+      this.steady.aim(camera, x, y);
+      this.light(scene, camera, x, y);
+      this.steady.render(renderer, camera, settle > 1, this.hero);
+      if (i) Object.assign(render, { drawCalls, triangles }); // repeats are not part of what a picture costs
+    }
+    this.atmosphere.shadowsMove = true;
+    this.film.key.value = this.atmosphere.mood.key;
+    this.film.render(dt);
+  }
+
+  /** Scene, clouds, near light and beams, laid together in the full range of real light. */
+  private light(scene: THREE.Scene, camera: THREE.PerspectiveCamera, x: number, y: number): void {
+    const { renderer, u } = this;
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    for (let i = 0; i < settle; i++) {
-      this.clouds.render(renderer, camera, x, y);
-      this.near.render(renderer, camera, x, y);
-    }
+    this.clouds.render(renderer, camera, x, y);
+    this.near.render(renderer, camera, x, y);
     u.half.value.copy(this.near.pixel);
     u.eye.value.setFromMatrixPosition(camera.matrixWorld);
     u.unproject.value.copy(camera.projectionMatrixInverse);
@@ -75,8 +98,6 @@ export class Picture {
     renderer.setRenderTarget(this.whole);
     this.wholeQuad.render(renderer);
     renderer.setRenderTarget(null);
-    this.film.key.value = this.atmosphere.mood.key;
-    this.film.render(dt);
   }
 
   /** Light streaming past clouds and cliffs: how much open sky lies between each pixel and the sun. */
@@ -118,8 +139,11 @@ export class Picture {
       for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
         const place = corner.add(vec2(x + 0.5, y + 0.5)).div(u.small).toVar();
         const near = (x ? share.x : share.x.oneMinus()).mul(y ? share.y : share.y.oneMinus());
-        const weight = near.add(0.02).div(abs(reach(place).sub(far)).div(far).mul(40).add(1)).toVar();
-        sum.addAssign(this.clouds.picture.sample(place).mul(weight));
+        const end = this.clouds.ends.sample(place).r.toVar(), read = this.clouds.picture.sample(place).toVar();
+        const weight = near.add(0.02).div(abs(end.sub(min(far, 60000))).div(far).mul(40).add(1)).toVar();
+        // That ray went on past the edge of this rock, and what it found lies behind it
+        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9)));
+        sum.addAssign(behind.select(vec4(0, 0, far, 1), read).mul(weight));
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
@@ -130,7 +154,7 @@ export class Picture {
       // Whatever burns near a cloud lights it up from there
       white.addAssign(fireOn(cloudAt).mul(0.24).mul(cloud.y));
       const halo = fireHalo(u.eye as unknown as THREE.Node<'vec3'>, way as THREE.Node<'vec3'>, min(far, cloud.w.greaterThan(0.5).select(far, cloud.z)) as THREE.Node<'float'>).mul(light.mist.mul(5).add(0.0006)).mul(3.2);
-      const lit = mix(white, light.haze(way as THREE.Node<'vec3'>).mul(cloud.w.oneMinus()), max(haze, smoothstep(8000, 11000, cloud.z).mul(smoothstep(0.03, 0.006, way.y))));
+      const lit = mix(white, light.haze(way as THREE.Node<'vec3'>).mul(cloud.w.oneMinus()), max(haze, exp(cloud.z.div(-34000)).oneMinus().mul(smoothstep(5000, 14000, cloud.z)).mul(smoothstep(0.14, 0.03, way.y))));
       const beams = float(0).toVar();
       for (const [x, y] of [[0, 0], [2, 1], [-1, 2], [-2, -1], [1, -2]] as const) {
         beams.addAssign(texture(this.beams.texture).sample(here.add(vec2(x, y).div(u.small))).x.mul(0.2));

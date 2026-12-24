@@ -5,6 +5,9 @@ import { ktx2Loader } from '../rendering/ktx2';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const urls = import.meta.glob<string>('/assets/processed/*.glb', { query: '?url', import: 'default', eager: true });
 
+/** True once assets/processed/<name>.glb has been made. */
+export const hasAsset = (name: string): boolean => `/assets/processed/${name}.glb` in urls;
+
 /** Load assets/processed/<name>.glb. Throws at once if there is no such model. */
 export function loadAsset(name: string): Promise<GLTF> {
   const url = urls[`/assets/processed/${name}.glb`];

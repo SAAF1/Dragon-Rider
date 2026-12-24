@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, float, length, max, mix, normalize, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
+  attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep,
   texture, uniform, uv, varying, vec3,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
@@ -92,7 +92,7 @@ export class PlantCards extends THREE.Group {
     const image = texture(sheet, rect.xy.add(uv().mul(rect.zw)));
     // Mipmaps thin leaves out with distance, so the cut-off loosens to keep crowns full.
     const range = length(positionWorld.sub(cameraPosition));
-    const alpha = image.a.mul(range.div(700).add(1).min(2.6));
+    const alpha = image.a.mul(range.div(1400).add(1).min(1.6));
 
     // Crowns sway from the root up, creepers from the top down.
     const hanging = attribute<'vec4'>('rect', 'vec4').z.lessThan(0.2);
@@ -104,7 +104,7 @@ export class PlantCards extends THREE.Group {
     const tremble = vec3(sin(this.time.mul(9.1).add(positionLocal.y.mul(2.3))), sin(this.time.mul(7.3).add(positionLocal.x.mul(1.9))), sin(this.time.mul(8.3).add(positionLocal.z.mul(2.1)))).mul(strength.mul(0.1));
     const sway = vec3(blown.x, strength.mul(-0.12), blown.y).add(swing).add(tremble).mul(free.mul(free));
 
-    const material = new FoliageMaterial({ side: THREE.DoubleSide, roughness: 0.85, alphaTest: 0.42 });
+    const material = new FoliageMaterial({ side: THREE.DoubleSide, roughness: 0.85 });
     const root = attribute<'vec4'>('root', 'vec4');
     const real = root.w.greaterThan(0).select(smoothstep(root.w.mul(1 - HANDOVER), root.w, length(root.xyz.sub(cameraPosition))), float(1));
     material.positionNode = root.xyz.add(positionLocal.add(sway).sub(root.xyz).mul(real));
@@ -117,7 +117,7 @@ export class PlantCards extends THREE.Group {
     material.colorNode = leaf.mul(0.95);
     material.opacityNode = alpha;
     const view = normalize(positionWorld.sub(cameraPosition));
-    const through = pow(max(dot(view, SUN.direction), 0), 5).mul(0.045).mul(LIGHT.sunShare(positionWorld));
+    const through = max(dot(normalWorld, SUN.direction).negate(), 0).mul(0.1).add(pow(max(dot(view, SUN.direction), 0), 4).mul(0.15)).mul(LIGHT.sunShare(positionWorld));
     // Grotto plants are ordinary foliage in shade, edged with light from the moss around them.
     const glow = vec3(0.1, 0.62, 0.58).mul(dot(image.rgb, vec3(0.33))).mul(look.y).mul(uv().y.oneMinus().mul(0.55).add(0.1));
     material.emissiveNode = leaf.mul(vec3(0.95, 1.1, 0.5)).mul(SUN.colour).mul(through).add(glow);

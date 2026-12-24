@@ -26,7 +26,7 @@ export class Weather {
   /** Where the sun stands: radians from +z towards +x. */
   heading: number;
   private readonly start: { angle: number; heading: number; clock: number };
-  private story?: { mood: Mood; share: number; wanted: number; speed: number };
+  private story?: { mood: Mood; from?: Mood; share: number; wanted: number; speed: number };
 
   /** Begins as the given mood, with the sun where it stands now and about to sink. */
   constructor(private readonly regions: Region[], mood: Mood, heading: number, private clock = 0) {
@@ -35,13 +35,13 @@ export class Weather {
     this.start = { angle: Math.acos(MathUtils.clamp((mood.height - MIDDLE) / SWING, -1, 1)), heading, clock };
   }
 
-  /** A scene takes over the light. Its mood holds until release, sun height included. */
+  /** A scene takes over the light. Its mood holds until release, sun height included. One scene's light melts into the next one's. */
   take(mood: Mood, seconds: number): void {
-    this.story = { mood, share: this.story?.share ?? 0, wanted: 1, speed: 1 / Math.max(seconds, 0.01) };
+    this.story = { mood, from: this.told, share: 0, wanted: 1, speed: 1 / Math.max(seconds, 0.01) };
   }
 
   release(seconds: number): void {
-    if (this.story) Object.assign(this.story, { wanted: 0, speed: 1 / Math.max(seconds, 0.01) });
+    if (this.story) this.story = { mood: this.now, share: 1, wanted: 0, speed: 1 / Math.max(seconds, 0.01) };
   }
 
   /** The weather that belongs to a place, before time does anything to it. */
@@ -75,7 +75,7 @@ export class Weather {
     const { story } = this;
     if (!story) return;
     story.share = MathUtils.clamp(story.share + Math.sign(story.wanted - story.share) * dt * story.speed, 0, 1);
-    this.told = blend(this.mood, story.mood, MathUtils.smootherstep(story.share, 0, 1));
+    this.told = blend(story.from ?? this.mood, story.mood, MathUtils.smootherstep(story.share, 0, 1));
     if (story.share === 0 && story.wanted === 0) this.story = this.told = undefined;
   }
 

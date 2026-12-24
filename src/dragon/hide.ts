@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, dot, float, max, mix, normalize, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionWorld,
+  abs, cameraPosition, clamp, dot, exp, float, max, min, mix, mx_noise_float, normalize, normalMap, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionWorld,
   pow, sin, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { fireOn } from '../light/fires';
@@ -21,13 +21,13 @@ export function hideMaterial(source: THREE.MeshStandardMaterial): THREE.Material
   const wet = AIR.soaked(normalWorldGeometry.y as Float, open).toVar();
   // Dust and dead skin gather between scales; their crowns are worn and paler. Water darkens the lot
   const worn = smoothstep(0.55, 0.95, open).toVar();
-  material.colorNode = texture(source.map!).rgb.mul(mix(float(0.62), float(1.12), worn)).mul(wet.mul(0.35).oneMinus());
+  material.colorNode = texture(source.map!).rgb.mul(mix(float(0.7), float(1.7), worn)).mul(wet.mul(0.35).oneMinus());
   material.normalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x, source.normalScale.y));
-  material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.86), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
+  material.roughnessNode = clamp(data.g.mul(mix(float(1.2), float(0.74), worn)).mul(wet.mul(0.5).oneMinus()), 0.12, 1);
   // Little of the sky finds its way down between the scales
   material.aoNode = mix(float(0.3), float(1), smoothstep(0.2, 0.9, open));
   // Horn has a smooth face of its own over the grain, and rain lies on it as a film
-  material.clearcoatNode = worn.mul(0.22).add(wet.mul(0.6));
+  material.clearcoatNode = worn.mul(0.42).add(wet.mul(0.5));
   material.clearcoatRoughnessNode = mix(float(0.42), float(0.13), wet);
   material.clearcoatNormalNode = normalMap(texture(source.normalMap!), vec2(source.normalScale.x * 0.6, source.normalScale.y * 0.6));
   return material;
@@ -46,9 +46,12 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const towardsSun = pow(max(dot(toCamera.negate(), SUN.direction), 0), 4);
   // Skin passes light on mostly the way it was going, and thick or folded skin passes little
   const thin = data.b.oneMinus().pow(1.6).toVar();
+  // It is nowhere equally thick: old, tough patches lie beside new skin, and it grows stout towards the arm. Seen aslant, light has further to go through it
+  const place = positionGeometry, patches = mx_noise_float(place.mul(vec3(1.1, 1.1, 1.7))).add(mx_noise_float(place.mul(vec3(3.7, 3.7, 4.6))).mul(0.5)) as Float;
+  const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(0.55).add(0.34), 0.03, 1)).add(vein.mul(0.9)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(LIGHT.sunShare(positionWorld));
   // Light that has been through the skin comes out redder, and the more so the darker the skin. Blood in the veins lets only deep red past
-  const skin = texture(source.map!).rgb.pow(vec3(1.15, 1.55, 1.9)).mul(vec3(1.15, 0.95, 0.8)).mul(mix(vec3(1), vec3(0.62, 0.3, 0.22), vein)).toVar();
+  const skin = min(texture(source.map!).rgb.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.5, -1.55, -2.9)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
   const soft = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);

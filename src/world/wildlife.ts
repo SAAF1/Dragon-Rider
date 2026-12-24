@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, clamp, cos, mat3, normalLocal, normalize, positionGeometry, pow, sign, sin, texture, vec3,
 } from 'three/tsl';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { fur, type Coat } from './fur';
 import { loadAsset, pickLod } from './assets';
 import { swellHeight } from '../rendering/sea';
 import { Buildings } from './architecture';
@@ -232,11 +233,18 @@ export interface ClipNames {
 /** One clip in a mix: how far into it, in seconds, and how strongly it shows. */
 export type Layer<K extends keyof ClipNames> = readonly [clip: ClipNames[K], time: number, weight: number];
 
+const COATS: Record<keyof ClipNames, Coat> = {
+  crag_lynx: { long: 0.034, lie: [0, -0.45, -1], tint: [1.5, 1.24, 0.98] },
+  crag_ram: { long: 0.05, lie: [0, -1, -0.5], tint: [1.35, 1.2, 1.02] },
+};
+
 /** One rigged animal. Its pose is set outright each frame, never stepped, so a frame at any time is repeatable. */
 export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE.Group {
   private readonly mixer: THREE.AnimationMixer;
   private readonly clips: THREE.AnimationClip[];
   private readonly levels: THREE.Object3D[];
+  /** The fur that goes with each of the finer levels. */
+  private readonly hair: THREE.SkinnedMesh[] = [];
 
   constructor(gltf: GLTF, readonly kind: K, private readonly switchAt: readonly number[] = [10, 42]) {
     super();
@@ -257,6 +265,8 @@ export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE
       });
       return node;
     });
+    const plain = this.levels[1]!.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
+    if (plain && COATS[kind]) this.levels.slice(0, 2).forEach((node, level) => node.parent!.add(this.hair[level] = fur(plain, COATS[kind], level ? 3 : 7)));
   }
 
   duration(clip: ClipNames[K]): number {
@@ -282,6 +292,7 @@ export class Creature<K extends keyof ClipNames = keyof ClipNames> extends THREE
     const chosen = Math.max(pickLod(this.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position), this.switchAt), finest);
     this.levels.forEach((node, level) => {
       node.visible = level === chosen;
+      if (this.hair[level]) this.hair[level].visible = node.visible;
     });
   }
 

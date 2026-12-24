@@ -245,8 +245,11 @@ export class Surroundings {
     const grid: Grid = { low, cell, size }, fine: Grid = { low, cell: cell / 2, size: size.map((n) => n * 2) as Grid['size'] };
     const worker = this.worker = new Worker(new URL('./openness.worker.ts', import.meta.url), { type: 'module' });
     const fill = (map: THREE.Data3DTexture, data: Uint8Array) => {
+      // Only a new size needs a new texture. WebGPU drops every frame that still uses the one thrown away
+      const { width, height, depth } = map.image as unknown as { width: number; height: number; depth: number };
+      const grown = width !== size[0] || height !== size[1] || depth !== size[2];
       map.image = { data: data as unknown as Uint8ClampedArray<ArrayBuffer>, width: size[0], height: size[1], depth: size[2] } as unknown as typeof map.image;
-      map.dispose();
+      if (grown) map.dispose();
       map.needsUpdate = true;
     };
     this.ready = new Promise((resolve) => {
@@ -394,7 +397,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     // Except on leaves and blades: their edges are cut with it, and they count as sunlit all over.
-    if (!material.transparent && !material.alphaToCoverage) {
+    if (!material.transparent && !material.userData.cut) {
       const { directDiffuse, directSpecular } = context.reflectedLight;
       diffuseColor.a.assign(dot(directDiffuse.add(directSpecular), vec3(0.2126, 0.7152, 0.0722)).mul(surroundings.mistShare(cameraPosition, positionWorld).oneMinus()));
     }

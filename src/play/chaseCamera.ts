@@ -7,8 +7,11 @@ export const CAMERA_RADIUS = 2.1;
 const DISTANCE = 13;
 const HEIGHT = 2.7;
 const FOV = { slow: 56, fast: 77 };
+/** How far behind and above the camera flies, how near rock it may come, and seconds until it is in place. */
+export interface ChaseShape { distance: number; height: number; radius: number; arrive: number }
 /** Seconds in which the view travels from wherever it was to behind the dragon. */
 const ARRIVE = 1.6;
+const DRAGON_SHAPE: ChaseShape = { distance: DISTANCE, height: HEIGHT, radius: CAMERA_RADIUS, arrive: ARRIVE };
 
 const back = new THREE.Vector3(), goal = new THREE.Vector3(), eye = new THREE.Vector3(), focus = new THREE.Vector3();
 const matrix = new THREE.Matrix4();
@@ -27,14 +30,15 @@ export class ChaseCamera {
   private pitch = 0;
   private roll = 0;
   private stretch = 0;
-  private reach = DISTANCE;
+  private reach: number;
   private shake = 0;
   private age = 0;
   private readonly from = new THREE.Vector3();
   private readonly fromFacing = new THREE.Quaternion();
   private readonly fromFov: number;
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, start: Attitude, private readonly calm: boolean) {
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly rocks: Collider, start: Attitude, private readonly calm: boolean, private readonly shape = DRAGON_SHAPE) {
+    this.reach = shape.distance;
     this.heading = start.heading;
     this.from.copy(camera.position);
     this.fromFacing.copy(camera.quaternion);
@@ -43,7 +47,7 @@ export class ChaseCamera {
 
   /** The wider view at speed makes the dragon look smaller, so the camera also moves in. at is the dragon as drawn this frame. impact is the hardest bump since the last frame, in m/s. */
   update(at: Attitude, s: FlightState, impact: number, water: (x: number, z: number) => number, time: number, dt: number): void {
-    const { camera } = this;
+    const { camera, shape } = this;
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
     this.heading += wrap(at.heading - this.heading) * follow(3.6);
     this.pitch += (at.pitch * 0.75 - this.pitch) * follow(3);
@@ -58,13 +62,13 @@ export class ChaseCamera {
     const level = Math.cos(this.pitch);
     back.set(-Math.sin(this.heading) * level, -Math.sin(this.pitch), -Math.cos(this.heading) * level);
     focus.set(at.x, at.y, at.z);
-    goal.copy(focus).addScaledVector(back, DISTANCE - this.stretch * 4);
-    goal.y += HEIGHT;
-    goal.y = Math.max(goal.y, water(goal.x, goal.z) + CAMERA_RADIUS + 0.4);
+    goal.copy(focus).addScaledVector(back, shape.distance * (1 - this.stretch * 0.31));
+    goal.y += shape.height;
+    goal.y = Math.max(goal.y, water(goal.x, goal.z) + shape.radius + 0.4);
 
     // Pull in at once when rock is in the way, and ease back out
     const full = goal.distanceTo(focus);
-    const free = this.rocks.sweep(focus, goal, CAMERA_RADIUS) * full;
+    const free = this.rocks.sweep(focus, goal, shape.radius) * full;
     this.reach = Math.min(free, this.reach + (full - this.reach) * follow(1.6));
     eye.copy(focus).lerp(goal, this.reach / full);
 
@@ -79,7 +83,7 @@ export class ChaseCamera {
     }
 
     this.age += dt;
-    const arrived = THREE.MathUtils.smootherstep(this.age, 0, ARRIVE);
+    const arrived = THREE.MathUtils.smootherstep(this.age, 0, shape.arrive);
     let fov = THREE.MathUtils.lerp(FOV.slow, this.calm ? 64 : FOV.fast, this.stretch);
     if (arrived < 1) {
       eye.lerpVectors(this.from, eye, arrived);

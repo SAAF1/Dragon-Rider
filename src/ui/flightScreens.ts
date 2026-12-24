@@ -1,6 +1,6 @@
-import type { CopyKey } from '../core/copy';
+import { written, type CopyKey } from '../core/copy';
 import type { FlightState } from '../physics/flightModel';
-import { keyCap, KEYS } from '../play/controls';
+import { FOOT_KEYS, keyCap, KEYS, STEER_KEYS } from '../play/controls';
 import type { FlightNotice } from '../play/session';
 import { button, el } from './dom';
 
@@ -20,21 +20,34 @@ const CONTROLS: [keyof typeof KEYS, CopyKey][] = [
 ];
 
 /** Every action with its keys. With pitch inverted, the two pitch keys change places. */
-function controlList(invertPitch: boolean): HTMLElement {
+export function controlList(invertPitch: boolean): HTMLElement {
   const swap = { up: 'down', down: 'up' } as const;
   return el('ul', 'controls', undefined, ...CONTROLS.map(([action, label]) => {
     const codes = KEYS[invertPitch && (action === 'up' || action === 'down') ? swap[action] : action];
-    const caps = [...new Set(codes.map(keyCap))].map((cap) => {
-      const key = el('kbd');
-      key.textContent = cap;
-      return key;
-    });
-    return el('li', '', undefined, el('span', 'keys', undefined, ...caps), el('span', '', label));
+    return row(codes, label);
   }));
 }
 
+const row = (codes: readonly string[], label: CopyKey) => el('li', '', undefined, el('span', 'keys', undefined, ...caps(codes)), el('span', '', label));
+
+/** The keys as they look on the keyboard. Mouse buttons are left out. */
+export function caps(codes: readonly string[]): HTMLElement[] {
+  return [...new Set(codes.filter((code) => !code.startsWith('Mouse')).map(keyCap))].map((cap) => {
+    const key = el('kbd');
+    key.textContent = cap;
+    return key;
+  });
+}
+
+/** The controls on foot, for the pause screen. */
+export const footControlList = (): HTMLElement => el('ul', 'controls', undefined,
+  row([...STEER_KEYS, FOOT_KEYS.run[0]], 'ui.controls.move'),
+  row(FOOT_KEYS.jump, 'ui.controls.jump'), row(FOOT_KEYS.use, 'ui.controls.interact'), row(FOOT_KEYS.tool, 'ui.controls.grapple'),
+  row(FOOT_KEYS.tool, 'ui.controls.torch'), ...(written('ui.controls.spark') ? [row(FOOT_KEYS.burst, 'ui.controls.spark')] : []), row(KEYS.pause, 'ui.controls.pause'),
+);
+
 /** A label with a number that only touches the page when the number changes. */
-function gauge(label: CopyKey): { node: HTMLElement; set(value: number): void } {
+export function gauge(label: CopyKey): { node: HTMLElement; set(value: number): void } {
   const number = el('strong');
   let shown = NaN;
   return {
@@ -76,19 +89,21 @@ export function flightHud(root: HTMLElement, invertPitch: boolean): FlightHud {
 }
 
 /** Opens over the flight. Closing it by any route other than the title button flies on. */
-export function pauseDialog(root: HTMLElement, invertPitch: boolean, on: { resume: () => void; title: () => void }): HTMLDialogElement {
+export function pauseDialog(
+  root: HTMLElement, controls: HTMLElement, on: { resume: () => void; retry?: () => void; title: () => void },
+): HTMLDialogElement {
   const heading = el('h2', '', 'ui.pause.title');
   heading.id = 'pause-heading';
-  let leaving = false;
-  const dialog: HTMLDialogElement = el('dialog', '', undefined, heading, controlList(invertPitch), el('nav', 'menu', undefined,
+  let choice = on.resume;
+  const dialog: HTMLDialogElement = el('dialog', '', undefined, heading, controls, el('nav', 'menu', undefined,
     button('ui.pause.resume', () => dialog.close()),
-    button('ui.pause.quit', () => { leaving = true; dialog.close(); }),
+    ...(on.retry ? [button('ui.pause.retry', () => { choice = on.retry!; dialog.close(); })] : []),
+    button('ui.pause.quit', () => { choice = on.title; dialog.close(); }),
   ));
   dialog.setAttribute('aria-labelledby', heading.id);
   dialog.addEventListener('close', () => {
     dialog.remove();
-    if (leaving) on.title();
-    else on.resume();
+    choice();
   });
   root.append(dialog);
   dialog.showModal();
