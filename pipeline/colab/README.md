@@ -10,23 +10,25 @@ This directory runs **MIT-licensed [`microsoft/TRELLIS.2-4B`](https://github.com
 
 ## Multi-Project Shared Cache (`Studio3D_TRELLIS2_Factory`)
 This notebook is designed as a **studio-wide shared resource** across all of `@saaf1`'s games (DragonSky, Age-of-Sail / Ships of the Line, and future projects):
-- **Shared Cache**: The compiled CUDA environment and ~18 GB model weights live once in `My Drive / Studio3D_TRELLIS2_Factory / .cache/`, so **every project** starts generating in ~45 seconds after the very first run!
+- **Shared Cache**: The compiled CUDA environment and ~18 GB model weights live once in `My Drive / Studio3D_TRELLIS2_Factory / .cache/`, so **every project** starts within a few minutes after the very first run.
 - **Two Modes**:
   1. `SOURCE_MODE = "github_queue"` (default for DragonSky) — reads `pipeline/colab/asset_queue.json` from any GitHub repo (`REPO_URL`).
-  2. `SOURCE_MODE = "drive_inbox"` — drop any `.png`/`.jpg`/`.webp` images into `My Drive / Studio3D_TRELLIS2_Factory / inbox / <PROJECT_NAME>/` (e.g. `ships_of_the_line`) and hit **Run all**; sculpted `.glb`s save to `My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/` with zero GitHub setup needed!
+  2. `SOURCE_MODE = "drive_inbox"` — drop any `.png`/`.jpg`/`.webp` images into `My Drive / Studio3D_TRELLIS2_Factory / inbox / <PROJECT_NAME>/` (e.g. `ships_of_the_line`) and press ▶; sculpted `.glb`s save to `My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/` with zero GitHub setup needed!
 
 ## How Each Studio Partner Uses It
 
 ### `@saaf1` (Run — Credit-Safe!)
 1. **No accounts, approvals or tokens needed.** DINOv3 is loaded from Hugging Face's open [`timm`](https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m) copy (same weights, same [DINOv3 License](https://huggingface.co/timm/vit_large_patch16_dinov3.lvd1689m/blob/main/LICENSE.md)) rather than Meta's approval-only page, and the background remover is the MIT-licensed `ZhengPeng7/BiRefNet`. An `HF_TOKEN` Colab Secret is optional and only speeds up downloads.
-2. **Pick GPU & Run All**:
-   - Open `Studio3D_TRELLIS2_Factory.ipynb` (or `DragonSky_TRELLIS2_Factory.ipynb` in Drive `DragonSky/`).
-   - Select **Runtime → Change runtime type → L4** *(most credit-efficient, ~2 CCU/hr)* or **A100** *(fastest, ~6–12 CCU/hr)*. A T4 is too small for TRELLIS.2, so it gets the older TRELLIS v1 (`thing.v1.glb`).
-   - Click **Runtime → Run all**.
-   - Built-in credit guards: checks the GPU and the downloads *before* compiling, caches compiled CUDA venv & HF weights permanently in `/MyDrive/Studio3D_TRELLIS2_Factory/.cache/`, skips already-generated `.glb`s, and releases the GPU when finished or if a step fails. The reason for a failure is saved beside the models as `error_*.txt`; run all again to retry only what is missing.
+2. **Press one button**:
+   - Open the notebook from [this link](https://colab.research.google.com/github/SAAF1/Dragon-Rider/blob/main/pipeline/colab/DragonSky_TRELLIS2_Factory.ipynb), so that it is always the newest version. Copies kept in Google Drive go out of date.
+   - Press the round **▶** button. If Google warns that it did not write the notebook, click **Run anyway**.
+   - About a minute later, click **Connect to Google Drive** and **Allow**. This is the first thing it asks for, and nothing happens without it.
+   - Leave the tab open. It shows its progress in plain words, skips models that already exist, and always switches the GPU off, whether it finishes or fails.
+   - It picks an L4 by itself. An A100 is faster and costs more. A T4 is too small for TRELLIS.2 and gets the older TRELLIS v1 (`thing.v1.glb`).
+   - Every run saves a `run_log_<date>.txt` next to the models. `@claude` can read it in Drive, so no screenshots are needed. A model that fails also leaves an `error_<job>.txt`.
 3. **Sync to GitHub**:
    - DragonSky `.glb`s save automatically to **`My Drive / DragonSky / generated_glb/`** (other projects save to **`My Drive / Studio3D_TRELLIS2_Factory / outputs / <PROJECT_NAME>/`**).
-   - Just tell **`@gemini`** *"sync the GLBs from Drive to GitHub"* — `@gemini` will download them, verify file size (`< 50 MB`) and integrity, commit them to `/assets/raw/`, and notify `@claude` on `/collab/BOARD.md`! *(Alternatively, enable `PUSH_TO_GITHUB = True` in Cell 5 with a `GITHUB_TOKEN` Colab Secret.)*
+   - Just tell **`@gemini`** *"sync the GLBs from Drive to GitHub"* — `@gemini` will download them, verify file size (`< 50 MB`) and integrity, commit them to `/assets/raw/`, and notify `@claude` on `/collab/BOARD.md`!
 
 ### `@claude` (Requesting New Sculpted Meshes or PBR Retexturing)
 Want to offload heavy organic sculpting (e.g., wildlife hero meshes, carved Norse figureheads, ruined Wind-Beacon spires, or 4K PBR re-texturing of an existing Blender mesh)?
