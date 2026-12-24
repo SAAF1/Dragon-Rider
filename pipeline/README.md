@@ -16,7 +16,7 @@ Captures and reports go to `/renders/`, which is not committed.
 * `lint/`: `check_copy.mjs` blocks hardcoded text, unknown copy keys and placeholders missing from `COPY_TODO.md`.
 * `capture/`: Playwright harness and budget rules. Limits are in `src/core/budgets.json`.
 * `critic/`: rubric, prompt and runner. Pass or fail is computed from the scores, never taken from the critic's own opinion.
-* `blender/`: arrives in Milestone 2 (`build_dragon.py`, `build_creatures.py`, `build_world_assets.py`).
+* `blender/`: builds the dragon, animals, terrain and buildings. `build_dragon.py vael` imports `assets/raw/dragon_base.glb` when it exists (`import_sculpt.py`, `sculpt_fit.py`) and otherwise builds Vael from code.
 
 ## When a shot starts to block
 
