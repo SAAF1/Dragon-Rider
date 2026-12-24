@@ -1,6 +1,7 @@
 /**
- * Starts the real game with sound on, muted, and blocked in three ways. Fails on any console error, if sound files load
- * before the first key or click, or if what should sound stays silent.
+ * Starts the real game with sound on, muted, and blocked in three ways, and opens every scene of the first three acts, one leg per act.
+ * Fails on any console error, if sound files load before the first key or click, or if what should sound stays silent.
+ * What is heard while a scene is played through is checked by `npm run story`; see heard.mjs.
  *
  *   npx vite build && npm run hear [-- --leg on]
  */
@@ -15,7 +16,7 @@ const { values: args } = parseArgs({ options: { leg: { type: 'string' } } });
 const copy = JSON.parse(readFileSync(new URL('../content/copy.json', import.meta.url), 'utf8'));
 /** Back to the title screen from the pause. */
 const leave = (page) => page.evaluate((text) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent === text).click(), copy.ui.pause.quit);
-const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const server = await preview({ root: ROOT, build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const problems = [];
 
@@ -42,6 +43,14 @@ const LEGS = {
     s = await until((r) => r.music === 'title');
     check(s.music === 'title', `back to the title: ${JSON.stringify(s)}`);
   },
+  async act1(leg) { await scenes(leg, { a1_hum: ['calm_flight', 'open|cliffs', 'murmur'], a1_nest: ['grotto', 'arch'], a1_defend: ['tension', 'arch', 'torch_burn', 'lynx_growl'], a1_hatch: ['grotto', 'grotto', 'glade'] }); },
+  async act2(leg) {
+    await scenes(leg, { a2_tithe: ['village_night', 'cliffs', 'murmur'], a2_first_catch: ['calm_flight', 'cliffs'], a2_growing: ['grotto', 'grotto', 'glade', 'vael_hatchling_beg'], a2_lanterns: ['tension', 'cliffs'],
+      a2_first_flight: ['grotto', 'grotto', 'glade'], a2_raid: ['fight', 'open|cliffs', 'wing_beat'], a2_horn: ['village_night', 'open', 'wing_beat'] });
+  },
+  async act3(leg) {
+    await scenes(leg, { a3_ascent: ['calm_flight', 'open', 'wing_beat'], a3_welcome: ['academy', 'court', 'murmur'], a3_trials: ['academy', 'court', 'murmur'], a3_armory: ['academy', 'court', 'murmur'], a3_spar: ['academy', 'open'], a3_awakening: ['last_fight', 'open', 'rain', 'thunder|thunder_far'] });
+  },
   async muted({ page, check, hear, files }) {
     await page.mouse.click(5, 5);
     await fly(page);
@@ -59,6 +68,19 @@ const LEGS = {
     check(s.state === 'running' && s.loaded === 0, `files that will not decode: ${JSON.stringify(s)}`);
   },
 };
+/** Opens scenes one after another and listens for a few seconds. What each must bring: its music, the space it is in, and sounds. */
+async function scenes({ page, check, until }, wanted) {
+  await page.mouse.click(5, 5);
+  for (const [scene, [music, space, ...sounds]] of Object.entries(wanted)) {
+    await page.evaluate((id) => window.__TELL__(id), scene);
+    // Two steps for each picture: without a graphics card the game would crawl
+    await page.evaluate(() => Object.assign(window.__PACE__, { steps: 3, turns: 1 }));
+    const before = await page.evaluate(() => window.__AUDIO__().heard), heard = (r, name) => name.split('|').some((n) => (r.heard[n] ?? 0) > (before[n] ?? 0));
+    const good = (r) => r.music === music && space.split('|').includes(r.space) && r.level > 0.0015 && sounds.every((n) => heard(r, n));
+    const r = await until(good);
+    check(good(r), `${scene}: ${r.music} in ${r.space}, level ${r.level.toFixed(4)}, ${good(r) ? sounds.join(' ') : `not heard: ${sounds.filter((n) => !heard(r, n)).join(' ') || 'nothing else missing'}`}`);
+  }
+}
 async function quiet({ page, check, hear }, state) {
   await page.mouse.click(5, 5);
   await fly(page);
@@ -67,6 +89,7 @@ async function quiet({ page, check, hear }, state) {
   check(s.state === state, `flies without sound: ${JSON.stringify(s)}`);
 }
 const SETUP = {
+  act1: () => {}, act2: () => {}, act3: () => {},
   on: () => {},
   muted: () => localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance', volumes: { music: 0, effects: 0, ambience: 0 } })),
   missing: () => { delete window.AudioContext; },
@@ -99,6 +122,7 @@ async function run(leg) {
     await page.addInitScript(() => localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' })));
     await page.addInitScript(SETUP[leg]);
     if (leg === 'broken') await page.route('**/*.ogg', (r) => r.fulfill({ body: 'not a sound', contentType: 'audio/ogg' }));
+    page.setDefaultTimeout(150_000);
     await page.goto(`${server.resolvedUrls.local[0]}?probe&renderer=webgl`);
     await page.waitForSelector('main.title', { timeout: 120_000 });
     await page.waitForTimeout(500);
@@ -109,7 +133,9 @@ async function run(leg) {
   await context.close();
 }
 
-await Promise.all((args.leg ? args.leg.split(',') : Object.keys(LEGS)).map(run));
+// Three at a time
+const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
+await Promise.all([0, 1, 2].map(async () => { for (let leg; (leg = waiting.shift());) await run(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nsound test failed:\n${problems.join('\n')}` : '\nsound test passed');

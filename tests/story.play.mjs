@@ -14,7 +14,7 @@ import { follow } from './pilot.mjs';
 import { missing } from './heard.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -502,7 +502,7 @@ async function play(leg) {
         if (s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
       }
       // Draw now and then, to count what is drawn
-      if (++looks % 60 === 0) {
+      if (!args.quick && ++looks % 60 === 0) {
         await pace(0, 1);
         // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
         await settle(3);
@@ -528,6 +528,7 @@ async function play(leg) {
     }
   }, n);
   const picture = async (name) => {
+    if (args.quick) return;
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);

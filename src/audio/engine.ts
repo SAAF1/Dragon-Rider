@@ -72,7 +72,8 @@ export class AudioEngine {
   private stand?: GainNode;
 
   private room: Space = 'open';
-  private readonly rooms = new Map<Space, GainNode>();
+  private readonly rooms = new Map<Space, { send: GainNode; echo: ConvolverNode }>();
+  private leaving?: ReturnType<typeof setTimeout>;
   private cloud = 0;
   private veil?: BiquadFilterNode;
   private crackled = 0;
@@ -548,21 +549,23 @@ export class AudioEngine {
   }
 
   private setRoom(ctx: AudioContext): void {
-    const now = ctx.currentTime, { effects } = this.buses!;
-    for (const [space, send] of this.rooms) {
-      if (space === this.room) continue;
-      send.gain.setTargetAtTime(0, now, 0.4);
-      // Echoes of a place that is behind us need no more work
-      setTimeout(() => { if (space !== this.room) send.disconnect(); }, 5000);
+    const now = ctx.currentTime, name = this.room;
+    for (const [space, { send }] of this.rooms) if (space !== name) send.gain.setTargetAtTime(0, now, 0.4);
+    clearTimeout(this.leaving);
+    // Echoes of a place that is behind us need no more work. They are kept, for whoever turns round
+    this.leaving = setTimeout(() => {
+      for (const [space, { send }] of this.rooms) if (space !== this.room) send.disconnect();
+    }, 6000);
+    if (name === 'open') return;
+    let room = this.rooms.get(name);
+    if (!room) {
+      const send = new GainNode(ctx, { gain: 0 }), echo = new ConvolverNode(ctx, { buffer: echoOf(ctx, ROOMS[name]), disableNormalization: true });
+      echo.connect(this.veil!);
+      this.rooms.set(name, room = { send, echo });
     }
-    if (this.room === 'open') return;
-    const room = ROOMS[this.room];
-    let send = this.rooms.get(this.room);
-    if (!send) this.rooms.set(this.room, send = new GainNode(ctx, { gain: 0 }));
-    send.disconnect();
-    effects.connect(send);
-    send.connect(new ConvolverNode(ctx, { buffer: echoOf(ctx, room), disableNormalization: true })).connect(this.veil!);
-    send.gain.setTargetAtTime(room.send, now, 0.3);
+    this.buses!.effects.connect(room.send);
+    room.send.connect(room.echo);
+    room.send.gain.setTargetAtTime(ROOMS[name].send, now, 0.3);
   }
 
   private playWanted(): void {
