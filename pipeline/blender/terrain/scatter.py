@@ -18,7 +18,8 @@ VINES = [CARD[c] for c in ("vine_a", "vine_b", "vine_c", "vine_d")]
 GLOW = 100  # Added to the card number of a glowing plant.
 
 # How overgrown each formation is: trees, bushes, ferns, vines and grass tufts per 1000 square metres of suitable rock.
-WILD = {"isle": (6, 15, 12, 7, 16), "arch": (6, 15, 12, 7, 16), "stack": (0, 0.7, 1.2, 0, 24), "spire": (0.4, 1.6, 1.0, 0.3, 5), "arch_sea": (0.1, 1.5, 1, 0.6, 14)}
+WILD = {"isle": (6, 15, 12, 7, 16), "arch": (6, 15, 12, 7, 16), "stack": (0, 0.7, 1.2, 0, 24), "spire": (0.4, 1.6, 1.0, 0.3, 5), "arch_sea": (0.1, 1.5, 1, 0.6, 14),
+        "glade": (1.6, 6, 26, 6, 8)}
 
 
 def _samples(co, no, rng, per_square_metre):
@@ -100,6 +101,9 @@ def plants(sculpt, co, no, seed):
                     continue
                 rows.append((VINES[rng.integers(4)], x, y, z - tall + 1.5, tall, turn, rng.uniform(0.75, 1.15)))
     rows = np.array(rows)
+    for x, y, r in sculpt.shape.clear:
+        rows = rows[np.hypot(rows[:, 1] - x, rows[:, 2] - y) > r]
+    rows[:, 4] *= sculpt.shape.size  # The game moves plants with their rock, but takes their height as it is.
     rng.shuffle(rows)
     return rows
 

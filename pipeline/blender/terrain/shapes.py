@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .rock import cave, prism, tube
+from .rock import cave, flat, prism, tube
 
 STACK = (1.24, 1.1, 1.03, 1.0, 0.98, 0.96, 0.92)
 HUNG = (0.22, 0.52, 0.8, 0.96, 1.02, 1.0, 0.95)
@@ -22,6 +22,8 @@ class Shape:
     texture: int = 1024
     step: float = 1.0
     falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
+    size: float = 1.0  # How large it stands in the game. Places for people are sculpted ten times too large, so that cracks and blocks come out small.
+    clear: tuple = ()  # (x, y, radius) where nothing tall may grow.
 
 
 def _cluster(rng, core, count, reach, radius, top, profile, low=-14.0, drop=(0.1, 0.45), squash=1.0, turn=0.0):
@@ -238,6 +240,35 @@ def arch_sea(rng):
     return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3)
 
 
+def glade(rng):
+    """Plate 11: the hollow behind the lowest fall, open to the sky. Ten times its size in the game.
+
+    People come in through a cleft in the far wall (+y), and so does the low sun. Beside it a fall drops into a pool,
+    and two recesses glow with Lumen-Moss.
+    """
+    rows = [prism(rng, (0, 0), (-330, -2), 196, (0.42, 0.66, 0.84, 0.95, 1.0, 1.0, 0.98), rough=0.12, lean=(0, 30), blend=8)]
+    # Round the hollow: degrees, reach, radius, top, and how far the top leans in.
+    walls = ((66, 128, 41, 60, 4), (36, 134, 44, 92, 16), (6, 138, 52, 118, 30), (-28, 138, 52, 142, 34), (-62, 140, 54, 176, 26), (-98, 142, 56, 196, 18),
+             (-134, 140, 54, 160, 22), (-168, 138, 52, 124, 28), (164, 138, 46, 96, 14), (138, 134, 40, 78, 6))
+    for degrees, reach, radius, top, over in walls:
+        a = math.radians(degrees)
+        c, s = math.cos(a), math.sin(a)
+        rows.append(prism(rng, (c * reach, s * reach), (-120, top), radius, (1.12, 1.06, 1.0, 0.98, 1.0, 1.02, 0.94), tilt=(-0.18 * c, -0.18 * s), lean=(-c * over, -s * over), rough=0.2, blend=3.5))
+        # A shoulder or a fallen block at its foot, so that wall and floor never meet in a clean line
+        for _ in range(2):
+            b, r = a + rng.uniform(-0.24, 0.24), reach - radius * rng.uniform(0.72, 1.0)
+            rows.append(prism(rng, (math.cos(b) * r, math.sin(b) * r), (-30, rng.uniform(5, 26)), rng.uniform(9, 19), (1.3, 1.25, 1.2, 1.1, 1.0, 0.9, 0.75), tilt=rng.uniform(-0.3, 0.3, 2), rough=0.3, blend=2.5))
+    # Stones in and round the pool
+    for x, y, r, top in ((-22, 62, 9, 5), (-14, 78, 13, 13), (52, 52, 12, 8), (60, 70, 16, 19), (4, 90, 10, 9), (44, 36, 6, 3.5), (-8, 48, 5, 2.4)):
+        rows.append(prism(rng, (x, y), (-24, top), r, (1.3, 1.25, 1.2, 1.1, 1.0, 0.85, 0.6), tilt=rng.uniform(-0.25, 0.25, 2), rough=0.3, blend=2))
+    rows += [cave((116, -22, 20), (46, 34, 27)), cave((40, 116, 14), (30, 34, 24)), cave((-118, -44, 18), (42, 30, 25))]
+    # The floor, the way out through the cleft, the ledge outside, and the pool
+    rows += [flat((0, -10), 0, (44, 92), 0.10), flat((-34, 84), -1, (13, 30), 0.12), flat((-46, 116), -2, (13, 30), 0.12), flat((-62, 158), -3, (34, 60), 0.16),
+             flat((20, 62), -10, (12, 34), 0.3)]
+    return Shape(np.array(rows), 401, 34000, columnar=0.12, slabs=2.0, texture=2048, size=0.1, falls=(((30, 118, 62), -98, 17, 66),),
+                 clear=((0, 6, 40), (-32, 66, 16), (-44, 106, 18), (-62, 156, 36)))
+
+
 SHAPES = {f.__name__: f for f in (
-    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea,
+    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea, glade,
 )}

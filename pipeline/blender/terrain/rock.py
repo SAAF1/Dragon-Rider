@@ -13,7 +13,7 @@ from numba import njit, prange
 SIDES = 9
 RINGS = 7
 # kind, cx, cy, z0, z1, tilt x, tilt y, lean x, lean y, blend, then RINGS radius factors, then SIDES facet cosines, sines and radii.
-PRISM, TUBE, CAVE = 0.0, 1.0, 2.0
+PRISM, TUBE, CAVE, FLAT = 0.0, 1.0, 2.0, 3.0
 ROW = 10 + RINGS + 3 * SIDES + 1
 
 
@@ -42,6 +42,14 @@ def cave(centre, size, blend=6.0):
     row[0] = CAVE
     row[1:7] = [*centre, *size]
     row[9] = blend
+    return row
+
+
+def flat(centre, level, reach, keep=0.15):
+    """Ground people walk on, or the bed of a pool: level inside the first radius, and as nature left it outside the second. keep: share of the natural bumps."""
+    row = np.zeros(ROW)
+    row[0] = FLAT
+    row[1:7] = [*centre, level, *reach, keep]
     return row
 
 
@@ -153,7 +161,7 @@ def masses(x, y, z, rows):
             round_ = min(w, h) * 0.28
             v = math.sqrt(max(qx, 0.0) ** 2 + max(qy, 0.0) ** 2) + min(max(qx, qy), 0.0) - round_
             d = _smin(d, v, m[9])
-        else:
+        elif m[0] == CAVE:
             px, py, pz = (x - m[1]) / m[4], (y - m[2]) / m[5], (z - m[3]) / m[6]
             v = (math.sqrt(px * px + py * py + pz * pz) - 1) * min(m[4], m[5], m[6])
             d = -_smin(-d, v, m[9])
@@ -211,7 +219,18 @@ def field(x, y, z, rows, beds, seed, fine):
         out += 0.2 * chip - 0.12 * math.exp(-((chip_edge / 0.09) ** 2)) + 0.25 * fbm(x / 2.2, y / 2.2, z / 1.4, seed + 90, 3)
     mid_height = small
     ground = 7.0 * fbm(x / 38, y / 38, z / 38, seed + 100, 3) - 1.5 + 0.9 * mid_height + 0.9 * noise(x / 4.5, y / 4.5, z / 4.5, seed + 110)
-    return base - (out * (1 - turf) + ground * turf) * 0.95
+    d = base - (out * (1 - turf) + ground * turf) * 0.95
+    for r in range(rows.shape[0]):
+        m = rows[r]
+        if m[0] != FLAT:
+            continue
+        away = math.sqrt((x - m[1]) ** 2 + (y - m[2]) ** 2)
+        if away > m[5]:
+            continue
+        t = min(max((m[5] - away) / (m[5] - m[4]), 0.0), 1.0)
+        t = t * t * (3 - 2 * t)
+        d += (z - m[3] - (ground + 1.5) * m[6] - d) * t
+    return d
 
 
 @njit(parallel=True, cache=True)
