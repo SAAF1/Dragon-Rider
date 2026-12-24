@@ -246,6 +246,10 @@ const THIN = new Set(['rail', 'stair', 'lantern', 'flagpole', 'bridge', 'bridge_
 
 const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
 
+/** Metres from the edge of a whole place beyond which it is a single drawing. */
+const WHOLE = 900;
+const eye = new THREE.Vector3();
+
 /**
  * All the buildings of a zone, one instanced mesh per model and level of detail. Each piece is culled and picks its
  * level on its own. One simplified mesh casts the shadow of the whole group.
@@ -257,6 +261,9 @@ export class Buildings extends THREE.Group {
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
   private readonly caster?: THREE.Mesh;
+  /** All of it at its simplest in one drawing, for when the whole place is far away. It shares the shape that casts the shadow. */
+  private readonly whole?: THREE.InstancedMesh;
+  private readonly smallest: number = 0;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
 
   private readonly hideAt: number;
@@ -322,6 +329,18 @@ export class Buildings extends THREE.Group {
     const caster = shadowOnly(new THREE.Mesh(mergePieces(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
     this.add(this.caster = caster);
+    this.smallest = Math.min(...this.pieces.map((p) => p.radius));
+    const shape = new THREE.BufferGeometry();
+    for (const [name, values] of Object.entries(caster.geometry.attributes)) shape.setAttribute(name, values);
+    shape.setIndex(caster.geometry.index).setAttribute('lamp', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+    shape.boundingSphere = caster.geometry.boundingSphere;
+    this.whole = new THREE.InstancedMesh(shape, material ?? kit.material, 1);
+    this.whole.name = `${kit.name}_whole`;
+    this.whole.setMatrixAt(0, new THREE.Matrix4());
+    this.whole.position.copy(middle);
+    this.whole.receiveShadow = true;
+    this.whole.visible = false;
+    this.add(this.whole);
   }
 
   /** Every piece at its simplest, for collisions. */
@@ -353,10 +372,15 @@ export class Buildings extends THREE.Group {
     this.cast(camera.position);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = false;
-    if (this.caster) this.caster.visible = this.caster.position.distanceTo(camera.position) - this.caster.geometry.boundingSphere!.radius < SHADED;
+    if (this.caster && this.whole) {
+      const { center, radius } = this.caster.geometry.boundingSphere!, away = sphere.set(center, radius).center.distanceTo(eye.copy(camera.position).sub(this.caster.position)) - radius;
+      this.caster.visible = away < SHADED;
+      // Small pieces vanish far off, one by one. Drawing them all again would cost more than it saves
+      this.whole.visible = away > WHOLE && away + 2 * radius < this.smallest * this.hideAt;
+    }
     for (const p of this.pieces) {
       const distance = Math.max(0, p.centre.distanceTo(camera.position) - p.radius);
-      const seen = distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
+      const seen = !this.whole?.visible && distance <= p.radius * this.hideAt && distance <= this.until && frustum.intersectsSphere(sphere.set(p.centre, p.radius));
       const level = !seen ? -1 : distance < p.within ? 0 : 1 + pickLod(distance * p.haste, this.switchAt);
       changed ||= level !== p.level;
       p.level = level;
