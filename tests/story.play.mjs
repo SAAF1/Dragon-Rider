@@ -1,0 +1,252 @@
+/**
+ * Plays Act I with real keys, one leg per scene: deck to ledge from "new game"; ledge to egg; the lynx, lost once and then
+ * won; the hatching up to the title screen. Each leg must hand over to the next scene. Fails on any console error.
+ *
+ *   npx vite build && npm run story [-- --leg defend] [--out renders/story]
+ */
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' } } });
+const out = join(ROOT, args.out);
+mkdirSync(out, { recursive: true });
+const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
+const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
+const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machine
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Keys that walk or run towards a point, as seen by the camera. */
+function towards(s, to, run = true) {
+  const off = wrap(Math.atan2(to.x - s.at.x, to.z - s.at.z) - s.yaw);
+  const keys = run ? ['ShiftLeft'] : [];
+  if (Math.cos(off) > 0.38) keys.push('KeyW');
+  if (Math.cos(off) < -0.38) keys.push('KeyS');
+  if (Math.sin(off) > 0.38) keys.push('KeyA');
+  if (Math.sin(off) < -0.38) keys.push('KeyD');
+  return keys;
+}
+
+const LEGS = {
+  async hum({ page, hold, watch, check, picture }) {
+    let s = await watch(20, (n) => n.step === 1, (n) => hold(...towards(n, n.goal)));
+    check(s.step === 1, `reaches the rail at ${s.at.x.toFixed(0)}, ${s.at.z.toFixed(0)}`);
+    await picture('hum_rail');
+    s = await watch(6, (n) => !n.grounded && n.at.y < 282, () => hold('KeyW', 'ShiftLeft'));
+    await page.keyboard.press('Space');
+    s = await watch(2, (n) => n.mode === 'glide');
+    check(s.mode === 'glide', `opens the glider at ${s.at.y.toFixed(0)} m`);
+    let lifted = 0, near = false;
+    s = await watch(100, (n) => n.scene !== 'a1_hum' || n.failures > 0, async (n) => {
+      if (n.mode !== 'glide') return hold();
+      lifted = Math.max(lifted, n.flight.lift);
+      const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
+      const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
+      if (n.at.y - n.goal.y > 6 + d * 0.2) keys.push('KeyS');
+      if (d < 35 && n.at.y > n.goal.y + 2) keys.push('KeyE');
+      await hold(...keys);
+      if (d < 130 && !near) { near = true; await picture('hum_glide'); }
+    });
+    check(lifted > 0.35, `rides an updraft (${lifted.toFixed(2)})`);
+    check(s.scene === 'a1_nest' && s.failures === 0, `lands on the ledge and goes on to ${s.scene}`);
+  },
+  async nest({ page, hold, watch, read, check, picture }) {
+    // Walk straight off the edge first: the scene must put Kael back
+    let s = await watch(25, (n) => n.failures > 0, (n) => hold(...towards(n, { x: n.at.x + Math.sin(n.siteTurn), z: n.at.z + Math.cos(n.siteTurn) })));
+    check(s.failures === 1, 'falls off the ledge');
+    s = await watch(4, (n) => n.phase === 'playing');
+    check(s.site.x < -25 && s.grounded, 'and is back at the entrance');
+    s = await watch(20, (n) => n.canHook, (n) => hold(...towards(n, n.goal, false)));
+    check(s.canHook, `stands at the gap, ${s.site.x.toFixed(1)} m along`);
+    await hold();
+    await picture('nest_gap');
+    await page.keyboard.press('KeyF');
+    await watch(0.8);
+    await picture('nest_hook');
+    s = await watch(5, (n) => n.step === 1);
+    check(s.site.x > 6.5, `swings across to ${s.site.x.toFixed(1)}`);
+    s = await watch(20, (n) => flat(n.at, n.goal) < 1.9, (n) => hold(...towards(n, n.goal)));
+    await hold();
+    await page.keyboard.press('KeyE');
+    s = await watch(3, (n) => n.step === 2);
+    check(s.still === 'kneel', 'kneels at the egg');
+    await watch(3);
+    await picture('nest_egg');
+    s = await watch(40, (n) => n.scene !== 'a1_nest');
+    check(s.scene === 'a1_defend', `goes on to ${s.scene}`);
+    void read;
+  },
+  async defend({ page, hold, watch, check, picture }) {
+    const grab = async () => {
+      await watch(12, (n) => flat(n.at, n.goal) < 1.6, (n) => hold(...towards(n, n.goal)));
+      await hold();
+      await page.keyboard.press('KeyE');
+      return watch(3, (n) => n.step === 1);
+    };
+    let s = await grab();
+    check(s.step === 1 && s.fight, 'takes the torch, and three lynx come down');
+    // Do nothing: the egg is jostled three times and the scene starts again
+    let warned = false;
+    s = await watch(90, (n) => n.failures > 0, async (n) => {
+      if (warned || !n.fight?.pack.some((l) => l.mood === 'crouch' && l.time > 0.4)) return;
+      warned = true;
+      await picture('defend_warning');
+    });
+    check(warned, 'a lynx crouches before it jumps');
+    check(s.failures === 1, 'the third jostle fails the scene');
+    s = await watch(4, (n) => n.phase === 'playing');
+    check(s.fight?.jostles === 0 && s.fight.repelled === 0 && s.fight.charge === 1 && s.step === 1, 'which starts again with a full torch');
+    // Now fight: run at whoever threatens and swing
+    let swung = 0, shown = false;
+    s = await watch(150, (n) => n.step === 3 || n.failures > 1, async (n) => {
+      const pack = n.fight?.pack ?? [];
+      const foe = pack.find((l) => l.mood === 'crouch' || l.mood === 'lunge') ?? pack.find((l) => l.mood === 'recover') ?? pack.find((l) => l.mood === 'circle');
+      if (!foe || n.phase !== 'playing') return hold();
+      const gap = Math.hypot(foe.x - n.site.x, foe.z - n.site.z);
+      const [sin, cos] = [Math.sin(n.siteTurn), Math.cos(n.siteTurn)];
+      const dx = foe.x - n.site.x, dz = foe.z - n.site.z;
+      const there = { x: n.at.x + dx * cos + dz * sin, z: n.at.z - dx * sin + dz * cos };
+      await hold(...(foe.mood !== 'circle' && gap > 1.8 ? towards(n, there) : []));
+      if (gap < 2.8 && foe.mood !== 'circle' && n.clock - swung > 0.6) {
+        swung = n.clock;
+        await page.keyboard.press('KeyF');
+        if (!shown) { shown = true; await watch(0.15); await picture('defend_swing'); }
+      } else if (n.fight.repelled === 1 && n.fight.charge === 1 && gap < 6) await page.keyboard.press('KeyR');
+    });
+    check(s.step === 3 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
+    s = await watch(30, (n) => n.scene !== 'a1_defend', async (n) => {
+      if (n.goal && flat(n.at, n.goal) > 1.9) return hold(...towards(n, n.goal));
+      await hold();
+      await page.keyboard.press('KeyE');
+    });
+    check(s.scene === 'a1_hatch', `takes the egg and goes on to ${s.scene}`);
+  },
+  async hatch({ page, hold, watch, read, check, picture }) {
+    let s = await watch(20, (n) => n.step === 1, (n) => (n.goal ? hold(...(flat(n.at, n.goal) > 2.6 ? towards(n, n.goal, false) : [])) : hold()));
+    await hold();
+    await watch(2.6);
+    await picture('hatch_crack');
+    s = await watch(8, (n) => n.step === 3);
+    check(s.chick && s.still === 'kneel', 'Vael hatches and Kael kneels');
+    await watch(2);
+    await picture('hatch_look');
+    await watch(3, (n) => n.chick.wants.peck > 0);
+    await watch(0.1);
+    await picture('hatch_sneeze');
+    s = await watch(30, (n) => n.step === 4);
+    await watch(1.2);
+    s = await watch(3);
+    check(s.step === 4, 'waits for the player to feed');
+    await picture('hatch_offer');
+    await page.keyboard.press('KeyE');
+    s = await watch(2, (n) => n.step === 5);
+    check(s.step === 5, 'throws the fish');
+    s = await watch(12, (n) => n.chick?.wants.curl > 0);
+    await watch(2);
+    await picture('hatch_curl');
+    s = await watch(30, (n) => !n || n.phase === 'over');
+    check(s.phase === 'over', 'ends Act I');
+    await page.waitForSelector('main.title', { timeout: 60_000 });
+    const saved = await page.evaluate(() => localStorage.getItem('dragonsky.story'));
+    check(saved === '{"scene":"a2_tithe"}', `saves ${saved}`);
+    check(!(await read()), 'and returns to the title screen');
+  },
+};
+const FROM = { hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch' };
+
+const server = await preview({ root: ROOT, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const problems = [];
+
+async function play(leg) {
+  const context = await browser.newContext({ viewport: SMALL });
+  const page = await context.newPage();
+  page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
+  page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
+  const worst = { camera: 9, triangles: 0, drawCalls: 0 };
+  const read = () => page.evaluate(() => window.__STORY__?.());
+  const check = (ok, what) => {
+    console.log(`${ok ? 'ok     ' : 'FAILED '} ${leg}: ${what}`);
+    if (!ok) problems.push(`${leg}: ${what}`);
+  };
+  const held = new Set();
+  const hold = async (...keys) => {
+    for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
+    for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
+  };
+  /** Play on until done says so, or for a number of seconds of game time. steer may press keys. */
+  const watch = async (seconds, done = () => false, steer) => {
+    let s = await read();
+    const from = s.clock;
+    while (s.clock - from < seconds && !done(s)) {
+      await steer?.(s);
+      await page.waitForTimeout(8);
+      const next = await read();
+      if (!next) break; // back on the title screen
+      s = next;
+      if (s.phase === 'playing') worst.camera = Math.min(worst.camera, s.cameraClear);
+      worst.triangles = Math.max(worst.triangles, s.triangles);
+      worst.drawCalls = Math.max(worst.drawCalls, s.drawCalls);
+    }
+    return s;
+  };
+  /** steps of game time per turn of the loop, and turns per picture. */
+  const pace = (steps, turns) => page.evaluate(([steps, turns]) => Object.assign(window.__PACE__, { steps, turns }), [steps, turns]);
+  /** Draw some frames and wait for each. */
+  const settle = (n) => page.evaluate(async (count) => {
+    const gl = document.querySelector('canvas').getContext('webgl2');
+    for (let i = 0; i < count; i++) {
+      await new Promise(requestAnimationFrame);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }
+  }, n);
+  const picture = async (name) => {
+    await pace(0, 1);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await settle(3);
+    await pace(0, 1e9);
+    await page.screenshot({ path: join(out, `${name}.png`), timeout: 60_000 });
+    await page.setViewportSize(SMALL);
+    await pace(2, 6);
+  };
+  try {
+    await page.addInitScript((scene) => {
+      localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' }));
+      if (scene) localStorage.setItem('dragonsky.story', JSON.stringify({ scene }));
+      else localStorage.removeItem('dragonsky.story');
+    }, FROM[leg]);
+    await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
+    await page.waitForSelector('main.title', { timeout: 40_000 });
+    await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
+    await pace(0, 1e9);
+    const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];
+    await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), start);
+    await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
+    // The software renderer builds every shader on the first few frames
+    await pace(0, 1);
+    await settle(4);
+    await pace(2, 6);
+    const s = await watch(1.5);
+    check(s.scene === (FROM[leg] ?? 'a1_hum') && s.grounded, `starts in ${s.scene}`);
+    await LEGS[leg]({ page, hold, watch, read, check, picture });
+    check(worst.camera > 0.15, `camera stays out of rock (closest ${worst.camera.toFixed(2)} m)`);
+    check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
+  } catch (e) {
+    console.log(`FAILED  ${leg}: ${e}`);
+    problems.push(`${leg}: ${e}`);
+  }
+  await context.close();
+}
+
+// Two at a time: more would only wait for each other's shaders
+const waiting = args.leg ? [args.leg] : Object.keys(LEGS);
+await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await play(leg); }));
+await browser.close();
+await server.close();
+console.log(problems.length ? `\nstory test failed:\n${problems.join('\n')}` : '\nstory test passed');
+process.exit(problems.length ? 1 : 0);

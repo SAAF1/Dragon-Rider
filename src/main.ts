@@ -171,7 +171,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, vael, world, s
   };
   /** Play the story from a scene. The first time, its cast and sets have to be loaded. */
   const tell = async (first: string) => {
-    if (loading || turn++ % pace.turns) return;
+    if (loading) return;
     loading = true;
     bootScreen(ui, 'ui.boot.loading');
     vael.place(undefined, undefined, false);

@@ -15,7 +15,7 @@ import { Hatchling } from './hatchling';
 import { Hero } from './hero';
 import { FIGHT, LynxFight } from './lynxFight';
 import { LynxPack } from './lynxPack';
-import { DECK, GROTTO, LEDGE, NEST_AT, UPDRAFTS } from './places';
+import { DECK, GROTTO, LEDGE, NEST_AT, SHELTER, UPDRAFTS } from './places';
 import { KAEL_OUTFIT, VILLAGER_OUTFIT } from './puppet';
 import { buildGrotto, buildLedge, solidsIn, sowGrotto, sowLedge, Sparks, updraftColumns, type Set } from './sets';
 
@@ -151,7 +151,7 @@ export class Stage {
     this.columns.object.visible = this.villager.object.visible = true;
     this.villager.object.position.copy(this.ground(DECK.villager));
     this.villager.object.rotation.y = DECK.villagerTurn;
-    this.hero.thermals = UPDRAFTS;
+    this.hero.thermals = [...UPDRAFTS, SHELTER];
   }
 
   putEgg(at: THREE.Vector3): void {
@@ -230,6 +230,7 @@ export class Stage {
     this.feet = feet;
     const { hero, egg } = this;
     if (hero.armed) this.useTorch(dt);
+    hero.camera.attend = this.fight && this.worry();
     hero.update(dt, time, feet, pilot);
     if (this.fight) {
       const at = LEDGE.local(hero.position, v);
@@ -256,6 +257,15 @@ export class Stage {
     if (this.fishAt) this.fish.position.copy(this.fishAt);
     this.fish.visible = !!this.fishAt;
     this.villager.show({ act: 'idle', progress: 0, time: time + 2, armed: false }, dt);
+  }
+
+  /** Where the camera should look in the fight: at a lynx about to jump, or else over Kael at the egg's nearest hunter. */
+  private worry(): number | undefined {
+    const at = LEDGE.local(this.hero.position, new THREE.Vector3());
+    const pack = this.fight!.pack.filter((l) => l.mood !== 'wait' && l.mood !== 'gone' && l.mood !== 'flee');
+    const rank = (m: string) => (m === 'lunge' ? 0 : m === 'crouch' ? 1 : m === 'recover' ? 2 : 3);
+    const lynx = pack.sort((a, b) => rank(a.mood) - rank(b.mood) || Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+    return lynx && Math.atan2(lynx.x - at.x, lynx.z - at.z) + LEDGE.turn;
   }
 
   private useTorch(dt: number): void {

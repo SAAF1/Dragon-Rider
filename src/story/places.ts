@@ -27,5 +27,8 @@ export const UPDRAFTS: readonly Thermal[] = [
   { x: -1432, z: 560, radius: 42, low: 60, high: 420, lift: 8 },
   { x: -1232, z: 556, radius: 40, low: 60, high: 400, lift: 8 },
 ];
+/** Air pushed up along the cliff below the landing. Not drawn: it only saves those who arrive a little low. */
+const eave = LEDGE.at(-37, 0, 27);
+export const SHELTER: Thermal = { x: eave.x, z: eave.z, radius: 30, low: 80, high: 330, lift: 11 };
 /** Lower than this, a glider is carried back to the deck. */
 export const TOO_LOW = 135;

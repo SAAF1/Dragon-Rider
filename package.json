@@ -17,6 +17,7 @@
     "spec": "python3 pipeline/spec/extract_spec.py",
     "capture": "node pipeline/capture/capture.mjs",
     "fly": "node tests/flight.play.mjs",
+    "story": "node tests/story.play.mjs",
     "critic": "node pipeline/critic/run_critic.mjs",
     "critic:asset": "node pipeline/critic/run_asset_critic.mjs",
     "verify": "bash pipeline/verify_and_judge.sh"

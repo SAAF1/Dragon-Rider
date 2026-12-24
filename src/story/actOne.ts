@@ -109,7 +109,7 @@ const beside = LEDGE.at(NEST_AT.x + 1, 0, NEST_AT.z + 2.6);
 const a1_defend: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a1_defend', next: 'a1_hatch',
   begin(w) {
-    w.light('skarhold_dusk', OUT + 0.6, 0.8);
+    w.light('skarhold_dusk', OUT + 0.6, 0.52);
     onLedge(w, beside, ALONG);
     w.bundle.visible = true;
     w.bundle.position.copy(pack);
@@ -164,7 +164,7 @@ const a1_hatch: Scene<Stage> = {
     w.light('skarhold_dusk', 0, 0.95);
     w.clear('grotto');
     w.putEgg(cradle);
-    w.warm = { at: g(1.6, 2.1, 3.4), strength: 7 };
+    w.warm = { at: g(1.6, 2.1, 3.4), strength: 11 };
     w.hero.put(g(0.8, 0, 6), Math.PI + 0.1);
   },
   steps: [
@@ -204,7 +204,7 @@ const a1_hatch: Scene<Stage> = {
           // Down to its height, slowly
           w.hero.still = 'kneel';
           w.hero.walker.put(seat, Math.PI);
-          w.hero.camera.shot = { from: g(1.75, 0.72, 2.7), at: g(0.02, 0.4, 1.75) };
+          w.hero.camera.shot = { from: g(1.3, 0.6, 2.35), at: g(0.03, 0.36, 1.72) };
         }
         if (t > 1.6 && t < 1.7) w.chick.goal = hatched;
         w.chick.wants.crouch = t > 1.6 ? 0 : 1;
@@ -267,7 +267,7 @@ const a1_hatch: Scene<Stage> = {
         w.sounds.play('chirp');
         w.chick.watch = undefined;
         w.chick.goal = g(0.72, 0.03, 2.15);
-        w.hero.camera.shot = { from: g(2.3, 0.95, 1.5), at: g(0.4, 0.38, 2.35) };
+        w.hero.camera.shot = { from: g(1.95, 0.85, 1.35), at: g(0.5, 0.3, 2.3) };
       },
       update(w, _, t) {
         if (w.chick.walking) return;

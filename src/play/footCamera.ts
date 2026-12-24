@@ -29,10 +29,16 @@ export class FootCamera {
   private age = Infinity;
   private blend = 0.8;
   private shotShare = 0;
+  /** The next shot has nothing to glide over from. */
+  private fresh = true;
   private readonly shotFrom = new THREE.Vector3();
   private readonly shotAt = new THREE.Vector3();
   /** A fixed view for a quiet moment. The camera eases to it and back. */
   shot?: { from: THREE.Vector3; at: THREE.Vector3 };
+
+  /** A heading worth watching, for example in a fight. The camera turns to it sooner and stands further back. */
+  attend?: number;
+  private back = 1;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly solids: Collider) {}
 
@@ -43,6 +49,7 @@ export class FootCamera {
     this.reach = DISTANCE;
     this.lift = this.shotShare = 0;
     this.shot = undefined;
+    this.fresh = true;
     this.age = Infinity;
   }
 
@@ -63,9 +70,12 @@ export class FootCamera {
     this.yaw = wrap(this.yaw + turn);
     this.tilt = Math.max(-1.1, Math.min(0.6, this.tilt + tilt));
     this.untouched = turn || tilt ? 0 : this.untouched + dt;
+    if (this.attend !== undefined && this.untouched > 0.6) this.yaw = wrap(this.yaw + wrap(this.attend - this.yaw) * follow(2.6));
+    this.back += ((this.attend === undefined ? 1 : 1.4) - this.back) * follow(2);
+    const distance = DISTANCE * this.back;
     const off = wrap(heading - this.yaw);
     // Walking towards the camera is no reason to swing it round
-    if (this.untouched > PATIENCE && moving > 0.1 && Math.abs(off) < 2.3) {
+    if (this.attend === undefined && this.untouched > PATIENCE && moving > 0.1 && Math.abs(off) < 2.3) {
       this.yaw += off * follow(1.7 * moving);
       this.tilt += (-0.16 - this.tilt) * follow(0.8 * moving);
     }
@@ -77,15 +87,16 @@ export class FootCamera {
     pivot.set(feet.x, height + HEIGHT, feet.z);
     pivot.lerpVectors(body, pivot, this.solids.sweep(body, pivot, 0.25));
     const level = Math.cos(this.tilt);
-    goal.set(-Math.sin(this.yaw) * level, -Math.sin(this.tilt), -Math.cos(this.yaw) * level).multiplyScalar(DISTANCE).add(pivot);
-    const free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * DISTANCE);
-    this.reach = Math.min(free, this.reach + (DISTANCE - this.reach) * follow(3));
-    eye.copy(pivot).lerp(goal, this.reach / DISTANCE);
+    goal.set(-Math.sin(this.yaw) * level, -Math.sin(this.tilt), -Math.cos(this.yaw) * level).multiplyScalar(distance).add(pivot);
+    const free = Math.max(0.25, this.solids.sweep(pivot, goal, RADIUS) * distance);
+    this.reach = Math.min(free, this.reach + (distance - this.reach) * follow(3));
+    eye.copy(pivot).lerp(goal, this.reach / distance);
     look.copy(pivot).lerp(goal, -1);
 
     this.shotShare += ((this.shot ? 1 : 0) - this.shotShare) * follow(2.2);
+    this.fresh ||= !this.shot && this.shotShare < 0.02;
     if (this.shot) {
-      if (this.shotShare < 0.02) { this.shotFrom.copy(this.shot.from); this.shotAt.copy(this.shot.at); }
+      if (this.fresh) { this.shotFrom.copy(this.shot.from); this.shotAt.copy(this.shot.at); this.fresh = false; }
       this.shotFrom.lerp(this.shot.from, follow(2)); this.shotAt.lerp(this.shot.at, follow(2.5));
     }
     if (this.shotShare > 0.001) {

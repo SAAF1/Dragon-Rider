@@ -50,7 +50,7 @@ function rockMaterial(): Promise<THREE.MeshStandardNodeMaterial> {
     material.colorNode = mix(sides.mul(float(0.8).add(speck.mul(0.2))), green, moss.mul(0.8));
     const glow = attribute<'float'>('glow', 'float');
     const specks = smoothstep(0.25, 0.62, mx_noise_float(positionWorld.mul(3.7)).add(mx_noise_float(positionWorld.mul(11)).mul(0.5)));
-    material.emissiveNode = vec3(0.05, 0.62, 0.52).mul(glow.mul(specks.mul(0.6).add(0.04)));
+    material.emissiveNode = vec3(0.05, 0.62, 0.52).mul(glow.mul(specks.mul(0.34).add(0.03)));
     return material;
   })();
 }
@@ -104,7 +104,7 @@ function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: num
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
   const speck = mx_noise_float(positionWorld.mul(9)).mul(0.5).add(0.5);
   material.colorNode = vec3(0.02, 0.11, 0.09);
-  material.emissiveNode = mix(vec3(0, 0.07, 0.065), vec3(0.05, 0.85, 0.7), speck.mul(speck).mul(speck)).mul(0.9);
+  material.emissiveNode = mix(vec3(0, 0.07, 0.065), vec3(0.05, 0.85, 0.7), speck.mul(speck).mul(speck)).mul(0.6);
   const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, Math.max(matrices.length, 1));
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.count = matrices.length;

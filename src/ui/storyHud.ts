@@ -12,6 +12,8 @@ export interface HudState {
   hint?: Hint;
   marks: readonly Mark[];
   curtain: number;
+  /** A quiet scene: only speech and keys on screen. */
+  quiet: boolean;
   tally?: Tally;
   flying?: { speed: number; height: number };
 }
@@ -71,6 +73,8 @@ export class StoryHud {
 
   /** Lines wait for each other. */
   say(lines: readonly CopyKey[]): void {
+    // What the last step still had to say is out of date by now
+    if (lines.length) this.queue.length = 0;
     this.queue.push(...lines);
   }
 
@@ -99,6 +103,7 @@ export class StoryHud {
     }
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) this.notice.replaceChildren();
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.card.hidden = true;
+    this.goal.classList.toggle('away', state.quiet);
     this.curtain.style.opacity = state.curtain.toFixed(2);
     this.showHint(state.curtain > 0.5 ? undefined : state.hint);
     this.showTally(state.tally);

@@ -71,7 +71,7 @@ export class StorySession {
     }
     const { fight, flying: state } = stage;
     hud.update({
-      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: runner.curtain,
+      hint: runner.phase === 'closing' ? undefined : step?.hint?.(stage), marks: this.marks, curtain: runner.curtain, quiet: !!stage.hero.camera.shot,
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
       flying: state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);

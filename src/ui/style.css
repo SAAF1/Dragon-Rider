@@ -46,6 +46,8 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .goal { position: absolute; top: 4vh; left: 3vw; max-width: min(24rem, 60vw); padding: .7rem 1.1rem .8rem; background: var(--slate); border: 1px solid #d9b87180; border-radius: 6px; }
 .goal h3 { margin: 0 0 .4rem; padding-bottom: .35rem; border-bottom: 1px solid #d9b87140; font-size: .85rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--brass); }
 .goal h3::before { content: ''; display: inline-block; width: .5rem; height: .5rem; margin: 0 .7rem .08rem .15rem; border: 1px solid var(--brass); box-shadow: inset 0 0 0 1px var(--slate), inset 0 0 0 1rem var(--brass); transform: rotate(45deg); }
+.goal { transition: opacity .6s; }
+.goal.away { opacity: 0; }
 .goal.fresh { animation: fresh 2.4s; }
 @keyframes fresh { 0% { border-color: #fff; box-shadow: 0 0 2rem #d9b871cc; } 100% { box-shadow: none; } }
 .story .notice { position: absolute; top: 14vh; left: 0; right: 0; text-align: center; }
@@ -73,4 +75,6 @@ kbd { padding: .05rem .45rem; font: inherit; font-size: .85rem; border: 1px soli
 .bar { width: 7rem; height: .5rem; border: 1px solid #d9b871a0; border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: #8c5a30; }
 .bar i.full { background: linear-gradient(90deg, #ff8d2e, #ffe08a); }
-@media (prefers-reduced-motion: reduce) { .mark.is-danger i, .goal.fresh { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mark.is-danger i, .goal { transition: opacity .6s; }
+.goal.away { opacity: 0; }
+.goal.fresh { animation: none; } }
