@@ -292,13 +292,14 @@ export async function buildGrotto(site: Site): Promise<Set> {
   const fall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6, 1, 1), curtain(time));
   fall.position.set(0, 2.7, -CAVE.z * 0.74);
 
-  const pool = new THREE.MeshStandardNodeMaterial({ transparent: true, roughness: 0.12, metalness: 0 });
+  const pool = new THREE.MeshStandardNodeMaterial({ transparent: true, roughness: 0.3, metalness: 0 });
   const from = length(uv().sub(0.5)).mul(2);
   const wave = mx_noise_float(vec3(positionWorld.xz.mul(1.8), time.mul(0.8)));
   pool.colorNode = mix(vec3(0.02, 0.16, 0.16), vec3(0.5, 0.75, 0.72), smoothstep(0.35, 0.7, wave.add(smoothstep(0.75, 0.2, from).mul(0.2))));
   pool.emissiveNode = vec3(0.01, 0.1, 0.09);
   pool.opacityNode = smoothstep(1, 0.8, from).mul(0.92);
   const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 40), pool);
+  basin.receiveShadow = true; // no sun glints this deep in the rock
   basin.rotation.x = -Math.PI / 2;
   basin.scale.set(4.6, 2.9, 1);
   basin.position.set(0, 0.075, -CAVE.z * 0.62);

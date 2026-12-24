@@ -190,6 +190,9 @@ export class Stage {
     const outside = place === 'world';
     this.parts.world.visible = this.ledge.object.visible = outside;
     this.grotto.object.visible = !outside;
+    // At home in the grotto Kael puts the wings down
+    this.hero.glider.object.visible = outside;
+    this.hero.glider.finest = 0;
     this.beam.visible = this.columns.object.visible = this.torch.visible = this.bundle.visible = this.fish.visible = false;
     this.fight = undefined;
     this.dismount();
@@ -304,7 +307,7 @@ export class Stage {
   crowded(): void {
     // Half a kilometre away and round the corner
     this.ledge.object.visible = false;
-    this.parts.vael.finest = 1;
+    this.parts.vael.finest = this.hero.glider.finest = 1;
   }
 
   /** Bring villagers on, each busy with one of their clips and turned to face a place. */
@@ -364,6 +367,8 @@ export class Stage {
   /** Lay the torch down beside the pack, or put it in Kael's hand. */
   putTorch(at?: THREE.Vector3): void {
     this.torch.visible = true;
+    // Nobody fights with wings on the back: they lie with the pack
+    this.hero.glider.object.visible = false;
     this.hero.armed = !at;
     this.burning ??= audio.loop('torch_burn', at ?? this.hero.position);
     if (at) {
@@ -509,6 +514,11 @@ export class Stage {
     skirmish.raise(RAID_MIDDLE, 2, { prey: RAID_DECKS, tough: 2.2, finest: 1 });
     this.raid = skirmish;
     return true;
+  }
+
+  /** Out of the chasm, nobody sees the way in to the grotto any more. */
+  leaveChasm(): void {
+    this.porch.object.visible = false;
   }
 
   /** How many drakes have been driven off, and how much of their strength is gone, 0..1. */

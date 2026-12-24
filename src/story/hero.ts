@@ -68,7 +68,7 @@ export class Hero {
 
   constructor(
     private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Person,
-    private readonly glider: Figure, private readonly calm: boolean,
+    readonly glider: Figure, private readonly calm: boolean,
   ) {
     this.walker = new Walker(solids);
     this.camera = new FootCamera(view, solids);
