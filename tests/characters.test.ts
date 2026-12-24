@@ -27,6 +27,13 @@ const CAST: Record<string, Cast> = {
   },
 };
 
+const VILLAGER = {
+  triangles: [20_000, 7100, 1100], megabytes: 4, clips: ['idle', 'walk', 'run', 'talk', 'listen', 'wave', 'cheer', 'cower', 'haul', 'hammer'],
+  sockets: ['hand_R', 'hand_L'], feet: ['toe_L', 'toe_R'], moving: ['walk', 'run'], grounded: ['idle', 'walk', 'talk', 'listen', 'wave', 'cower', 'haul', 'hammer'],
+};
+CAST.villager_a = { ...VILLAGER, tall: ['head', 1.55, 1.68] };
+CAST.villager_b = { ...VILLAGER, tall: ['head', 1.42, 1.55] };
+
 /** Plays a clip of a file without a renderer. */
 class Puppet {
   private readonly tracks = new Map<string, Map<Node, { path: string; times: Float32Array; read: (i: number) => number[] }[]>>();
@@ -107,7 +114,7 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
     const [bone, low, high] = cast.tall;
     expect(node(bone).getWorldTranslation()[1]).toBeGreaterThan(low);
     expect(node(bone).getWorldTranslation()[1]).toBeLessThan(high);
-    for (const foot of cast.feet.slice(0, 2)) expect(node(foot).getWorldTranslation()[2]).toBeGreaterThan(name === 'kael' ? 0 : 0.1);
+    for (const foot of cast.feet.slice(0, 2)) expect(node(foot).getWorldTranslation()[2]).toBeGreaterThan(name.startsWith('crag') ? 0.1 : 0);
     expect(node(cast.feet[0]!).getWorldTranslation()[0]).toBeGreaterThan(0); // left is +x
   });
   it('neither sinks into the ground nor floats above it', () => {

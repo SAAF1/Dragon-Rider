@@ -18,7 +18,9 @@ const riding = name === 'ride';
 const file = readFileSync(`${ROOT}assets/processed/${riding ? 'kael' : name}.glb`);
 const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
 const facts = JSON.parse(gltf.nodes.find((n) => n.name === `${riding ? 'kael' : name}_rig`).extras.clips);
-const animal = name !== 'kael' && !riding;
+const animal = name.startsWith('crag_');
+/** People taller than Kael are seen from as much higher up and further away. */
+const tall = { villager_a: 1.82, villager_b: 1.68, astrid: 1.72, halvard: 1.85, soren: 1.82 }[name] / 1.7 || 1;
 const FROM = { side: [3.6, 1.1, 0.7], front: [0.9, 1.2, 3.6], other: [-3.0, 1.2, 2.0], back: [-1.5, 1.4, -3.4] };
 
 let views, columns, width, height;
@@ -76,6 +78,7 @@ if (riding) {
   [width, height] = [500, 640];
   views = [0, 1, 2].map((level) => ({ from: [1.5, 1.35, 3.5], at: [0, animal ? 0.6 : 0.86, 0], lens: 28, level }));
 }
+if (tall !== 1) for (const v of views) { v.from = v.from.map((x) => x * tall); v.at = v.at.map((x) => x * tall); }
 const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'] : [])] });

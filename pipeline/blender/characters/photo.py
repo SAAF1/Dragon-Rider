@@ -20,9 +20,12 @@ import sculpt
 
 
 class Camera:
-    """yaw, pitch and roll in degrees, distance, focal length in picture widths, and where it looks (across, up)."""
+    """yaw, pitch and roll in degrees, distance, focal length in picture widths, and where it looks (across, up).
 
-    def __init__(self, *values):
+    crop: look only at a part of the picture, enlarged to the full size again: (middle x, middle y, how many times)."""
+
+    def __init__(self, *values, crop=(512, 512, 1)):
+        self.crop = crop
         self.values = yaw, pitch, roll, self.far, self.focal, across, up = values
         a, e, r = np.radians([yaw, pitch, roll])
         back = np.array([math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)])
@@ -37,11 +40,27 @@ class Camera:
 
     def mirrored(self):
         yaw, pitch, roll, far, focal, across, up = self.values
-        return Camera(-yaw, pitch, -roll, far, focal, -across, up)
+        return Camera(-yaw, pitch, -roll, far, focal, -across, up, crop=(1024 - self.crop[0], *self.crop[1:]))
+
+    def picture(self, name):
+        """What it sees of a picture in art_bible/turnarounds, 1024 wide, as 0..1 screen values."""
+        x, y, times = self.crop
+        image = Image.open(common.ROOT / "art_bible/turnarounds" / name).convert("RGB")
+        k, half = image.width / 1024, 512 / times
+        image = image.resize((1024, 1024), Image.LANCZOS, box=((x - half) * k, (y - half) * k, (x + half) * k, (y + half) * k))
+        return np.array(image, np.float32) / 255
 
     def pixels(self, p, size=1024):
         q = (p - self.at) @ self.axes.T
-        return np.c_[size / 2 + size * self.focal * q[:, 0] / -q[:, 2], size / 2 - size * self.focal * q[:, 1] / -q[:, 2]]
+        x, y, times = self.crop
+        whole = np.c_[512 + 1024 * self.focal * q[:, 0] / -q[:, 2], 512 - 1024 * self.focal * q[:, 1] / -q[:, 2]]
+        return ((whole - [x, y]) * times + 512) * size / 1024
+
+    def ray(self, x, y):
+        """Unit direction through a pixel."""
+        cx, cy, times = self.crop
+        way = np.array([((x - 512) / times + cx - 512) / 1024 / self.focal, -((y - 512) / times + cy - 512) / 1024 / self.focal, -1]) @ self.axes
+        return way / np.linalg.norm(way)
 
     def render(self, obj, path, size=1024):
         """The object's own colours without light, as 0..1 screen values."""
@@ -58,7 +77,9 @@ class Camera:
         cam = bpy.data.objects.new("photo", data)
         scene.collection.objects.link(cam)
         cam.matrix_world = Matrix([[*self.axes.T[i], self.at[i]] for i in range(3)] + [[0, 0, 0, 1]])
-        data.sensor_width, data.lens, data.clip_end = 36, 36 * self.focal, 100
+        x, y, times = self.crop
+        data.sensor_width, data.lens, data.clip_end = 36, 36 * self.focal * times, 100
+        data.shift_x, data.shift_y = (x - 512) * times / 1024, (512 - y) * times / 1024
         scene.camera, scene.render.engine = cam, "CYCLES"
         scene.cycles.samples, scene.cycles.use_denoising = 8, False
         scene.render.resolution_x = scene.render.resolution_y = size
@@ -131,7 +152,7 @@ class Projection:
     def __init__(self, name, obj, camera, picture, mirror, grey=False):
         """obj: the sculpt in the space the camera was found in. grey: the backdrop has no tint, so go by smoothness from the edges inwards."""
         size = 1024
-        raw = np.array(Image.open(common.ROOT / "art_bible/turnarounds" / picture).convert("RGB").resize((size, size)), np.float32) / 255
+        raw = camera.picture(picture)
         v, f = build.arrays(obj)
         self.tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
         self.views = []
@@ -154,12 +175,14 @@ class Projection:
             half = registered(grey(seen), grey(photo), (seen.max(2) > 0.01)[::2, ::2], figure[::2, ::2])
             flow = np.stack([ndimage.zoom(k, 2, order=1) * 2 for k in half])
             print(f"{name}: features moved {np.median(np.hypot(*flow)[figure]):.1f} pixels")
-            solid = ndimage.binary_erosion(figure, iterations=5)
+            solid = ndimage.binary_erosion(figure, iterations=round(5 * max(1, camera.crop[2] * 0.8)))  # enlarged pictures have wider soft edges
             self.views.append((cam, evened(photo, figure), solid, flow))
 
-    def look(self, p, n):
-        """For points p facing n: [(colour, trust 0..1, (down, right) in the picture)] of each view."""
-        out = []
+    def look(self, p, n, clear=0.006):
+        """For points p facing n: [(colour, trust 0..1, (down, right) in the picture)] of each view.
+
+        clear: how far in front of a point something must be to hide it."""
+        out, clear = [], np.broadcast_to(clear, len(p))
         for cam, photo, solid, flow in self.views:
             to = cam.at - p
             far = np.linalg.norm(to, axis=1)
@@ -171,23 +194,62 @@ class Projection:
             colour = np.stack([ndimage.map_coordinates(photo[..., k], at, order=3, mode="nearest", prefilter=True) for k in range(3)], 1)
             trust = np.clip((facing - 0.18) / 0.45, 0, 1) * (ndimage.map_coordinates(solid.astype(np.float32), at, order=1) > 0.9)
             for i in np.flatnonzero(trust > 0):
-                if self.tree.ray_cast(Vector(p[i] + n[i] * 0.006), Vector(to[i]), far[i] - 0.01)[0] is not None:
+                if self.tree.ray_cast(Vector(p[i] + n[i] * 0.006 + to[i] * (clear[i] - 0.006)), Vector(to[i]), far[i] - 0.01)[0] is not None:
                     trust[i] = 0
             out.append((np.clip(colour, 0, 1), trust, at))
         return out
+
+
+def fitted(name, obj, picture, start, rounds=3, pixel=(0, 1024, 0, 1024), hold=0.05):
+    """The camera of a picture, starting from that of a similar one: render, see how far each feature is off, move the camera, repeat.
+
+    pixel: the part of the picture (left, right, top, bottom) to go by."""
+    from scipy.optimize import least_squares
+    raw = start.picture(picture)
+    v, f = build.arrays(obj)
+    tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
+    part = np.zeros((1024, 1024), bool)
+    part[pixel[2]:pixel[3], pixel[0]:pixel[1]] = True
+    backdrop = ((raw[..., 2] - raw[..., 0]) > 0.012) & (ndimage.gaussian_gradient_magnitude(raw.mean(2), 2) < 0.02)
+    figure = ndimage.binary_opening(~backdrop, iterations=2) & part
+    grey = lambda im: (im @ np.float32([0.3, 0.59, 0.11]))[::2, ::2]
+    # What tells most is the outline, so the backdrop of the picture is made as black as that of the render
+    target = grey(raw * ndimage.gaussian_filter(figure.astype(np.float32), 1)[..., None] + 0.0)
+    cam = start
+    for _ in range(rounds):
+        seen = cam.render(obj, sculpt.CACHE / f"{name}_fit.png")
+        solid = seen.max(2) > 0.01
+        everywhere = np.ones_like(target, bool)
+        flow = registered(grey(seen), target, everywhere, everywhere, hold=hold, windows=((24, 5), (13, 3), (8, 2)))
+        yy, xx = np.nonzero(ndimage.binary_erosion(solid, iterations=3))
+        some = np.random.default_rng(0).choice(len(yy), min(2500, len(yy)), replace=False)
+        points, pixels = [], []
+        for y, x in zip(yy[some], xx[some]):
+            hit = tree.ray_cast(Vector(cam.at), Vector(cam.ray(x, y)))[0]
+            if hit is not None:
+                down, right = flow[:, y // 2, x // 2] * 2
+                if part[y, x]:
+                    points.append(hit), pixels.append((x + right, y + down))
+        points, pixels = np.array(points), np.array(pixels)
+        # Distance and focal length do nearly the same thing, so the distance stays as it was
+        whole = lambda c: Camera(*c[:3], start.far, *c[3:], crop=start.crop)
+        fit = least_squares(lambda c: (whole(c).pixels(points) - pixels).ravel(), np.delete(cam.values, 3), loss="soft_l1", f_scale=2, x_scale=[10, 10, 5, 1, 0.1, 0.1])
+        cam = whole(fit.x)
+        print(f"{name}: features off by {np.median(np.linalg.norm(fit.fun.reshape(-1, 2), axis=1)):.1f} pixels at {[round(float(c), 4) for c in cam.values]}")
+    return cam
 
 
 def canvas_blur(canvas, values, sigma):
     return ndimage.gaussian_filter(canvas.spread(values), sigma)[canvas.mask]
 
 
-def matched(base, photo, trust, p, skinny):
+def matched(base, photo, trust, p, skinny, near=250):
     """The generator's colours, shifted to the picture's. Each place follows the nearest places of a like colour that the camera saw."""
     known = np.flatnonzero(trust > 0.6)
     known = np.random.default_rng(0).choice(known, min(len(known), 60000), replace=False)
     key = np.c_[p, base * 0.12, skinny * 0.3]
     some = np.arange(0, len(p), 40)  # the shift changes slowly, so a sample of places is enough
-    near = cKDTree(key[known]).query(key[some], k=250, workers=-1)[1]
+    near = cKDTree(key[known]).query(key[some], k=near, workers=-1)[1]
     level = lambda c: np.log(c + 0.05)  # the offset keeps near-black from turning into a colour
     shift = (level(photo[known]) - level(base[known]))[near].mean(1)
     shift = shift[cKDTree(key[some]).query(key, k=6, workers=-1)[1]].mean(1)
