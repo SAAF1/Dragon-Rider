@@ -9,6 +9,9 @@ import { strayView } from './core/stray';
 import { hunt, Skirmish } from './combat/skirmish';
 import { THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
+import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { RisingAir, Shaft } from './effects/air';
+import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
 import { MOODS, type Mood } from './light/moods';
 import { Weather } from './light/weather';
 import { Atmosphere } from './rendering/atmosphere';
@@ -48,7 +51,7 @@ export interface Probe {
   finite: boolean;
 }
 declare global {
-  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] } }
+  interface Window { __DRAGONSKY__?: Probe; __FLIGHT__?: () => object | undefined; __STEP__?: (dt: number) => Promise<void>; __AUDIO__?: () => object; __STORY__?: () => object | undefined; __ADVANCE__?: (steps: number, dt?: number) => object | undefined; __JUMP__?: (step: number) => void; __TELL__?: (scene: string) => Promise<void>; __LOOK__?: (view: { eye: number[]; mood?: Partial<Mood>; aside?: number; time: number; settle: number; dt?: number; act?: 'raid' | 'dragon'; after?: number }) => Promise<Probe>; __COST__?: () => object[]; __ROOST__?: Roost; __PACE__?: { steps: number; turns: number; look?: number[] }; __EFFECTS__?: object }
 }
 
 const params = new URLSearchParams(location.search);
@@ -80,12 +83,12 @@ async function main(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
-  const [world, [vael, rider], clouds] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load()]);
+  const [world, [vael, rider], clouds, small] = await Promise.all([buildWorld(), Dragon.load(stand).then(async (dragon) => [dragon, stand === 'vael' ? await Rider.load(dragon) : undefined] as const), CloudField.load(), EFFECTS.load()]);
   const atmosphere = new Atmosphere(scene, clouds);
   const picture = new Picture(renderer, atmosphere, clouds);
-  scene.add(world.object, vael.object);
+  scene.add(world.object, vael.object, small);
   atmosphere.light.measure(solidTriangles(world.object), [-3300, -60, -3900], [3300, 2580, 3300]);
-  const parts: WorldPart[] = [world, vael];
+  const parts: WorldPart[] = [EFFECTS, world, vael];
   if (rider) parts.push(rider);
 
   const applySettings = (s: Settings) => {
@@ -96,6 +99,7 @@ async function main(): Promise<void> {
     renderer.setPixelRatio(shot ? 1 : finest);
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
+    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1 }[s.quality];
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -139,8 +143,8 @@ async function main(): Promise<void> {
   if (shot) {
     if (!stray) show(shot);
     ui.replaceChildren();
-    // ?duel=vael,2: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
-    const [whose, times = 1, side = 1] = params.get('duel')?.split(',') ?? [];
+    // ?duel=vael,2,1,9: a fight at the second moment that Vael breathes fire, or a rival does, seen from the side
+    const [whose, times = 1, side = 1, near = 0] = params.get('duel')?.split(',') ?? [];
     if (whose) {
       const rocks = gatherSolids(world.object), effects = new FlightEffects();
       const session = new FlightSession(camera, vael, rider, rocks, effects, true), skirmish = await Skirmish.load(vael, 3), wishes = idlePilot();
@@ -158,6 +162,7 @@ async function main(): Promise<void> {
         if (was < 0.6 && blown >= 0.6) seen++;
         Object.assign(wishes, idlePilot());
         const close = hunt(skirmish.fight!, t, wishes), fire = whose === 'vael' && close;
+        EFFECTS.tick(clock);
         skirmish.guide(wishes, 1 / 30);
         session.update(wishes, clock, 1 / 30);
         skirmish.play(fire, clock, 1 / 30);
@@ -166,6 +171,12 @@ async function main(): Promise<void> {
       const [dx, dz] = [rival.x - p.x, rival.z - p.z], far = Math.max(Math.hypot(dx, dz), 1), back = (0.62 * far + 11) * Number(side);
       camera.position.set((p.x + rival.x) / 2 - (dz / far) * back, (p.y + rival.y) / 2 + 3, (p.z + rival.z) / 2 + (dx / far) * back);
       camera.lookAt(target.set((p.x + rival.x) / 2, (p.y + rival.y) / 2 + 1.5, (p.z + rival.z) / 2));
+      if (Number(near)) {
+        // A fourth number: so many metres from the middle of whoever breathes fire
+        const who = whose === 'vael' ? { ...p } : { ...rival }, on = whose === 'vael' ? 1 : -1;
+        camera.position.set(who.x + (dx / far) * on * Number(near) * 0.55 - (dz / far) * Number(near) * Number(side), who.y + 1.5, who.z + (dz / far) * on * Number(near) * 0.55 + (dx / far) * Number(near) * Number(side));
+        camera.lookAt(target.set(who.x + (dx / far) * on * 5, who.y + 0.5, who.z + (dz / far) * on * 5));
+      }
       camera.fov = 58;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -194,6 +205,8 @@ async function main(): Promise<void> {
       await captureFrame(stand, time, seen(), settle);
       return window.__DRAGONSKY__!;
     };
+    // For pipeline/capture/effects.mjs, which lights fires of its own
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS };
     return;
   }
 
@@ -246,7 +259,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Less motion: as the player chose, or else as the computer is set. */
   const calm = () => settings.calm ?? still.matches;
-  const quieten = () => { atmosphere.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
+  const quieten = () => { atmosphere.calm = EFFECTS.calm = calm(); document.documentElement.classList.toggle('calm', calm()); };
   quieten();
   const change = (s: Settings) => {
     saveSettings(s);
@@ -473,7 +486,10 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   const advance = (dt: number) => {
     mouseSign.show(!!game && !game.pause && game.controls.mouseless, dt);
     if (game?.pause) game.controls.poll();
-    else if (game) game.step(dt);
+    else if (game) {
+      EFFECTS.tick(clock);
+      game.step(dt);
+    }
     else if (roost.active) {
       if (!calm()) clock += dt;
       roost.update(dt, clock, calm());

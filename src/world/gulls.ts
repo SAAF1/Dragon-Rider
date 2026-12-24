@@ -62,7 +62,7 @@ function standing(): THREE.BufferGeometry {
   return mergeGeometries([upright, ...folded, ...legs]);
 }
 
-interface Gull { at: THREE.Vector3; way: THREE.Vector3; heading: number; bank: number; perch: number; left: number; round: number; flap: number; phase: number; size: number }
+interface Gull { home: THREE.Vector3; at: THREE.Vector3; way: THREE.Vector3; heading: number; bank: number; perch: number; left: number; round: number; flap: number; phase: number; size: number }
 const v = new THREE.Vector3(), to = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), s = new THREE.Vector3();
 const PACE = 8.5;
 
@@ -77,8 +77,8 @@ export class Gulls extends THREE.Group {
   private last = -1;
   private readonly random = rng(91);
 
-  /** perches: places to stand on. over: the middle of their rounds, out over the sea. */
-  constructor(private readonly perches: readonly THREE.Vector3[], private readonly over: THREE.Vector3, count: number) {
+  /** perches: places to stand on; without any, they stay up. over: the middles of their rounds, shared out among them. wide: how many times as wide their rounds are. */
+  constructor(private readonly perches: readonly THREE.Vector3[], private readonly over: readonly THREE.Vector3[], count: number, private readonly wide = 1) {
     super();
     const { random } = this;
     this.sideways = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -102,9 +102,16 @@ export class Gulls extends THREE.Group {
       this.add(mesh);
     }
     this.birds = Array.from({ length: count }, (_, i) => {
-      const sits = i < count * 0.6, perch = sits ? this.free([]) : -1;
-      return { at: (sits ? perches[perch]! : over.clone().add(new THREE.Vector3((random() - 0.5) * 50, random() * 14, (random() - 0.5) * 50))).clone(), way: new THREE.Vector3(1, 0, 0), heading: random() * 6.3, bank: 0, perch, left: 6 + random() * 40, round: random() * 6.3, flap: 0.3, phase: random() * 6, size: 0.95 + random() * 0.25 };
+      const sits = perches.length > 0 && i < count * 0.6, home = over[i % over.length]!, perch = sits ? this.free([]) : -1;
+      return { home, at: (sits ? perches[perch]! : home.clone().add(new THREE.Vector3((random() - 0.5) * 50, random() * 14, (random() - 0.5) * 50))).clone(), way: new THREE.Vector3(1, 0, 0), heading: random() * 6.3, bank: 0, perch, left: 6 + random() * 40, round: random() * 6.3, flap: 0.3, phase: random() * 6, size: 0.95 + random() * 0.25 };
     });
+  }
+
+  dispose(): void {
+    for (const mesh of [this.air, this.still]) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
   }
 
   private free(birds: readonly Gull[]): number {
@@ -120,7 +127,8 @@ export class Gulls extends THREE.Group {
     const dt = this.last < 0 ? 0 : THREE.MathUtils.clamp(time - this.last, 0, 0.1);
     this.last = time;
     // Once a raid has scattered them, nobody looks for gulls far off
-    this.visible = camera.position.distanceTo(this.over) < (HEED.raid ? 130 : 420);
+    const far = HEED.raid ? 130 : 420 + 280 * (this.wide - 1);
+    this.visible = this.over.some((o) => camera.position.distanceTo(o) < far);
     if (!this.visible) return;
     let up = 0, down = 0;
     for (const b of this.birds) {
@@ -136,7 +144,7 @@ export class Gulls extends THREE.Group {
       }
     }
     this.air.count = up;
-    this.still.count = camera.position.distanceTo(this.over) > 130 ? 0 : down; // a dot on a post
+    this.still.count = this.over.some((o) => camera.position.distanceTo(o) < 130) ? down : 0; // a dot on a post
     for (const mesh of [this.air, this.still]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -154,10 +162,10 @@ export class Gulls extends THREE.Group {
       // Off the edge, away from the rock
       b.perch = -1;
       b.left = 14 + this.random() * 26;
-      b.way.copy(this.over).sub(b.at).setY(0).normalize().multiplyScalar(3).setY(2.2);
+      b.way.copy(b.home).sub(b.at).setY(0).normalize().multiplyScalar(3).setY(2.2);
       b.heading = Math.atan2(b.way.x, b.way.z);
     }
-    if (b.perch < 0 && b.left < 0 && !scared) b.perch = this.free(this.birds);
+    if (this.perches.length && b.perch < 0 && b.left < 0 && !scared) b.perch = this.free(this.birds);
     if (scared) b.perch = -1;
     if (b.perch >= 0) {
       to.copy(this.perches[b.perch]!);
@@ -171,8 +179,9 @@ export class Gulls extends THREE.Group {
       to.sub(b.at).normalize().multiplyScalar(THREE.MathUtils.clamp(far * 0.9, 1.3, PACE));
       if (far > 9) to.y += 1.2;
     } else {
-      b.round += (dt * PACE) / (15 + b.size * 14);
-      to.set(Math.cos(b.round), 0, Math.sin(b.round)).multiplyScalar(13 + b.size * 14).add(this.over).add(v.set(0, Math.sin(b.round * 1.7 + b.size * 40) * 6 + b.size * 8, 0)).sub(b.at);
+      const wide = (13 + b.size * 14) * this.wide;
+      b.round += (dt * PACE) / wide;
+      to.set(Math.cos(b.round), 0, Math.sin(b.round)).multiplyScalar(wide).add(b.home).add(v.set(0, Math.sin(b.round * 1.7 + b.size * 40) * 6 + b.size * 8, 0)).sub(b.at);
       to.multiplyScalar(PACE / Math.max(to.length(), 1));
     }
     const near = b.perch >= 0 ? 3.4 : 1.5;

@@ -512,7 +512,7 @@ async function play(leg) {
         const { triangles, drawCalls } = await read();
         if (process.env.TRACE) console.log(`#tri ${triangles} ${drawCalls}`);
         // Over the limit, the report says what the dearest picture was made of
-        if (triangles > budgets.triangles && triangles > worst.triangles) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 60));
+        if ((triangles > budgets.triangles && triangles > worst.triangles) || (drawCalls > budgets.drawCalls && drawCalls > worst.drawCalls)) worst.cost = await page.evaluate(() => window.__COST__?.().slice(0, 160));
         worst.triangles = Math.max(worst.triangles, triangles);
         worst.drawCalls = Math.max(worst.drawCalls, drawCalls);
       }
