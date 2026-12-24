@@ -165,8 +165,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Ignis-Maw, the Act IV boss. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Ignis-Maw, the Act IV boss."
     },
     {
       "id": "cinder_blood_hero",
@@ -181,8 +181,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Astrid's bronze Cinder-Blood. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Astrid's bronze Cinder-Blood."
     },
     {
       "id": "halvard_hero",
@@ -197,8 +197,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Elder Halvard. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Elder Halvard."
     },
     {
       "id": "soren_hero",
@@ -213,8 +213,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Master Soren. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Master Soren."
     },
     {
       "id": "astrid_hero",
@@ -229,8 +229,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Astrid. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Astrid."
     },
     {
       "id": "villager_a_hero",
@@ -244,8 +244,8 @@
       "seeds": [
         42
       ],
-      "status": "waiting_for_image",
-      "notes": "Skarhold villager A. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Skarhold villager A."
     },
     {
       "id": "villager_b_hero",
@@ -259,8 +259,8 @@
       "seeds": [
         42
       ],
-      "status": "waiting_for_image",
-      "notes": "Skarhold villager B. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Skarhold villager B."
     },
     {
       "id": "storm_egg_hero",
@@ -274,8 +274,8 @@
       "seeds": [
         42
       ],
-      "status": "waiting_for_image",
-      "notes": "The storm-veined egg. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "The storm-veined egg."
     },
     {
       "id": "kael_glider_hero",
@@ -290,8 +290,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Kael's canvas glider. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Kael's canvas glider."
     },
     {
       "id": "prow_hero",
@@ -305,8 +305,8 @@
       "seeds": [
         42
       ],
-      "status": "waiting_for_image",
-      "notes": "Carved dragon-prow gable of Skarhold. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Carved dragon-prow gable of Skarhold."
     },
     {
       "id": "vael_head",
@@ -321,8 +321,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Vael's head and upper neck, Tier 1. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Vael's head and upper neck, Tier 1. Joined to the full figure for detail."
     },
     {
       "id": "crimson_drake_head",
@@ -337,8 +337,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "The Crimson Drake's head and upper neck. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "The Crimson Drake's head and upper neck. Joined to the full figure for detail."
     },
     {
       "id": "ignis_maw_head",
@@ -353,8 +353,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Ignis-Maw's head and upper neck. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Ignis-Maw's head and upper neck. Joined to the full figure for detail."
     },
     {
       "id": "kael_head",
@@ -369,8 +369,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Kael, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Kael, head and shoulders. Joined to the full figure for detail."
     },
     {
       "id": "halvard_head",
@@ -385,8 +385,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Halvard, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Halvard, head and shoulders. Joined to the full figure for detail."
     },
     {
       "id": "soren_head",
@@ -401,8 +401,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Soren, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Soren, head and shoulders. Joined to the full figure for detail."
     },
     {
       "id": "astrid_head",
@@ -417,8 +417,8 @@
         42,
         7
       ],
-      "status": "waiting_for_image",
-      "notes": "Astrid, head and shoulders. Joined to the full figure for detail. Waits for the picture from REQ-009; the notebook skips it until then."
+      "status": "queued",
+      "notes": "Astrid, head and shoulders. Joined to the full figure for detail."
     }
   ]
 }
