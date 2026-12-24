@@ -116,7 +116,7 @@ export async function buildAcademy(): Promise<WorldPart> {
     update(camera, time) {
       windTime.value = time;
       if (!citadel) {
-        const { items, cloth, fires } = layOut(new Surveyor(object.parent, object));
+        const { items, cloth, fires } = layOut(new Surveyor(object.parent));
         citadel = new Buildings(kit, items, [130, 700]);
         object.add(citadel, flags(kit, cloth), flames(fires));
         showShadowCasters(rootOf(object));

@@ -49,7 +49,7 @@ export async function buildCrown(lit = true): Promise<CrownPart> {
   const fire = new THREE.Group();
 
   function raise(): Buildings {
-    const base = new Surveyor(object.parent, object).ground(ex, ez, 2155, 80, 80);
+    const base = new Surveyor(object.parent).ground(ex, ez, 2155, 80, 80);
     const at = new THREE.Vector3(ex, base, ez);
     const built = new Buildings(kit, [placed('beacon', at)], [260, 1100]);
     const frost = new THREE.Mesh(mergePieces(kit, [placed('beacon_ice', new THREE.Vector3())], 1, new THREE.Vector3()), iceMaterial());

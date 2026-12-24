@@ -7,7 +7,7 @@ import { pickLod, type Placement } from './assets';
 export const SHADOW_LAYER = 1;
 
 /** Distances where each lower level starts, as multiples of the formation's own radius. */
-const SWITCH_AT = [2.5, 6.5];
+const SWITCH_AT = [1.2, 3.8];
 /** Casters further than this from the camera are outside the sun's shadow map. */
 const SHADOW_REACH = 1900;
 const LEVELS = [0, 1, 2] as const;
@@ -77,6 +77,13 @@ export class RockLods extends THREE.Group {
         centre: bounds.center.clone().applyMatrix4(helper.matrix), radius: bounds.radius * Math.max(s.x, s.y), distance: 0, visible: true,
       };
     });
+  }
+
+  /** Every copy at medium detail, wherever the camera is. For ray casting only; not part of the scene. */
+  solid(): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(this.drawn[1]!.geometry, new THREE.MeshBasicMaterial(), this.instances.length);
+    this.instances.forEach((r, i) => mesh.setMatrixAt(i, r.matrix));
+    return mesh;
   }
 
   update(camera: THREE.Camera): void {

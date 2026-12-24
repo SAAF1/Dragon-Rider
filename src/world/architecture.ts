@@ -4,6 +4,7 @@ import {
   positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec3,
 } from 'three/tsl';
 import { loadAsset, pickLod } from './assets';
+import { RockLods } from './terrainRocks';
 
 /** The two building kits. Each is one file with one set of textures, shared by every piece in it. */
 type KitName = 'arch_timber' | 'arch_stone';
@@ -279,13 +280,11 @@ export function flags(kit: Kit, items: Placed[], lod = 1): THREE.Mesh {
  */
 export class Surveyor {
   private readonly ray = new THREE.Raycaster();
-  private readonly rocks: THREE.Object3D[];
+  private readonly rocks: THREE.InstancedMesh[] = [];
 
-  /** world is the group that holds every world part; own is the part that is asking. */
-  constructor(world: THREE.Object3D | null, own: THREE.Object3D) {
-    this.rocks = world ? world.children.filter((c) => c !== own) : [];
-    world?.updateMatrixWorld(true);
-    this.ray.layers.enableAll();
+  /** world is the group that holds every world part. */
+  constructor(world: THREE.Object3D | null) {
+    world?.traverse((o) => { if (o instanceof RockLods) this.rocks.push(o.solid()); });
   }
 
   private hit(from: THREE.Vector3, direction: THREE.Vector3, reach: number): THREE.Vector3 | undefined {

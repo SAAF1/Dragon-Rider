@@ -176,7 +176,7 @@ export async function buildSkarhold(): Promise<WorldPart> {
       windTime.value = time;
       if (!village) {
         // Only now is the terrain in place to be measured.
-        const { items, cloth } = layOut(new Surveyor(object.parent, object));
+        const { items, cloth } = layOut(new Surveyor(object.parent));
         village = new Buildings(kit, items, [70, 330]);
         object.add(village, flags(kit, cloth));
         showShadowCasters(rootOf(object));

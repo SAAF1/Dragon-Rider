@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, dot, max, normalize, normalWorld, positionWorld, pow, texture, uniform, vec3 } from 'three/tsl';
+import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
@@ -63,6 +64,10 @@ export class Dragon implements WorldPart {
     const rig = model.getObjectByName(`${name}_rig`)!;
     this.stages = JSON.parse(rig.userData.stages as string) as Record<Stage, StageShape>;
     this.levels = [0, 1, 2].map((i) => model.getObjectByName(`${name}_LOD${i}`)!);
+    // The simplest level also stands in for the dragon in the landscape's shadow map
+    const stand = this.levels[2]!.clone();
+    stand.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
+    this.levels[2]!.parent!.add(stand);
     const thin = new Map<THREE.Material, THREE.Material>();
     model.traverse((node) => {
       if ((node as THREE.Bone).isBone) {
@@ -72,6 +77,7 @@ export class Dragon implements WorldPart {
       if (!(node instanceof THREE.SkinnedMesh)) return;
       node.frustumCulled = false; // its bounds do not follow the wings
       node.castShadow = node.receiveShadow = true;
+      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
       const source = node.material as THREE.MeshStandardMaterial;
       if (!source.name.endsWith('_membrane')) return;
       if (!thin.has(source)) thin.set(source, membraneMaterial(source, this.storm));

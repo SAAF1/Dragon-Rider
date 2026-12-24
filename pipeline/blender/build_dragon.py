@@ -11,6 +11,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from PIL import Image
+from scipy.sparse import csr_matrix, diags
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -102,11 +103,32 @@ def solid_half(dragon, high, scales, target):
     return half
 
 
+def softened(rig, half, w, rounds=40):
+    """Spread weights along the skin, so it stretches over a wide area where the legs and wings leave the body."""
+    skin_v = half["part"] == "skin"
+    f = half["f"][skin_v[half["f"]].all(1)]
+    a, b = np.concatenate([f, f[:, ::-1]])[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2).T
+    near = csr_matrix((np.ones(len(a)), (a, b)), shape=(len(w), len(w)))
+    near.data[:] = 1
+    mean = diags(1 / np.maximum(near.sum(1).A1, 1)) @ near
+    crisp = [i for n, i in rig.column.items() if n.startswith(("head", "jaw", "talon")) or n.endswith(("foot_L", "foot_R"))]
+    loose = (skin_v * (1 - w[:, crisp].sum(1)))[:, None]  # lips and toes keep their clean borders
+    out = w.copy()
+    for _ in range(rounds):
+        out += 0.5 * loose * (mean @ out - out)
+    middle = half["v"][:, 0] < 1e-6
+    out[middle] = (out[middle] + out[middle][:, rig.mirror]) / 2
+    return out
+
+
 def half_weights(rig, half):
     """Skin bends smoothly. Horns, teeth, claws and raised scales move stiffly with the skin at their root."""
     at = np.where(np.isfinite(half["root"]), half["root"], half["v"])
     at[:, 0] = np.maximum(at[:, 0], 0)
-    w = rig.body(at)
+    w = softened(rig, half, rig.body(at))
+    bare = np.flatnonzero(half["part"] == "skin")
+    rooted = np.flatnonzero(half["part"] != "skin")
+    w[rooted] = w[bare[cKDTree(half["v"][bare]).query(at[rooted])[1]]]
     for part in np.unique(half["part"].astype(str)):
         mine = half["part"] == part
         if part.startswith("finger"):
@@ -126,12 +148,17 @@ def unwrap(half):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=np.radians(62), island_margin=0.0015, area_weight=0.3)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=0.0012, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
     uv = np.empty(len(obj.data.loops) * 2)
     obj.data.uv_layers.active.data.foreach_get("uv", uv)
     corner = np.empty(len(obj.data.loops), int)
     obj.data.loops.foreach_get("vertex_index", corner)
     assert (corner.reshape(-1, 3) == half["f"]).all()
+    a, b, c = uv.reshape(-1, 3, 2).transpose(1, 0, 2)
+    (ux, uy), (vx, vy) = (b - a).T, (c - a).T
+    log(f"unwrapped, using {np.abs(ux * vy - uy * vx).sum() / 2:.0%} of the texture")
     bpy.data.objects.remove(obj)
     return uv.reshape(-1, 3, 2)
 

@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   if (shot) {
     show(shot);
     ui.replaceChildren();
-    await captureFrame(renderer, scene, camera, atmosphere, parts, shot.time);
+    await captureFrame(renderer, scene, camera, atmosphere, parts, shot.time, vael.object.position);
     return;
   }
 
@@ -95,7 +95,7 @@ async function main(): Promise<void> {
     offset.set(Math.sin(time * 0.05) * 45, Math.sin(time * 0.037) * 14, 0);
     camera.position.set(...view.camera.position).add(offset);
     camera.lookAt(target);
-    atmosphere.update(camera, time);
+    atmosphere.update(camera, time, vael.object.position);
     for (const part of parts) part.update?.(camera, time);
     renderer.render(scene, camera);
   });
@@ -104,8 +104,9 @@ async function main(): Promise<void> {
 /** Render one repeatable frame at a fixed time and publish its telemetry. */
 async function captureFrame(
   renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, atmosphere: Atmosphere, parts: WorldPart[], time: number,
+  hero: THREE.Vector3,
 ): Promise<void> {
-  atmosphere.update(camera, time);
+  atmosphere.update(camera, time, hero);
   for (const part of parts) part.update?.(camera, time);
   await renderer.compileAsync(scene, camera);
   // The first frame uploads buffers and shadow maps; the second is the one measured.
