@@ -12,6 +12,7 @@ import { a3_awakening } from './awakeningScene';
 import { a3_spar } from './sparScene';
 import { trial } from './trialScene';
 import type { Stage } from './stage';
+import { lines } from './talk';
 
 /** The middle of an open part of the great rings, on the way in. */
 const RINGS = new THREE.Vector3(1530, 1770, -1900);
@@ -60,7 +61,7 @@ const a3_ascent: Scene<Stage> = {
   failed: (w) => !!w.flying && w.flying.position.y < 700,
   steps: [
     {
-      say: ['dialogue.a3_ascent.01_kael', 'dialogue.a3_ascent.02_kael'],
+      say: lines('a3_ascent', 1, 2),
       goal: () => TOP,
       hint: (w) => (w.flying!.pitch < 0.3 ? CLIMB : { text: 'tutorial.flap', keys: KEYS.beat }),
       until: (w) => w.flying!.position.y > 1335 || w.flying!.position.z < TOP.z + 40,
@@ -71,7 +72,7 @@ const a3_ascent: Scene<Stage> = {
         aloft(w, new THREE.Vector3(1665, 1330, -745), NORTH);
         w.set(HIGH_MOODS.murk, -2.5, 'calm_flight');
       },
-      say: ['dialogue.a3_ascent.03_kael'],
+      say: lines('a3_ascent', 3, 3),
       enter(w) {
         const s = w.flying!, p = s.position, going = { x: s.air.x + s.wind.x, y: s.air.y + s.wind.y, z: s.air.z + s.wind.z };
         const end = new THREE.Vector3(1652, 1612, Math.min(p.z - 215, -965));
@@ -100,7 +101,7 @@ const a3_ascent: Scene<Stage> = {
         w.set(HIGH_MOODS.above, -2.5, 'title');
         muster(w);
       },
-      say: ['dialogue.a3_ascent.04_cadet', 'dialogue.a3_ascent.05_kael'],
+      say: lines('a3_ascent', 4),
       enter(w) {
         w.director.release(2.6);
       },
@@ -156,7 +157,7 @@ const a3_welcome: Scene<Stage> = {
   update: (w) => patrol(w, w.time),
   steps: [
     {
-      say: ['dialogue.a3_welcome.01_cadet'],
+      say: lines('a3_welcome', 1, 1),
       enter(w) {
         w.hero.still = 'idle';
         w.director.show({ from: (t) => c(17 - t * 0.7, 8.5 - t * 0.35, 33 - t * 0.5), at: (t) => c(-2.5, 3 + t * 0.1, -2), fov: 52, hand: 0.4 });
@@ -174,7 +175,7 @@ const a3_welcome: Scene<Stage> = {
       goal: () => c(0, 1.8, 3.4),
       until: (w) => w.near(c(0, 0, 4.6), 2.4),
     },
-    talk(['dialogue.a3_welcome.02_astrid', 'dialogue.a3_welcome.03_kael', 'dialogue.a3_welcome.04_astrid'], {
+    talk(lines('a3_welcome', 2, 4), {
       '02': (w) => over(kaelFace(w), w.troupe.astrid, 1, 34),
       '03': (w) => closeUp(kaelFace(w), -0.55),
       '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
@@ -190,7 +191,7 @@ const a3_welcome: Scene<Stage> = {
       },
       update: attend,
     }),
-    talk(['dialogue.a3_welcome.05_soren', 'dialogue.a3_welcome.06_soren'], {
+    talk(lines('a3_welcome', 5, 6), {
       // He steps past Kael, up to the dragon
       '05': (w) => ({ from: c(1.05, 1.72, 7.6), at: () => w.troupe.soren.face.add(new THREE.Vector3(0, -0.12, 0)), fov: 32, lag: 4, hand: 0.7 }),
       '06': () => ({ from: (t: number) => c(6.6 - t * 0.05, 1.75, 5.6), at: c(2.3, 1.72, 5.75), fov: 33, hand: 0.6 }),
@@ -209,7 +210,7 @@ const a3_welcome: Scene<Stage> = {
         if (second && Math.random() < dt * 5) w.spark(v.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.2, (Math.random() - 0.5) * 0.6)), 7, 0.8);
       },
     }),
-    talk(['dialogue.a3_welcome.07_soren', 'dialogue.a3_welcome.08_soren', 'dialogue.a3_welcome.09_astrid', 'dialogue.a3_welcome.10_soren', 'dialogue.a3_welcome.11_kael'], {
+    talk(lines('a3_welcome', 7), {
       // He turns from the dragon to its rider, and Kael to him
       '07': (w) => {
         const { soren } = w.troupe;
@@ -245,15 +246,15 @@ const a3_trials: Scene<Stage> = {
     together(w);
   },
   steps: [
-    talk(['dialogue.a3_trials.01_soren', 'dialogue.a3_trials.02_soren'], {
+    talk(lines('a3_trials', 1, 2), {
       '01': () => ({ from: (t: number) => c(5.6 - t * 0.12, 2.3 + t * 0.05, -4.2), at: c(0.6, 2.9, 9), fov: 48, hand: 0.5 }),
       '02': (w) => closeUp(w.troupe.soren, 0.5),
     }, { update: (w) => { attend(w); patrol(w, w.time); } }),
     { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.4); }, until: (w) => w.dim >= 1 },
-    trial('rings', { gate: [5, 'dialogue.a3_trials.03_cadet'] }),
-    trial('dive', { gate: [8, 'dialogue.a3_trials.04_soren'] }),
+    trial('rings', { gate: [5, lines('a3_trials', 3, 3)] }),
+    trial('dive', { gate: [8, lines('a3_trials', 4, 4)] }),
     trial('thermal'),
-    trial('catch', { end: ['dialogue.a3_trials.05_soren'] }),
+    trial('catch', { end: lines('a3_trials', 5) }),
   ],
   end: (w) => { w.trial.clear(); w.director.drop(); },
 };

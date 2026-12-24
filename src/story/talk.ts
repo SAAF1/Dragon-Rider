@@ -124,6 +124,9 @@ const HABITS: Readonly<Record<Mood, readonly Gesture[]>> = {
   afraid: ['shake_head', 'none', 'hand_to_chest'], angry: ['point', 'shake_head', 'step_in'], grieving: ['lower_head', 'none', 'hand_to_chest'], strained: ['none', 'shake_head', 'none'],
 };
 
+/** How much of a directed mood shows. Whoever lowers their voice holds back. */
+const FELT: Readonly<Record<Voice, number>> = { whisper: 0.7, quiet: 0.7, plain: 0.75, call: 0.85, shout: 1 };
+
 /** Lines in which the face carries the story, at most two in a scene: head and shoulders of whoever speaks, unless a direction says otherwise. */
 export const KEY: Readonly<Record<string, readonly string[]>> = {
   a1_hatch: ['03_kael', '06_kael'], a2_tithe: ['05_halvard', '10_kael'], a2_horn: ['03_kael', '04_halvard'],
@@ -150,7 +153,7 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
     const answer = who === 'vael' ? readAnswer(how.does ?? '') : undefined;
     const quiet = /^(\.\.\.|easy|shh)/i.test(text), loud = (text.match(/!/g)?.length ?? 0) > 0;
     const voice = how.voice ?? (quiet ? 'quiet' : loud ? 'call' : 'plain');
-    const felt = moodOf(text, who), mood = how.mood ?? felt.mood, strength = how.mood ? 1 : felt.strength;
+    const felt = moodOf(text, who), mood = how.mood ?? felt.mood, strength = how.mood ? FELT[voice] : felt.strength;
     const { seconds, spoken } = timing(text, voice);
     const habits = HABITS[mood], habit = habits[hash(key) % habits.length]!;
     const gesture = how.gesture ?? (!text || who === 'vael' || habit === last?.gesture ? 'none' : habit);

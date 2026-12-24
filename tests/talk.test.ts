@@ -28,12 +28,19 @@ describe('the lines in content/copy.json and content/direction.json', () => {
     }
   });
   it('are all spoken in Acts I and II, in order', () => {
-    // Act III still names its lines one by one, some of them inside the trials
     for (const [id, scene] of Object.entries(SCENES)) {
       if (!/^a[12]_/.test(id)) continue;
       const said = scene.steps.flatMap((s) => s.say ?? []);
       expect(said, id).toEqual(lines(id));
     }
+  });
+  it('are all spoken once in Act III, where some wait inside a trial or a flight', () => {
+    const files = import.meta.glob('../src/story/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const asked = Object.values(files).flatMap((text) => [...text.matchAll(/lines\('(a3_\w+)', (\d+)(?:, (\d+))?\)/g)]).flatMap(([, id, from, to]) => lines(id!, Number(from), to ? Number(to) : undefined));
+    expect([...asked].sort()).toEqual(Object.keys(SCENES).filter((id) => id.startsWith('a3_')).flatMap((id) => lines(id)).sort());
+  });
+  it('are all directed', () => {
+    for (const [scene, said] of Object.entries(talks)) expect(Object.keys((direction as Record<string, object>)[scene] ?? {}), scene).toEqual(expect.arrayContaining(Object.keys(said)));
   });
   it('would be found out if they were wrong', () => {
     const bad = faults({ a: { '1_kael': 'x', '01_nobody': 'x', '02_kael': 'x'.repeat(91) } }, { a: { '02_kael': { mood: 'sad', loud: 1, before: -1 }, '07_kael': {} }, b: {} } as unknown as Directed);

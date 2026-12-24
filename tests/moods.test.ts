@@ -22,7 +22,10 @@ describe('moods read from the words', () => {
   });
   it('gives way to a direction', () => {
     const table = { test: { '01_kael': 'Stay back!' } };
-    expect(stage(['dialogue.test.01_kael'], undefined, table, { test: { '01_kael': { mood: 'warm' } } })[0]).toMatchObject({ mood: 'warm', strength: 1 });
+    expect(stage(['dialogue.test.01_kael'], undefined, table, { test: { '01_kael': { mood: 'warm' } } })[0]).toMatchObject({ mood: 'warm' });
+    // A lowered voice holds back
+    const [low, loud] = (['whisper', 'shout'] as const).map((voice) => stage(['dialogue.test.01_kael'], undefined, table, { test: { '01_kael': { mood: 'warm', voice } } })[0]!.strength);
+    expect(low).toBeLessThan(loud!);
     expect(stage(['dialogue.test.01_kael'], undefined, table, {})[0]!.mood).toBe('angry');
   });
 });
