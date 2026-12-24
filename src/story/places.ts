@@ -9,7 +9,7 @@ export const DECK = {
   spawn: new THREE.Vector3(-1601, 283.4, 518.6),
   heading: 0.5,
   /** The gap in the railing beside the crane. */
-  rail: new THREE.Vector3(-1599.4, 284.6, 527.5),
+  rail: new THREE.Vector3(-1601.7, 284.6, 528.4),
   /** Where villagers work and talk, and the crane's wheel. */
   folk: [new THREE.Vector3(-1605.4, 283.4, 520.6), new THREE.Vector3(-1596.6, 283.4, 522.6)],
   wheel: new THREE.Vector3(-1604.6, 283.4, 524),

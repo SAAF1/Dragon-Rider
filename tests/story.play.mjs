@@ -18,6 +18,8 @@ mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
 const budgets = JSON.parse(readFileSync(join(ROOT, 'src/core/budgets.json'), 'utf8'));
 const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machine
+/** Out in the air past the gap in the railing. */
+const OFF = { x: -1598.4, z: 537 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -37,7 +39,7 @@ const LEGS = {
     let s = await watch(20, (n) => n.step === 1, (n) => hold(...towards(n, n.goal)));
     check(s.step === 1, `reaches the rail at ${s.at.x.toFixed(0)}, ${s.at.z.toFixed(0)}`);
     await picture('hum_rail');
-    s = await watch(6, (n) => !n.grounded && n.at.y < 282, () => hold('KeyW', 'ShiftLeft'));
+    s = await watch(6, (n) => !n.grounded && n.at.y < 282, (n) => hold(...towards(n, OFF)));
     await page.keyboard.press('Space');
     s = await watch(2, (n) => n.mode === 'glide');
     check(s.mode === 'glide', `opens the glider at ${s.at.y.toFixed(0)} m`);
@@ -166,7 +168,7 @@ const LEGS = {
   },
   async catch({ page, hold, watch, check, picture }) {
     let s = await watch(20, (n) => flat(n.at, n.goal) < 5 || !n.grounded, (n) => hold(...towards(n, n.goal)));
-    s = await watch(6, (n) => !n.grounded && n.at.y < 282, () => hold('KeyW', 'ShiftLeft'));
+    s = await watch(6, (n) => !n.grounded && n.at.y < 282, (n) => hold(...towards(n, OFF)));
     await page.keyboard.press('Space');
     s = await watch(2, (n) => n.mode === 'glide');
     check(s.mode === 'glide', 'jumps and glides');
