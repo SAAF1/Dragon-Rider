@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, float, fract, instancedBufferAttribute, length, positionGeometry, smoothstep, uniform, uv, varying, vec3 } from 'three/tsl';
+import { cameraPosition, float, fract, instancedBufferAttribute, length, positionGeometry, smoothstep, uv, varying, vec3 } from 'three/tsl';
+import { shared } from '../light/shared';
 import { LIGHT } from '../light/surroundings';
 
 const DROPS = 2600, BOX = 34;
@@ -9,9 +10,9 @@ export class Rain {
   readonly object: THREE.Mesh;
   /** 0 dry, 1 a cloudburst. */
   strength = 0;
-  private readonly power = uniform(0);
-  private readonly fallen = uniform(new THREE.Vector3());
-  private readonly way = uniform(new THREE.Vector3(0, -1, 0));
+  private readonly power = shared(0);
+  private readonly fallen = shared(new THREE.Vector3());
+  private readonly way = shared(new THREE.Vector3(0, -1, 0));
   private readonly was = new THREE.Vector3();
   private readonly rush = new THREE.Vector3();
 

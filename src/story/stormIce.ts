@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, mix, mx_noise_float, normalize, normalWorld, positionLocal, positionWorld, pow, uniform, vec3 } from 'three/tsl';
+import { cameraPosition, dot, float, mix, mx_noise_float, normalize, normalWorld, positionLocal, positionWorld, pow, vec3 } from 'three/tsl';
+import { shared } from '../light/shared';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, rng } from '../world/noise';
 
@@ -16,7 +17,7 @@ export class StormIce {
   private readonly shards: THREE.InstancedMesh;
   private readonly bits: { at: THREE.Vector3; way: THREE.Vector3; turn: THREE.Vector3; size: number; left: number }[] = [];
   /** 0 cold, 1 about to burst. */
-  readonly heat = uniform(0);
+  readonly heat = shared(0);
   private turned = 0;
 
   constructor() {
