@@ -78,12 +78,12 @@ const VIOLET = new THREE.Color(0.5, 0.42, 1), STEEL = new THREE.Color(0.5, 0.64,
 export const flash = (since: number): number => since < 0 ? 0 : Math.min(since / 0.03, 1) * Math.exp(-since * 9) + (since > 0.34 ? 0.55 * Math.min((since - 0.34) / 0.04, 1) * Math.exp(-(since - 0.34) * 5) : 0);
 
 /** The last stroke that a scene called down, and when it was first seen. */
-let called: { from: THREE.Vector3; to: THREE.Vector3; sheet: boolean; at?: number } | undefined;
+let called: { from: THREE.Vector3; to: THREE.Vector3; sheet: boolean; power: number; at?: number } | undefined;
 /** A great bolt falls here, and lights rock, cloud and mist all round. The storm's own strokes wait until it has gone, and so does the next call.
- * sheet: violet light inside the clouds, without a bolt to be seen. A bolt takes over from it.
+ * power: how much light it gives. sheet: violet light inside the clouds, without a bolt to be seen. A bolt takes over from it.
  */
-export function callDown(from: THREE.Vector3, to: THREE.Vector3, sheet = false): void {
-  if (!called || (called.sheet && !sheet)) called = { from: from.clone(), to: to.clone(), sheet };
+export function callDown(from: THREE.Vector3, to: THREE.Vector3, sheet = false, power = 1): void {
+  if (!called || (called.sheet && !sheet)) called = { from: from.clone(), to: to.clone(), sheet, power };
 }
 
 /** Lightning inside the clouds round the eye, as often as the storm is strong. calm: a slow swell of light in place of flashes. */
@@ -93,7 +93,7 @@ export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: b
     if (since >= 0 && since < 1.4) {
       // A bolt itself is drawn, so the mist round it need not glow like a pillar
       FIRES.lightning.haze.value = called.sheet ? 0.4 : 0.16;
-      FIRES.lightning.set(called.from, called.to, called.sheet ? 90 : 45).glow.value.copy(called.sheet ? VIOLET : STEEL).multiplyScalar((calm ? Math.exp(-(((since - 0.5) / 0.35) ** 2)) * 0.25 : flash(since)) * 22);
+      FIRES.lightning.set(called.from, called.to, called.sheet ? 90 : 45).glow.value.copy(called.sheet ? VIOLET : STEEL).multiplyScalar((calm ? Math.exp(-(((since - 0.5) / 0.35) ** 2)) * 0.25 : flash(since)) * 22 * called.power);
       placed = -1; // the storm finds itself a new place afterwards
       return;
     }

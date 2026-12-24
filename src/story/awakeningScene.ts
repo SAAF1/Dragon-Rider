@@ -13,7 +13,7 @@ import { rider, spot, SQUALL } from './sparScene';
 import type { Stage } from './stage';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const AZURE = new THREE.Color(0.22, 0.52, 1), FLASH = new THREE.Color(0.62, 0.78, 1);
+const AZURE = new THREE.Color(0.22, 0.52, 1), FLASH = new THREE.Color(0.62, 0.78, 1), WARM = new THREE.Color(1, 0.8, 0.58);
 /** The squall at its height, and the hush after it. */
 const DARK: Mood = { ...SQUALL, height: 40, haze: 0.6, low: 1, veil: 1, mist: 0.0002, key: -2.6, storm: 1 };
 const HUSH: Mood = { height: 9, haze: 1.2, cover: 0.72, low: 1.2, veil: 0.12, storm: 0.3, mist: 0.0002, swell: 0.8, key: -0.8 };
@@ -154,7 +154,7 @@ export const a3_awakening: Scene<Stage> = {
         const s = w.flying!, h = hers(w).state!, over = v(h.position.x, h.position.y + 26, h.position.z), way = { x: Math.sin(s.heading) * 9, y: 3, z: Math.cos(s.heading) * 9 };
         w.ride!.watch(undefined);
         w.ride!.follow(curve(s.position, { x: s.air.x, y: s.air.y, z: s.air.z }, over, way, 2.2, { flare: (t) => (t > 1.1 ? 0.7 : 0), effort: (t) => (t > 1 ? 0.8 : 0.2) }));
-        w.director.show({ from: (t) => beside(spot(s), s.heading, 9 - t * 0.5, -3.6, 11 - t * 0.5), at: () => spot(s).add(v(0, 1.2, 0)), fov: 46, hand: 1.6, ease: 0.7, lag: 8 });
+        w.director.show({ from: (t) => beside(spot(s), s.heading, 9 - t * 0.5, -3.6, 11 - t * 0.5), at: () => spot(s).add(v(0, 1.2, 0)), fov: 50, hand: 1.6, ease: 0.7, lag: 24 });
         since = 0;
       },
       update(w, dt, t) {
@@ -278,11 +278,14 @@ export const a3_awakening: Scene<Stage> = {
         w.tempest.end(dt);
         w.tempo += (1 - w.tempo) * (1 - Math.exp(-1.1 * dt));
         w.parts.vael.veins = Math.max(0.9, 2.2 * Math.exp(-t * 0.25));
-        if (t > 0.4) w.glow = { at: w.ice.at.clone(), colour: FLASH, strength: 26000 * Math.exp(-t * 3), size: 16 };
+        if (t > 0.4 && t < 2.2) w.glow = { at: w.ice.at.clone(), colour: FLASH, strength: 26000 * Math.exp(-t * 3), size: 16 };
         const wing = hers(w), s = w.flying!;
         w.course = { to: { x: s.position.x + Math.sin(away) * 300, y: s.position.y + 26, z: s.position.z + Math.cos(away) * 300 }, pace: 26 };
         // She finds the wind again and comes up to look
         w.troupe.courses[0] = wing.beside(s, 13, 0.5, 5);
+        // What the sun throws back from the clouds ahead reaches her face
+        if (t > 2.25 && t < 5.4 && wing.rider) w.glow = { at: beside(wing.rider.face, wing.state!.heading, -1.2, 1, 3), colour: WARM, strength: 9, size: 0.8, haze: 0 };
+        else if (t >= 5.4) w.glow = undefined;
         if (wing.rider && w.parts.rider) { wing.rider.glance = w.parts.vael.object.position.clone().setY(s.position.y + 0.5); w.parts.rider.glance = wing.rider.face; }
         if (t > 2.2 && t - dt <= 2.2) {
           const p = beside(spot(s), s.heading, 14, 1, 2);
