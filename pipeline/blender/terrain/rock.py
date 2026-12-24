@@ -45,11 +45,14 @@ def cave(centre, size, blend=6.0):
     return row
 
 
-def flat(centre, level, reach, keep=0.15):
-    """Ground people walk on, or the bed of a pool: level inside the first radius, and as nature left it outside the second. keep: share of the natural bumps."""
+def flat(centre, level, reach, keep=0.15, deep=1e6):
+    """Ground people walk on, or the bed of a pool: level inside the first radius, and as nature left it outside the second.
+
+    keep: share of the natural bumps. deep: how thick the ground is made; shelves that hang over the sea need their undersides.
+    """
     row = np.zeros(ROW)
     row[0] = FLAT
-    row[1:7] = [*centre, level, *reach, keep]
+    row[1:8] = [*centre, level, *reach, keep, deep]
     return row
 
 
@@ -225,9 +228,9 @@ def field(x, y, z, rows, beds, seed, fine):
         if m[0] != FLAT:
             continue
         away = math.sqrt((x - m[1]) ** 2 + (y - m[2]) ** 2)
-        if away > m[5]:
+        if away > m[5] or z < m[3] - m[7]:
             continue
-        t = min(max((m[5] - away) / (m[5] - m[4]), 0.0), 1.0)
+        t = min(max((m[5] - away) / (m[5] - m[4]), 0.0), 1.0) * min((z - m[3] + m[7]) / (m[7] * 0.6), 1.0)
         t = t * t * (3 - 2 * t)
         d += (z - m[3] - (ground + 1.5) * m[6] - d) * t
     return d

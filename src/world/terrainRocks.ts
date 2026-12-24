@@ -29,6 +29,9 @@ const projection = new THREE.Matrix4();
 const sphere = new THREE.Sphere();
 const ahead = new THREE.Vector3();
 
+/** The small rock that a place lies in the middle of, if any. Its walls hide most of the others. */
+export const hollowRound = (p: THREE.Vector3, rocks: readonly RockInstance[]): RockInstance | undefined => rocks.find((r) => r.radius < 32 && r.centre.distanceTo(p) < r.radius * 0.8);
+
 /** Copies of one formation. Each copy is culled on its own, and casts its shadow with a simpler mesh. */
 export class RockLods extends THREE.Group {
   readonly instances: RockInstance[];

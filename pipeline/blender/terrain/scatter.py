@@ -19,7 +19,7 @@ GLOW = 100  # Added to the card number of a glowing plant.
 
 # How overgrown each formation is: trees, bushes, ferns, vines and grass tufts per 1000 square metres of suitable rock.
 WILD = {"isle": (6, 15, 12, 7, 16), "arch": (6, 15, 12, 7, 16), "stack": (0, 0.7, 1.2, 0, 24), "spire": (0.4, 1.6, 1.0, 0.3, 5), "arch_sea": (0.1, 1.5, 1, 0.6, 14),
-        "glade": (0.5, 2, 9, 2.5, 3)}
+        "glade": (0.5, 2, 9, 2.5, 3), "ledge": (0.25, 1.4, 5, 2.5, 3)}
 
 
 def _samples(co, no, rng, per_square_metre):

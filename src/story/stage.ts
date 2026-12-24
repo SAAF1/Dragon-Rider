@@ -29,7 +29,7 @@ import { FIGHT, LynxFight } from './lynxFight';
 import type { Skirmish } from '../combat/skirmish';
 import { LynxPack } from './lynxPack';
 import { GROTTO, LEDGE, NEST_AT, RAID_DECKS, RAID_MIDDLE, SHELTER, UPDRAFTS } from './places';
-import { buildGrotto, buildLedge, gateRing, solidsIn, sowLedge, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
+import { buildNest, gateRing, Sparks, sunShaft, swingTrail, updraftColumns, type Set } from './sets';
 
 export interface StageParts {
   scene: THREE.Scene;
@@ -97,13 +97,12 @@ export class Stage {
   private readonly trail: ReturnType<typeof swingTrail>;
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [folkA, folkB, halvard, kael, ledge, glider, egg, pack, fish, shoal] = await Promise.all([
-      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), buildLedge(LEDGE), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
+    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(),
     ]);
     if (!kael) throw new Error('No model of Kael');
-    const solids = gatherSolids(parts.world, solidsIn(ledge));
-    sowLedge(ledge, solids);
-    return new Stage(parts, solids, ledge, buildGrotto(GROTTO), new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined));
+    const solids = gatherSolids(parts.world);
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael), glider, calm), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined));
   }
 
   private readonly gate = gateRing();
@@ -587,7 +586,6 @@ export class Stage {
     this.drawnAt = this.time;
     atmosphere.follow(this.weather.now, this.weather.heading);
     this.columns.update(this.time);
-    this.grotto.update(this.time);
     if (this.beam.visible) this.aimShaft();
     for (const figure of this.folk) if (figure.object.visible) figure.update(dt, camera);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);

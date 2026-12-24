@@ -1,14 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  abs, attribute, cameraPosition, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, texture, transformNormalToView, uniform, uv, vec2, vec3,
+  abs, cameraPosition, float, length, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, uniform, uv, vec3,
 } from 'three/tsl';
-import { loadTexture } from '../rendering/ktx2';
 import { swatch } from '../rendering/looks';
-import type { Collider } from '../physics/collider';
 import type { Jet, Thermal } from '../physics/wind';
 import { AIR } from '../light/worldField';
-import { fbm, noise3, rng } from '../world/noise';
+import { rng } from '../world/noise';
 import { solidMesh } from './figures';
 
 /** A corner of the world with its own level axes. x and z are flat, y is up. */
@@ -35,109 +33,6 @@ export class Site {
   }
 }
 
-let rock: Promise<THREE.MeshStandardNodeMaterial> | undefined;
-/** Wet basalt with moss on top, and Lumen-Moss that glows where the vertex colour says so. */
-function rockMaterial(): Promise<THREE.MeshStandardNodeMaterial> {
-  return rock ??= (async () => {
-    const [stone, relief, fine, turf] = await Promise.all(['terrain_rock_colour', 'terrain_rock_normal', 'terrain_grain', 'terrain_turf'].map(loadTexture)) as [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
-    const n = normalWorldGeometry, sharp = pow(abs(n), vec3(4)), w = sharp.div(sharp.x.add(sharp.y).add(sharp.z));
-    /** Laid on along the three world axes. push leans the normal the way the relief does. */
-    const lay = (map: THREE.Texture, metres: number) => {
-      const p = positionWorld.div(metres);
-      const x = texture(map, vec2(p.z, p.y.negate())), y = texture(map, p.xz), z = texture(map, vec2(p.x, p.y.negate()));
-      const lean = (t: typeof x) => t.xy.mul(2).sub(1), [lx, ly, lz] = [lean(x), lean(y), lean(z)];
-      return {
-        value: x.mul(w.x).add(y.mul(w.y)).add(z.mul(w.z)),
-        push: vec3(0, lx.y, lx.x).mul(w.x).add(vec3(ly.x, 0, ly.y.negate()).mul(w.y)).add(vec3(lz.x, lz.y, 0).mul(w.z)),
-      };
-    };
-    const broad = lay(stone, 7), bumps = lay(relief, 7), grain = lay(fine, 2.3);
-    const wide = mx_noise_float(positionWorld.mul(0.33)), mid = mx_noise_float(positionWorld.mul(1.3));
-    const speckle = grain.value.b.mul(0.7).add(0.62);
-    const rockFace = broad.value.rgb.mul(speckle).mul(vec3(0.82, 0.86, 0.9));
-    // Moss fills the hollows of level ground and leaves worn stone between
-    const moss = smoothstep(0.5, 0.78, n.y.mul(0.86).add(wide.mul(0.3)).add(mid.mul(0.16)).add(grain.value.b.sub(0.5).mul(0.5)).sub(bumps.push.y.abs().mul(0.1)));
-    const blades = texture(turf, positionWorld.xz.div(2.6)).rgb.mul(0.65).add(texture(turf, positionWorld.zx.div(0.9)).rgb.mul(0.75));
-    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-    material.colorNode = mix(rockFace, blades.mul(vec3(0.4, 0.55, 0.44)), moss.mul(0.88));
-    // Bare stone here never quite dries
-    material.roughnessNode = mix(float(0.42).add(grain.value.b.mul(0.35)), float(0.95), moss);
-    const push = bumps.push.mul(1.1).mul(mix(float(1), float(0.35), moss)).add(grain.push.mul(mix(float(0.6), float(0.9), moss)));
-    material.normalNode = transformNormalToView(normalize(n.add(push)));
-    const glow = attribute<'float'>('glow', 'float');
-    // Colonies of tiny lights, not patches
-    const colony = smoothstep(0.05, 0.6, mid.add(wide.mul(0.6)));
-    const dots = smoothstep(0.42, 0.7, mx_noise_float(positionWorld.mul(23)).add(mx_noise_float(positionWorld.mul(9)).mul(0.35)));
-    material.emissiveNode = vec3(0.05, 0.75, 0.62).mul(glow.mul(colony.mul(dots.mul(0.9).add(0.03)))).mul(0.55);
-    return material;
-  })();
-}
-
-/** Marks geometry as something to stand on and bump into. See solidsIn(). */
-const SOLID = 'solid';
-
-/** A slab of rock with a level top at y = 0, given as the footprint's middle, size and thickness. glow: 0..1 at a point. */
-function slab([cx, cz]: [number, number], [w, d]: [number, number], thick: number, seed: number, glow: (x: number, z: number) => number): THREE.BufferGeometry {
-  const box = new THREE.BoxGeometry(w, thick, d, Math.ceil(w / 0.9), Math.ceil(thick / 0.8), Math.ceil(d / 0.9));
-  box.deleteAttribute('uv');
-  box.deleteAttribute('normal');
-  const g = mergeVertices(box);
-  const p = g.attributes.position!;
-  const light = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i) - thick / 2, z = p.getZ(i);
-    const under = -y / thick;
-    // Ragged edges, and an underside that narrows like a broken shelf
-    const ragged = 1 + fbm(x * 0.35 + cx, under * 2, z * 0.35 + cz, seed) * 0.16 - under * 0.42;
-    const px = cx + x * ragged, pz = cz + z * ragged;
-    const top = under < 0.01;
-    const rim = Math.max(Math.abs(x) / (w / 2), Math.abs(z) / (d / 2));
-    const py = top ? noise3(px * 0.6, 0, pz * 0.6, seed) * 0.05 - Math.max(0, rim - 0.93) * 2.4 : y + fbm(px * 0.4, y * 0.4, pz * 0.4, seed + 5) * 1.6;
-    p.setXYZ(i, px, py, pz);
-    light[i] = glow(px, pz) * (top ? 1 : Math.max(0, 1 - under * 1.4));
-  }
-  g.setAttribute('glow', new THREE.BufferAttribute(light, 1));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** 20 triangles, smoothly shaded: there are thousands of them. */
-function cushion(): THREE.BufferGeometry {
-  const ball = new THREE.IcosahedronGeometry(1, 0);
-  for (const name of ['uv', 'normal']) ball.deleteAttribute(name);
-  const smooth = mergeVertices(ball);
-  smooth.computeVertexNormals();
-  return smooth;
-}
-
-/** Little cushions of Lumen-Moss and mushrooms of light, on whatever surface is nearest to random points in a region. */
-function lumenMoss(solids: Collider, points: Iterable<THREE.Vector3>, reach: number, size: number): THREE.InstancedMesh {
-  const random = rng(77);
-  // Moss grows in colonies
-  const spots = [...points].flatMap((p) => Array.from({ length: 5 }, () => p.clone().add(new THREE.Vector3(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).multiplyScalar(1.3))));
-  const helper = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
-  const matrices: THREE.Matrix4[] = [];
-  const hit = { distance: 0, x: 0, y: 0, z: 0 };
-  for (const p of spots) {
-    if (!solids.nearest(p, reach, hit) || hit.distance < 0) continue;
-    n.set(hit.x, hit.y, hit.z);
-    helper.position.copy(p).addScaledVector(n, -hit.distance);
-    helper.quaternion.setFromUnitVectors(up, n);
-    const s = size * (0.25 + random() ** 3);
-    helper.scale.set(s, s * 0.45, s);
-    helper.updateMatrix();
-    matrices.push(helper.matrix.clone());
-  }
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
-  const speck = mx_noise_float(positionWorld.mul(9)).mul(0.5).add(0.5);
-  material.colorNode = vec3(0.02, 0.11, 0.09);
-  material.emissiveNode = mix(vec3(0, 0.07, 0.065), vec3(0.05, 0.85, 0.7), speck.mul(speck).mul(speck)).mul(0.6);
-  const mesh = new THREE.InstancedMesh(cushion(), material, Math.max(matrices.length, 1));
-  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-  mesh.count = matrices.length;
-  return mesh;
-}
-
 /** Driftwood and old shell in a ring. */
 function nestRing(radius: number, seed: number): THREE.Mesh {
   const random = rng(seed);
@@ -157,55 +52,26 @@ function nestRing(radius: number, seed: number): THREE.Mesh {
   return solidMesh(pieces);
 }
 
-export interface Set { object: THREE.Group; site: Site; update(time: number): void }
-
-/** Everything in a set that stops people and gliders. */
-export function solidsIn(set: Set): { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] {
-  const out: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = [];
-  set.object.updateMatrixWorld(true);
-  set.object.traverse((node) => { if (node.userData[SOLID]) out.push({ geometry: (node as THREE.Mesh).geometry, matrix: node.matrixWorld }); });
-  return out;
-}
+export interface Set { object: THREE.Group; site: Site }
 
 /**
- * The nest ledge under the sea arch beside Skarhold. x runs along the cliff, from the landing (-37) over a path and an
- * 8 m gap to the nest (NEST); z points out into the open air. The arch itself is the back wall and the roof.
+ * The nest ledge under the sea arch beside Skarhold, part of the world: see ledge() in shapes.py. x runs along the cliff, from the landing (-37)
+ * over a path and an 8 m gap to the nest (NEST); z points out into the open air.
  */
 export const NEST = { x: 26, z: 4 };
 export const GAP = { from: -1.5, to: 6.5 };
 export const LANDING = { x: -37, z: 5 };
+/** On the stone horn beyond the gap, for the hook. */
+export const HORN = { x: 11, y: 5.2, z: 10.6 };
 
-export async function buildLedge(site: Site): Promise<Set> {
+/** Sticks and old shell round the egg. The places themselves are rock, and part of the world. */
+export function buildNest(site: Site, at: { x: number; z: number }, radius: number, seed: number): Set {
   const object = new THREE.Group();
   object.applyMatrix4(site.matrix);
-  const near = (x: number, z: number, r: number) => (px: number, pz: number) => Math.max(0, 1 - Math.hypot(px - x, pz - z) / r);
-  const glowAt = (x: number, z: number) => Math.min(1, near(NEST.x, NEST.z - 5, 16)(x, z) + 0.6 * near(-37, -4, 14)(x, z) + 0.35 * near(-10, 0, 9)(x, z) + 0.12);
-  const parts = [
-    slab([LANDING.x, LANDING.z], [28, 26], 7, 3, glowAt),
-    slab([-13, 3.8], [24.5, 11], 4, 8, glowAt),
-    slab([24, 1.5], [36.5, 27], 8, 21, glowAt),
-  ];
-  const ledge = new THREE.Mesh(mergeGeometries(parts), await rockMaterial());
-  ledge.receiveShadow = true;
-  ledge.userData[SOLID] = true;
-  const nest = nestRing(0.85, 5);
-  nest.position.set(NEST.x, 0, NEST.z);
-  object.add(ledge, nest);
-  return { object, site, update: () => undefined };
-}
-
-/** Sown once the whole collider exists. */
-export function sowLedge(set: Set, solids: Collider): void {
-  const random = rng(12);
-  const points = Array.from({ length: 420 }, (_, i) => {
-    const inner = i % 3 > 0;
-    const x = inner ? 8 + random() * 34 : -48 + random() * 54;
-    return set.site.at(x, 0.1 + random() ** 2 * 7, -9 + random() * (inner ? 11 : 8));
-  });
-  const moss = lumenMoss(solids, points, 2.4, 0.14);
-  // Placed in world metres, so take the set's own place out again
-  moss.applyMatrix4(set.object.matrixWorld.clone().invert());
-  set.object.add(moss);
+  const nest = nestRing(radius, seed);
+  nest.position.set(at.x, 0, at.z);
+  object.add(nest);
+  return { object, site };
 }
 
 /** A ring of light to fly through, 1 m in radius until it is stretched, facing +z. */
@@ -227,14 +93,6 @@ export function gateRing(): THREE.Mesh {
 
 /** Half the width of the ring's band, as a share of its radius. */
 const BAND = 0.03;
-
-/** The nest in the Under-Fall Grotto. The hollow itself is part of the world: see world/glade.ts. */
-export function buildGrotto(site: Site): Set {
-  const object = new THREE.Group();
-  object.applyMatrix4(site.matrix);
-  object.add(nestRing(0.8, 17));
-  return { object, site, update: () => undefined };
-}
 
 /** Warm rising air that can be seen: pale streaks climbing in a wide column. */
 export function updraftColumns(): { object: THREE.Object3D; show(thermals: readonly Thermal[], jets?: readonly Jet[]): void; update(time: number): void } {

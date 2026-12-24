@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Jet, Thermal } from '../physics/wind';
-import { GLADE } from '../world/terrainLayout';
+import { GLADE, NEST_LEDGE } from '../world/terrainLayout';
 import { NEST, Site } from './sets';
 
 /** Where Act I happens, in world metres. */
@@ -17,7 +17,7 @@ export const DECK = {
 };
 
 /** Under the sea arch: z points from the back wall into the opening, x along the wall to the south. */
-export const LEDGE = new Site(new THREE.Vector3(-1082.2, 238, 582.1), Math.atan2(-Math.cos(0.5), Math.sin(0.5)));
+export const LEDGE = new Site(new THREE.Vector3(...NEST_LEDGE.position), NEST_LEDGE.turn);
 /** The nest in the ledge's own metres. */
 export const NEST_AT = NEST;
 

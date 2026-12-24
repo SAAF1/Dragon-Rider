@@ -3,10 +3,13 @@ import { ZONES } from './zones';
 
 export type Formation =
   | 'stack_mesa' | 'stack_needle' | 'stack_wall' | 'stack_split' | 'spire'
-  | 'isle_broad' | 'isle_shard' | 'isle_ridge' | 'arch_hero' | 'arch_small' | 'arch_sea' | 'glade';
+  | 'isle_broad' | 'isle_shard' | 'isle_ridge' | 'arch_hero' | 'arch_small' | 'arch_sea' | 'glade' | 'ledge';
 
 /** The hollow behind Skarhold's lowest fall. Its cleft and the low sun lie at -z. Sculpted ten times too large. */
 export const GLADE = { position: [-1580, 100, 547] as [number, number, number], turn: 0.4 + Math.PI, scale: 0.1 };
+
+/** The shelf under the sea arch where the storm egg lies: z points from the back wall into the opening, x along the wall. Sculpted four times too large. */
+export const NEST_LEDGE = { position: [-1082.2, 238, 582.1] as [number, number, number], turn: Math.atan2(-Math.cos(0.5), Math.sin(0.5)), scale: 0.25 };
 
 /** Half the width of the clear flight lane down the canyon, in metres. */
 export const LANE = 88;
@@ -21,7 +24,7 @@ export function formationPlacements(
 ): Record<Formation, Placement[]> {
   const out: Record<Formation, Placement[]> = {
     stack_mesa: [], stack_needle: [], stack_wall: [], stack_split: [], spire: [],
-    isle_broad: [], isle_shard: [], isle_ridge: [], arch_hero: [], arch_small: [], arch_sea: [], glade: [GLADE],
+    isle_broad: [], isle_shard: [], isle_ridge: [], arch_hero: [], arch_small: [], arch_sea: [], glade: [GLADE], ledge: [NEST_LEDGE],
   };
   const put = (name: Formation, position: [number, number, number], turn: number, scale: Placement['scale']) => out[name].push({ position, turn, scale });
 

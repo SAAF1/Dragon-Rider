@@ -275,6 +275,45 @@ def glade(rng):
                  clear=((0, 2, 34, 0), (0, -6, 80, 0.62), (-32, 66, 18, 0.2), (-44, 106, 20, 0.2), (-62, 156, 38, 0.4), (20, 62, 30, 0)))
 
 
+def ledge(rng):
+    """The shelf under the sea arch where the storm egg lies. Four times its size in the game.
+
+    x runs along the cliff, which is a part of the arch behind it (+y). A landing at the left end, a path, a gap of 8 m, and the nest's hollow.
+    """
+    k = 4.0
+    hung = (0.16, 0.36, 0.58, 0.78, 0.94, 1.0, 0.97)
+    rows = []
+
+    def shelf(x, z, radius, deep, tilt=(0, 0), squash=1.0):
+        # Comes out of the cliff further down and swells towards its top
+        back = 7 + z * 0.8
+        rows.append(prism(rng, (x * k, (-z + back) * k), (-deep * k, 0.0), radius * k, hung, tilt=tilt, lean=(0, -back * k), squash=squash, rough=0.16, blend=4))
+
+    for x, z, radius, deep in ((-37, 4.5, 14.5, 30), (-46.5, 1, 9, 22), (-28.5, 8.5, 9, 17), (-39, 13, 8, 13)):
+        shelf(x, z, radius, deep)
+    for x, z, radius, deep in ((-21, 3.4, 7.4, 14), (-14, 3.0, 7.0, 19), (-6.4, 4.4, 5.0, 12)):
+        shelf(x, z, radius, deep)
+    for x, z, radius, deep in ((14, 3, 8.4, 17), (25, 2.5, 13.5, 32), (35, 0.5, 9.5, 22), (22, 10.5, 7.5, 12)):
+        shelf(x, z, radius, deep)
+    # Only one connected piece is kept, so a spine deep in the cliff joins both sides of the gap
+    rows.append(tube((-40 * k, 11 * k, -9 * k), (14 * k, 9 * k, -9 * k), (4 * k, 4 * k), (4 * k, 4 * k), blend=6))
+    rows.append(tube((12 * k, 9 * k, -9 * k), (28 * k, 10 * k, -9 * k), (4 * k, 4 * k), (4 * k, 4 * k), blend=6))
+    # The back wall of the nest's hollow, leaning out over it, and a stone horn for the hook
+    for x, z, radius, top, over in ((11, -10, 7, 15, 3), (19, -16.5, 8, 19, 5), (28.5, -18.5, 8.5, 23, 7), (38, -15.5, 8, 17, 4), (46, -9, 7.5, 11, 3)):
+        rows.append(prism(rng, (x * k, -z * k), (-26 * k, top * k), radius * k, (0.5, 0.75, 0.95, 1.0, 1.0, 1.0, 0.8), tilt=(rng.uniform(-0.15, 0.15), 0.25), lean=(0, -over * k), rough=0.2, blend=3.5))
+    rows.append(prism(rng, (12.4 * k, -11.6 * k), (-7 * k, 6.4 * k), 1.9 * k, (1.7, 1.6, 1.45, 1.2, 1.0, 0.8, 0.5), tilt=(0.3, -0.2), lean=(-1.2 * k, 1.0 * k), rough=0.25, blend=3))
+    # Fallen blocks along the foot of the cliff and at the brink, clear of where people walk and lynxes jump
+    for x, z, radius, top in ((-49, -4, 3, 2.6), (-43, -5, 2.2, 1.5), (-32, -4.4, 2.6, 2.1), (-26, -3.4, 1.7, 1.2), (-18, -3.2, 1.6, 1.4), (-10, -3.0, 1.4, 0.9), (-49, 8, 1.6, 0.8), (-44, 16, 1.4, 0.9),
+                              (-29, 15.4, 1.5, 0.8), (17.5, -6.6, 2.0, 1.9), (31.6, -9.0, 2.2, 1.7), (42.5, -4.0, 2.4, 2.6), (40.5, 4.5, 1.5, 1.0), (32.5, 12.0, 1.4, 0.8), (16.5, 16.2, 1.5, 0.9)):
+        rows.append(prism(rng, (x * k, -z * k), (-2.4 * k, top * k), radius * k, (1.3, 1.25, 1.2, 1.1, 1.0, 0.85, 0.6), tilt=rng.uniform(-0.3, 0.3, 2), rough=0.3, blend=2))
+    rows += [cave((27 * k, 11.5 * k, 2.6 * k), (6.2 * k, 5.2 * k, 3.9 * k)), cave((-37 * k, 8 * k, 1.8 * k), (4 * k, 3.6 * k, 2.6 * k))]
+    for x, z, inner, outer in ((-37, 5, 9, 14), (-28, 5, 4, 7.5), (-21, 3.6, 3.6, 6.4), (-14, 3.4, 3.6, 6.2), (-6.0, 4.6, 4.2, 6.0), (13.5, 3.4, 5, 7.6), (25.5, 2.5, 10, 14), (36, 0.5, 5, 8.5)):
+        rows.append(flat((x * k, -z * k), 0, (inner * k, outer * k), 0.12, deep=2.2 * k))
+    return Shape(np.array(rows), 402, 44000, columnar=0.2, slabs=2.4, texture=2048, size=1 / k, damp=0.55,
+                 clear=((26 * k, -4 * k, 3.4 * k, 0), (26 * k, -3 * k, 11 * k, 0.6), (13 * k, -4 * k, 7 * k, 0.4), (-13 * k, -3.4 * k, 6 * k, 0.4), (-24 * k, -4 * k, 6 * k, 0.4),
+                        (-5 * k, -4 * k, 6 * k, 0.4), (-37 * k, -5 * k, 10 * k, 0.5)))
+
+
 SHAPES = {f.__name__: f for f in (
-    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea, glade,
+    stack_mesa, stack_needle, stack_wall, stack_split, spire, isle_broad, isle_shard, isle_ridge, arch_hero, arch_small, arch_sea, glade, ledge,
 )}

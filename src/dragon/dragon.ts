@@ -26,7 +26,7 @@ export interface Placement {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [32, 160] as const;
+const LOD_AT = [22, 160] as const;
 const BEATS_PER_SECOND = 0.62;
 /** Height of the body's middle above its feet at tier 1: the point that the flight model moves and turns. */
 const MIDDLE = 1.45;

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Footprint } from './terrainMeadow';
-import type { RockInstance, RockLods } from './terrainRocks';
+import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
 export const CLOSE_TILE = 17;
@@ -119,7 +119,9 @@ export class CloseRock extends THREE.Group {
     this.busy = false;
 
     const near: { cell: Cell; far: number }[] = [];
+    const hollow = hollowRound(eye, this.rocks.map((r) => r.instance));
     for (const rock of this.rocks) {
+      if (hollow && rock.instance !== hollow) continue;
       if (rock.instance.centre.distanceTo(eye) > rock.instance.radius + CLOSE_REACH) continue;
       if (!rock.cells) {
         if (performance.now() > until) {
@@ -146,7 +148,15 @@ export class CloseRock extends THREE.Group {
         break;
       }
       if (cell.level >= 0) this.drop(cell);
-      if (!this.build(cell, level)) break; // full: the furthest go without
+      // When it is full the furthest go without
+      let built = this.build(cell, level);
+      while (!built && near.at(-1)!.cell !== cell) {
+        const last = near.pop()!.cell;
+        if (last.level < 0) continue;
+        this.drop(last);
+        built = this.build(cell, level);
+      }
+      if (!built) break;
       this.shown.add(cell);
       cell.rock.formation.cells.add(cell);
       cell.rock.formation.changed = true;

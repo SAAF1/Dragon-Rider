@@ -3,7 +3,7 @@ import { loadTexture } from '../rendering/ktx2';
 import { rng } from './noise';
 import { loadAsset, type Placement } from './assets';
 import { formationPlacements, type Formation } from './terrainLayout';
-import { RockLods } from './terrainRocks';
+import { hollowRound, RockLods } from './terrainRocks';
 import { grainTextures, rockMaterial } from './terrainMaterials';
 import { sodTextures } from './terrainSod';
 import { PlantCards, type PlantRow } from './terrainPlants';
@@ -70,12 +70,11 @@ export async function buildTerrain(): Promise<WorldPart> {
   setShore(shore, water.feet);
   object.add(plants, water.object, surf.object);
 
-  /** Rocks so small that whoever is within them stands in their middle. */
-  const hollows = rocks.flatMap((r) => r.instances).filter((r) => r.radius < 40);
+  const hollows = rocks.flatMap((r) => r.instances);
   return {
     object,
     update(camera, time) {
-      const hollow = hollows.find((r) => r.centre.distanceTo(camera.position) < r.radius * 0.8);
+      const hollow = hollowRound(camera.position, hollows);
       for (const r of rocks) r.update(camera, hollow);
       plants.update(camera, time);
       water.update(time);

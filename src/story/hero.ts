@@ -82,7 +82,7 @@ export class Hero {
 
   readonly object = new THREE.Group();
   /** Kael is elsewhere, such as on Vael's back, and moved by something else. */
-  away = false;
+  set away(yes: boolean) { this.object.visible = !yes; }
   /** Far end of the line when it is thrown from the glider. */
   tether?: THREE.Vector3;
 
@@ -284,7 +284,7 @@ export class Hero {
       body.position.copy(this.position);
     }
     // Backed into a corner, the camera would look at the inside of Kael's jacket
-    body.visible = !this.away && (this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95);
+    body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
     const far = this.mode === 'hook' ? this.hold!.at : this.tether;
     line.visible = !!far;
     if (far) {

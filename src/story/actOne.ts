@@ -4,7 +4,7 @@ import { CLEFT, DECK, GROTTO, LEDGE, NEST_AT, TOO_LOW } from './places';
 import { audio } from '../audio';
 import { STORY_MOODS } from '../light/moods';
 import type { Hint, Scene } from './runner';
-import { GAP, LANDING } from './sets';
+import { GAP, HORN, LANDING } from './sets';
 import type { Stage } from './stage';
 
 const USE: Hint = { text: 'hud.pickup_prompt', keys: FOOT_KEYS.use };
@@ -20,8 +20,8 @@ const nest = LEDGE.at(NEST_AT.x, 0, NEST_AT.z);
 const overNest = LEDGE.at(NEST_AT.x, 1.3, NEST_AT.z);
 const entrance = LEDGE.at(-31, 0, 3.5);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
-const across = LEDGE.at(GAP.to + 2.8, 0, 7.6);
-const hold = { at: LEDGE.at(GAP.to + 2.6, 5.2, 6), to: across, reach: 14 };
+const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
+const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 14 };
 const pack = LEDGE.at(NEST_AT.x + 4.4, 0, NEST_AT.z + 3.4);
 const torchAt = LEDGE.at(NEST_AT.x + 4.1, 0.22, NEST_AT.z + 3.0);
 
