@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, smoothstep, sqrt, texture, texture3D, uniform, vec2, vec3,
 } from 'three/tsl';
+import { fireOn } from './fires';
 import { arriving, directions, noGlow, shine, type Glow } from './harmonics';
 import type { Grid } from './openness';
 import type { Answer, Question } from './openness.worker';
@@ -183,7 +184,9 @@ export class Surroundings {
     const skyDown = arriving(clear, 0, 1, 0);
     // The high clouds: lit by the sun from the side and by the sky all round, and darker the stormier
     const white = (1 - 0.78 * mood.storm) * CLOUD / Math.PI;
-    const cloud = [0, 1, 2].map((k) => white * (sun[k]! * (0.22 + 0.5 * sunUp) + skyDown[k]! * 0.9 + (mood.veil * sun[k]! * sunUp) / (1 - mood.veil + 1e-3) * 0.5)) as Rgb;
+    // Up there the sun has crossed little air yet, so its light is nearly white
+    const sunHigh = sun.map((v) => v * 0.4 + luma(sun) * 0.6);
+    const cloud = [0, 1, 2].map((k) => white * (sunHigh[k]! * (0.22 + 0.5 * sunUp) + skyDown[k]! * 0.9 + (mood.veil * sunHigh[k]! * sunUp) / (1 - mood.veil + 1e-3) * 0.5)) as Rgb;
     const hidden = Math.min(0.92, mood.cover * 0.62 + mood.veil * 0.5);
 
     const half = this.picture.image.data as unknown as Uint16Array;
@@ -261,18 +264,34 @@ export class Surroundings {
 
   /** The sky's own brightness towards a direction. blur 0 is sharp, 1 as a rough surface mirrors it. Below the horizon it stays at the horizon. */
   skyAt(way: Vec3, blur: Float = float(0)): Vec3 {
+    const { across, up } = this.place(way);
+    return texture(this.picture, vec2(across, up)).level(blur.mul(4)).rgb as Vec3;
+  }
+
+  /** Where in the sky's picture a direction lies. */
+  private place(way: Vec3): { across: Float; up: Float } {
     const up = clamp(way.y, 0, 1), flat = max(length(way.xz), 1e-4);
     const toSun = clamp(dot(way.xz.div(flat), normalize(this.sun.xz)), -1, 1);
     // acos(x), without its steep ends
     const turn = atan(sqrt(max(float(1).sub(toSun.mul(toSun)), 0)), toSun);
     const across = sqrt(max(turn, 0).div(Math.PI)), high = sqrt(asin(up).mul(2 / Math.PI));
-    const at = vec2(across.mul(AROUND - 1).add(0.5).div(AROUND), high.mul(UP - 1).add(0.5).div(UP));
-    return texture(this.picture, at).level(blur.mul(4)).rgb as Vec3;
+    return { across: across.mul(AROUND - 1).add(0.5).div(AROUND).toVar() as Float, up: high.mul(UP - 1).add(0.5).div(UP).toVar() as Float };
+  }
+
+  /** The sky without the corners that its small picture would show: four readings a little apart. */
+  smoothSky(way: Vec3, spread: number, blur: Float = float(0)): Vec3 {
+    const { up, across } = this.place(way), step = vec2(spread / AROUND, spread / UP);
+    let sum: Vec3 = vec3(0);
+    for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) {
+      const at = vec2(abs(across.add(step.x.mul(x))), abs(up.add(step.y.mul(y))));
+      sum = sum.add(texture(this.picture, at).level(blur.mul(4)).rgb) as Vec3;
+    }
+    return sum.mul(0.25) as Vec3;
   }
 
   /** Colour of distant mist in a direction. */
   haze(way: Vec3): Vec3 {
-    return this.skyAt(normalize(vec3(way.x, max(way.y, 0).add(0.035), way.z)), float(0.35));
+    return this.smoothSky(normalize(vec3(way.x, max(way.y, 0).add(0.035), way.z)) as Vec3, 2.2, float(0.12));
   }
 
   private inGrid(p: Vec3): Vec3 {
@@ -364,6 +383,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
   setup(builder: THREE.NodeBuilder): undefined {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
+    context.irradiance.addAssign(fireOn(positionWorld, normalWorld));
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
     if (!material.transparent) {
       const { directDiffuse, directSpecular } = context.reflectedLight;

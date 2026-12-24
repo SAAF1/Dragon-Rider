@@ -1,0 +1,84 @@
+import * as THREE from 'three/webgpu';
+import { atan, clamp, dot, float, Fn, length, max, sqrt, uniform, vec3 } from 'three/tsl';
+
+type Vec3 = THREE.Node<'vec3'>;
+type Float = THREE.Node<'float'>;
+
+/** One big light that belongs to the world: anything that burns along a line, or at a point when both ends are the same. */
+export class Fire {
+  readonly from = uniform(new THREE.Vector3());
+  readonly to = uniform(new THREE.Vector3());
+  /** Light given off by each metre of its length. */
+  readonly glow = uniform(new THREE.Color(0, 0, 0));
+  /** Metres from its middle to its edge. A point gives as much as a line this long. */
+  readonly size = uniform(10);
+
+  set(from: THREE.Vector3, to: THREE.Vector3, size: number): this {
+    this.from.value.copy(from);
+    this.to.value.copy(to);
+    this.size.value = size;
+    return this;
+  }
+
+  /** The point of the line nearest to p. */
+  private nearest(p: Vec3): Vec3 {
+    const along = this.to.sub(this.from);
+    return this.from.add(along.mul(clamp(dot(p.sub(this.from), along).div(max(dot(along, along), 1)), 0, 1))) as Vec3;
+  }
+
+  /** What reaches a surface at p facing n. Without n, what reaches a point from all sides. */
+  on(p: Vec3, n?: Vec3): Vec3 {
+    const way = this.nearest(p).sub(p).toVar(), far = sqrt(dot(way, way).add(this.size.mul(this.size))).toVar();
+    const long = max(length(this.to.sub(this.from)), this.size);
+    // Close to a line its light fades with distance, far from it with distance squared
+    const strength = long.div(far.mul(sqrt(far.mul(far).add(long.mul(long)))));
+    const facing = n ? max(dot(n, way).div(far).mul(0.85).add(0.15), 0) : float(1);
+    return vec3(this.glow as unknown as Vec3).mul(strength.mul(long)).mul(facing) as Vec3;
+  }
+
+  /** Light that thin mist between the eye and a point catches from it: the glow round a fire. */
+  halo(eye: Vec3, way: Vec3, far: Float): Vec3 {
+    // Where the line of sight passes nearest: twice from one line to the other is close enough
+    let at = clamp(dot(this.nearest(eye).sub(eye), way), 0, far) as Float;
+    for (let i = 0; i < 2; i++) at = clamp(dot(this.nearest(eye.add(way.mul(at)) as Vec3).sub(eye), way), 0, far) as Float;
+    const middle = this.nearest(eye.add(way.mul(at)) as Vec3), along = dot(middle.sub(eye), way).toVar();
+    const aside = max(length(middle.sub(eye.add(way.mul(along)))), this.size.mul(0.7)).toVar();
+    const long = max(length(this.to.sub(this.from)), this.size);
+    const caught = atan(far.sub(along).div(aside)).add(atan(along.div(aside))).div(aside);
+    return vec3(this.glow as unknown as Vec3).mul(caught.mul(long).mul(long.div(long.add(aside)))) as Vec3;
+  }
+}
+
+const sum = (fires: Fire[], of: (f: Fire) => Vec3): Vec3 => Fn(() => fires.map(of).reduce((a, b) => a.add(b) as Vec3))() as unknown as Vec3;
+
+/** The few lights big enough to colour rock, cloud and mist around them. */
+export const FIRES = {
+  beacon: new Fire(),
+  lightning: new Fire(),
+  /** Free for whatever burns near the player: breath, a burning ship, a hatching egg. */
+  near: new Fire(),
+};
+const ALL = Object.values(FIRES);
+export const fireOn = (p: Vec3, n?: Vec3): Vec3 => sum(ALL, (f) => f.on(p, n));
+export const fireHalo = (eye: Vec3, way: Vec3, far: Float): Vec3 => sum(ALL, (f) => f.halo(eye, way, far));
+
+const chance = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+/** Seconds in which at most one stroke falls. */
+const TURN = 4.7;
+let placed = -1;
+const VIOLET = new THREE.Color(0.5, 0.42, 1);
+
+/** Brightness of a stroke, seconds after it falls: a flash, a weaker second one, and an afterglow. Never faster than two in a second. */
+export const flash = (since: number): number => since < 0 ? 0 : Math.min(since / 0.03, 1) * Math.exp(-since * 9) + (since > 0.34 ? 0.55 * Math.min((since - 0.34) / 0.04, 1) * Math.exp(-(since - 0.34) * 5) : 0);
+
+/** Lightning inside the clouds round the eye, as often as the storm is strong. calm: a slow swell of light in place of flashes. */
+export function strike(eye: THREE.Vector3, clock: number, storm: number, calm: boolean): void {
+  const { lightning } = FIRES, turn = Math.floor(clock / TURN), falls = chance(turn) < (storm - 0.45) * 1.7;
+  const since = clock - turn * TURN - chance(turn + 0.3) * (TURN - 2);
+  const bright = !falls ? 0 : calm ? Math.exp(-(((since - 1) / 0.6) ** 2)) * 0.25 : flash(since);
+  lightning.glow.value.copy(VIOLET).multiplyScalar(bright * 26);
+  if (turn === placed) return; // it stays where it fell, however the player moves
+  placed = turn;
+  const angle = chance(turn + 0.6) * Math.PI * 2, far = 900 + 1500 * chance(turn + 0.8), low = new THREE.Vector3(eye.x + Math.sin(angle) * far, Math.max(eye.y - 650, 650), eye.z + Math.cos(angle) * far);
+  lightning.set(low, low.clone().add(new THREE.Vector3(260 * chance(turn + 0.1), 420, 260 * chance(turn + 0.2))), 90);
+}

@@ -42,6 +42,11 @@ export class CloudField {
     return new CloudField(await loadNoise());
   }
 
+  /** The noise itself, for clouds painted on the sky: R billows, G wisps. */
+  sample(at: Vec3): THREE.Node<'vec4'> {
+    return texture3D(this.noise, at, int(0)) as unknown as THREE.Node<'vec4'>;
+  }
+
   update(time: number): void {
     this.wind.value.set(time * 5, 0, time * 2.4);
   }
@@ -205,10 +210,12 @@ export class Clouds {
             shade.mulAssign(DENSITY);
             // Light that bounces many times inside a cloud gets further than light that goes straight
             const arrives = exp(shade.negate()).mul(0.72).add(exp(shade.mul(-0.22)).mul(0.28));
+            // Sky light comes from above: the hollows between billows get little of it
+            const hollow = exp(this.field.thickness(p.add(vec3(0, 85, 0)) as Vec3, false).mul(-1.7)).mul(1.15);
             const powder = exp(thick.mul(-3.2)).oneMinus().mul(0.6).add(0.4);
             const stopped = clear.mul(exp(thick.mul(-DENSITY).mul(short)).oneMinus()).toVar();
             sunlit.addAssign(stopped.mul(arrives).mul(powder).mul(phase));
-            skylit.addAssign(stopped.mul(smoothstep(LOWEST, 1000, p.y).mul(0.35).add(0.5)).mul(exp(thick.mul(-0.8))));
+            skylit.addAssign(stopped.mul(smoothstep(LOWEST, 1000, p.y).mul(0.35).add(0.5)).mul(exp(thick.mul(-0.8))).mul(hollow));
             depthSum.addAssign(stopped.mul(t));
             clear.subAssign(stopped);
             t.addAssign(short);

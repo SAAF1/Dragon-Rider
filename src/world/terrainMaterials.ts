@@ -73,7 +73,7 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain): THREE.MeshStan
 
   const speckle = mix(float(0.42), float(1.6), fine.value.b).mul(mix(float(0.45), float(1), smoothstep(0.24, 0.42, fine.value.b)));
   const warm = mix(vec3(0.94, 0.97, 1.0), vec3(1.2, 1.06, 0.9), smoothstep(0.42, 0.62, drift));
-  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.3), smoothstep(0.46, 0.7, stain).mul(0.85))).mul(vec3(1.0, 0.88, 0.72));
+  let stone = broad.value.rgb.mul(speckle).mul(warm).mul(beds).mul(mix(float(1), float(0.3), smoothstep(0.46, 0.7, stain).mul(0.85))).mul(vec3(1.26, 1.12, 0.93));
   const lichen = smoothstep(0.17, 0.26, patch).mul(smoothstep(-0.2, 0.35, shape.y.add(broadNormal.push.y.mul(0.5)))).mul(0.5);
   stone = mix(stone, color(0x55592c).mul(speckle), lichen);
 

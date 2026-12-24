@@ -113,6 +113,7 @@ interface Stage extends View3D {
 /** The title screen and the flights that start from it. */
 async function play({ renderer, scene, camera, atmosphere, parts, picture, vael, world, settings, applySettings, show }: Stage): Promise<void> {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  atmosphere.calm = still.matches;
   const canvas = renderer.domElement;
   let zone: ZoneId = 'arches';
   let view = viewById(ZONES[zone].view)!;
