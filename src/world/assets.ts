@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ktx2Loader } from '../rendering/ktx2';
 
@@ -9,11 +10,32 @@ const urls = import.meta.glob<string>('/assets/processed/*.glb', { query: '?url'
 /** True once assets/processed/<name>.glb has been made. */
 export const hasAsset = (name: string): boolean => `/assets/processed/${name}.glb` in urls;
 
-/** Load assets/processed/<name>.glb. Throws at once if there is no such model. */
+const loaded = new Map<string, Promise<GLTF>>();
+
+async function fetchModel(url: string): Promise<GLTF> {
+  const gltf = await loader.setKTX2Loader(await ktx2Loader()).loadAsync(url);
+  // The parser keeps the whole file and every part that it cut out of it
+  Reflect.deleteProperty(gltf, 'parser');
+  return gltf;
+}
+
+/** Nodes and materials of its own, on the same shapes, textures and clips. */
+export function copyModel(gltf: GLTF): GLTF {
+  const scene = clone(gltf.scene) as THREE.Group, made = new Map<THREE.Material, THREE.Material>();
+  const own = (m: THREE.Material) => made.get(m) ?? made.set(m, m.clone()).get(m)!;
+  scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) node.material = Array.isArray(node.material) ? node.material.map(own) : own(node.material as THREE.Material);
+  });
+  return { ...gltf, scene, scenes: [scene] };
+}
+
+/** Load assets/processed/<name>.glb, once for all who ask. Throws at once if there is no such model. The shapes are shared: do not change them. */
 export function loadAsset(name: string): Promise<GLTF> {
   const url = urls[`/assets/processed/${name}.glb`];
   if (!url) throw new Error(`No processed asset called ${name}`);
-  return ktx2Loader().then((ktx2) => loader.setKTX2Loader(ktx2).loadAsync(url));
+  let model = loaded.get(name);
+  if (!model) loaded.set(name, model = fetchModel(url));
+  return model.then(copyModel);
 }
 
 export interface Placement {

@@ -1,5 +1,5 @@
 /**
- * Flies the real game with real keys, in legs that run side by side: climb, turn and pause; dive and skim the
+ * Flies the real game with real keys, in legs, two at a time: climb, turn and pause; dive and skim the
  * sea; hit a cliff and fly on; take off in the other zones; fight the wild dragons of the crown. Fails on any console error, or if dragon or camera enter rock or water.
  *
  *   npx vite build && npm run fly [-- --leg cliff] [--out renders/flight]
@@ -188,7 +188,9 @@ async function fly(leg) {
   await context.close();
 }
 
-await Promise.all((args.leg ? [args.leg] : Object.keys(LEGS)).map(fly));
+// Two at a time: more of them starve each other without a GPU, and none gets to the title screen
+const waiting = args.leg ? [args.leg] : Object.keys(LEGS);
+await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await fly(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nflight test failed:\n${problems.join('\n')}` : '\nflight test passed');

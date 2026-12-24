@@ -4,7 +4,9 @@ import { KEYS } from '../play/controls';
 import type { FlightNotice } from '../play/session';
 import { ZONES, type ZoneId } from '../world/zones';
 import { el } from './dom';
+import { floor } from './floor';
 import { Fade, Instruments, Notices } from './hudParts';
+import { knows, learn } from './lessons';
 import { Prompt } from './prompts';
 
 export interface FlightHud {
@@ -26,7 +28,6 @@ const LESSONS: { id: string; text: CopyKey; keys: () => readonly string[]; done(
   { id: 'climb', text: 'tutorial.climb', keys: () => [KEYS.up[0]!], done: (s) => s.pitch > 0.4 },
   { id: 'brake', text: 'tutorial.brake', keys: () => KEYS.flare, done: (s) => s.flare > 0.8 },
 ];
-const LEARNT = 'dragonsky.learnt';
 
 /** The reach of the Veyr that a place belongs to, if it is well inside one. */
 export function zoneAt({ x, y, z }: { x: number; y: number; z: number }): ZoneId | undefined {
@@ -41,20 +42,15 @@ export function flightHud(root: HTMLElement): FlightHud {
   const place = el('h2', 'place'), placeFade = new Fade(place);
   const node = el('div', 'hud', undefined, notices.node, place, el('div', 'side', undefined, instruments.node), prompt.node);
   root.replaceChildren(node);
-  let learnt: string[] = [];
-  try {
-    learnt = String(localStorage.getItem(LEARNT) ?? '').split(',');
-  } catch {
-    // Storage blocked: the lessons come again.
-  }
-  let lesson = LESSONS.find(({ id }) => !learnt.includes(id));
+  let lesson = LESSONS.find(({ id }) => !knows(id));
   let quiet = 4, look = 0, here: ZoneId | undefined, placeLeft = 0;
   return {
     show(state, notice, dt = 1 / 60, hunted = false) {
       instruments.show({ speed: state.airspeed, height: state.position.y }, dt);
       let told: (typeof NOTICES)[number] | undefined;
       if (!hunted) for (const one of NOTICES) if (notice[one[0]]) { told = one; break; }
-      notices.show(told?.[1], told?.[2]);
+      const danger = told?.[2] === 'danger', warned = floor.ask('warning', danger), news = floor.ask('news', !!told && !danger);
+      notices.show(told && (danger || news) ? told[1] : undefined, told?.[2], danger ? warned : news);
 
       // The name of a reach, on the way in
       if ((look -= dt) <= 0) {
@@ -66,25 +62,23 @@ export function flightHud(root: HTMLElement): FlightHud {
           placeLeft = 4.2;
         }
       }
-      placeLeft -= dt;
-      placeFade.set(placeLeft > 0 && !told && !hunted);
+      const named = floor.ask('place', placeLeft > 0 && !hunted);
+      if (named) placeLeft -= dt;
+      placeFade.set(named);
 
       quiet -= dt;
       if (lesson?.done(state)) {
-        learnt.push(lesson.id);
-        try {
-          localStorage.setItem(LEARNT, learnt.filter(Boolean).join());
-        } catch {
-          // As above.
-        }
-        lesson = LESSONS.find(({ id }) => !learnt.includes(id));
+        learn(lesson.id);
+        lesson = LESSONS.find(({ id }) => !knows(id));
         quiet = 3;
       }
       if (lesson && quiet <= 0 && !hunted) prompt.show(lesson.text, lesson.keys());
       else prompt.show();
-      prompt.tick(dt);
+      prompt.tick(dt, floor.ask('prompt', prompt.wanted));
+      floor.settle(dt);
     },
     dispose() {
+      floor.clear();
       prompt.dispose();
       node.remove();
     },

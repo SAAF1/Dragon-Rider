@@ -10,7 +10,7 @@ export class FightSounds {
   private breath?: Lasting | undefined;
   private readonly fires = new Map<Vec3, { sound: Lasting; until: number }>();
 
-  hear(fight: Fight, burning: ReadonlySet<Vec3>, dt: number): void {
+  hear(fight: Fight, burning: ReadonlyMap<Vec3, unknown>, dt: number): void {
     for (const { kind, at, strength = 0.5 } of fight.news) {
       if (kind === 'bolt') audio.play('ember', at);
       else if (kind === 'spent') audio.play('fire_burst', at);
@@ -28,7 +28,7 @@ export class FightSounds {
       this.breath?.stop(0.35);
       this.breath = undefined;
     }
-    for (const place of burning) {
+    for (const place of burning.keys()) {
       const fire = this.fires.get(place);
       if (!fire) {
         audio.play('fire_burst', place, { speed: 0.8 });

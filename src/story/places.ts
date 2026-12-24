@@ -54,6 +54,10 @@ export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], r
 /** Over the water in front of the fishers' deck, where the raid is fought, and the two decks that the drakes dive on. */
 export const RAID_MIDDLE = new THREE.Vector3(-1400, 340, 850);
 export const RAID_DECKS = [new THREE.Vector3(-1596.5, 283.4, 524.5), new THREE.Vector3(-1610, 283.4, 517)];
+/** Roofs further up that burn already when Kael first sees the smoke. */
+export const FIRES_AFAR = [new THREE.Vector3(-1594, 290, 526), new THREE.Vector3(-1536, 694, 404), new THREE.Vector3(-1652, 650, 446)];
+/** What stands over them: big enough to be seen from the sea two kilometres away, and lit red from below. */
+export const PALL = { size: 26, high: 400, life: 64, grow: 6.5, puffs: 24, white: 0.07, cover: 0.95, carried: 0.4, under: new THREE.Color(1.2, 0.4, 0.1) };
 /** Air rushing up the chasm from the grotto to the village. */
 export const CHASM: Jet = { from: [-1560, 95, 575], to: [-1500, 330, 720], radius: 70, speed: 20 };
 /** Where Glimmer-Rays circle at dusk, and the lanterns that are swept over the bay from the fishers' deck. */
