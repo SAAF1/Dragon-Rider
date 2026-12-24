@@ -72,7 +72,7 @@ export class CloudField {
   thickness(p: Vec3, fine: boolean, away?: Float): Float {
     const { floor, tall, cover } = this.bank(p.xz as THREE.Node<'vec2'>);
     const level = p.y.sub(floor).div(tall);
-    const profile = smoothstep(0, 0.14, level).mul(smoothstep(1, 0.3, level));
+    const profile = smoothstep(0, 0.26, level).mul(smoothstep(1, 0.3, level));
     const drift = p.add(this.wind);
     const billow = texture3D(this.noise, drift.div(vec3(980, 760, 980)), int(0)).r;
     const base = billow.mul(profile).sub(cover.oneMinus()).div(max(cover, 0.05));
@@ -192,7 +192,8 @@ export class Clouds {
         If(t.greaterThan(end).or(clear.lessThan(0.015)), () => { Break(); });
         const p = u.eye.add(way.mul(t)).toVar();
         const short = t.mul(0.011).add(11).toVar(), long = short.mul(4.5);
-        const thick = this.field.thickness(p, true, t).toVar();
+        // Cloud thins out against a rock, as the air that flows round it carries it off, so the two never meet in a line
+        const thick = this.field.thickness(p, true, t).mul(smoothstep(0, 90, length(seen).sub(t))).toVar();
         If(thick.greaterThan(0.004), () => {
           If(empty.greaterThan(4), () => {
             t.subAssign(long.mul(0.8)); // walked into it in one long stride: go back and enter slowly

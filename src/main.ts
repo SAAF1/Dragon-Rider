@@ -3,6 +3,8 @@ import './ui/style.css';
 import { DPR_CAP, loadSettings, saveSettings, SHADOW_SIZE, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { Dragon } from './dragon/dragon';
+import { MOODS, type Mood } from './light/moods';
+import { Weather } from './light/weather';
 import { Atmosphere } from './rendering/atmosphere';
 import { CloudField } from './rendering/clouds';
 import { Picture } from './rendering/picture';
@@ -64,6 +66,8 @@ async function main(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
   };
+  // ?mood=height=3,storm=0.8 looks at a view in other light; aside turns the sun, in degrees from the middle of the view
+  const asked: Partial<Mood> & { aside?: number } = Object.fromEntries((params.get('mood') ?? '').split(',').filter(Boolean).map((part) => [part.split('=')[0], Number(part.split('=')[1])]));
   const target = new THREE.Vector3();
   const show = (view: View) => {
     camera.fov = view.camera.fov;
@@ -71,7 +75,7 @@ async function main(): Promise<void> {
     camera.lookAt(target.set(...view.camera.target));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    atmosphere.apply(view.look, camera, sunAside(view));
+    atmosphere.apply(view.look, camera, asked.aside ?? sunAside(view), asked);
     picture.restart();
     vael.place(camera, view.dragon, !shot);
   };
@@ -116,6 +120,8 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   let rocks: Collider | undefined;
   const effects = new FlightEffects();
   scene.add(effects.object);
+  const regions = Object.values(ZONES).map(({ centre, altitude, view }) => ({ centre, altitude, mood: MOODS[viewById(view)!.look] }));
+  let weather: Weather | undefined;
 
   const look = (id: ZoneId) => {
     zone = id;
@@ -124,7 +130,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   };
   const title = () => {
     flight?.controls.dispose();
-    flight = undefined;
+    flight = weather = undefined;
     effects.clear();
     look(zone);
     titleScreen(ui, settings, zone, {
@@ -138,6 +144,7 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   };
   const take = () => {
     rocks ??= gatherSolids(world);
+    weather = new Weather(regions, atmosphere.mood, atmosphere.heading, clock);
     const session = new FlightSession(camera, vael, rocks, effects, still.matches);
     const controls = new Controls(canvas, () => {
       if (!flight) return;
@@ -194,6 +201,11 @@ async function play({ renderer, scene, camera, atmosphere, parts, picture, vael,
   // Drawing takes most of a second without a GPU, so tests may ask for several steps of 1/20 s per picture: ?probe=6
   const stepsPerPicture = Number(params.get('probe'));
   const draw = () => {
+    if (weather) {
+      const { x, y, z } = vael.object.position;
+      weather.update(x, y, z, clock);
+      atmosphere.follow(weather.now, weather.heading);
+    }
     atmosphere.update(camera, clock, vael.object.position);
     for (const part of parts) part.update?.(camera, clock);
     picture.render(scene, camera, clock - drawn);

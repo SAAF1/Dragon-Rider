@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, clamp, dot, float, fog, max, mix, mx_fractal_noise_float, normalize, positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { blend, MOODS, type LookName, type Mood } from '../light/moods';
+import { cameraPosition, clamp, dot, float, fog, max, mix, mx_fractal_noise_float, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { MOODS, type LookName, type Mood } from '../light/moods';
 import { LIGHT, SkyLight } from '../light/surroundings';
 import type { CloudField } from './clouds';
 import { makeSea, SWELL } from './sea';
@@ -38,7 +38,8 @@ export class Atmosphere {
   private readonly sea = makeSea({ light: this.light, cover: this.cover, time: this.time });
   /** Holds the sharp shadow map. Not in the scene, so it adds no light of its own. */
   private readonly hero = new THREE.DirectionalLight();
-  private change?: { from: Mood; to: Mood; since: number; seconds: number };
+  /** Where the sun stands: radians from +z towards +x. */
+  heading = 0;
 
   constructor(scene: THREE.Scene, private readonly field: CloudField) {
     this.light.cloudBelow = (p) => field.below(p);
@@ -48,7 +49,9 @@ export class Atmosphere {
     aim(this.hero.shadow, HERO_RANGE, HERO_LAYER);
     // Outside its own box the sharp map reads as fully lit, so the two simply multiply.
     const lit = (light: THREE.DirectionalLight) => shadow(light) as unknown as THREE.Node<'float'>; // the types leave this out
-    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero)).mul(field.sunlight(positionWorld));
+    // Bumps drawn on a surface that faces away from the sun must not catch it
+    const facing = smoothstep(-0.1, 0.03, dot(normalWorldGeometry, SUN.direction));
+    (this.sun.shadow as unknown as { shadowNode: THREE.Node }).shadowNode = float(lit(this.sun)).mul(lit(this.hero)).mul(field.sunlight(positionWorld)).mul(facing);
     this.group.add(this.dome, this.sea.mesh, this.sun, this.sun.target, new SkyLight(this.light));
     scene.add(this.group);
 
@@ -67,18 +70,20 @@ export class Atmosphere {
     }
   }
 
-  /** Cut to a look, with the sun as far to the side of the view as its plate has it. */
-  apply(name: LookName, camera: THREE.PerspectiveCamera, sunAside: number): void {
+  /** Cut to a look, with the sun as far to the side of the view as its plate has it. change: parts of its mood to replace. */
+  apply(name: LookName, camera: THREE.PerspectiveCamera, sunAside: number, change: Partial<Mood> = {}): void {
     const forward = camera.getWorldDirection(new THREE.Vector3());
-    this.change = undefined;
-    this.set(MOODS[name], true);
-    this.light.aim(Math.atan2(forward.x, forward.z) + THREE.MathUtils.degToRad(sunAside));
+    this.set({ ...MOODS[name], ...change }, true);
+    this.heading = Math.atan2(forward.x, forward.z) + THREE.MathUtils.degToRad(sunAside);
+    this.light.aim(this.heading);
     this.sun.color.copy(SUN.colour.value);
   }
 
-  /** Let the hour and the weather move to another mood over some seconds. */
-  drift(to: Mood, seconds: number): void {
-    this.change = { from: { ...this.mood }, to, since: this.time.value, seconds };
+  /** Follow weather that moves a little every frame. */
+  follow(mood: Mood, heading: number): void {
+    this.heading = heading;
+    this.light.face(heading, mood.height);
+    this.set(mood, false);
   }
 
   private set(mood: Mood, atOnce: boolean): void {
@@ -91,11 +96,6 @@ export class Atmosphere {
   /** hero is what the sharp shadow map follows. */
   update(camera: THREE.PerspectiveCamera, time: number, hero: THREE.Vector3): void {
     this.time.value = time;
-    if (this.change) {
-      const { from, to, since, seconds } = this.change, share = Math.min((time - since) / Math.max(seconds, 0.01), 1);
-      this.set(blend(from, to, share * share * (3 - 2 * share)), false);
-      if (share >= 1) this.change = undefined;
-    }
     this.light.update();
     this.sun.color.copy(SUN.colour.value);
     this.field.update(time);

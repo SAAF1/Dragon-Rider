@@ -56,6 +56,10 @@ export class Surroundings {
   private readonly fresh = new Float32Array(AROUND * UP * 3);
   private readonly skies = new Map<number, Sky>();
   private wanted?: Mood;
+  /** The mood that the sky was last painted for, and the one and the heading that everything was last worked out for. */
+  private painted?: Mood;
+  private done?: { mood: Mood; heading: number };
+  private turned = 0;
   private row = UP;
   private readonly heading = new THREE.Vector2(0, 1);
   /** Share of cloud below a place, 0..1. Set by whoever knows where the clouds are. */
@@ -89,6 +93,7 @@ export class Surroundings {
 
   /** Point the sun: heading in radians from +z towards +x. */
   aim(heading: number): void {
+    this.turned = heading;
     this.heading.set(Math.sin(heading), Math.cos(heading));
     if (this.wanted) this.become(this.wanted, true);
   }
@@ -96,11 +101,24 @@ export class Surroundings {
   /** Take on a mood. at once: do all the work now, else over the next few frames. */
   become(mood: Mood, atOnce = false): void {
     this.wanted = mood;
-    if (this.row >= UP) this.row = 0;
     if (atOnce) {
       this.row = 0;
       while (this.row < UP) this.paint();
+    } else if (this.row >= UP) {
+      // The sky's own colours only follow the hour and the haze. The rest is quick, and still only worth doing when it can be seen
+      const { painted, done } = this;
+      if (!painted || Math.abs(painted.height - mood.height) > 0.12 || Math.abs(painted.haze - mood.haze) > 0.06) this.row = 0;
+      else if (!done || Math.abs(done.heading - this.turned) > 0.006 || (['cover', 'veil', 'storm', 'swell'] as const).some((k) => Math.abs(done.mood[k] - mood[k]) > 0.008)) this.finish(mood);
     }
+    this.mist.value = mood.mist;
+  }
+
+  /** Move the sun itself, every frame if need be. The sky follows through become. */
+  face(heading: number, height: number): void {
+    const up = Math.sin((height * Math.PI) / 180), flat = Math.sqrt(1 - up * up);
+    this.turned = heading;
+    this.heading.set(Math.sin(heading), Math.cos(heading));
+    this.sun.value.set(this.heading.x * flat, up, this.heading.y * flat);
   }
 
   /** Call every frame. */
@@ -121,9 +139,9 @@ export class Surroundings {
   }
 
   private paint(): void {
-    const mood = this.wanted!, sunUp = Math.sin((mood.height * Math.PI) / 180), flat = Math.sqrt(1 - sunUp * sunUp);
-    const i = Math.max(0, HAZES.findIndex((h, k) => mood.haze <= (HAZES[k + 1] ?? Infinity) && h <= Math.max(mood.haze, HAZES[0]!)));
-    const thin = this.sky(HAZES[i]!), thick = this.sky(HAZES[i + 1] ?? HAZES[i]!), share = HAZES[i + 1] ? Math.min(Math.max((mood.haze - HAZES[i]!) / (HAZES[i + 1]! - HAZES[i]!), 0), 1) : 0;
+    if (this.row === 0) this.painted = { ...this.wanted! };
+    const mood = this.painted!, sunUp = Math.sin((mood.height * Math.PI) / 180), flat = Math.sqrt(1 - sunUp * sunUp);
+    const { thin, thick, share } = this.between(mood.haze);
     const a: Rgb = [0, 0, 0], b: Rgb = [0, 0, 0];
     for (let n = 0; n < ROWS_PER_FRAME && this.row < UP; n++, this.row++) {
       const up = Math.sin(((this.row / (UP - 1)) ** 2 * Math.PI) / 2), level = Math.sqrt(1 - up * up);
@@ -134,15 +152,24 @@ export class Surroundings {
         for (let k = 0; k < 3; k++) this.fresh[(this.row * AROUND + x) * 3 + k] = a[k]! + (share > 0 ? (b[k]! - a[k]!) * share : 0);
       }
     }
-    if (this.row < UP) return;
-    thin.sunlight(sunUp, a);
-    thick.sunlight(sunUp, b);
-    this.finish(mood, sunUp, flat, [0, 1, 2].map((k) => (a[k]! + (b[k]! - a[k]!) * share) * (1 - mood.veil)) as Rgb);
+    if (this.row >= UP) this.finish(mood);
+  }
+
+  /** The two known skies on either side of a haze, and how far it lies towards the thicker one. */
+  private between(haze: number): { thin: Sky; thick: Sky; share: number } {
+    const i = Math.max(0, HAZES.findIndex((h, k) => haze <= (HAZES[k + 1] ?? Infinity) && h <= Math.max(haze, HAZES[0]!)));
+    const share = HAZES[i + 1] ? Math.min(Math.max((haze - HAZES[i]!) / (HAZES[i + 1]! - HAZES[i]!), 0), 1) : 0;
+    return { thin: this.sky(HAZES[i]!), thick: this.sky(HAZES[i + 1] ?? HAZES[i]!), share };
   }
 
   /** The sky is painted: work out what it and the sun do to sea and cloud, and hand it all to the shaders. */
-  private finish(mood: Mood, sunUp: number, flat: number, sun: Rgb): void {
-    const { fresh, heading } = this;
+  private finish(mood: Mood): void {
+    const { fresh, heading } = this, sunUp = Math.sin((mood.height * Math.PI) / 180), flat = Math.sqrt(1 - sunUp * sunUp);
+    this.done = { mood: { ...mood }, heading: this.turned };
+    const { thin, thick, share } = this.between(mood.haze), a: Rgb = [0, 0, 0], b: Rgb = [0, 0, 0];
+    thin.sunlight(sunUp, a);
+    thick.sunlight(sunUp, b);
+    const sun = [0, 1, 2].map((k) => (a[k]! + (b[k]! - a[k]!) * share) * (1 - mood.veil)) as Rgb;
     const way = this.sun.value.set(heading.x * flat, sunUp, heading.y * flat);
     const read = (y: number, toSunAround: number): Rgb => {
       const r = Math.min(Math.round(Math.sqrt((Math.asin(Math.min(Math.max(y, 0), 1)) * 2) / Math.PI) * (UP - 1)), UP - 1);
@@ -197,7 +224,6 @@ export class Surroundings {
     this.down.value.fromArray(ground);
     this.cloudShade.value.fromArray(arriving(above, 0, 1, 0).map((v, k) => (CLOUD / Math.PI) * (Math.max(v, 0) * 0.8 + ground[k]! * 0.12)));
     this.sunlight.value.setRGB(sun[0], sun[1], sun[2]);
-    this.mist.value = mood.mist;
     // Things stand as well as lie, so a low sun counts for more than it gives the ground
     const all = ground.map((v, k) => v + sun[k]! * 0.3) as Rgb;
     this.meter.value = Math.log2(Math.max((luma(all) * 0.18) / Math.PI, 1e-5));
