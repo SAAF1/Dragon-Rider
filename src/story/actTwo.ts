@@ -494,7 +494,7 @@ const a2_horn: Scene<Stage> = {
     },
     {
       // The great brass horn, and Vael answers it
-      enter(w) { w.has('halvard', 'horn'); w.film('horn', w.face('halvard'), { turn: facing(ELDER, HERO_STANDS) + 0.75, up: -0.25, far: 2.7, fov: 34, push: -0.05, lamp: 1.4 }); audio.play('vael_grown_roar', ELDER, { speed: 0.42, gain: 1.5 }); },
+      enter(w) { w.has('halvard', 'horn'); w.film('horn', w.face('halvard'), { turn: facing(ELDER, HERO_STANDS) + 0.75, up: -0.25, far: 2.7, fov: 34, push: -0.05, lamp: 1.4 }); audio.play('horn', ELDER); },
       update: (w, dt, t) => { if (t >= 2.6 && t - dt < 2.6) { audio.vael('roar', w.chick.at); together(w); } if (t < 2.6) return; w.chick.wants.crouch = 0; w.chick.wants.flutter = 1; w.chick.wants.gape = 1; },
       until: (_, t) => t > 5.5,
     },

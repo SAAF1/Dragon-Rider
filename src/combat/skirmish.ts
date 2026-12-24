@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
+import { FightSounds } from './fightSounds';
 import { Dragon } from '../dragon/dragon';
 import type { Collider } from '../physics/collider';
 import { idlePilot, takeBlow, wrap, type Pilot, type Tuning, TUNING, type Vec3 } from '../physics/flightModel';
@@ -75,6 +76,7 @@ export class Skirmish implements WorldPart {
     for (const { dragon } of this.rivals) dragon.hide();
     this.rivals.length = 0;
     this.fight = undefined;
+    this.sounds.end();
     this.burning.clear();
     this.flames.clear();
     this.object.visible = false;
@@ -178,7 +180,10 @@ export class Skirmish implements WorldPart {
     this.show(passed);
     session.watch(fight.locked && fight.target ? fight.target.state.position : undefined);
     flames.end(passed);
+    this.sounds.hear(fight, this.burning, passed);
   }
+
+  private readonly sounds = new FightSounds();
 
   private rivalOf(who: Fighter | undefined): Rival | undefined {
     return this.rivals.find((r) => r.who === who);

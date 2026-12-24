@@ -11,9 +11,10 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { follow } from './pilot.mjs';
+import { missing } from './heard.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -501,7 +502,7 @@ async function play(leg) {
         if (s.cameraClear < worst.camera) Object.assign(worst, { camera: s.cameraClear, when: `step ${s.step} ${s.mode}, camera ${Object.values(s.camera).map((v) => v.toFixed(1))}, Kael ${Object.values(s.site).map((v) => v.toFixed(1))}` });
       }
       // Draw now and then, to count what is drawn
-      if (++looks % 60 === 0) {
+      if (!args.quick && ++looks % 60 === 0) {
         await pace(0, 1);
         // The world trims itself after the first picture that is too dear: see src/world/thrift.ts
         await settle(3);
@@ -527,6 +528,7 @@ async function play(leg) {
     }
   }, n);
   const picture = async (name) => {
+    if (args.quick) return;
     await pace(0, 1);
     await page.setViewportSize({ width: 1280, height: 720 });
     await settle(3);
@@ -553,6 +555,7 @@ async function play(leg) {
     await page.goto(`${server.resolvedUrls.local[0]}?probe=1&renderer=webgl`);
     await page.waitForSelector('main.title', { timeout: 150_000 });
     await page.waitForTimeout(1000); // buildings are placed on the first drawn frame
+    await page.mouse.click(2, 2); // sound may begin
     await pace(0, 1e9);
     const start = copy.ui.title_screen[FROM[leg] ? 'cta_continue' : 'cta_start'];
     await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), start);
@@ -564,6 +567,8 @@ async function play(leg) {
     const s = await watch(1.5);
     check(s.scene === (FROM[leg] ?? 'a1_hum') && (s.grounded || s.mode === 'ride'), `starts in ${s.scene}`);
     await LEGS[leg]({ page, hold, watch, read, check, picture });
+    const silent = missing(leg, await page.evaluate(() => window.__AUDIO__().heard));
+    check(!silent.length, silent.length ? `was not heard: ${silent.join(', ')}` : 'everything is heard that should be');
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);

@@ -25,9 +25,13 @@ Positions are world metres, `{ x, y, z }`, so a `THREE.Vector3` fits. Without a 
 
 | Call | What it does |
 |---|---|
-| `audio.mood('grotto')` | Crosses over to other music in 3 s; a second argument sets the seconds, `null` ends the music. Moods: `title`, `calm_flight`, `grotto`, `village_night` (also turns the village's day sounds to night), `fight`, `last_fight` |
-| `audio.play('lynx_growl', position)` | Plays an effect once, with a random take. A third argument may hold `{ gain, speed }` |
-| `audio.vael('question', position)` | Vael speaks: `chirp` (hello, look here), `question` (curious), `joy`, `worry`, `anger`, `roar`. Set `audio.stage` to `'hatchling'`, `'scout'` or `'grown'` when he grows; free flight uses `'grown'` |
+| `audio.mood('grotto')` | Crosses over to other music in 3 s; a second argument sets the seconds, `null` ends the music. Moods: `title`, `calm_flight`, `grotto`, `village_night` (also turns the village's day sounds to night), `fight`, `last_fight`, `tension`, `soar`, `duel`, `awakening`, `academy`. It changes on the next bar line; `{ fade, from, now: true }` cuts in at once, at a place in the piece |
+| `audio.score(0.5)` | How far forward the music is, 1 by itself |
+| `audio.bolt(from, to, width)` | The thunder of a stroke of lightning, later and duller the further away it is. Thin strokes crackle |
+| `audio.crackle(at)` | A small spark. Ask as often as you like |
+| `audio.space('grotto')` | How the place echoes: `grotto`, `arch`, `cliffs`, `court`, `open`. `audio.wrapped(0..1)` is cloud round the head |
+| `audio.play('lynx_growl', position)` | Plays an effect once, with a random take. A third argument may hold `{ gain, speed, delay }` |
+| `audio.vael('question', position)` | Vael speaks: `chirp` (hello, look here), `question` (curious), `joy`, `worry`, `anger`, `roar`, `hiss`, `beg` (hungry), `sulk`, `sigh` (settling to sleep). Set `audio.stage` to `'hatchling'`, `'scout'` or `'grown'` when he grows; free flight uses `'grown'` |
 | `audio.flight(motion)` | Every frame in the air: wind, wingbeats, folding, flaring, and a call of joy after a dive. `FlightState` fits as it is. `FlightSession` already does this. `audio.flight(null)` on landing |
 | `audio.flight(motion, 'glider')` | The same for Kael's glider; only `position` and `airspeed` are needed. Opening, closing and flapping canvas come with it |
 | `const egg = audio.egg(position)` | The humming egg, heard from 350 m. `egg.warm(0..1)` makes it beat faster and brighter; `egg.move(p)`, `egg.stop()` |
@@ -38,7 +42,17 @@ Effects for `play`: `step_rock` `step_wood` `step_grass` (one call per footfall)
 `lynx_growl` `lynx_snarl` `lynx_yelp`, `egg_crack` (up to the hatching) `egg_hatch` (the shell opens),
 `vael_hatchling_sneeze`, and `wing_beat` `wing_fold` `wing_flare` `glider_open` `glider_close`, which `flight` plays by itself.
 
-An effect that has not been fetched yet plays only if it arrives within 0.3 s. At most 24 effects sound at once; the least
+More for `play`: `step_moss` `claws_small` `paw` `leather` `buckle`, `fish` `splash` `munch` `ray` `gull`, `static` `ember` `fire_burst`
+`strike` `knock` `timber_fall`, `gate_stone` `gate_pass` `gate_miss` `medal` `cheer`, `lynx_hiss` `lynx_land` `lynx_climb`, `horn` (another answers from
+above) `watch_horn`, `thunder` `thunder_far` `storm_bolt`, `ice_groan` `ice_shatter`. More for `loop`: `timber_burn` `fire_breath` `tempest_beam` `storm_drink`
+`murmur` `glade` `beam` `rain`.
+
+**In the story, most of this happens by itself.** `src/story/foley.ts` watches the stage and makes footsteps, claws, lynx, fish, rain, crowds, echoes and
+Vael's small moods heard. Its table `SCORE` says which music goes with what, scene by scene, and where there is silence; `NEEDS` says what each
+scene fetches as it begins. A new scene needs a line in both. A scene itself only plays what it means, such as Vael's word at a certain moment.
+`src/combat/fightSounds.ts` does the same for fights in the air. `tests/heard.mjs` lists what must be heard in each scene; `npm run story` checks it.
+
+An effect that has not been fetched yet plays only if it arrives within 0.3 s, or 1.5 s for what the story needs. At most 24 effects sound at once; the least
 important give way. Volumes are `settings.volumes` (`music`, `effects`, `ambience`, each 0 to 1); call `audio.setVolumes()` after a change.
 
 To add a sound: a recipe in `pipeline/audio/build_audio.py`, a line in `src/audio/bank.ts`. `pipeline/audio/check_audio.py`
