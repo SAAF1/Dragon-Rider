@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import { MOODS, type Mood } from '../light/moods';
 import { COURT_AT } from '../world/academy';
+import { STABLE } from '../world/stabled';
 import type { Face } from './film';
 import { Site } from './sets';
 import type { Stage } from './stage';
@@ -45,7 +46,8 @@ export const onCourt = (w: Stage) => {
   soren.put(SPOT.soren, 0.1, 'listen');
   astrid.put(SPOT.astrid, 0.35, 'idle');
   w.troupe.stable(0, c(-7.6, 0, -3.6), 0.5);
-  w.troupe.stable(1, c(15, 0, -13), -0.7);
+  // Astrid's own stands out here with her. The two in the stalls make room
+  STABLE.empty = true;
   w.troupe.wings[2]!.launch(new THREE.Vector3(1420, 1790, -2000), 1.2);
 };
 /** Kael before Soren, with Vael looking over the shoulder. */

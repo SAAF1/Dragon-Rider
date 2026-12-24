@@ -48,7 +48,7 @@ const CATCH_START = { x: 1650, y: 2150, z: -1380, heading: NORTH };
 export const COURSES: Readonly<Record<TrialId, Course>> = {
   // Round one pillar of the middle ring, across its front, and round the other
   rings: {
-    id: 'rings', start: RINGS_START, times: [49, 57, 85],
+    id: 'rings', start: RINGS_START, times: [46.5, 54, 80],
     gates: along([
       [1655, 1708, -1690], [1664, 1712, -1880], [1745, 1720, -2015], [1868, 1716, -1975], [1902, 1705, -1845],
       [1800, 1692, -1722], [1590, 1686, -1735], [1365, 1700, -1850], [1235, 1712, -2010], [1108, 1702, -1935],
@@ -56,14 +56,14 @@ export const COURSES: Readonly<Record<TrialId, Course>> = {
   },
   // Down between the sea stacks, over the swell, and up
   dive: {
-    id: 'dive', start: DIVE_START, times: [25.5, 30, 45],
+    id: 'dive', start: DIVE_START, times: [25.2, 29, 44],
     gates: along([
       [0, 420, 2490, 26], [0, 150, 2300, 26], [2, 19, 2120], [-7, 15, 1945], [2, 19, 1775], [0, 66, 1615, 26], [0, 142, 1465, 30],
     ], DIVE_START, 24),
   },
   // Four columns of warm air from under the cloud to the rim. Wings that rest are quicker than wings that beat
   thermal: {
-    id: 'thermal', start: THERMAL_START, times: [80, 100, 160], thermals: THERMALS, tiring: 1,
+    id: 'thermal', start: THERMAL_START, times: [70, 88, 145], thermals: THERMALS, tiring: 1,
     // They lie flat in the columns: one rises through them
     gates: along(THERMALS.map(({ x, z, high }) => [x, high - 190, z] as const), THERMAL_START, 42).map((g) => ({ ...g, pitch: 80 * DEG })),
   },

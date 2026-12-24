@@ -32,7 +32,8 @@ import { Flames } from '../combat/flames';
 import { Lightning } from '../combat/lightning';
 import { Skirmish } from '../combat/skirmish';
 import { Rain } from '../play/rain';
-import { Rack } from './armoryScene';
+import { TACK } from '../world/academy';
+import { STABLE } from '../world/stabled';
 import type { ShopCard } from '../ui/shopCard';
 import type { TrialHud } from '../ui/trialHud';
 import type { Run } from '../play/trials';
@@ -142,7 +143,6 @@ export class Stage {
   /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
   leap?: Leap | undefined;
   grapple?: Grapple;
-  rack!: Rack;
   /** A bout or a battle in the air, once a scene calls for one. */
   skirmish!: Skirmish;
   readonly lightning = new Lightning();
@@ -181,10 +181,10 @@ export class Stage {
     if (!/^a[34]_/.test(scene) || this.troupe) return;
     const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
     if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
-    [this.gates, this.rack] = await Promise.all([Gates.build(), Rack.load()]);
+    this.gates = await Gates.build();
     this.skirmish = await Skirmish.load(this.parts.vael, 0);
     this.ice = new StormIce();
-    this.root.add(this.rack.object, this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
+    this.root.add(this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
     this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
     this.root.add(troupe.object, this.gates.object);
     await renderer.compileAsync(troupe.object, camera, whole);
@@ -294,7 +294,8 @@ export class Stage {
     this.gates?.show([]);
     this.trial?.clear();
     this.shop?.clear();
-    this.rack?.show(undefined);
+    TACK.taken = [];
+    STABLE.empty = false;
     this.run = this.score = undefined;
     this.stageOf = '';
     this.director.drop();
