@@ -519,7 +519,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   if (filming) window.__STEP__ = (dt) => new Promise<void>((done) => { step = { dt, done }; });
   // The key left of 1 shows pictures per second and pixels per point of the screen
   const meter = document.createElement('output');
-  meter.className = 'meter';
+  meter.className = 'pace';
   meter.hidden = true;
   ui.after(meter);
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) meter.hidden = !meter.hidden; });
