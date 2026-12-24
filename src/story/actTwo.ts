@@ -3,7 +3,8 @@ import { audio } from '../audio';
 import { written, type CopyKey } from '../core/copy';
 import { STORY_MOODS } from '../light/moods';
 import { FOOT_KEYS, KEYS, STEER_KEYS } from '../play/controls';
-import { ANOTHER_TRY, ARCHES, CHASM, CLEFT, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { ANOTHER_TRY, ARCHES, CHASM, CLEFT, CLIMB, DECK, FISHING, GROTTO, PORCH, RAID_MIDDLE, onward, RAY_WATERS, SKIM, UPSTREAM, WAY_HOME, LAMPS } from './places';
+import { Escort } from './escort';
 import { wrap } from '../physics/flightModel';
 import { chain, curve } from '../play/rail';
 import { converse } from './converse';
@@ -402,11 +403,6 @@ const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
   audio.stage = 'scout';
 };
 /** A little way back from an arch, on the far side of it, to go on from. */
-const past = (n: 0 | 1) => {
-  const { at, heading } = ARCHES[n], next = ARCHES[n + 1]!.at;
-  void heading;
-  return [at.clone(), Math.atan2(next.x - at.x, next.z - at.z)] as const;
-};
 
 const a2_first_flight: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a2_first_flight', next: 'a2_raid',
@@ -467,22 +463,24 @@ const a2_first_flight: Scene<Stage> = {
       until: through(0),
     },
     {
-      from: (w) => aloft(w, ...past(0)),
+      from: (w) => aloft(w, ARCHES[0].at.clone(), facing(ARCHES[0].at, CLIMB[1])),
       say: lines('a2_first_flight', 3, 3),
-      enter(w) { audio.vael('joy', w.hero.position); w.showGate(ARCHES[1]); },
-      goal: () => ARCHES[1].at,
+      enter(w) { audio.vael('joy', w.hero.position); w.showGate(ARCHES[1]); w.escort = new Escort(CLIMB[1], CLIMB[2]); },
+      goal: (w) => onward(CLIMB, w.hero.position),
       hint: (w) => (w.flying!.position.y < 700 ? { text: 'tutorial.climb', keys: [KEYS.up[0]] } : { text: 'tutorial.bank', keys: [KEYS.left[0], KEYS.right[0]] }),
       until: through(1),
     },
     {
-      from: (w) => aloft(w, ...past(1)),
+      from: (w) => aloft(w, ARCHES[1].at.clone(), facing(ARCHES[1].at, ARCHES[2].at)),
       enter(w) { audio.vael('chirp', w.hero.position); w.showGate(ARCHES[2]); },
+      // Whoever came up through the great arch with Vael flies on a little, and then turns off over the isles
+      update(w, dt, t) { if (t >= 3 && t - dt < 3) w.escort?.leave(); },
       goal: () => ARCHES[2].at,
       until: through(2),
     },
     {
       say: lines('a2_first_flight', 4, 4),
-      enter(w) { w.showGate(); w.skimmed = 0; },
+      enter(w) { w.showGate(); w.skimmed = 0; w.escort?.leave(); },
       goal: () => SKIM,
       hint: () => ({ text: 'tutorial.dive', keys: [KEYS.tuck[0]] }),
       until: (w) => w.skimmed > 2.5,
