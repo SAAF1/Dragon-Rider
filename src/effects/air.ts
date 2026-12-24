@@ -18,6 +18,8 @@ type Float = THREE.Node<'float'>;
 const EYE = shared(new THREE.Vector3(0, 0, -1));
 /** Leaves and dry grass that the wind has picked up. */
 const LITTER = [0x8a6a2a, 0x6d7a35, 0xa5823a, 0x5c4a28].map((c) => new THREE.Color(c));
+/** Ropes of mist in an updraft, puffs on each, and how often each winds round on its way up. */
+const ROPES = 2, KNOTS = 24, TURNS = 1.3;
 const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
 
 /** Rising air shown by what it carries: spray at its foot, a few thin wisps, leaves, gulls that hang in it, and a small cloud where it cools. */
@@ -29,7 +31,7 @@ export class RisingAir {
   show(thermals: readonly Thermal[], jets: readonly Jet[] = []): void {
     this.hide();
     const { pool } = EFFECTS, random = rng(23), off = () => (random() - 0.5) * 2;
-    const hold = this.hold = pool.hold(thermals.length * 46 + jets.length * 34);
+    const hold = this.hold = pool.hold(thermals.length * (6 + ROPES * KNOTS + 5 + 26) + jets.length * 34);
     let n = 0;
     const slot = () => hold.slots[n++];
     /** Goes round in a circle, thicker towards the middle. */
@@ -39,13 +41,18 @@ export class RisingAir {
       const puff = (life: number, i: number, of: number) => ({ life, again: ((i + random() * 0.6) / of) * life });
       // Damp air drawn in over the water
       for (let i = 0; i < 6; i++) pool.puff(about(x, foot, z, radius * 0.7), b.set(0, 0, 0), { size: 9 + random() * 7, grow: 2.4, rise: 1.6, white: 0.85, cover: 0.42, carried: 0.1, ...puff(16, i, 6) }, slot());
-      // Thin veils that show how fast it climbs
-      for (let i = 0; i < 11; i++) pool.puff(about(x, foot + tall * 0.12, z, radius * 0.45), b.set(0, 0, 0), { size: 7 + random() * 6, grow: 3.4, rise: (tall * 0.8) / 26, white: 0.9, cover: 0.42, carried: 0.05, ...puff(26, i, 11) }, slot());
+      // Ropes of damp air that wind up it. Each puff climbs straight, but those next to each other on a rope start next to each other round the foot,
+      // so the whole rope turns as it rises: that is what an eye picks out from far away
+      const climb = tall / 17;
+      for (let rope = 0; rope < ROPES; rope++) for (let i = 0; i < KNOTS; i++) {
+        const share = i / KNOTS, turn = (share * TURNS + rope / ROPES) * Math.PI * 2, far = radius * (0.42 + off() * 0.07);
+        pool.puff(a.set(x + Math.cos(turn) * far, foot + 4, z + Math.sin(turn) * far), b.set(0, 0, 0), { size: 9 + random() * 4, grow: 1.9, rise: climb, white: 1, cover: 0.34, carried: 0.03, drag: 8, life: 17, again: share * 17 }, slot());
+      }
       // Where it cools, its damp turns to cloud
       for (let i = 0; i < 5; i++) pool.puff(about(x, high - 8 + off() * 4, z, radius * 0.4), b.set(0, 0, 0), { size: 17 + random() * 9, grow: 2, rise: 0.35, white: 0.9, cover: 0.7, carried: 0.12, ...puff(30, i, 5) }, slot());
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 26; i++) {
         const s = slot(), life = tall / (9 + random() * 5);
-        if (s !== undefined) pool.leaf(a.set(x, foot + tall * 0.05, z), { size: 0.2 + random() * 0.2, life, colour: LITTER[Math.floor(random() * LITTER.length)]!, round: radius * (0.15 + random() * 0.5), high: tall * (0.6 + random() * 0.35), again: random() * life, turn: (0.35 + random() * 0.45) * (random() < 0.85 ? 1 : -1) }, s);
+        if (s !== undefined) pool.leaf(a.set(x, foot + tall * 0.05, z), { size: 0.28 + random() * 0.3, life, colour: LITTER[Math.floor(random() * LITTER.length)]!, round: radius * (0.15 + random() * 0.5), high: tall * (0.6 + random() * 0.35), again: random() * life, turn: (0.35 + random() * 0.45) * (random() < 0.85 ? 1 : -1) }, s);
       }
     }
     for (const { from, to, radius, speed } of jets) {
@@ -61,7 +68,7 @@ export class RisingAir {
       }
     }
     if (thermals.length) {
-      this.birds = new Gulls([], thermals.map(({ x, z, low, high }, i) => new THREE.Vector3(x, Math.min(low + (high - low) * (0.62 + 0.12 * (i % 2)), 330), z)), thermals.length * 7, 1.15);
+      this.birds = new Gulls([], thermals.map(({ x, z, low, high }, i) => new THREE.Vector3(x, Math.min(low + (high - low) * (0.62 + 0.12 * (i % 2)), 330), z)), thermals.length * 10, 1.15);
       this.object.add(this.birds);
     }
   }

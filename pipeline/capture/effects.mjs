@@ -65,7 +65,7 @@ const SCENES = {
     begin: ({ SmokeColumns, FIRES_AFAR, PALL }) => { window.fx = new SmokeColumns(FIRES_AFAR, PALL); }, step: () => undefined,
   },
   air: {
-    eye: [-1601, 300, 540, -1300, 300, 562], mood: DAY, aside: 100, lead: 2, frames: 4, every: 11,
+    eye: [-1601, 285, 530, -1200, 285, 562], mood: DAY, aside: 100, lead: 2, frames: 4, every: 11,
     begin: ({ RisingAir, UPDRAFTS }) => { window.fx = { air: new RisingAir(), out() { this.air.hide(); } }; window.fx.air.show(UPDRAFTS); }, step: () => undefined,
   },
   shaft: {
