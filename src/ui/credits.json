@@ -1,0 +1,179 @@
+{
+ "_note": "Sources that have no SOURCES.json of their own, for the credits. Scans: every Poly Haven name in pipeline/blender. Models: pipeline/blender/characters/README.md and pipeline/colab/README.md.",
+ "scans": [
+  {
+   "title": "aerial_grass_rock",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "bark_brown_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "castle_wall_slates",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "fern_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "flower_empodium",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "flower_ursinia",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "forest_ground_04",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "forrest_ground_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "grass_medium_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "island_tree_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "island_tree_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "large_sandstone_blocks_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "marble_cliff_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "marble_cliff_03",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "old_planks_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "periwinkle_plant",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "reed_roof_04",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "rock_face_04",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "rocky_terrain_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "roof_slates_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "rust_coarse_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "searsia_burchellii",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "searsia_lucida",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "shrub_02",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "shrub_sorrel_01",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "thatch_roof_angled",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "wild_rooibos_bush",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  },
+  {
+   "title": "wood_planks_grey",
+   "author": "Poly Haven",
+   "licence": "CC0 1.0"
+  }
+ ],
+ "models": [
+  {
+   "title": "TRELLIS.2",
+   "author": "Microsoft",
+   "licence": "MIT"
+  },
+  {
+   "title": "BiRefNet",
+   "author": "ZhengPeng7",
+   "licence": "MIT"
+  }
+ ],
+ "tools": [
+  {
+   "title": "three.js",
+   "author": "three.js authors",
+   "licence": "MIT"
+  },
+  {
+   "title": "meshoptimizer",
+   "author": "Arseny Kapoulkine",
+   "licence": "MIT"
+  },
+  {
+   "title": "Blender",
+   "author": "Blender Foundation",
+   "licence": "GPL"
+  },
+  {
+   "title": "Vite",
+   "author": "VoidZero and Vite contributors",
+   "licence": "MIT"
+  }
+ ]
+}

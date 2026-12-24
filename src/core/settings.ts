@@ -12,9 +12,17 @@ export interface Settings {
   quality: Quality;
   invertPitch: boolean;
   volumes: Volumes;
+  /** How large all text is drawn, as a share of its normal size. */
+  textSize: number;
+  /** Less motion. undefined: as the computer is set. */
+  calm?: boolean | undefined;
+  /** Keys that the player has changed, by action. See bindKeys in play/controls.ts. */
+  keys: Record<string, string[]>;
 }
 
-export const DEFAULTS: Settings = { quality: 'balanced', invertPitch: false, volumes: { music: 0.7, effects: 0.9, ambience: 0.85 } };
+export const TEXT_SIZES = [1, 1.2, 1.4] as const;
+
+export const DEFAULTS: Settings = { quality: 'balanced', invertPitch: false, volumes: { music: 0.7, effects: 0.9, ambience: 0.85 }, textSize: 1, keys: {} };
 const KEY = 'dragonsky.settings';
 
 /** Accepts anything, including damaged or outdated saves, and returns valid settings. */
@@ -33,6 +41,9 @@ export function parseSettings(raw: string | null): Settings {
     quality: QUALITIES.includes(data?.quality as Quality) ? (data!.quality as Quality) : DEFAULTS.quality,
     invertPitch: typeof data?.invertPitch === 'boolean' ? data.invertPitch : DEFAULTS.invertPitch,
     volumes: { music: volume('music'), effects: volume('effects'), ambience: volume('ambience') },
+    textSize: (TEXT_SIZES as readonly unknown[]).includes(data?.textSize) ? data!.textSize! : DEFAULTS.textSize,
+    ...(typeof data?.calm === 'boolean' && { calm: data.calm }),
+    keys: Object.fromEntries(Object.entries(data?.keys ?? {}).filter(([, codes]) => Array.isArray(codes) && codes.length > 0 && codes.every((code) => typeof code === 'string'))),
   };
 }
 

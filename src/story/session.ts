@@ -17,6 +17,8 @@ export const SCENES: Readonly<Record<string, Scene<Stage>>> = { ...ACT_ONE, ...A
 /** Scenes that open an act, with its title. */
 const TITLES: Partial<Record<string, CopyKey>> = { a1_hum: 'story.act_1_title', a2_tithe: 'story.act_2_title' };
 export const FIRST_SCENE = 'a1_hum';
+/** The acts that can be played, each with the scene it opens with. */
+export const ACTS = Object.entries(TITLES).map(([scene, title]) => ({ id: scene.slice(0, 2), scene, title: title! }));
 
 /** How long the closing card stays, in seconds. */
 const CARD = 4.5;
@@ -35,8 +37,8 @@ export class StorySession {
   private readonly mark: Mark = { at: new THREE.Vector3(), kind: 'goal' };
 
   constructor(private readonly stage: Stage, private readonly camera: THREE.PerspectiveCamera, ui: HTMLElement, scene: string, private readonly over: () => void) {
-    this.hud = stage.hud = new StoryHud(ui);
-    this.fightHud = new FightHud(ui);
+    this.hud = stage.hud = new StoryHud(ui, true);
+    this.fightHud = new FightHud(ui, false);
     this.act = scene.startsWith('a2') ? 'story.act_2_title' : 'story.act_1_title';
     stage.setActive(true);
     this.runner = new Runner(SCENES, scene in SCENES ? scene : FIRST_SCENE, {
@@ -93,7 +95,7 @@ export class StorySession {
       tally: fight && { gone: fight.repelled, of: fight.pack.length, jostles: fight.jostles, lives: FIGHT.jostles, charge: fight.charge },
       flying: state && { speed: state.airspeed, height: state.position.y },
     }, this.camera, dt);
-    this.fightHud.show(stage.raid ?? NOBODY, this.camera);
+    this.fightHud.show(runner.curtain > 0.3 || stage.hero.camera.shot ? NOBODY : stage.raid ?? NOBODY, this.camera, dt);
     if (this.closing > 0 && (this.closing -= dt) <= 0) this.over();
   }
 
@@ -117,11 +119,22 @@ export class StorySession {
     };
   }
 
+  /** What to do now, for the pause. */
+  get mission(): { place: CopyKey; objective: CopyKey } | undefined {
+    return this.done ? undefined : this.runner.scene;
+  }
+
+  /** Show the mission again. */
+  remind(): void {
+    this.hud.remind();
+  }
+
   retry(): void {
     this.runner.retry();
   }
 
   dispose(): void {
+    this.hud.dispose();
     this.stage.setActive(false);
     this.fightHud.dispose();
   }

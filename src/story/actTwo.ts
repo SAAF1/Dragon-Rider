@@ -8,7 +8,7 @@ import type { Hint, Scene, Step } from './runner';
 import { FLAME, type Stage } from './stage';
 
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
-const THROW: Hint = { text: 'hud.grapple_prompt', keys: [FOOT_KEYS.tool[0]] };
+const THROW: Hint = { text: 'hud.grapple_prompt', keys: FOOT_KEYS.tool };
 const FEED: Hint = { text: 'tutorial.feed', keys: FOOT_KEYS.use };
 const MOUNT: Hint = { text: 'hud.mount_prompt', keys: FOOT_KEYS.use };
 
@@ -306,7 +306,7 @@ const a2_first_flight: Scene<Stage> = {
 };
 
 const SPIT: Hint = { text: 'tutorial.breath', keys: KEYS.breath }, ARC: Hint = { text: 'tutorial.breath_charge', keys: KEYS.breath }, LOCK: Hint = { text: 'tutorial.lock_on', keys: KEYS.lock };
-const PARRY: Hint = { text: 'tutorial.gust', keys: [KEYS.gust[0]] };
+const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
 
 const a2_raid: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_raid', next: 'a2_horn',
