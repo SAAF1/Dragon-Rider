@@ -19,8 +19,8 @@ export const CLOSE_REACH = 125;
 const EDGES = [0.45, 1, 1.9] as const, HAND_OVER = [22, 52] as const;
 /** Room for this many corners in all, and at most this many in one cell. */
 const ROOM = 108_000, CELL_ROOM = 2600;
-/** x y z, normal, uv, colour, turn, rise. */
-const STRIDE = 15;
+/** x y z, normal, uv, colour, turn, rise, lay. */
+const STRIDE = 18;
 /** Milliseconds of building in one frame, so that flying past a cliff never makes the picture stall. */
 const PATIENCE = 2.5;
 
@@ -66,7 +66,14 @@ const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
 };
-const v = new THREE.Vector3(), q = new THREE.Vector3();
+const v = new THREE.Vector3(), q = new THREE.Vector3(), flat = new THREE.Vector3(), side = new THREE.Vector3();
+
+/** The way that a triangle looks. */
+function facing(points: Float32Array, a: number, b: number, c: number, out: THREE.Vector3): void {
+  v.fromArray(points, a * 3);
+  side.fromArray(points, c * 3).sub(v);
+  out.fromArray(points, b * 3).sub(v).cross(side).normalize();
+}
 
 /** Real relief for whatever rock is near the camera. Seen from afar the formations are coarse; close by, this grows blocks, ledges and cracks out of them. */
 export class CloseRock extends THREE.Group {
@@ -88,7 +95,7 @@ export class CloseRock extends THREE.Group {
     for (const rock of lods) {
       const source = (rock.children[0] as THREE.InstancedMesh).geometry, geometry = new THREE.BufferGeometry();
       let offset = 0;
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1]] as const) {
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['turn', 3], ['rise', 1], ['lay', 3]] as const) {
         geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, size, offset));
         offset += size;
       }
@@ -214,12 +221,15 @@ export class CloseRock extends THREE.Group {
     while (!plan() && edge < 40) edge *= 1.4;
     const first = this.space.take(corners);
     if (first < 0) return false;
+    const mirrored = cell.rock.instance.matrix.determinant() < 0;
 
     for (const t of cell.triangles) {
       const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!];
       const [ab, bc, ca] = [steps(span(a, b)), steps(span(b, c)), steps(span(c, a))], n = Math.max(ab, bc, ca);
       const row = (i: number) => used + i * (n + 1) - (i * (i - 1)) / 2;
       const start = first;
+      facing(points, a, b, c, flat);
+      if (mirrored) flat.negate();
       for (let i = 0; i <= n; i++) {
         for (let j = 0; j <= n - i; j++) {
           // i steps towards c, j towards b
@@ -248,6 +258,9 @@ export class CloseRock extends THREE.Group {
           }
           const rise = closeRise(this.heights, x, y, z, nx, ny, nz, cell.rock.relief, prints, Math.min(Math.max(bulge * 0.8, 0), 1.6)) - SKIN;
           out[k + 14] = rise;
+          // At a sharp fold the smooth normal is far from that of the face, and a picture laid by it would smear. There the large face decides
+          const share = 4 * smooth(0.82, 0.35, nx * flat.x + ny * flat.y + nz * flat.z);
+          out[k + 15] = nx + flat.x * share; out[k + 16] = ny + flat.y * share; out[k + 17] = nz + flat.z * share;
         }
       }
       for (let i = 0; i < n; i++) {
