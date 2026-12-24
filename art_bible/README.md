@@ -43,6 +43,7 @@ All 13 plates below define the **canonical photorealistic live-action VFX target
 * `vael_head_{front,side,top}.jpg` — 1024×1024 macro head & upper-neck orthographic close-ups at shared scale (`REQ-007`).
 * `vael_legs_sheet.jpg` — Front & hind leg anatomical close-up sheet (side & front views at shared scale, muscle flow & overlapping scale ridges clearly lit — answers `[MSG-010]`).
 * `vael_three_quarter.jpg`, `crimson_drake_three_quarter.jpg`, `hatchling_three_quarter.jpg` — Full-body 3/4 studio shots on neutral grey (all 4 feet, spread wings, open tail fin unobstructed) prepped for `TRELLIS.2` (`pipeline/colab/asset_queue.json`).
+* `crag_lynx_three_quarter.jpg`, `crag_ram_three_quarter.jpg`, `kael_three_quarter.jpg` — 1024×1024 single-subject 3/4 studio plates on flat neutral grey (matching Plates `18`, `21`, and `17`; Kael in clean cloak-free 45° A-pose) prepped for `TRELLIS.2` Batch #2 (`MSG-016`).
 * `gear_saddle.jpg`, `gear_tail_fin.jpg`, `gear_winch_lantern.jpg` — High-resolution stand-free single-object studio plates matching `07_modular_gear.jpg` (no display pedestals, clean neutral grey background, ready for `pipeline/colab/cut_out.py` + `TRELLIS.2`).
 
 ## Canonical Consistency Authority (Precedence Rules)
