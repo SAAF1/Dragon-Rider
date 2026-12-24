@@ -71,6 +71,9 @@ const EXTRAS: Record<string, Extra> = {
 /** Sun-bleached wool, by the plants that dyed it. Multiplies the colours of the model. */
 const DYES = [[1.12, 1.06, 0.95], [1.2, 0.74, 0.64], [0.72, 0.88, 1.12], [0.66, 0.61, 0.57], [0.86, 0.98, 0.74], [1.24, 1.02, 0.68], [0.9, 0.8, 0.9]] as const;
 
+/** Riders wear leather, in blacks, browns and the academy's blue. */
+export const RIDERS = [[0.62, 0.72, 0.98], [0.95, 0.78, 0.62], [0.52, 0.52, 0.55], [0.8, 0.86, 1.05], [1.1, 0.72, 0.6]] as const;
+
 /** Someone's work or rest: a place, which way they face, what they do there and with what. */
 export interface Post {
   at: THREE.Vector3;
@@ -111,14 +114,14 @@ export class Folk extends THREE.Group {
     return MeshoptSimplifier.ready.then(() => Promise.all(['villager_a', 'villager_b'].map(async (name) => ({ name, model: await loadAsset(name) }))));
   }
 
-  constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[]) {
+  constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[], dyes: readonly (readonly [number, number, number])[] = DYES) {
     super();
     const random = rng(77), total = posts.length + rounds.length;
     this.herds = models.map(({ name, model }) => new Herd(name, model, total, { extras: EXTRAS, points: ['socket_hand_R', 'socket_hand_L'], look }));
     this.add(...this.herds);
     [...posts.map((post) => ({ post })), ...rounds.map((round) => ({ round }))].forEach((job, i) => {
       // Neighbours in the list stand next to each other: never the same model in the same colour
-      const herd = this.herds[i % 2]!, body = herd.join(), dye = DYES[(i * 3 + Math.floor(i / 2)) % DYES.length]!, pale = 0.85 + random() * 0.3;
+      const herd = this.herds[i % 2]!, body = herd.join(), dye = dyes[(i * 3 + Math.floor(i / 2)) % dyes.length]!, pale = 0.85 + random() * 0.3;
       body.tint.setRGB(dye[0] * pale, dye[1] * pale, dye[2] * pale);
       body.size = 0.93 + random() * 0.13;
       const post = 'post' in job ? job.post : undefined, round = 'round' in job ? job.round : undefined;

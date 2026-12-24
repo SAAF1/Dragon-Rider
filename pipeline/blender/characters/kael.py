@@ -118,6 +118,42 @@ def joined_sculpt():
     return body, head
 
 
+def ridges(sculpted):
+    """How far each point of a sculpt stands out over its surroundings some 5 mm wide, in metres."""
+    from scipy.sparse import coo_matrix
+    v, f = build.arrays(sculpted)
+    a, b = f[:, [0, 1, 2]].ravel(), f[:, [1, 2, 0]].ravel()
+    near = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (len(v), len(v))).tocsr()
+    near.data[:] = 1
+    share = 1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)
+    length = np.linalg.norm(v[a] - v[b], axis=1).mean()
+    soft = v
+    for _ in range(int(np.clip((0.0045 / length) ** 2, 3, 60))):
+        soft = 0.3 * soft + 0.7 * (near @ soft) * share[:, None]
+    return v, ((v - soft) * sculpt.normals(v, f)).sum(1)
+
+
+def rubbed(p, colour, sculpted, skin, noise, scarf):
+    """Leather loses its dye where it rubs: along edges, straps and folds. The scarf is rust red wool, a tone brighter than the coat."""
+    v, out = ridges(sculpted)
+    far, i = cKDTree(v).query(p, k=4)
+    out = (out[i] / (far + 1e-4)).sum(1) / (1 / (far + 1e-4)).sum(1)
+    r, g, b = np.maximum(colour, 0.01).T
+    # The scarf fills the V between the collars
+    inside = np.minimum(0.007 + 0.55 * (p[:, 2] - 1.345), np.where(p[:, 0] < 0, 0.050, 0.062)) - abs(p[:, 0] - 0.003)
+    wool = smooth(-0.001, 0.003, inside) * smooth(1.340, 1.347, p[:, 2]) * smooth(0.03, 0.015, p[:, 1]) * scarf
+    leather = (1 - skin) * (1 - wool) * smooth(0.62, 0.5, r)
+    level = np.percentile(out[leather > 0.5], 90)
+    edge = leather * smooth(0.2 * level, 1.7 * level, out + 0.6 * level * noise(p, 0.007, 3)) * (0.75 + 0.4 * noise(p, 0.05, 2)).clip(0, 1)
+    pale = np.clip(colour * 1.5 + [0.12, 0.075, 0.045], 0, 0.62)
+    colour = colour * (1 + 0.14 * (leather * smooth(0.90, 0.95, p[:, 2]))[:, None])  # the coat a little lighter than the trousers
+    colour = colour * (1 - 0.62 * edge[:, None]) + pale * 0.62 * edge[:, None]
+    grey = (colour @ (0.3, 0.59, 0.11))[:, None]
+    red = np.clip(np.array([0.40, 0.225, 0.185]) * np.clip(0.4 + 0.6 * grey / max(float(np.median(grey[wool > 0.5])) if scarf else 1, 0.05), 0.45, 1.25), 0, 0.6)
+    print(f"  rubbed {edge.mean():.1%}, wool {wool.mean():.1%}")
+    return colour * (1 - wool[:, None]) + red * wool[:, None], edge, wool
+
+
 def textured(name, sculpted, v, f, share, projection, back, skin_zone, red):
     """Unwrap one part, carry over the sculpt's surface, and lay the picture on it. back() goes to the space of the picture's camera.
 
@@ -155,14 +191,21 @@ def textured(name, sculpted, v, f, share, projection, back, skin_zone, red):
         colour, wet, gloss, bulge = hair.eyes(views[0][2], colour, noise)
 
     r, g, b = np.maximum(colour, 0.01).T
+    if name.startswith("kael"):
+        bare = np.maximum(smooth(0.30, 0.42, r) * smooth(0.055, 0.10, r - g) * skin_zone(p), wet)
+        colour, edge, wool = rubbed(p, colour, sculpted, bare, noise, name == "kael_body")
+    else:
+        edge = wool = np.zeros(len(p))
+    r, g, b = np.maximum(colour, 0.01).T
     skin = smooth(0.30, 0.42, r) * smooth(0.055, 0.10, r - g) * skin_zone(p)
-    skin = canvas_blur(canvas, skin, 2)
-    brass = smooth(0.77, 0.84, g / r) * smooth(0.80, 0.70, b / r) * smooth(0.30, 0.42, r) * (1 - smooth(0.02, 0.2, skin_zone(p)))
+    skin = canvas_blur(canvas, skin, 2) * (1 - wool)
+    brass = (1 - edge) * smooth(0.77, 0.84, g / r) * smooth(0.80, 0.70, b / r) * smooth(0.30, 0.42, r) * (1 - smooth(0.02, 0.2, skin_zone(p)))
     glass = np.zeros(len(p))
     rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.42, 0.9)
     grey = colour @ (0.3, 0.59, 0.11)
     fine = grey - canvas_blur(canvas, grey, 5)
-    rough = rough + 0.10 * noise(p, 0.012, 3) - 0.8 * np.clip(fine, -0.1, 0.1)
+    rough = rough + 0.10 * noise(p, 0.012, 3) - 0.8 * np.clip(fine, -0.1, 0.1) * (1 - edge)
+    rough = rough * (1 - wool) + 0.95 * wool
     if name.startswith("kael_head"):
         glass = smooth(1.588, 1.60, p[:, 2]) * smooth(-0.055, -0.065, p[:, 1]) * smooth(0.80, 0.88, b / r)
         # Oily along the forehead, nose and chin, drier on the cheeks, moist lips

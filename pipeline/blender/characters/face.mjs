@@ -4,6 +4,8 @@
  *   node pipeline/blender/characters/face.mjs kael moods            every mood, from ahead and from the side
  *   node pipeline/blender/characters/face.mjs kael speech           the shapes of the mouth, then moments of a spoken line
  *   node pipeline/blender/characters/face.mjs kael eyes             blinking and looking about
+ *   node pipeline/blender/characters/face.mjs kael crowd            several people one after another, to see that none wears another's face
+ *   node pipeline/blender/characters/face.mjs kael far              the second level of detail, enlarged
  *   node pipeline/blender/characters/face.mjs kael light            rest in several lights, near and at the second level of detail
  *   node pipeline/blender/characters/face.mjs kael shapes a,b,c     single shapes
  *
@@ -55,9 +57,16 @@ if (kind === 'moods') {
   columns = 2;
   size = 800;
   views = [{ from: [0.3424, 1.5382, 0.821], at: [-0.0425, 1.4976, -0.1011], lens: 32.3, look: [0.1, 1.55, 3] }, { ...view(22, 0.8, 4, 15), look: [0.1, 1.55, 3] }];
+} else if (kind === 'far') { // the second level of detail, enlarged
+  columns = 4;
+  views = [{ wants: { strength: 0 } }, { wants: { strength: 0 }, shapes: { smile_L: 1, smile_R: 1 } }, { shapes: { jaw: 8 } }, { wants: { mood: 'amused' } }].map((v) => ({ ...view(25), level: 1, ...v }));
 } else if (kind === 'crowd') {
-  columns = 6;
-  views = Object.keys({ kael: 1, astrid: 1, soren: 1, halvard: 1, villager_a: 1, villager_b: 1 }).map((n) => ({ ...view(20), name: n }));
+  columns = 4;
+  const tall = { kael: 1.567, astrid: 1.613, halvard: 1.713, villager_a: 1.681 };
+  views = [['kael', 'amused'], ['astrid', 'proud'], ['halvard', 'grieving'], ['villager_a', 'awed'], ['villager_a2', 'angry'], ['kael', 'awed', 1], ['kael', 'amused', 1], ['villager_a', 'afraid', 1]].map(([n, mood, level]) => {
+    const v = view(25), up = tall[n.replace(/\d$/, '')] - y;
+    return { ...v, from: [v.from[0], v.from[1] + up, v.from[2]], at: [0, v.at[1] + up, v.at[2]], name: n, wants: { mood }, level };
+  });
 }
 if (kind !== 'crowd') for (const v of views) v.name = name;
 if (!readFileSync(`${ROOT}assets/processed/${name}.glb`)) process.exit(1);

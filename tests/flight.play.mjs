@@ -16,6 +16,8 @@ const { values: args } = parseArgs({ options: { out: { type: 'string', default: 
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
+/** Back to the title screen from the pause. */
+const leave = (page) => page.evaluate((text) => [...document.querySelectorAll('dialog button')].find((b) => b.textContent === text).click(), copy.ui.pause.quit);
 const SMALL = { width: 192, height: 108 }; // there is no GPU in the build machine
 const say = (s) => `height ${s.position.y.toFixed(0)}, speed ${s.airspeed.toFixed(0)}, pitch ${(s.pitch * 57.3).toFixed(0)}, bank ${(s.bank * 57.3).toFixed(0)}, heading ${(s.heading * 57.3).toFixed(0)}, load ${s.load.toFixed(1)}`;
 
@@ -49,7 +51,7 @@ const LEGS = {
     check(!s.paused && s.clock > paused.clock, 'flies on after the pause');
     await page.keyboard.press('KeyP');
     await page.waitForSelector('dialog[open]');
-    await page.locator('dialog button').nth(1).evaluate((b) => b.click());
+    await leave(page);
     await page.waitForSelector('main.title');
     check(!(await read()), 'returns to the title screen');
   },
@@ -102,7 +104,7 @@ const LEGS = {
   async zones({ page, press, hold, watch, check }) {
     for (const zone of ['altitude_academy', 'altitude_crown']) {
       await page.keyboard.press('KeyP');
-      await page.locator('dialog button').nth(1).evaluate((b) => b.click());
+      await leave(page);
       await page.waitForSelector('main.title');
       await press(copy.hud[zone]);
       await page.waitForTimeout(1000);

@@ -1128,6 +1128,11 @@ def open_up(name):
     rigging.reduce(middle, target, keep=0.85 * ahead(bare.v))
     v, f, _ = rigging.read_mesh(middle)
     bpy.data.objects.remove(middle)
+    # Simplifying folds a few slivers over. Seen from behind they are drawn as the dark inside
+    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    over = (cross * smooth_normals(v, f)[f].mean(1)).sum(1) < 0
+    f = np.where(over[:, None], f[:, ::-1], f)
+    print(f"{over.sum()} slivers turned round")
     uv, slot = keep_islands(v, f, bare)
     near_to = cKDTree(bare.v).query(v)[1]
     middle = rigging.make_mesh(f"{name}_LOD1", v, f, uv, smooth_normals(v, f), material_ids=slot, materials=[m for m in materials if m.name != "hair"])

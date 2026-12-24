@@ -42,9 +42,26 @@ export interface PlayOptions {
 }
 
 /** Distances in metres where lower levels of detail take over. */
-const LOD_AT = [7, 28] as const;
+const LOD_AT = [4.6, 24] as const;
 /** What `playing` says while mix() is in charge. */
 const MIXED = 'mix';
+
+/**
+ * three.js tells shaders with morph targets apart by the ids of their attributes, but attributes of compressed files are interleaved and have
+ * none, so two faces would share one shader with the shapes of whichever came first. Plain attributes have ids. Once for each geometry.
+ */
+function ownShapes(geometry: THREE.BufferGeometry): void {
+  for (const [kind, targets] of Object.entries(geometry.morphAttributes)) {
+    geometry.morphAttributes[kind as 'position'] = targets.map((from) => {
+      if (!(from as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) return from;
+      const plain = new THREE.Float32BufferAttribute(new Float32Array(from.count * 3), 3);
+      for (let i = 0; i < from.count; i++) plain.setXYZ(i, from.getX(i), from.getY(i), from.getZ(i));
+      return plain;
+    });
+  }
+}
+/** How many figures of each model there are. The strengths of the shapes belong to the shader too, so each needs its own. */
+const copies = new Map<string, number>();
 
 export class Figure {
   readonly object = new THREE.Group();
@@ -96,12 +113,20 @@ export class Figure {
     const stand = this.levels.at(-1)?.clone();
     stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
     if (stand) this.levels.at(-1)!.parent!.add(stand);
+    // And the middle one casts the sharp shadow, whichever level is drawn: nobody tells it from that of the finest, at a quarter of the cost
+    for (const part of [this.levels[1] ?? this.levels[0], this.faces[1]]) {
+      const cast = part?.clone();
+      cast?.traverse((node) => node.layers.set(HERO_LAYER));
+      if (cast) part!.parent!.add(cast);
+    }
     const made = new Map<THREE.Material, THREE.Material>();
+    const copy = this.faces[0] ? (copies.get(name) ?? 0) : 0;
+    if (this.faces[0]) copies.set(name, copy + 1);
     body.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       node.frustumCulled = false; // its bounds do not follow the bones
       node.castShadow = node.receiveShadow = true;
-      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      if (node.morphTargetInfluences) ownShapes(node.geometry);
       const source = node.material as THREE.MeshStandardMaterial;
       if (source.name.startsWith('face_')) {
         const shade = source.name === 'face_shade';
@@ -116,7 +141,11 @@ export class Figure {
       node.material = made.get(source)!;
     });
     const coat = COATS[name as keyof typeof COATS], plain = this.levels[1]?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
-    if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 3 : 7)); node.parent!.add(this.hair[level]!); });
+    if (coat && plain) this.levels.slice(0, 2).forEach((node, level) => { this.hair.push(fur(plain, coat, level ? 2 : 7)); node.parent!.add(this.hair[level]!); });
+    if (copy) for (const material of made.values()) {
+      const key = material.customProgramCacheKey.bind(material);
+      material.customProgramCacheKey = () => `${key()}|${name}${copy}`;
+    }
     this.face = Face.of(body, name, this.expression);
     this.show(0);
   }
