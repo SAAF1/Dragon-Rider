@@ -89,6 +89,14 @@ Vael must feel like a **living companion with opinions, curiosity, and warmth**:
 3. **Crimson Sky-Drakes** *(Act II Climax, Act III–IV Aerial Combat, `13_aerial_combat.jpg`)*: Aggressive, jagged-horned wild dragons with crimson-tinted wings and roaring orange wildfire breath — driven mad by the unanchored Storm Crown.
 4. **Ignis-Maw** *(Act IV Boss)*: A colossal, scarred Crimson Apex Sky-Drake nesting inside the Eye of the Maelstrom.
 
+#### Canonical Wildlife Reactions to Vael (For `/src/world/instinct.ts`)
+| Species | Reaction to Ridables / Adult Vael (Tier 1–3) | Act I Exception (Egg / Stage 0 Hatchling) |
+|---|---|---|
+| **Glimmer-Rays** | **Part gracefully** in glowing turquoise arcs around Vael's wingspan, briefly banking along Vael's warm slipstream before regrouping beneath the arches. | Drift peacefully overhead; inquisitive glow if Kael glides close. |
+| **Silverfin Shoals** | **Breach and flash-leap** in shimmering silver waves whenever Vael skims low over the Cloudsea swells or beats wings near the water surface. | Leap around tidal rocks when disturbed by ripples or thrown bait. |
+| **Crag-Lynx Stalkers** | **Crouch low, flatten ears, and stare warily** when Vael enters mid-range, then **bolt into cliff crevices/cover** if Vael swoops closer or roars. | **Bold & predatory**: stalk and lunge toward the unguarded egg/hatchling until driven back by flare-torches or Kael. |
+| **Basalt Crag-Rams** | **Freeze, turn horns toward the sky, and watch** nervously when Vael's shadow passes, then **bound effortlessly up sheer ledges** out of reach if approached closely. | Alert but calm unless Kael sprints directly into their ledge territory. |
+
 ---
 
 ## 4. The 4-Act Playable Story Structure
