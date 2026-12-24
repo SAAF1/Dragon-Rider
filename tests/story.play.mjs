@@ -40,6 +40,9 @@ function towards(s, to, run = true) {
   return keys;
 }
 
+/** What the line that explains a key says now, or nothing while only its keys are shown. */
+const advice = (page) => page.evaluate(() => { const p = document.querySelector('.story .prompt:not(.lesson):not(.skip)'); return p && p.style.opacity === '1' && !p.classList.contains('wordless') ? p.textContent : ''; });
+
 const LEGS = {
   async hum({ page, hold, watch, check, picture }) {
     let s = await watch(20, (n) => n.step === 1, (n) => hold(...towards(n, n.goal)));
@@ -50,9 +53,11 @@ const LEGS = {
     s = await watch(2, (n) => n.mode === 'glide');
     check(s.mode === 'glide', `opens the glider at ${s.at.y.toFixed(0)} m`);
     let lifted = 0, near = false;
+    const told = new Set();
     s = await watch(100, (n) => n.scene !== 'a1_hum' || n.failures > 0, async (n) => {
       if (n.mode !== 'glide') return hold();
       lifted = Math.max(lifted, n.flight.lift);
+      told.add(await advice(page));
       const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
       const keys = off > 0.06 ? ['KeyA'] : off < -0.06 ? ['KeyD'] : [];
       if (n.at.y - n.goal.y > 6 + d * 0.2) keys.push('KeyS');
@@ -61,6 +66,8 @@ const LEGS = {
       await hold(...keys);
       if (d < 130 && !near) { near = true; await picture('hum_glide'); }
     });
+    told.delete('');
+    check([copy.tutorial.glider_steer, copy.hud.land_prompt].every((text) => [...told].some((line) => line.includes(text.split('{key}').sort((a, b) => b.length - a.length)[0].trim()))), `is told how to steer and how to land: ${[...told].join(' | ')}`);
     check(lifted > 0.35, `rides an updraft (${lifted.toFixed(2)})`);
     check(s.scene === 'a1_nest' && s.failures === 0, `lands on the ledge and goes on to ${s.scene}`);
   },
@@ -98,14 +105,25 @@ const LEGS = {
     void read;
   },
   async defend({ page, hold, watch, check, picture }) {
+    let s = await watch(3, (n) => n.fight?.pack.every((l) => l.mood === 'watch'));
+    check(s.filmed && s.fight, 'sees three lynx drop on to the rim');
+    await picture('defend_rim');
+    s = await watch(4, (n) => n.fight && n.step === 0 && n.camera.z > 5);
+    await watch(0.8);
+    await picture('defend_eyes');
+    await watch(5, (n) => n.step === 1 && !n.filmed);
+    await watch(1.2);
+    await picture('defend_faces');
     const grab = async () => {
       await watch(12, (n) => flat(n.at, n.goal) < 1.6, (n) => hold(...towards(n, n.goal)));
       await hold();
       await page.keyboard.press('KeyE');
-      return watch(3, (n) => n.step === 1);
+      return watch(3, (n) => n.step === 2);
     };
-    let s = await grab();
-    check(s.step === 1 && s.fight, 'takes the torch, and three lynx come down');
+    s = await grab();
+    check(s.step === 2 && s.fight.pack.filter((l) => l.mood === 'watch').length === 2, 'takes the torch, and one lynx comes while two look on');
+    await watch(1);
+    check(await advice(page), 'reads which key swings the torch');
     // Do nothing: the egg is jostled three times and the scene starts again
     let warned = false;
     s = await watch(90, (n) => n.failures > 0, async (n) => {
@@ -116,10 +134,11 @@ const LEGS = {
     check(warned, 'a lynx crouches before it jumps');
     check(s.failures === 1, 'the third jostle fails the scene');
     s = await watch(4, (n) => n.phase === 'playing');
-    check(s.fight?.jostles === 0 && s.fight.repelled === 0 && s.fight.charge === 1 && s.step === 1, 'which starts again with a full torch');
+    check(s.fight?.jostles === 0 && s.fight.repelled === 0 && s.fight.charge === 1 && s.step === 2, 'which starts again with a full torch');
     // Now fight: run at whoever threatens and swing
-    let swung = 0, shown = false;
-    s = await watch(150, (n) => n.step === 3 || n.failures > 1, async (n) => {
+    let swung = 0, shown = false, joined = false;
+    s = await watch(150, (n) => n.step === 4 || n.failures > 1, async (n) => {
+      if (n.fight?.repelled === 1 && !joined) { joined = true; await picture('defend_pack'); }
       const pack = n.fight?.pack ?? [];
       const foe = pack.find((l) => l.mood === 'crouch' || l.mood === 'lunge') ?? pack.find((l) => l.mood === 'recover') ?? pack.find((l) => l.mood === 'circle');
       if (!foe || n.phase !== 'playing') return hold();
@@ -134,7 +153,7 @@ const LEGS = {
         if (!shown) { shown = true; const at = await watch(0.15); if (process.env.TRACE) console.log(JSON.stringify([at.camera, at.site, at.cameraClear])); await picture('defend_swing'); }
       } else if (n.fight.repelled === 1 && n.fight.charge === 1 && gap < 6) await page.keyboard.press('KeyR');
     });
-    check(s.step === 3 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
+    check(s.step === 4 && s.failures === 1, `drives all three off with ${s.fight?.jostles} jostles`);
     s = await watch(30, (n) => n.scene !== 'a1_defend', async (n) => {
       if (n.goal && flat(n.at, n.goal) > 1.9) return hold(...towards(n, n.goal));
       await hold();
@@ -252,6 +271,34 @@ const LEGS = {
     s = await watch(20, (n) => n.scene !== 'a2_lanterns', () => hold());
     check(s.scene === 'a2_first_flight', `goes on to ${s.scene}`);
   },
+  // Holding the use key runs what can only be watched four times as fast, and nothing else
+  async hurry({ page, hold, watch, read, check }) {
+    const passes = async () => { // game seconds in a second of frames, or none if watching began or ended meanwhile
+      const from = await read();
+      let to = from;
+      for (let i = 0; i < 10; i++) { to = await page.evaluate(() => window.__ADVANCE__(2)); if (to.watching !== from.watching) return undefined; }
+      return to.clock - from.clock;
+    };
+    let s = await watch(5, (n) => n.phase === 'playing' && !n.watching);
+    check(!s.watching, 'Kael may walk');
+    const free = await passes();
+    await hold('KeyE');
+    await watch(0.5);
+    const same = await passes();
+    check(Math.abs(free - 1) < 0.06 && Math.abs(same - 1) < 0.06, `time runs as ever while there is something to do: ${free.toFixed(2)}, with the key held ${same?.toFixed(2)}`);
+    await hold();
+    await page.evaluate(() => window.__JUMP__(8));
+    s = await watch(10, (n) => n.watching);
+    const watched = await passes();
+    await hold('KeyE');
+    await watch(0.8);
+    const fast = await passes();
+    check(Math.abs(watched - 1) < 0.06 && Math.abs(fast - 4) < 0.15, `while Vael grows it runs at ${watched?.toFixed(2)}, with the key held at ${fast?.toFixed(2)}`);
+    await hold();
+    await watch(0.1);
+    const after = await passes();
+    check(after === undefined || Math.abs(after - 1) < 0.06, `and as ever once it is let go: ${after?.toFixed(2)}`);
+  },
   async growing({ page, hold, watch, check, picture }) {
     let s, before = 0;
     for (let n = 0; n < 4; n++) {
@@ -290,21 +337,29 @@ const LEGS = {
     check(s.mode === 'ride', 'climbs on Vael and leaves through the fall');
     const fly = async (n) => {
       if (n.mode !== 'ride' || !n.goal) return;
-      const d = flat(n.at, n.goal), off = wrap(Math.atan2(n.goal.x - n.at.x, n.goal.z - n.at.z) - n.flight.heading);
-      const up = Math.atan2(n.goal.y - n.at.y, d);
+      // Greets the rays that rise beside the way
+      const to = n.escort?.next ?? n.goal, d = flat(n.at, to), off = wrap(Math.atan2(to.x - n.at.x, to.z - n.at.z) - n.flight.heading);
+      const up = Math.atan2(to.y - n.at.y, d);
       const keys = n.step < 6 ? ['Space'] : [];
       if (off > 0.07) keys.push('KeyA');
       if (off < -0.07) keys.push('KeyD');
       if (up > n.flight.pitch - 0.1) keys.push('KeyW');
       if (up < n.flight.pitch - 0.35) keys.push('KeyS');
+      if (process.env.TRACE) console.log(n.clock.toFixed(1), n.step, Object.values(n.at).map((v) => v.toFixed(0)).join(), n.flight.speed.toFixed(0), n.flight.pitch.toFixed(2), off.toFixed(2), n.escort?.met, n.escort?.next && Math.hypot(to.x - n.at.x, to.y - n.at.y, to.z - n.at.z).toFixed(0), keys.join());
       await hold(...keys);
     };
     for (const [step, name] of [[4, 'sea arch'], [5, 'great arch'], [6, 'high arch']]) {
-      let shown = false;
+      let shown = false, met = 0, coming = false;
       s = await watch(200, (n) => n.step >= step, async (n) => {
         await fly(n);
+        if (step === 5 && n.escort) {
+          const { next } = n.escort;
+          if (next && !coming && n.escort.met === 0 && Math.hypot(next.x - n.at.x, next.y - n.at.y, next.z - n.at.z) < 150) { coming = true; await picture('flight_rays_ahead'); }
+          if (n.escort.met > met) { met = n.escort.met; console.log(`     ${met} of 3 shoals of rays come along at ${n.clock.toFixed(0)} s`); await watch(met === 3 ? 4 : 1.5, undefined, fly); await picture(`flight_rays_${met}`); }
+        }
         if (!shown && Math.hypot(n.at.x - n.goal.x, n.at.y - n.goal.y, n.at.z - n.goal.z) < 190) { shown = true; await picture(`flight_${step - 3}`); }
       });
+      if (step === 5) check(met > 1, `${met} of 3 shoals of rays come along on the climb`);
       check(s.step === step, `flies through the ${name} at ${s.clock.toFixed(0)} s, ${s.at.y.toFixed(0)} m up`);
     }
     s = await watch(150, (n) => n.step === 7, async (n) => {
@@ -538,7 +593,7 @@ const STORM = { maelstrom: 1, beacon1: 1, beacon2: 1, beacon3: 1, apex: 1, ignis
 /** What has been won before a leg begins. */
 const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
 const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
-const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
+const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', hurry: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
