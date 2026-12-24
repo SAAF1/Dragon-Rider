@@ -55,7 +55,7 @@ Centuries ago, an event called **The Sundering** fractured the ancient sea-mount
 ## 3. Characters, Dragon Biology & Creature Personality
 
 ### The Rider — **Kael** (Player)
-An agile young cliff-rigger and sky-fisher of Skarhold — raised mending rope bridges, riding wind-lifts, and gliding short hops between spires on canvas wing-frames. Quiet, resourceful, and fiercely protective. Wears weathered brown leather, flight goggles, and a wind-whipped cloak (`01_cloud_bank.jpg`, `02_roost_closeup.jpg`).
+An agile young cliff-rigger and sky-fisher of Skarhold — raised mending rope bridges, riding wind-lifts, and gliding short hops between spires on canvas wing-frames. Quiet, resourceful, and fiercely protective. Wears weathered brown leather, flight goggles, and a wind-whipped cloak (`01_cloud_bank.jpg`, `02_roost_closeup.jpg`, `17_kael_tpose.jpg`). *(Canonical copy style: keep both Kael and Vael pronoun-neutral — refer to them by name or "you" so any player inhabits Kael directly.)*
 
 ### The Dragon — **Vael** (*"The Breath Before Thunder"*)
 * **Appearance**: Charcoal-slate overlapping micro-scales with dusty crevices and worn glossy ridges, piercing golden-amber eyes, deep barrel-chested sternum, wide bat-like wings with thin veined amber-crimson membranes (`05_orthographic_dragon.jpg`, `06_macro_materials.jpg`).
