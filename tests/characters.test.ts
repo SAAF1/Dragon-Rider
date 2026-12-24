@@ -256,7 +256,7 @@ describe('Things', () => {
     expect(nodes.sort()).toEqual(['storm_egg_cup', ...[1, 2, 3, 4, 5, 6].map((i) => `storm_egg_piece_${i}`)]);
   });
 
-  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
+  it.each([['storm_egg', [10_600, 1600, 300]], ['prow', [16_000, 4600, 950]], ['glider_pack', [11_000, 2700, 550]], ['kael_glider', [15_000, 7100, 7000]]] as const)('%s fits its budget', async (name, limits) => {
     const nodes = (await read(name)).listNodes();
     limits.forEach((limit, level) => expect(nodes.find((n) => n.getName() === `${name}_LOD${level}`)!.getMesh()!.listPrimitives().reduce((sum, p) => sum + p.getIndices()!.getCount() / 3, 0)).toBeLessThanOrEqual(limit));
   });

@@ -1107,8 +1107,11 @@ def keep_islands(v, f, fine):
     same = np.unique(corner, axis=0, return_inverse=True)[1].reshape(-1, 3)
     count = same.max() + 1
     piece = connected_components(csr_matrix((np.ones(len(same) * 2), (np.r_[same[:, 0], same[:, 1]], np.r_[same[:, 1], same[:, 2]])), shape=(count, count)), directed=False)[1][same[:, 0]]
-    whole = BVHTree.FromPolygons(fine.v.tolist(), fine.f.tolist())
-    of = np.array([whole.find_nearest(Vector(c))[2] for c in v[f].mean(1)])
+    # The one that faces the same way: a flat triangle across a round shaft lies nearer to the dark inside of the boot than to its leather
+    def facing(v, f):
+        way = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        return np.c_[v[f].mean(1), 0.05 * way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-12)]
+    of = cKDTree(facing(fine.v, fine.f)).query(facing(v, f))[1]
     uv = np.zeros((len(f), 3, 2))
     for i in np.unique(piece[of]):
         mine, ids = np.flatnonzero(piece[of] == i), np.flatnonzero(piece == i)
@@ -1123,6 +1126,25 @@ def keep_islands(v, f, fine):
                 ua, ub, uc = fine.uv[ids[j]]
                 uv[t, k] = ua + (ub - ua) * s[0] + (uc - ua) * s[1]
     return uv, fine.m[of]
+
+
+def in_sight(v, f, below):
+    """Which triangles more than a stray ray of light can reach. Linings of boots and sleeves are never seen, but in few triangles they poke through what lies over them.
+    Above the height `below` all of them stay."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
+    way = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-12)
+    centre = v[f].mean(1)
+    rays = np.random.default_rng(3).normal(size=(40, 3))
+    rays /= np.linalg.norm(rays, axis=1, keepdims=True)
+    seen = centre[:, 2] > below
+    for i in np.flatnonzero(~seen):
+        start = Vector(centre[i] + way[i] * 4e-4)
+        seen[i] = sum(tree.ray_cast(start, Vector(d), 0.6)[0] is None for d in rays * np.where(rays @ way[i] < 0, -1, 1)[:, None]) > 5
+    print(f"{(~seen).sum()} of {len(f)} triangles are out of sight")
+    return seen
 
 
 def for_crowds(bare, marks):
@@ -1206,6 +1228,7 @@ def open_up(name):
     # The second level starts again from the first, so that both have the same face
     whole = read(near, bones)
     bare = whole.take(whole.m != hair_slot) if hair_slot is not None else whole
+    bare = bare.take(in_sight(bare.v, bare.f, (marks.chin - 40) * MM))
     middle = rigging.make_mesh("middle", bare.v, bare.f, bare.uv, bare.n, material_ids=bare.m, materials=[m for m in materials if m.name != "hair"])
     ahead = lambda v: smooth(marks.front + 60, marks.front + 40, v[:, 1] / MM) * smooth(marks.chin - 12, marks.chin, v[:, 2] / MM) * smooth(marks.brow_top + 12, marks.brow_top, v[:, 2] / MM) * (np.abs(v[:, 0]) < 0.075)
     old = bpy.data.objects[f"{name}_LOD1"]
