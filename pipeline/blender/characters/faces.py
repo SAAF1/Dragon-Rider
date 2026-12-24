@@ -697,7 +697,7 @@ def thin_places(material, skin, marks, slot):
             deep[i] = (hit[3] + 0.0006) / MM
     canvas = Canvas(size, skin.v, skin.n, skin.f[near], skin.uv[near])
     through = (smooth(19, 7, deep)[skin.f[near][canvas.t]] * canvas.bary[canvas.mask]).sum(1)
-    through = canvas_blurred(canvas, through, 5)
+    through = canvas_blurred(canvas, through, 5) * np.where(np.abs(canvas.p[:, 0]) < 0.04, 0.22, 0.7)  # ears far more than the nose
     colour = np.empty(size * size * 4, np.float32)
     colour_image(material).pixels.foreach_get(colour)
     is_skin = colour.reshape(size, size, 4)[::-1][canvas.mask][:, 3] * 2 - 1
@@ -1045,6 +1045,34 @@ def assemble(name, level, source, marks, rig, bones, materials, eyes_material, s
     return obj, eyes, shapes
 
 
+def keep_islands(v, f, fine):
+    """UVs for a coarser mesh. Simplifying pulls triangles across the seams of the texture, where they show whatever lies between two pieces.
+    Here each triangle belongs to one piece, that of the finer triangle under its middle, and all its corners are looked up there."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    # Pieces: triangles that share a corner with the same place on the texture
+    corner = np.c_[fine.f.ravel(), np.round(fine.uv.reshape(-1, 2) * 1e5).astype(int)]
+    same = np.unique(corner, axis=0, return_inverse=True)[1].reshape(-1, 3)
+    count = same.max() + 1
+    piece = connected_components(csr_matrix((np.ones(len(same) * 2), (np.r_[same[:, 0], same[:, 1]], np.r_[same[:, 1], same[:, 2]])), shape=(count, count)), directed=False)[1][same[:, 0]]
+    whole = BVHTree.FromPolygons(fine.v.tolist(), fine.f.tolist())
+    of = np.array([whole.find_nearest(Vector(c))[2] for c in v[f].mean(1)])
+    uv = np.zeros((len(f), 3, 2))
+    for i in np.unique(piece[of]):
+        mine, ids = np.flatnonzero(piece[of] == i), np.flatnonzero(piece == i)
+        tree = BVHTree.FromPolygons(fine.v.tolist(), fine.f[ids].tolist())
+        for t in mine:
+            for k in range(3):
+                at, _, j, _ = tree.find_nearest(Vector(v[f[t, k]]))
+                a, b, c = fine.v[fine.f[ids[j]]]
+                e, g, q = b - a, c - a, np.array(at) - a
+                m = np.array([[e @ e, e @ g], [e @ g, g @ g]])
+                s = np.linalg.solve(m + np.eye(2) * 1e-14, [e @ q, g @ q])
+                ua, ub, uc = fine.uv[ids[j]]
+                uv[t, k] = ua + (ub - ua) * s[0] + (uc - ua) * s[1]
+    return uv, fine.m[of]
+
+
 def add_bones(rig, marks, eyes):
     rigging.only(rig)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -1098,9 +1126,12 @@ def open_up(name):
     target = common.triangles(old) + 1800
     bpy.data.objects.remove(old)
     rigging.reduce(middle, target, keep=0.85 * ahead(bare.v))
-    middle.name = f"{name}_LOD1"
-    v = rigging.read_mesh(middle)[0]
-    rigging.bind(middle, rig, bones, whole.w[cKDTree(whole.v).query(v)[1]])
+    v, f, _ = rigging.read_mesh(middle)
+    bpy.data.objects.remove(middle)
+    uv, slot = keep_islands(v, f, bare)
+    near_to = cKDTree(bare.v).query(v)[1]
+    middle = rigging.make_mesh(f"{name}_LOD1", v, f, uv, smooth_normals(v, f), material_ids=slot, materials=[m for m in materials if m.name != "hair"])
+    rigging.bind(middle, rig, bones, bare.w[near_to])
     bones += ["jaw", "eye_L", "eye_R"]
     brow = [Eye(marks, s, None, None) for s in "LR"]
     folder = rigging.WORK
