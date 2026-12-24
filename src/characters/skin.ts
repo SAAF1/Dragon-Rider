@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  BRDF_Lambert, diffuseColor, frontFacing, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, saturate, select, smoothstep, texture, uv, vec2, vec3,
+  BRDF_Lambert, diffuseColor, frontFacing, max, mix, normalMap, normalView, normalViewGeometry, normalWorldGeometry, positionWorld, saturate, select, smoothstep, texture, uv, vec2, vec3,
 } from 'three/tsl';
 import { AIR } from '../light/worldField';
 
@@ -115,7 +115,7 @@ export function personMaterial(source: THREE.MeshStandardMaterial): THREE.Materi
   material.normalNode = normalMap(vec3(bent, relief.z).normalize().mul(0.5).add(0.5), vec2(1, 1));
   // Rain darkens leather as it soaks in, and leaves a film on both that shines
   const open = texture(source.aoMap ?? source.roughnessMap!).r as unknown as THREE.Node<'float'>;
-  const wet = AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open);
+  const wet = max(AIR.soaked(normalWorldGeometry.y as THREE.Node<'float'>, open), AIR.drenched(positionWorld as THREE.Node<'vec3'>));
   const inside = select(frontFacing, 1, 0.22);
   material.colorNode = texture(source.map!).rgb.mul(inside).mul(mix(1, pores.b.mul(0.16).add(0.86), skin)).mul(wet.mul(cloth).mul(0.4).oneMinus());
   // Creases between the pebbles hold dirt and do not shine

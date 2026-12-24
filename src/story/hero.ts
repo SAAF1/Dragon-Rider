@@ -9,6 +9,8 @@ import type { FootWish } from '../play/controls';
 import { FootCamera } from '../play/footCamera';
 import type { Figure } from '../characters/figure';
 import { swellHeight } from '../rendering/sea';
+import { AIR } from '../light/worldField';
+import { underFall } from '../world/terrainWater';
 import type { Act, Person } from './person';
 
 /** Size of the pilot under the glider, as a ball, and how far the feet hang below its middle. */
@@ -139,6 +141,7 @@ export class Hero {
     else if (this.mode === 'hook') this.swingAcross(dt, feet);
     if (this.mode === 'glide') this.glide(dt, time, pilot);
     this.draw(dt);
+    AIR.drip(this.position, underFall(this.position), dt);
   }
 
   private walk(dt: number, time: number, feet: FootWish): void {

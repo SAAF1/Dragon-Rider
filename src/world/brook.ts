@@ -78,7 +78,7 @@ export function buildBrooks(courses: Course[], level: number): { object: THREE.O
       // Beads leave the sheet somewhere on its way and keep its speed
       const { p, v } = at(0.12 + random() * 0.6), down = v * 0.97;
       p.addScaledVector(side, across()).addScaledVector(c.out, (random() - 0.35) * 0.2);
-      loose(p, new THREE.Vector3(side.x * (random() - 0.5) * 0.5 + c.out.x * 0.25 * random(), -down, side.z * (random() - 0.5) * 0.5 + c.out.z * 0.25 * random()), (Math.sqrt(down * down + 2 * 9.81 * Math.max(p.y - level, 0.05)) - down) / 9.81, 0.003 + random() ** 3 * 0.009, BEAD);
+      loose(p, new THREE.Vector3(side.x * (random() - 0.5) * 0.5 + c.out.x * 0.25 * random(), -down, side.z * (random() - 0.5) * 0.5 + c.out.z * 0.25 * random()), (Math.sqrt(down * down + 2 * 9.81 * Math.max(p.y - level, 0.05)) - down) / 9.81, 0.0025 + random() ** 3 * 0.0065, BEAD);
     }
     for (let i = 0; i < 170; i++) {
       const up = 0.7 + random() ** 1.6 * 2.3, turn = random() * Math.PI * 2, wide = 0.25 + random() * 0.95;

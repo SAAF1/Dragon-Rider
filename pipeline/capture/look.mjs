@@ -24,6 +24,7 @@ const { values: args } = parseArgs({
 /** The story's own moods, as in src/light/moods.ts. aside: degrees from the middle of the view to the sun. */
 const LIGHTS = {
   day: { aside: 70, mood: { height: 16, haze: 3, cover: 0.66, low: 0.74, veil: 0.1, storm: 0.1, mist: 0.00012, swell: 0.75, key: 0.05 } },
+  crown: { aside: 60, mood: { height: -7, haze: 0.7, cover: 0.9, low: 1.2, veil: 0.08, storm: 0.9, mist: 0.00004, swell: 1.35, key: -1 } },
   gale: { aside: 60, mood: { height: 9, haze: 2.2, cover: 0.93, low: 0.8, veil: 0.5, storm: 0.9, mist: 0.00025, swell: 1.35, key: -1.1 } },
   low: { aside: -20, mood: { height: 11 } },
   blue: { aside: 120, mood: { height: 1, haze: 1, cover: 0.5, low: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 } },
