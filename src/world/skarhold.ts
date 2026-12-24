@@ -363,7 +363,7 @@ export async function buildSkarhold(): Promise<WorldPart> {
           new Buildings(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
           new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90, shaded: onQuay }),
           new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true, shaded: onQuay }),
-          new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
+          new Buildings(props, boxes, [3, 6], { until: WITHIN + 3, slight: true }), // a little farther than any close post is drawn, or its flame would hang in the air
           new Buildings(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
         ];
         const middle = new THREE.Vector3().setFromMatrixPosition(nets[0]!.matrix);
