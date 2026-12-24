@@ -67,6 +67,8 @@ const QUAY: readonly (readonly [piece: string, left: number, out: number, degree
 ];
 const QUAY_AT = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(17)).setPosition(-1601, 283.4, 518.6);
 const FROM_QUAY = QUAY_AT.clone().invert();
+/** Middles of its four corners: the store by the rock, the landing table, the boat, and beyond the hut. */
+const CORNERS = [[1, -3], [3.5, 4.5], [-10, 2.5], [17, -1]] as const;
 const QUAY_TURN = THREE.MathUtils.degToRad(17);
 
 /** What comes from the close-up kits and takes no part in the plain one. */
@@ -296,20 +298,26 @@ export async function buildSkarhold(): Promise<WorldPart> {
         // Only now is the terrain in place to be measured.
         const { items, cloth, washing, nets, heaps, quay, ledges } = layOut(new Surveyor(object.parent));
         LAMPS.add(items.filter((i) => i.piece === 'lantern').map((i) => ({ at: FLAME.clone().applyMatrix4(i.matrix), strength: 6 })));
-        // All that stands on the fishers' deck is drawn as two things, one on either side of the hut
-        const sides = quay.reduce<Placed[][]>((both, i) => (both[new THREE.Vector3().setFromMatrixPosition(i.matrix.clone().premultiply(FROM_QUAY)).x > 9 ? 1 : 0]!.push(i), both), [[], []]);
-        sides.forEach((side, i) => {
-          const middle = new THREE.Vector3(i ? 17 : -2, 0, 0), local = new THREE.Matrix4().makeTranslation(-middle.x, 0, 0).multiply(FROM_QUAY);
-          composeQuay(near, props, `quay_${i}`, side.map(({ piece, matrix }) => ({ piece, matrix: local.clone().multiply(matrix) })));
+        // The fire under the tar pot
+        LAMPS.add(quay.filter((i) => i.piece === 'boatyard').map((i) => ({ at: new THREE.Vector3(0.9, 0.42, 1.65).applyMatrix4(i.matrix), strength: 2.2 })));
+        // What stands on the fishers' deck is drawn as four things, so that only the nearest needs its finest models
+        CORNERS.forEach(([left, out], i) => {
+          const middle = new THREE.Vector3(left, 0, out), local = new THREE.Matrix4().makeTranslation(-left, 0, -out).multiply(FROM_QUAY);
+          const own = quay.filter(({ matrix }) => {
+            const { x, z } = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(FROM_QUAY);
+            const far = CORNERS.map(([l, o]) => Math.hypot(x - l, z - o));
+            return far.indexOf(Math.min(...far)) === i;
+          });
+          composeQuay(near, props, `quay_${i}`, own.map(({ piece, matrix }) => ({ piece, matrix: local.clone().multiply(matrix) })));
           items.push({ piece: `quay_${i}`, matrix: QUAY_AT.clone().multiply(new THREE.Matrix4().makeTranslation(middle)) });
         });
         const things = items.filter((i) => DRESSING.has(i.piece) || i.piece.startsWith('quay')), winches = items.filter((i) => i.piece === 'crane');
         const plain = items.filter((i) => !things.includes(i) && i.piece !== 'crane');
         const boxes = items.filter((i) => i.piece === 'lantern').map((i) => ({ piece: 'lamp', matrix: i.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.0, 0.75)) }));
         village = [
-          new Buildings(kit, plain, [34, 150], { close: { kit: near, pieces: CLOSE, within: WITHIN } }),
-          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [6, 30], { hideAt: 90 }),
-          new Buildings(props, things.filter((i) => props.has(i.piece)), [5, 22], { hideAt: 70, slight: true }),
+          new Buildings(kit, plain, [24, 120], { close: { kit: near, pieces: CLOSE, within: WITHIN } }),
+          new Buildings(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90 }),
+          new Buildings(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true }),
           new Buildings(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
           new Buildings(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
         ];
