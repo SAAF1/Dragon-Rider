@@ -378,5 +378,5 @@ dialog.covered::backdrop { display: none; }
 .trials .purse span { margin-right: .7rem; font-size: .8rem; letter-spacing: .1em; color: var(--gold); }
 .trials .trial.shop { left: auto; right: 3vw; bottom: 26vh; transform: none; width: min(21rem, 80vw); text-align: left; animation: none; }
 .trials .poor { margin-top: .3rem; color: #e09a7c; font-size: .92rem; }
-.meter { position: fixed; right: .8rem; bottom: .6rem; z-index: 50; padding: .15rem .5rem; background: #0f1418b0; color: var(--parchment); font: 600 .85rem/1.4 ui-monospace, monospace; border-radius: 4px; pointer-events: none; }
-.meter[hidden] { display: none; }
+.frame-rate { position: fixed; right: .8rem; bottom: .6rem; z-index: 50; padding: .15rem .5rem; background: #0f1418b0; color: var(--parchment); font: 600 .85rem/1.4 ui-monospace, monospace; border-radius: 4px; pointer-events: none; }
+.frame-rate[hidden] { display: none; }
