@@ -1,0 +1,141 @@
+import * as THREE from 'three/webgpu';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
+import { loadAsset, pickLod } from '../world/assets';
+import { personMaterial } from './skin';
+
+/**
+ * A rigged, animated character: Kael, the crag lynx or the crag ram.
+ *
+ *   const kael = await Figure.load('kael');       // undefined if the model is not there
+ *   scene.add(kael.object);                        // metres, feet at the origin, facing +z
+ *   kael.play('walk');                             // blends over from whatever was playing
+ *   kael.socket('hand_R')?.add(torch);             // +y runs out of the thumb side of the fist, +z along the fingers
+ *   kael.update(dt, camera);                       // every frame
+ *
+ * Clips play in place, so the game moves `object`. Feet do not slide if it moves at clips[name].speed metres per second;
+ * for another pace pass { rate: pace / clips.walk.speed }. In Kael's ride clips the origin is the saddle's seat.
+ */
+
+export interface ClipFacts {
+  seconds: number;
+  /** Clips that do not loop hold their last pose. */
+  loop: boolean;
+  /** Metres per second at which the feet do not slide. */
+  speed?: number;
+  /** Seconds into the clip when it happens: the torch strikes, the hook leaves the hand, the feet leave the ground. */
+  at?: number;
+}
+
+export interface PlayOptions {
+  /** Seconds to blend over from the clip before. */
+  fade?: number;
+  /** Playback speed. Negative plays backwards, for example kneel to stand up again. */
+  rate?: number;
+}
+
+/** Distances in metres where lower levels of detail take over. */
+const LOD_AT = [7, 28] as const;
+
+export class Figure {
+  readonly object = new THREE.Group();
+  /** Facts about every clip in the model, by name. */
+  readonly clips: Readonly<Record<string, ClipFacts>>;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly levels: THREE.Object3D[];
+  private current?: THREE.AnimationAction;
+  private name = '';
+  private readonly here = new THREE.Vector3();
+
+  /** Load assets/processed/<name>.glb, or return undefined if there is no such file. */
+  static async load(name: string): Promise<Figure | undefined> {
+    let model: Promise<GLTF>;
+    try {
+      model = loadAsset(name);
+    } catch {
+      return undefined;
+    }
+    return new Figure(name, await model);
+  }
+
+  constructor(name: string, model: GLTF) {
+    const body = clone(model.scene);
+    this.object.name = name;
+    this.object.add(body);
+    this.object.updateMatrixWorld(true);
+    const facts = body.getObjectByName(`${name}_rig`)?.userData.clips as string | undefined;
+    this.clips = facts ? (JSON.parse(facts) as Record<string, ClipFacts>) : {};
+    this.mixer = new THREE.AnimationMixer(body);
+    for (const clip of model.animations) {
+      const action = this.mixer.clipAction(clip);
+      if (this.clips[clip.name]?.loop === false) action.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+      this.actions.set(clip.name, action);
+    }
+    this.levels = [0, 1, 2].map((i) => body.getObjectByName(`${name}_LOD${i}`)).filter((o) => o !== undefined);
+    // The simplest level also stands in for the figure in the landscape's shadow map
+    const stand = this.levels.at(-1)?.clone();
+    stand?.traverse((node) => node.layers.set(SHADOW_ONLY_LAYER));
+    if (stand) this.levels.at(-1)!.parent!.add(stand);
+    const made = new Map<THREE.Material, THREE.Material>();
+    body.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.frustumCulled = false; // its bounds do not follow the bones
+      node.castShadow = node.receiveShadow = true;
+      if (node.layers.isEnabled(0)) node.layers.enable(HERO_LAYER); // casts into the sharp shadow map
+      const source = node.material as THREE.MeshStandardMaterial;
+      if (!source.name.startsWith('kael')) return;
+      if (!made.has(source)) made.set(source, personMaterial(source));
+      node.material = made.get(source)!;
+    });
+    this.show(0);
+  }
+
+  /** Name of the clip that is playing. */
+  get playing(): string {
+    return this.name;
+  }
+
+  /** True once a clip that does not loop has reached its end. */
+  get finished(): boolean {
+    return !!this.current && this.current.loop === THREE.LoopOnce && this.current.paused;
+  }
+
+  /** Blend over to a clip. Calling it again with a looping clip that already plays only changes its rate; other clips start over. */
+  play(name: string, { fade = 0.2, rate = 1 }: PlayOptions = {}): void {
+    const next = this.actions.get(name);
+    if (!next) throw new Error(`${this.object.name} has no clip called ${name}`);
+    const same = next === this.current;
+    if (same && next.loop !== THREE.LoopOnce) {
+      next.setEffectiveTimeScale(rate);
+      return;
+    }
+    const before = this.current;
+    next.reset().setEffectiveTimeScale(rate).setEffectiveWeight(1);
+    if (rate < 0) next.time = next.getClip().duration;
+    next.play();
+    if (before && !same) {
+      if (fade > 0) next.crossFadeFrom(before, fade, false);
+      else before.stop();
+    }
+    this.current = next;
+    this.name = name;
+  }
+
+  /** Attachment point. Kael: hand_R, hand_L, back, belt. Animals: mouth. */
+  socket(name: string): THREE.Object3D | undefined {
+    return this.object.getObjectByName(`socket_${name}`);
+  }
+
+  update(dt: number, camera: THREE.Camera): void {
+    this.mixer.update(dt);
+    const distance = this.object.getWorldPosition(this.here).distanceTo(camera.position);
+    this.show(pickLod(distance, LOD_AT));
+  }
+
+  private show(level: number): void {
+    const shown = Math.min(level, this.levels.length - 1);
+    this.levels.forEach((node, i) => { node.visible = i === shown; });
+  }
+}

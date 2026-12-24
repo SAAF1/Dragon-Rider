@@ -1,0 +1,314 @@
+"""Kael: the body sculpt with the head of the bust sculpt, on a humanoid skeleton.
+
+    .venv/bin/python pipeline/blender/characters/kael.py [--model] [--clean] [--clips walk,run 90,0]
+
+The model stage (mesh, textures, skeleton, weights) is kept in .cache/characters; --model builds it again.
+"""
+import hashlib
+import sys
+from pathlib import Path
+
+import bpy
+import numpy as np
+from scipy.spatial import cKDTree
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+import build_dragon as build
+import common
+import finish
+import sculpt
+from creatures import build as rigging
+from creatures.paint import Canvas, Noise, smooth, to_linear, to_srgb
+from kael_clips import CLIPS
+from motion import Person
+from photo import Camera, Projection
+from weights import Volume
+
+HEIGHT = 1.70
+# The bust, moved onto the body's own head by matching the surfaces of the two (within 2 mm)
+BUST_SCALE, BUST_PITCH, BUST_AT = 0.48563, -0.0022827, (0, 0.017729, 1.482417)
+# Where the pictures in art_bible/turnarounds were taken from, found from a dozen matching points each
+BUST_CAMERA = Camera(22.6615, 2.3254, -1.4128, 1.8685, 1.7249, -0.0147, 0.0391)
+BODY_CAMERA = Camera(21.1698, 2.8398, -0.0079, 2.5755, 2.2241, 0.0006, 0.0113)
+EYES = ((0.0318, -0.0665, 1.5452), (-0.0318, -0.0665, 1.5452))
+BUDGET = {"head": 17000, "body": 27000}
+LODS = (12000, 1190)
+TEXTURE = 2048
+
+L = {  # Joints on the left side (+x). Kael faces -y.
+    "hips": (0, 0.03, 0.93), "spine_01": (0, 0.04, 1.02), "spine_02": (0, 0.045, 1.14), "spine_03": (0, 0.055, 1.27),
+    "neck": (0, 0.055, 1.425), "head": (0, 0.035, 1.505), "crown": (0, 0.03, 1.70),
+    "clavicle": (0.03, 0.045, 1.385), "shoulder": (0.172, 0.062, 1.352), "elbow": (0.342, 0.050, 1.158), "wrist": (0.500, -0.042, 0.990),
+    "knuckle": (0.550, -0.078, 0.932), "finger": (0.570, -0.087, 0.895), "tip": (0.584, -0.093, 0.857),
+    "thumb": (0.503, -0.078, 0.965), "thumb_mid": (0.506, -0.108, 0.930), "thumb_tip": (0.510, -0.124, 0.900),
+    "hip": (0.095, 0.03, 0.885), "knee": (0.113, 0.028, 0.480), "ankle": (0.122, 0.085, 0.095), "ball": (0.126, -0.065, 0.030), "toe_end": (0.130, -0.150, 0.028),
+}
+LIMBS = (  # bone, from, to, parent
+    ("clavicle", "clavicle", "shoulder", "spine_03"), ("upper_arm", "shoulder", "elbow", "clavicle"), ("forearm", "elbow", "wrist", "upper_arm"),
+    ("forearm_twist", "forearm_mid", "wrist", "forearm"), ("hand", "wrist", "knuckle", "forearm"),
+    ("fingers_01", "knuckle", "finger", "hand"), ("fingers_02", "finger", "tip", "fingers_01"),
+    ("thumb_01", "thumb", "thumb_mid", "hand"), ("thumb_02", "thumb_mid", "thumb_tip", "thumb_01"),
+    ("thigh", "hip", "knee", "hips"), ("shin", "knee", "ankle", "thigh"), ("foot", "ankle", "ball", "shin"), ("toe", "ball", "toe_end", "foot"),
+)
+BLUR = {"hips": 0.045, "spine_01": 0.04, "spine_02": 0.04, "spine_03": 0.04, "neck": 0.022, "head": 0.015, "clavicle": 0.04, "upper_arm": 0.034,
+        "forearm": 0.026, "forearm_twist": 0.03, "hand": 0.014, "fingers_01": 0.008, "fingers_02": 0.008, "thumb_01": 0.009, "thumb_02": 0.008,
+        "thigh": 0.042, "shin": 0.03, "foot": 0.022, "toe": 0.016}
+
+
+def skeleton():
+    """{bone: (head, tail, parent)}"""
+    at = {k: np.array(p, float) for k, p in L.items()}
+    at["forearm_mid"] = (at["elbow"] + at["wrist"]) / 2
+    spine = ["hips", "spine_01", "spine_02", "spine_03", "neck", "head", "crown"]
+    bones = {"root": ((0, 0, 0), (0, 0, 0.12), None)}
+    bones |= {b: (at[b], at[after], "root" if b == "hips" else spine[i - 1]) for i, (b, after) in enumerate(zip(spine, spine[1:]))}
+    for side, mirror in (("L", 1), ("R", -1)):
+        for bone, a, b, parent in LIMBS:
+            bones[f"{bone}_{side}"] = (at[a] * [mirror, 1, 1], at[b] * [mirror, 1, 1], parent if parent in bones else f"{parent}_{side}")
+    return bones
+
+
+def collar(p):
+    """Height above the sloping plane where the bust's head meets the body: over the scarf in front, under the helmet's rim behind."""
+    return p[:, 2] - 1.464 - 0.37 * p[:, 1]
+
+
+def joined_sculpt():
+    body, head = sculpt.load("kael_base", HEIGHT), sculpt.load("kael_head_base")
+    v, _ = build.arrays(head)
+    c, s = np.cos(BUST_PITCH), np.sin(BUST_PITCH)
+    sculpt.move(head, v @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) * BUST_SCALE + BUST_AT)
+
+    v, f = build.arrays(body)
+    c = v[f].mean(1)
+    # The body's own chin strap goes too: the bust has a finer one
+    strap = (c[:, 0] < -0.05) & (c[:, 0] > -0.10) & (c[:, 1] < -0.03) & (c[:, 2] > 1.415)
+    sculpt.delete_faces(body, (collar(c) > 0) | strap)
+
+    v, f = build.arrays(head)
+    c = v[f].mean(1)
+    up, out = collar(c), np.hypot(c[:, 0], c[:, 1] - 0.03)
+    strap = (abs(c[:, 0] + 0.0635) < 0.013) & (abs(c[:, 1] + 0.051) < 0.0145) & (c[:, 2] > 1.407)
+    keep = (up > -0.004) | ((up > -0.022) & (c[:, 1] > 0.03)) | ((out < 0.052) & (up > -0.05)) | strap
+    sculpt.delete_faces(head, ~keep)
+    # What is left of the bust's collar slides down inside the body's, so the join stays hidden when the head turns
+    v, _ = build.arrays(head)
+    tuck = np.clip(-collar(v) / 0.02, 0, 1) * np.clip(v[:, 1] / 0.03, 0, 1)
+    v[:, :2] -= (v[:, :2] - [0, 0.03]) * (0.16 * tuck)[:, None]
+    sculpt.move(head, v)
+    return body, head
+
+
+def matched(base, photo, trust, p, skinny):
+    """The generator's colours, shifted to the picture's. Each place follows the nearest places of a like colour that the camera saw."""
+    known = np.flatnonzero(trust > 0.6)
+    known = np.random.default_rng(0).choice(known, min(len(known), 60000), replace=False)
+    key = np.c_[p, base * 0.12, skinny * 0.3]
+    some = np.arange(0, len(p), 40)  # the shift changes slowly, so a sample of places is enough
+    near = cKDTree(key[known]).query(key[some], k=250, workers=-1)[1]
+    level = lambda c: np.log(c + 0.05)  # the offset keeps near-black from turning into a colour
+    shift = (level(photo[known]) - level(base[known]))[near].mean(1)
+    shift = shift[cKDTree(key[some]).query(key, k=6, workers=-1)[1]].mean(1)
+    return np.clip(np.exp(level(base) + np.clip(shift, -0.6, 0.9)) - 0.05, 0.02, 1)
+
+
+def textured(name, sculpted, v, f, share, projection, back, skin_zone, red):
+    """Unwrap one part, carry over the sculpt's surface, and lay the picture on it. back() goes to the space of the picture's camera.
+
+    red: how much redder than leather the generator painted skin."""
+    n = sculpt.normals(v, f)
+    kept = sculpt.CACHE / f"{name}_{hashlib.sha1(v.tobytes() + f.tobytes()).hexdigest()[:12]}.npz"
+    if kept.exists():
+        baked = dict(np.load(kept))
+        uv = baked.pop("uv")
+        rigging.make_mesh(name, v, f, uv, n)
+    else:
+        uv = sculpt.unwrap(v, f, share)
+        baked = sculpt.bake(sculpted, rigging.make_mesh(name, v, f, uv, n), TEXTURE)
+        for old in sculpt.CACHE.glob(f"{name}_????????????.npz"):
+            old.unlink()
+        np.savez(kept, uv=uv, **{k: x.astype(np.float16) if x.dtype != bool else x for k, x in baked.items()})
+    canvas = Canvas(TEXTURE, v, n, f, uv)
+    rows = lambda image: image[canvas.mask]
+    p, noise = canvas.p, Noise(5)
+    base = np.clip(to_srgb(rows(baked["DIFFUSE"])), 0, 1)
+    views = projection.look(back(p), canvas.n)
+    # Pixel-sized steps in how far the picture is trusted would show as edges
+    trusts = [np.minimum(canvas_blur(canvas, t, 5), t) for _, t in views]
+    photo, trust = views[0][0], trusts[0]
+    for (colour, _), t in zip(views[1:], trusts[1:]):
+        t = t * (1 - trust)
+        photo = (photo * trust[:, None] + colour * t[:, None]) / np.maximum(trust + t, 1e-6)[:, None]
+        trust = trust + t
+    skinny = smooth(*red, base[:, 0] - base[:, 1]) * skin_zone(p)
+    calm = matched(base, photo, trust, p, skinny)
+    # Where no camera looked, uneven dye and wear keep the leather from looking like plastic
+    worn = 1 + 0.16 * noise(p, 0.022, 3) + 0.10 * noise(p, 0.004, 2)
+    calm = calm * np.where(skinny > 0.5, 1 + 0.04 * noise(p, 0.006, 3), worn)[:, None]
+    colour = calm * (1 - trust[:, None]) + photo * trust[:, None]
+
+    r, g, b = np.maximum(colour, 0.01).T
+    skin = smooth(0.30, 0.42, r) * smooth(0.055, 0.10, r - g) * skin_zone(p)
+    skin = canvas_blur(canvas, skin, 2)
+    brass = smooth(0.77, 0.84, g / r) * smooth(0.80, 0.70, b / r) * smooth(0.30, 0.42, r) * (1 - smooth(0.02, 0.2, skin_zone(p)))
+    glass = np.zeros(len(p))
+    rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.42, 0.9)
+    grey = colour @ (0.3, 0.59, 0.11)
+    fine = grey - canvas_blur(canvas, grey, 5)
+    rough = rough + 0.10 * noise(p, 0.012, 3) - 0.8 * np.clip(fine, -0.1, 0.1)
+    if name.startswith("kael_head"):
+        glass = smooth(1.588, 1.60, p[:, 2]) * smooth(-0.055, -0.065, p[:, 1]) * smooth(0.80, 0.88, b / r)
+        # Oily along the forehead, nose and chin, drier on the cheeks, moist lips
+        middle = np.exp(-(p[:, 0] / 0.017) ** 2)
+        lips = smooth(0.045, 0.085, (r - g) - canvas_blur(canvas, r - g, 40)) * (abs(p[:, 2] - 1.487) < 0.016) * (p[:, 1] < -0.05)
+        face = 0.50 - 0.09 * middle - 0.12 * lips + 0.05 * noise(p, 0.0012, 2) + 0.04 * noise(p, 0.012, 2)
+        rough = rough * (1 - skin) + face * skin
+        for eye in EYES:
+            q = (p - eye) / (0.0135, 0.016, 0.0052)
+            wet = smooth(1.05, 0.8, np.linalg.norm(q, axis=1))
+            rough, skin = rough * (1 - wet) + 0.06 * wet, skin * (1 - wet)
+    else:
+        rough = rough * (1 - skin) + 0.52 * skin
+    rough = rough * (1 - 0.35 * brass) * (1 - glass) + 0.07 * glass
+
+    # Fine relief: what is darker than its surroundings lies deeper (stitches, creases, pores), plus pores finer than the picture shows
+    depth = 0.0011 * np.clip(fine, -0.12, 0.12) * trust * (1 - 0.55 * skin) + 0.0014 * np.clip(grey - canvas_blur(canvas, grey, 2), -0.1, 0.1) * trust * skin
+    pores = -np.clip(noise(p, 0.00055, 1) - 0.25, 0, 1) * 0.000035 - np.clip(noise(p, 0.0011, 2), 0, 1) * 0.00003
+    slope = canvas.slope(depth + pores * skin)
+    detail = canvas.normal_map(canvas.n - slope)[canvas.mask] * 2 - 1
+    relief = rows(baked["NORMAL"]) * 2 - 1
+    relief = np.c_[relief[:, :2] + detail[:, :2], relief[:, 2] * detail[:, 2]]
+    relief /= np.maximum(np.linalg.norm(relief, axis=1, keepdims=True), 1e-6)
+
+    hollow = np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1)
+    orm = np.c_[hollow, np.clip(rough, 0.05, 1), 0.75 * brass]
+    from creatures.paint import save
+    folder = rigging.WORK
+    maps = {
+        # The game reads where skin is from the transparency, kept above one half so that no colour is lost to compression
+        "colour": save(folder / f"{name}_colour.png", canvas.spread(colour), canvas.spread(0.5 + 0.5 * skin), limit=TEXTURE),
+        "normal": save(folder / f"{name}_normal.png", canvas.spread(relief) * 0.5 + 0.5, limit=TEXTURE),
+        "orm": save(folder / f"{name}_orm.png", canvas.spread(orm), limit=TEXTURE),
+    }
+    skin_material = rigging.material(name, maps)
+    corner = v[f]
+    solid = np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1)
+    e, g = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    flat = np.abs(e[:, 0] * g[:, 1] - e[:, 1] * g[:, 0])
+    leather = flat > 1e-9
+    skin_material["metres"] = float(np.median(np.sqrt(solid[leather] / flat[leather])))
+    print(f"{name}: the picture covers {(trust > 0.5).mean():.0%} of the texture")
+    return uv, n, skin_material, p, to_linear(colour)
+
+
+def canvas_blur(canvas, values, sigma):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(canvas.spread(values), sigma)[canvas.mask]
+
+
+def model():
+    common.fresh()
+    body, head = joined_sculpt()
+    face = lambda v: smooth(0.02, -0.03, v[:, 1]) * smooth(0.10, 0.06, abs(v[:, 0])) * smooth(1.62, 1.60, v[:, 2])
+    hands = lambda v: 0.6 * smooth(0.48, 0.52, abs(v[:, 0]))
+    parts = [sculpt.lighter(head, BUDGET["head"], face), sculpt.lighter(body, BUDGET["body"], hands)]
+    unscale = lambda p: (p - BUST_AT) / BUST_SCALE
+    bust = sculpt.load("kael_head_base")
+    of_head = Projection("kael_head", bust, BUST_CAMERA, "kael_head_three_quarter.jpg", mirror=True)
+    whole_body = sculpt.load("kael_base")
+    low_z = build.arrays(whole_body)[0][:, 2]
+    size = HEIGHT / np.ptp(low_z)
+    of_body = Projection("kael_body", whole_body, BODY_CAMERA, "kael_three_quarter.jpg", mirror=True)
+    for o in (bust, whole_body):
+        bpy.data.objects.remove(o)
+    looks = [
+        textured("kael_head", head, *parts[0], lambda c: 1 + 1.5 * face(c), of_head, unscale,
+                 lambda p: (p[:, 1] < 0.03) * (abs(p[:, 0]) < 0.085) * (p[:, 2] < 1.612) * 1.0, (0.14, 0.20)),
+        textured("kael_body", body, *parts[1], lambda c: 1 + 0.4 * (abs(c[:, 0]) > 0.5), of_body, lambda p: p / size + [0, 0, low_z.min()],
+                 lambda p: smooth(0.985, 0.965, p[:, 2]) * (abs(p[:, 0]) > 0.48), (0.07, 0.11)),
+    ]
+    v = np.concatenate([p[0] for p in parts])
+    f = np.concatenate([parts[0][1], parts[1][1] + len(parts[0][0])])
+    of_bust = np.arange(len(v)) < len(parts[0][0])
+    whole = sculpt.joined([body, head])
+    for name in ("kael_head", "kael_body"):
+        bpy.data.objects.remove(bpy.data.objects[name])
+    low = rigging.make_mesh("kael_LOD0", v, f, np.concatenate([l[0] for l in looks]), np.concatenate([l[1] for l in looks]),
+                            material_ids=np.r_[np.zeros(len(parts[0][1]), int), np.ones(len(parts[1][1]), int)], materials=[l[2] for l in looks])
+    texels, colours = np.concatenate([l[3] for l in looks]), np.concatenate([l[4] for l in looks])
+
+    bones = skeleton()
+    lines = {b: [(h, t)] for b, (h, t, _) in bones.items() if b != "root"}
+    for side in (1, -1):  # ribs and pelvis are wider than their bones
+        lines["spine_03"] += [((0.05 * side, 0.05, 1.29), (0.11 * side, 0.05, 1.31))]
+        lines["spine_02"] += [((0.03 * side, 0.03, 1.17), (0.09 * side, 0.03, 1.19))]
+        lines["hips"] += [((0.03 * side, 0.05, 0.95), (0.10 * side, 0.05, 0.965))]
+        name = "LR"[side < 0]
+        lines[f"forearm_{name}"] = [(bones[f"forearm_{name}"][0], bones[f"forearm_twist_{name}"][0])]
+        a, b = np.array([0.50 * side, -0.02, 0.975]), np.array([0.535 * side, -0.045, 0.925])
+        lines[f"hand_{name}"] += [(a, b)]
+    points, faces = build.arrays(whole)
+    volume = Volume(points, faces, lines, {b: BLUR[b.removesuffix("_L").removesuffix("_R")] for b in lines})
+    rig = rigging.armature("kael_rig", bones)
+
+    def weigh(v, n, bust):
+        w = volume.at(v, n)
+        stiff = np.where(bust, smooth(-0.02, 0.0, collar(v)), 0)  # helmet and face are rigid
+        strap = bust & (v[:, 1] < -0.03) & (v[:, 2] < 1.455) & (v[:, 0] < -0.045)
+        stiff = np.where(strap, 1, stiff)[:, None]
+        return rigging.trim(w * (1 - stiff) + stiff * np.eye(len(volume.names))[volume.names.index("head")])
+
+    levels = [low]
+    middle = low.copy()
+    middle.data, middle.name = low.data.copy(), "kael_LOD1"
+    bpy.context.scene.collection.objects.link(middle)
+    levels += [rigging.reduce(middle, LODS[0]), sculpt.far_model("kael_LOD2", volume, LODS[1], texels[::11], colours[::11])]
+    near = cKDTree(v)
+    for o in levels:
+        p, t, _ = rigging.read_mesh(o)
+        rigging.bind(o, rig, volume.names, weigh(p, sculpt.normals(p, t), of_bust[near.query(p)[1]]))
+        print(o.name, len(t))
+    bpy.data.objects.remove(whole)
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(sculpt.CACHE / "kael_model.blend"))
+
+
+def animate(only=None, looks=()):
+    bpy.ops.wm.open_mainfile(filepath=str(sculpt.CACHE / "kael_model.blend"))
+    rig = bpy.data.objects["kael_rig"]
+    bones = skeleton()
+    person = Person(bones)
+    for name, (seconds, _, pose, _) in CLIPS.items():
+        if only and name not in only:
+            continue
+        reach = [0.0]
+
+        def solve(t):
+            turns = person.solve(pose(t))
+            reach[0] = max(reach[0], person.short)
+            return turns
+        action = finish.key_clip(rig, name, seconds, solve, "hips")
+        if reach[0] > 0.012:
+            print(f"{name}: a foot is {reach[0] * 100:.1f} cm out of reach")
+        for azimuth in looks:
+            seat = name.startswith("ride")
+            finish.strip(rig, bpy.data.objects["kael_LOD1"], name, action, seconds, "kael_clips", azimuth, target=(0, 0, 0.1 if seat else 0.85))
+    if only:
+        return
+    palm = {s: (person.head[f"hand_{s}"] * 0.42 + person.tail[f"hand_{s}"] * 0.58) + person.palm[s] * 0.028 for s in "LR"}
+    grip = lambda s: (f"hand_{s}", palm[s], person.spread[s], person.way[f"hand_{s}"])
+    sockets = finish.add_sockets(rig, {
+        "hand_R": grip("R"), "hand_L": grip("L"), "back": ("spine_03", (0, 0.165, 1.29), (0, 0, 1), (0, -1, 0)), "belt": ("hips", (-0.19, 0.03, 1.0), (0, 0, 1), (0, -1, 0)),
+    })
+    finish.tell(rig, CLIPS)
+    common.export([rig, *(bpy.data.objects[f"kael_LOD{i}"] for i in range(3)), *sockets], "kael", animations=True)
+
+
+if __name__ == "__main__":
+    if "--model" in sys.argv or not (sculpt.CACHE / "kael_model.blend").exists():
+        model()
+    if "--clips" in sys.argv:  # strips of frames to look at: --clips walk,run 90,0
+        wanted, angles = sys.argv[sys.argv.index("--clips") + 1:][:2]
+        animate(wanted.split(","), [int(a) for a in angles.split(",")])
+    else:
+        animate()
