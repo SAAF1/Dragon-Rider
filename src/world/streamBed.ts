@@ -12,7 +12,7 @@ export const LEAP = 0.12;
 /** The banks begin at this share of the stream's half width. */
 const SHORE = 1.12;
 /** Longest edges of the ground in and beside the bed, for each level of detail. */
-export const EDGES = [2.4, 3.6, 7] as const;
+export const EDGES = [3, 3.8, 9] as const;
 
 export interface Stream {
   /** Where it springs, and the way it runs, level. */

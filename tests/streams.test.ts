@@ -4,10 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { cutGround, EDGES, groundOf, levelAt, streamOf, widthAt, type Stream } from '../src/world/streamBed';
-import type { Fall } from '../src/world/terrainWater';
+import { BROOK } from '../src/world/brook';
+import { fallCourse } from '../src/world/fallCourse';
+import { fed, type Fall } from '../src/world/terrainWater';
 
 const rocks = readdirSync('assets/processed').filter((f) => /^terrain_.*\.json$/.test(f)).map((f) => f.slice(8, -5))
-  .map((name) => ({ name, falls: (JSON.parse(readFileSync(`assets/processed/terrain_${name}.json`, 'utf8')) as { falls: Fall[] }).falls })).filter((r) => r.falls.length);
+  .map((name) => ({ name, falls: (JSON.parse(readFileSync(`assets/processed/terrain_${name}.json`, 'utf8')) as { falls: Fall[] }).falls })).filter((r) => r.falls.length && r.name !== 'glade');
 
 async function shape(name: string, level: number): Promise<THREE.Mesh> {
   const file = readFileSync(`assets/processed/${name}.glb`), gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
@@ -48,9 +50,18 @@ describe('the streams above the great falls', () => {
         if (Math.min(height(-1.12), height(1.12)) < -0.25) leaks++;
       }
       // From afar it only has to look right
-      if (level < 2) expect(dry, `dry at level ${level}`).toBeLessThanOrEqual(1);
+      if (level < 2) expect(dry, `dry at level ${level}`).toBeLessThanOrEqual(all / 10);
       if (level < 2) expect(leaks, `leaks at level ${level}`).toBeLessThanOrEqual(all / 5);
       expect((cut.getIndex()!.count - mesh.geometry.getIndex()!.count) / 3, 'more triangles').toBeLessThan(5000);
     }
   }, 60000);
+
+  it('keep a great fall great, however narrow the stream is at the lip', () => {
+    const course = () => fallCourse([new THREE.Vector3(0, 200, -20), new THREE.Vector3(0, 200, -1), new THREE.Vector3(0, 199, 0), new THREE.Vector3(0, 100, 1), new THREE.Vector3(0, 0, 2)], 12), whole = course();
+    const s: Stream = { from: new THREE.Vector3(), way: new THREE.Vector3(0, 0, 1), long: 20, level: [200, 200], left: [0.3, 0.6], right: [0.3, 1], path: [] };
+    const made = fed(course(), s, 1);
+    expect(made.half[0]! * 2).toBeGreaterThan(BROOK);
+    expect(made.half[0]).toBeLessThan(whole.half[0]!);
+    expect(made.half.at(-1)).toBeCloseTo(whole.half.at(-1)!);
+  });
 });

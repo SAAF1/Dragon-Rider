@@ -61,7 +61,8 @@ export async function buildTerrain(): Promise<WorldPart> {
   const plants = new PlantCards(plantSheet, sprigs);
   const falls: { fall: Fall; at: Placement; stream: Stream | undefined }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
-    const beds = cutBeds(gltf, name, dressing.falls);
+    // The glade's little fall and its pool have been laid out by hand
+    const beds = name === 'glade' ? [] : cutBeds(gltf, name, dressing.falls);
     const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod, false, name === 'glade'), rockMaterial(baked, grain, sod, true, name === 'glade'));
     lods.name = name;
     plants.addHosts(dressing.plants, lods.instances);
@@ -70,9 +71,9 @@ export async function buildTerrain(): Promise<WorldPart> {
     return lods;
   });
   const shore = findShore(rocks.map((r) => r.solid()));
-  const water = buildFalls(falls), surf = buildSurf(shore);
+  const streams = buildStreams(falls), water = buildFalls(falls), surf = buildSurf(shore);
   setShore(shore, water.feet);
-  object.add(plants, buildStreams(falls), water.object, surf.object);
+  object.add(plants, streams.object, water.object, surf.object);
 
   const shadows = new RockShadows(rocks);
   object.add(shadows);
@@ -84,6 +85,7 @@ export async function buildTerrain(): Promise<WorldPart> {
       for (const r of rocks) r.update(camera, hollow);
       shadows.update();
       plants.update(camera, time);
+      streams.update(camera.position);
       water.update(time, camera.position);
       surf.update(time, camera.position);
     },

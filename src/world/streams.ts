@@ -14,7 +14,9 @@ type Vec2 = THREE.Node<'vec2'>;
 type Vec3 = THREE.Node<'vec3'>;
 
 const { clamp } = THREE.MathUtils;
-const ALONG = 24, ACROSS = 8;
+const ALONG = 18, ACROSS = 6;
+/** Metres from which a stream is still more than a thread. */
+const SEEN = 1800;
 /** The water reaches a little into its banks, and the ground cuts it off there. */
 const OVER = 1.16;
 /** Boxes along each stream in which nothing grows. */
@@ -34,8 +36,8 @@ export function streamPrints(): { print: Footprint; centre: THREE.Vector3; radiu
 }
 
 /** The streams that feed the great falls, from their springs in the grass to the lip. */
-export function buildStreams(all: readonly { stream?: Stream | undefined; at: Placement }[]): THREE.Object3D {
-  const position: number[] = [], run: number[] = [], course: number[] = [], index: number[] = [], helper = new THREE.Object3D(), p = new THREE.Vector3(), way = new THREE.Vector3();
+export function buildStreams(all: readonly { stream?: Stream | undefined; at: Placement }[]): { object: THREE.Object3D; update(eye: THREE.Vector3): void } {
+  const position: number[] = [], run: number[] = [], course: number[] = [], index: number[] = [], parts: { at: THREE.Vector3; low: number }[] = [], helper = new THREE.Object3D(), p = new THREE.Vector3(), way = new THREE.Vector3();
   placed.length = 0;
   for (const { stream: s, at } of all) {
     if (!s) continue;
@@ -46,6 +48,7 @@ export function buildStreams(all: readonly { stream?: Stream | undefined; at: Pl
     const matrix = helper.matrix.clone(), first = position.length / 3, scale = helper.scale.x;
     placed.push({ stream: s, matrix });
     way.copy(s.way).transformDirection(matrix);
+    parts.push({ at: s.from.clone().applyMatrix4(matrix), low: p.copy(s.from).setY(s.level.at(-1)!).applyMatrix4(matrix).y });
     for (let i = 0; i <= ALONG; i++) {
       // It begins under the ground, behind the spring
       const along = (i / ALONG) * (s.long + 4) - 1.5, on = clamp(along / s.long, 0, 1), flown = Math.max(along - s.long, 0);
@@ -67,10 +70,25 @@ export function buildStreams(all: readonly { stream?: Stream | undefined; at: Pl
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('run', new THREE.Float32BufferAttribute(run, 4));
   geometry.setAttribute('course', new THREE.Float32BufferAttribute(course, 2));
-  geometry.setIndex(index);
+  const each = ALONG * ACROSS * 6, shown = new THREE.BufferAttribute(new Uint32Array(index.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+  geometry.setIndex(shown);
   const mesh = new THREE.Mesh(geometry, streamMaterial());
   mesh.renderOrder = 1;
-  return mesh;
+  mesh.frustumCulled = false;
+  let known = '';
+  return {
+    object: mesh,
+    update(eye) {
+      // Nobody sees into a bed from below
+      const seen = parts.flatMap(({ at, low }, i) => (eye.y > low - 2 && at.distanceTo(eye) < SEEN ? [i] : [])), key = seen.join();
+      if (key === known && mesh.visible === seen.length > 0) return;
+      known = key;
+      seen.forEach((i, k) => { for (let n = 0; n < each; n++) shown.setX(k * each + n, index[i * each + n]!); });
+      shown.needsUpdate = true;
+      geometry.setDrawRange(0, seen.length * each);
+      mesh.visible = seen.length > 0;
+    },
+  };
 }
 
 /** Quick clear water over a dark bed: threads of ripples that ride down with it, white where it is shallow or steep, and more so towards the lip. */

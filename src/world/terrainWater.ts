@@ -36,7 +36,7 @@ export interface Water {
   update(time: number, camera: THREE.Vector3): void;
 }
 
-const COLUMNS = 7;
+const COLUMNS = 5;
 const LAYERS = 2;
 const ROWS = 24;
 /** What the loose water of a fall does: clumps ride down beside the sheets, spray bursts from ledges and foot, mist hangs and drifts. */
@@ -150,13 +150,13 @@ export class Handover {
   }
 }
 
-/** Let a fall begin as wide as the stream that feeds it, and spread in the air. */
-function fed(course: Course, { left, right }: Stream, scale: number): Course {
-  const side = new THREE.Vector3(-course.out.z, 0, course.out.x), [l, r] = [left.at(-1)! * scale, right.at(-1)! * scale];
+/** Let a fall begin as wide as the stream that feeds it, and spread in the air. It never begins so narrow that it would count as a brook. */
+export function fed(course: Course, { left, right }: Stream, scale: number): Course {
+  const side = new THREE.Vector3(-course.out.z, 0, course.out.x), [l, r] = [left.at(-1)! * scale, right.at(-1)! * scale], lip = Math.min(Math.max((l + r) / 2, BROOK / 2 + 0.1), course.half[0]!);
   course.points.forEach((p, i) => {
     const still = 1 - THREE.MathUtils.smoothstep((i / (STEPS - 1)) * course.seconds, 0, 2.2);
     p.addScaledVector(side, ((l - r) / 2) * still);
-    course.half[i] = THREE.MathUtils.lerp(course.half[i]!, (l + r) / 2, still);
+    course.half[i] = THREE.MathUtils.lerp(course.half[i]!, lip, still);
   });
   return course;
 }
