@@ -92,7 +92,7 @@ export interface StageParts {
 
 /** A fire near the player that lights everything round it. strength is what arrives one metre away; size keeps it soft close by. */
 export interface Glow { at: THREE.Vector3; to?: THREE.Vector3; colour: THREE.Color; strength: number; size: number; /** How much the mist round it glows, 1 by itself. */ haze?: number }
-export const FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
+export const GLIMMER = new THREE.Color(0.1, 0.9, 0.86), FLAME = new THREE.Color(1, 0.46, 0.13), GOLD = new THREE.Color(1, 0.7, 0.32), LAMP = new THREE.Color(1, 0.74, 0.5);
 
 const NO_LINES: readonly CopyKey[] = [];
 /** Moments of a torch swing at which the flame hits, in seconds after the press. */
@@ -546,6 +546,13 @@ export class Stage {
     const lamp = watch.lamps[watch.by];
     // The light falls on Kael from where the lamp is
     this.glow = lamp && { at: hero.position.clone().lerp(v.copy(lamp.at as THREE.Vector3), 0.03), colour: GOLD, strength: 70, size: 3, haze: 0.01 };
+  }
+
+  /** Glimmer-Rays shine on whoever is near: the one that hangs under the glider, or else the nearest that flies by. */
+  private glimmer(): Glow | undefined {
+    if (!this.rays.visible) return undefined;
+    const at = this.caught ? this.fishAt : this.rays.near(this.hero.position, 16)?.at;
+    return at && { at, colour: GLIMMER, strength: 2.4, size: 1.1, haze: 0.25 };
   }
 
   private fishing(dt: number): void {
@@ -1079,7 +1086,7 @@ export class Stage {
       return void (this.snap = true);
     }
     const { key } = this.performance;
-    let glow = this.director.showing && key ? { colour: LAMP, size: 0.7, haze: 0.02, ...key } : this.glow;
+    let glow = this.director.showing && key ? { colour: LAMP, size: 0.7, haze: 0.02, ...key } : this.glow ?? this.glimmer();
     near.haze.value = glow?.haze ?? 1;
     if (torch.visible) {
       // Most of its light goes to what is near, as a lamp's does. A little is left for the mist round it, unless a film lamp needs that place
