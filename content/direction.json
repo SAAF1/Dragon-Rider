@@ -148,10 +148,10 @@
   "a3_awakening": {
     "_scene": { "wants": "Astrid wants nobody to die for her. Kael has already decided.", "turns_on": "03_kael" },
     "01_kael": { "mood": "afraid", "voice": "shout", "to": "vael", "gesture": "none" },
-    "02_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none" },
+    "02_astrid": { "mood": "afraid", "voice": "shout", "to": "kael", "gesture": "none", "overlap": true },
     "03_kael": { "mood": "strained", "voice": "call", "to": "vael", "gesture": "none", "overlap": true },
     "04_kael": { "mood": "awed", "voice": "plain", "to": "vael", "before": 1.0, "gesture": "none" },
-    "05_astrid": { "mood": "awed", "voice": "quiet", "to": "kael", "look": "vael", "before": 1.0, "after": 0.6, "gesture": "none" },
+    "05_astrid": { "mood": "awed", "voice": "quiet", "to": "kael", "look": "vael", "before": 1.0, "after": 0.6, "gesture": "none", "overlap": true },
     "06_soren": { "mood": "awed", "voice": "whisper", "to": "vael", "look": "vael", "before": 0.8, "after": 0.8, "gesture": "none" }
   },
   "a4_maelstrom": {
@@ -217,6 +217,7 @@
   "a4_open_sky": {
     "_scene": { "wants": "Nothing. For once, nobody wants anything.", "turns_on": "02_kael" },
     "01_kael": { "mood": "calm", "voice": "quiet", "to": "vael", "look": "sky", "before": 1.0, "gesture": "none" },
-    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.8, "after": 1.4, "gesture": "none" }
+    "02_kael": { "mood": "warm", "voice": "quiet", "to": "vael", "look": "vael", "before": 0.8, "after": 0.4, "gesture": "none" },
+    "02a_vael": { "does": "chirps, and it is an answer", "before": 0.2, "after": 2.6 }
   }
 }

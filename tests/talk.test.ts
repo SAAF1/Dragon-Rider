@@ -34,10 +34,10 @@ describe('the lines in content/copy.json and content/direction.json', () => {
       expect(said, id).toEqual(lines(id));
     }
   });
-  it('are all spoken once in Act III, where some wait inside a trial or a flight', () => {
+  it('are all spoken once in Acts III and IV, where some wait inside a trial or a flight', () => {
     const files = import.meta.glob('../src/story/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const asked = Object.values(files).flatMap((text) => [...text.matchAll(/lines\('(a3_\w+)', (\d+)(?:, (\d+))?\)/g)]).flatMap(([, id, from, to]) => lines(id!, Number(from), to ? Number(to) : undefined));
-    expect([...asked].sort()).toEqual(Object.keys(SCENES).filter((id) => id.startsWith('a3_')).flatMap((id) => lines(id)).sort());
+    const asked = Object.values(files).flatMap((text) => [...text.matchAll(/lines\('(a[34]_\w+)', (\d+)(?:, (\d+))?\)/g)]).flatMap(([, id, from, to]) => lines(id!, Number(from), to ? Number(to) : undefined));
+    expect([...asked].sort()).toEqual(Object.keys(SCENES).filter((id) => /^a[34]_/.test(id)).flatMap((id) => lines(id)).sort());
   });
   it('are all directed', () => {
     for (const [scene, said] of Object.entries(talks)) expect(Object.keys((direction as Record<string, object>)[scene] ?? {}), scene).toEqual(expect.arrayContaining(Object.keys(said)));
@@ -70,6 +70,20 @@ describe('a talk as data', () => {
     expect(all[4]).toMatchObject({ answer: 'turn_away', after: 1.5, shot: 'vael' });
     expect(readAnswer('lowers the head beside Kael')).toBe('lower_head');
     expect(readAnswer('a soft chirp')).toBe('chirp');
+  });
+  it('loses no line and nothing that is done with it, however fast the player goes on', () => {
+    for (const go of ['next', 'skim'] as const) {
+      const talk = new Talk(), begun: string[] = [];
+      talk.play(cues());
+      for (let i = 0; i < 400 && talk.speaking; i++) {
+        talk[go]();
+        // What performance.ts looks for on every step
+        if (talk.part !== 'before' && talk.cue && begun.at(-1) !== talk.cue.id) begun.push(talk.cue.id);
+        talk.update(1 / 60);
+      }
+      expect(begun, go).toEqual(cues().map((c) => c.id));
+      expect(talk.speaking).toBe(false);
+    }
   });
   it('waits for Vael when Vael is asked something', () => {
     const [cue] = stage(['dialogue.y.01_kael'], new Set(['kael', 'vael']), { y: { '01_kael': 'Ready?' } }, {});
@@ -120,8 +134,19 @@ describe('playing a talk', () => {
     expect(talk.line?.id).toBe('01');
     talk.next();
     expect(talk.left).toBe(5);
-    for (let i = 0; i < 5; i++) talk.next();
+    // Once to begin each line, and once to end it
+    for (let i = 0; i < 10; i++) talk.next();
     expect(talk.speaking).toBe(false);
+  });
+  it('lets a new talk cut the present line short only when it is meant to', () => {
+    for (const cuts of [false, true]) {
+      const talk = new Talk(), [first, , , second] = cues();
+      talk.play([first!]);
+      talk.update(0.7);
+      talk.play([{ ...second!, overlap: cuts, before: 0 }]);
+      talk.update(0.05);
+      expect(talk.line?.id).toBe(cuts ? '02' : '01');
+    }
   });
   it('holds while somebody has not finished', () => {
     const talk = new Talk();

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { Contest } from './clash';
 import { audio } from '../audio';
+import { Actor } from '../characters/actor';
+import { Figure } from '../characters/figure';
 import { Rider } from '../characters/rider';
 import type { Skirmish } from '../combat/skirmish';
 import { Tyrant } from '../combat/tyrant';
@@ -11,6 +13,7 @@ import { idlePilot, wrap, type Pilot, type Vec3 } from '../physics/flightModel';
 import type { Air, Jet } from '../physics/wind';
 import { MAELSTROM } from '../rendering/clouds';
 import type { Beacon } from '../world/crown';
+import { LAMPS } from '../world/lamps';
 import { Puppet } from '../dragon/puppet';
 import type { Spire } from './spire';
 import type { Stage } from './stage';
@@ -114,6 +117,47 @@ export class StormStage {
     this.rents = [{ at: MAELSTROM, goal: 0, wide: EYE_WIDE, pace: 0.16 }, ...this.beacons.map((b) => ({ at: [b.mouth.x, b.mouth.z] as const, goal: 0, wide: RENT, pace: 0.2 }))];
   }
 
+  /** Soren on the court of the Ring, who watches from afar and speaks. light: what he sees shines back from his face. */
+  soren?: Actor | undefined;
+  private master?: Promise<Actor | undefined>;
+  private readonly shine = { at: new THREE.Vector3(), colour: GOLDEN, strength: 0 };
+
+  /** Astrid is on her own, a long way from Vael. */
+  afar = false;
+
+  callSoren(): Promise<Actor | undefined> {
+    return this.master ??= (async () => {
+      const figure = await Figure.load('soren'), { stage } = this;
+      if (!figure) return undefined;
+      const soren = new Actor(figure, (p) => stage.ground(p).y);
+      this.object.add(figure.object);
+      return this.soren = soren;
+    })();
+  }
+
+  /** Let Soren stand at a place and look at something far away. */
+  post(at: THREE.Vector3, sees: THREE.Vector3, colour = GOLDEN, strength = 1.5): Actor | undefined {
+    const { soren } = this, heading = Math.atan2(sees.x - at.x, sees.z - at.z);
+    if (!soren) return undefined;
+    soren.put(at, heading, 'idle');
+    soren.gaze.at = sees;
+    this.shine.at.set(at.x + Math.sin(heading + 0.7) * 1.9, at.y + 2.1, at.z + Math.cos(heading + 0.7) * 1.9);
+    this.shine.colour = colour;
+    this.shine.strength = strength;
+    return soren;
+  }
+
+  private speaks(dt: number, time: number): void {
+    const { soren, stage } = this, { talk } = stage.hud;
+    if (!soren?.figure.object.visible) return;
+    const { cue, line } = talk, own = cue?.who === 'soren';
+    soren.speaking = own && !!line && line.voice !== 'whisper';
+    soren.acting.speaking = own ? talk.loud : 0;
+    soren.acting.line = own && line ? { text: line.text, seconds: line.spoken, at: talk.t } : undefined;
+    if (own) { soren.acting.mood = cue.mood; soren.acting.strength = cue.strength; }
+    soren.update(dt, time);
+  }
+
   /** Astrid on her bronze Cinder-Blood. Fetched when a scene first asks for her. */
   callAstrid(): Promise<Puppet> {
     return this.friend ??= (async () => {
@@ -178,6 +222,8 @@ export class StormStage {
     this.rents[0]!.wide = EYE_WIDE;
     this.tyrant?.dragon.hide();
     this.welcome(false);
+    this.soren?.hide();
+    this.afar = false;
     this.skirmish.bench();
     this.marks.length = 0;
   }
@@ -226,6 +272,11 @@ export class StormStage {
   film(shot: Shot): void {
     this.shot = shot;
     this.filmed = 0;
+  }
+
+  /** Back to the player's own view at once. */
+  cut(): void {
+    this.shot = undefined;
   }
 
   get filming(): boolean {
@@ -336,6 +387,7 @@ export class StormStage {
       this.throwAbout(dt);
     }
     this.fall(dt, time);
+    this.speaks(dt, time);
     if (this.heart && (this.pulse -= dt) < 0) {
       // A tree of light in the middle of the eye
       this.pulse = chance(0.05, 0.16);
@@ -441,7 +493,16 @@ export class StormStage {
     this.frame(camera);
     if (!this.stage.ride && this.lone.dragon.object.visible) this.lone.draw(camera, time);
     this.night.update(camera.position, time);
-    if (this.astrid?.dragon.object.visible) this.astrid.draw(camera, time);
+    if (this.astrid?.dragon.object.visible) {
+      const { astrid } = this, h = astrid.attitude.heading, face = astrid.rider?.face;
+      astrid.draw(camera, time);
+      // Far from any fight, what she sees shines back from her face as well
+      if (this.afar && face) LAMPS.shine(face.add(v.set(Math.sin(h + 0.7) * 1.9, 0.4, Math.cos(h + 0.7) * 1.9)), GOLDEN, 1.3);
+    }
+    if (this.soren?.figure.object.visible) {
+      this.soren.figure.choose(camera);
+      LAMPS.shine(this.shine.at, this.shine.colour, this.shine.strength);
+    }
     if (this.tyrant?.dragon.object.visible) this.tyrant.dragon.update(camera, time);
   }
 
@@ -478,6 +539,7 @@ export class StormStage {
     this.night.open.value = 0;
     this.shot = undefined;
     this.astrid?.dragon.hide();
+    this.soren?.hide();
     this.tyrant?.dragon.hide();
     this.acting = false;
     this.spire?.dispose();

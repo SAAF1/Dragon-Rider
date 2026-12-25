@@ -174,9 +174,9 @@ export function stage(keys: readonly string[], cast?: ReadonlySet<string>, table
       else shot = run === 1 || last?.shot === 'face' ? 'close' : 'face';
     }
 
-    const overlap = !!how.overlap && !!last?.text;
+    const overlap = !!how.overlap && (!last || !!last.text);
     // Somebody else takes a breath first; one who goes on talking hardly does; and a question hangs in the air
-    const pause = !last ? 0.5 : overlap ? 0 : last.who === who ? 0.18 : last.text.endsWith('?') ? 0.55 : 0.34;
+    const pause = overlap ? 0 : !last ? 0.5 : last.who === who ? 0.18 : last.text.endsWith('?') ? 0.55 : 0.34;
     // Whoever speaks of Vael makes one look at Vael
     const mentioned = named !== 'vael' && who !== 'vael' && to !== 'vael' && there.has('vael') && /\bVael\b|\b[Dd]ragon\b|\b[Bb]east\b/.test(text) && all[i + 1]?.at.who !== 'vael' && !cues.slice(-2).some((c) => c.answer);
     const reply = mentioned ? 'look' as const : asks && to === 'vael' && who !== 'vael' && there.has('vael') && all[i + 1]?.at.who !== 'vael' ? (['tilt', 'chirp', 'look'] as const)[hash(key) % 3]! : undefined;
@@ -200,10 +200,10 @@ export class Talk {
   /** Counts up with every cue. */
   count = 0;
 
-  /** Say these now. Whatever was left to say is out of date. The present line still ends. */
+  /** Say these now. Whatever was left to say is out of date. The present line still ends, unless the first of these cuts it short. */
   play(cues: readonly Cue[]): void {
     this.queue = [...cues];
-    if (!this.cue || this.part !== 'line') this.advance();
+    if (!this.cue || this.part !== 'line' || cues[0]?.overlap) this.advance();
   }
 
   /** Say these after all that is still to be said. */
@@ -238,9 +238,17 @@ export class Talk {
     return line && t <= line.spoken ? { whisper: 0.4, quiet: 0.6, plain: 0.8, call: 0.95, shout: 1 }[line.voice] : 0;
   }
 
-  /** The player has read enough. */
+  /** The player has read enough. In the silence before a line it begins at once, so that no line is ever lost, nor what is done with it. */
   next(): void {
-    if (this.cue) this.advance(0.1);
+    if (!this.cue) return;
+    if (this.part !== 'before') return this.advance(0.1);
+    this.part = 'line';
+    this.t = 0;
+  }
+
+  /** The player lets the scene run by: every line is seen for a moment, and nobody waits. Call it on every step. */
+  skim(): void {
+    if (this.part === 'before' || this.t > (this.part === 'line' ? 0.6 : 0.3)) this.next();
   }
 
   /** wait holds the talk where it is as soon as nobody is in the middle of a word, for somebody who has not finished doing something. */

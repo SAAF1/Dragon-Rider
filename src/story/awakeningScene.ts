@@ -9,7 +9,8 @@ import { curve } from '../play/rail';
 import { attend, c, kaelFace, NORTH, onCourt, SPOT, together, vaelFace } from './aether';
 import { beside, closeUp } from './film';
 import type { Scene } from './runner';
-import { rider, spot, SQUALL } from './sparScene';
+import { spot, SQUALL } from './sparScene';
+import { inSaddle } from './saddle';
 import type { Stage } from './stage';
 import { lines } from './talk';
 
@@ -29,7 +30,7 @@ const BETWEEN = 64;
 /** Seconds of Tempest-Fire that storm-ice can bear. */
 const BURN = 1.9;
 
-let away = 0, since = 0, drunk = 0, lost = false, burnt = 0;
+let parted = 0, away = 0, since = 0, drunk = 0, lost = false, burnt = 0;
 
 const hers = (w: Stage) => w.troupe.wings[0]!;
 /** Every dragon but one falters: wings that find nothing to hold, a body that rolls and drops. */
@@ -174,7 +175,8 @@ export const a3_awakening: Scene<Stage> = {
         lost = t > LIMIT.spread + 4;
       },
       hint: (w) => (since > 1 ? { text: 'tutorial.siphon', keys: KEYS.flare } : (void w, undefined)),
-      until: (w, t) => t > 1.4 && !!w.pressed?.spread,
+      // Not before Astrid has been heard
+      until: (w, t) => t > 2.4 && !!w.pressed?.spread,
     },
     {
       // Vael drinks the bolt
@@ -275,6 +277,7 @@ export const a3_awakening: Scene<Stage> = {
         w.tempo = 0.4;
         w.ride!.watch(undefined);
         away = s.heading;
+        parted = 0;
         w.director.show({ from: (t) => beside(spot(s), s.heading, -7.5, 1.6 + t * 0.2, -9 + t * 0.8), at: ice.at.clone().lerp(spot(s), 0.5), fov: 58, hand: 2 });
       },
       update(w, dt, t) {
@@ -287,22 +290,26 @@ export const a3_awakening: Scene<Stage> = {
         // She finds the wind again and comes up to look
         w.troupe.courses[0] = wing.beside(s, 13, 0.5, 5);
         // What the sun throws back from the clouds ahead reaches her face
-        if (t > 2.25 && t < 5.4 && wing.rider) w.glow = { at: beside(wing.rider.face, wing.state!.heading, -1.2, 1, 3), colour: WARM, strength: 9, size: 0.8, haze: 0 };
-        else if (t >= 5.4) w.glow = undefined;
+        if (t > 2.25 && !parted && wing.rider) w.glow = { at: beside(wing.rider.face, wing.state!.heading, -1.2, 1, 3), colour: WARM, strength: 9, size: 0.8, haze: 0 };
+        else if (parted) w.glow = undefined;
         if (wing.rider && w.parts.rider) { wing.rider.glance = w.parts.vael.object.position.clone().setY(s.position.y + 0.5); w.parts.rider.glance = wing.rider.face; }
         if (t > 2.2 && t - dt <= 2.2) {
           const p = beside(spot(s), s.heading, 14, 1, 2);
           wing.launch(p, s.heading, s.airspeed);
           w.glow = undefined;
-          w.director.show(rider(wing.state!, () => wing.rider!.face, -1, 32, 4.5));
+          w.director.show(inSaddle(() => spot(wing.state!), () => wing.state!.heading, () => wing.rider!.face, -1, 32));
           // The first sun finds a gap, from the side and a little behind: nobody has it in the face
           w.set({ ...HUSH, veil: 0.85, key: -1.7, storm: 0.6 }, s.heading - 1.9, 'title');
           w.shift(HUSH, 6);
           w.rain.strength = 0.25;
         }
-        if (t > 5.4 && t - dt <= 5.4) w.director.show({ from: (q) => beside(spot(s), s.heading, -11 + q * 0.6, 3.4, 12 - q), at: () => spot(s).add(v(0, 0.6, 0)), fov: 42, hand: 0.8 });
+        // Her face for as long as she speaks, and only then the two of them
+        if (!parted && t > 5.4 && !w.hud.speaking) {
+          parted = t;
+          w.director.show({ from: (q) => beside(spot(s), s.heading, -11 + q * 0.6, 3.4, 12 - q), at: () => spot(s).add(v(0, 0.6, 0)), fov: 42, hand: 0.8 });
+        }
       },
-      until: (w, t) => t > 8.5 && !w.hud.speaking,
+      until: (_, t) => !!parted && t > parted + 3,
     },
     { update: (w, dt) => { w.tempest.end(dt); w.dim = Math.min(1, w.dim + dt / 0.9); }, until: (w) => w.dim >= 1 },
     {

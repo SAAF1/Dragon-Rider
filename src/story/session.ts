@@ -82,7 +82,7 @@ export class StorySession {
   get watching(): boolean {
     const { stage, runner } = this;
     if (this.done) return true;
-    if (runner.curtain > 0.6 || stage.dim > 0.6 || stage.director.showing) return !this.asks;
+    if (runner.curtain > 0.6 || stage.dim > 0.6 || stage.director.showing || stage.storm?.filming) return !this.asks;
     return stage.hero.mode === 'walk' && !stage.ride && !!stage.hero.still && !this.asks;
   }
 
@@ -110,7 +110,7 @@ export class StorySession {
     let more = 0;
     while (more < dt * (HURRY - 1) - 1e-6 && this.pressed > 0.3 && this.watching && !this.done) {
       more += dt;
-      this.hud.next();
+      this.hud.skim();
       this.step(controls, invertPitch, time + more, dt);
     }
     return more;

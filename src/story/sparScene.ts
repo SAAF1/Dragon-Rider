@@ -5,11 +5,11 @@ import type { Fighter } from '../combat/fight';
 import { MOODS, type Mood } from '../light/moods';
 import { TUNING, type FlightState, type Tuning } from '../physics/flightModel';
 import { KEYS } from '../play/controls';
-import type { Shot } from '../play/director';
 import { along, Run, type Course } from '../play/trials';
 import { HIGH_MOODS } from './aether';
 import { beside, talk } from './film';
 import type { Hint, Scene } from './runner';
+import { inSaddle } from './saddle';
 import type { Stage } from './stage';
 import { lines } from './talk';
 
@@ -34,11 +34,6 @@ const BOUT = { mine: 4, parries: 2, hers: 6, long: 95 };
 const BRONZE: Tuning = { ...TUNING, thrust: 15, thrustEnds: 70, bank: (68 * Math.PI) / 180, agile: 1.35, maxLoad: 3.8 };
 
 const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
-
-/** From beside one flyer at the rider on it, on a long lens. side: 1 looks from its right. */
-export function rider(s: FlightState, face: () => THREE.Vector3, side: 1 | -1, fov = 32, far = 4.6): Shot {
-  return { from: (t) => beside(spot(s), s.heading, side * (far - t * 0.08), 1.75, 3.6 - t * 0.25), at: () => face().add(v(0, -0.12, 0)), fov, hand: 1.3 };
-}
 
 /** Vael and Astrid on her Cinder-Blood, wing to wing. */
 const pair = (w: Stage, at = START) => {
@@ -86,8 +81,8 @@ export const a3_spar: Scene<Stage> = {
   },
   steps: [
     talk(lines('a3_spar', 1, 2), {
-      '01': (w) => rider(w.troupe.wings[0]!.state!, () => w.troupe.wings[0]!.rider!.face, -1, 34, 4.4),
-      '02': (w) => rider(w.flying!, () => w.parts.rider!.face, 1, 34, 4.4),
+      '01': (w) => { const wing = w.troupe.wings[0]!; return inSaddle(() => spot(wing.state!), () => wing.state!.heading, () => wing.rider!.face, -1, 34); },
+      '02': (w) => inSaddle(() => spot(w.flying!), () => w.flying!.heading, () => w.parts.rider!.face, 1, 32, 2, 0.75, 1.5),
     }, {
       update(w) {
         const s = w.flying!, wing = w.troupe.wings[0]!;

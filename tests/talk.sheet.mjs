@@ -84,6 +84,8 @@ const advance = (n = 1) => page.evaluate((k) => window.__ADVANCE__(k), n);
 let s = await advance();
 if (step) {
   while (s.phase !== 'playing') s = await advance();
+  // Act IV fetches its cast in a step of its own, which cannot be left out
+  if (scene.startsWith('a4_')) while (s.step < 1) s = await advance();
   await page.evaluate((n) => window.__JUMP__(n), step);
   while (s.step !== step) s = await advance();
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import { Reach, type Actor } from '../characters/actor';
-import type { Mood } from '../characters/expression';
+import { HEARS } from './moods';
 import { Acting } from '../characters/acting';
 import type { Collider } from '../physics/collider';
 import { wrap } from '../physics/flightModel';
@@ -83,11 +83,6 @@ class VaelParty implements Party {
   get heading(): number { return this.chick.heading; }
   get face(): THREE.Vector3 { return this.chick.face(new THREE.Vector3()); }
 }
-
-/** The face of whoever listens, by the mood of the words. */
-const HEARS: Readonly<Record<Mood, readonly [Mood, number]>> = {
-  calm: ['calm', 0.5], warm: ['warm', 0.6], amused: ['amused', 0.5], awed: ['awed', 0.4], proud: ['warm', 0.4], afraid: ['strained', 0.5], angry: ['strained', 0.65], grieving: ['grieving', 0.45], strained: ['strained', 0.35],
-};
 
 /** Everybody on stage while lines are spoken: who looks where and when, what hands do, how Vael answers, and what the camera sees. */
 export class Performance {

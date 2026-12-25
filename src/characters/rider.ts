@@ -6,6 +6,7 @@ import { AIR } from '../light/worldField';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
+import type { Expression } from './expression';
 import { Figure } from './figure';
 import { HAIR, SCARF, Windblown } from './windblown';
 
@@ -217,6 +218,11 @@ export class Rider implements WorldPart {
 
   /** Someone or something to look at instead of the way ahead, in the world. */
   glance?: THREE.Vector3 | undefined;
+
+  /** What the face shows. Whoever stages a talk writes it. */
+  get expression(): Expression {
+    return this.kael.expression;
+  }
 
   /** The middle of the face, for close-ups. */
   get face(): THREE.Vector3 {

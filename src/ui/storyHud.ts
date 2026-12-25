@@ -225,6 +225,11 @@ export class StoryHud {
     this.talk.next();
   }
 
+  /** The scene runs by several times as fast. */
+  skim(): void {
+    this.talk.skim();
+  }
+
   hush(): void {
     this.talk.hush();
     this.line = undefined;
