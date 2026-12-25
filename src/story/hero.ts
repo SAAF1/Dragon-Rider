@@ -4,6 +4,7 @@ import { Bumper } from '../physics/contact';
 import { GLIDER, idlePilot, setGroundVelocity, startFlight, STEP, stepFlight, wrap, type FlightState, type Pilot } from '../physics/flightModel';
 import { stillAir, windAt, type Thermal } from '../physics/wind';
 import { WALK, Walker } from '../physics/walker';
+import { Spring } from '../dragon/spring';
 import { ChaseCamera } from '../play/chaseCamera';
 import type { FootWish } from '../play/controls';
 import { FootCamera } from '../play/footCamera';
@@ -21,6 +22,8 @@ const LAUNCH = 14;
 const ROOM = 3.5;
 const HOOK = { fly: 0.28, swing: 1.05, rise: 1.3 };
 const SWING = 0.5;
+/** How quickly the body catches up with its feet, per second. */
+const WEIGHT = 11;
 const BOARDS = 0.008;
 /** How a held flare brings the glider down onto a landing place: from how far, how high above it, and how firmly. */
 const PERCH = { reach: 80, above: 38, grip: 2.4 };
@@ -75,6 +78,17 @@ export class Hero {
   private stepped = 0;
   private swings = 0;
   private resting = Infinity;
+  /** What the body does with its weight, in degrees: forwards when it sets off, back when it stops, and into a turn. */
+  private readonly pitch = new Spring(11, 0.55);
+  private readonly roll = new Spring(9, 0.7);
+  /** Radians per second. */
+  private turning = 0;
+  private faced = 0;
+  /** Metres by which the body still lags behind a step that the feet have taken. */
+  private lag = 0;
+  private stood = 0;
+  private readonly went = { x: 0, z: 0 };
+  private readonly breeze = new THREE.Vector3();
 
   constructor(
     private readonly view: THREE.PerspectiveCamera, private readonly solids: Collider, readonly figure: Person,
@@ -170,7 +184,7 @@ export class Hero {
     this.strode += pace * dt;
     this.resting += dt;
     // One footfall for each half round of the walking or running clip
-    if (walker.grounded && this.strode - this.stepped > (pace > 3 ? 1.3 : 0.62)) {
+    if (walker.grounded && this.strode - this.stepped > (pace > 3 ? 1.5 : 0.82)) {
       this.stepped = this.strode;
       this.on.step?.();
     }
@@ -292,13 +306,38 @@ export class Hero {
     this.walker.put({ x: to.x, y: to.y + 0.1, z: to.z }, this.heading);
   }
 
+  /** How the body leans, from what the feet did since the last picture. */
+  private weigh(dt: number): void {
+    const { walker, went } = this, { velocity: v } = walker;
+    if (dt <= 0) return;
+    const sin = Math.sin(this.heading), cos = Math.cos(this.heading), walks = this.mode === 'walk' && walker.grounded;
+    const gain = walks ? ((v.x - went.x) * sin + (v.z - went.z) * cos) * WEIGHT : 0;
+    const turn = wrap(this.heading - this.faced) / dt;
+    // Whoever was put somewhere else did not turn
+    this.turning += ((Math.abs(turn) < 25 ? turn : 0) - this.turning) * (1 - Math.exp(-12 * dt));
+    this.pitch.toward(THREE.MathUtils.clamp(gain * 0.6, -13, 15), dt);
+    this.roll.toward(walks ? THREE.MathUtils.clamp(-this.turning * Math.hypot(v.x, v.z) * 0.95, -13, 13) : 0, dt);
+    const { y } = this.position, step = y - this.stood;
+    this.lag = walks && this.stepping && Math.abs(step) < 0.6 ? this.lag - (Math.abs(step) > 0.03 ? step : 0) : 0;
+    this.lag = THREE.MathUtils.clamp(this.lag * Math.exp(-11 * dt), -0.3, 0.3);
+    this.stepping = walks;
+    this.stood = y;
+    this.faced = this.heading;
+    // Not the last speed but a slower copy of it: at a wall the speed flickers from step to step
+    const share = 1 - Math.exp(-WEIGHT * dt);
+    went.x += (v.x - went.x) * share;
+    went.z += (v.z - went.z) * share;
+  }
+  private stepping = false;
+
   private draw(dt: number): void {
+    this.weigh(dt);
     const { figure, glider, walker, line } = this;
     const pace = Math.hypot(walker.velocity.x, walker.velocity.z);
     const act: Act = this.mode === 'glide' ? 'glide' : this.mode === 'hook' ? (this.rope < HOOK.fly + 0.25 ? 'hook' : 'fall') : this.still ? this.still
       : this.stunned > 0 ? 'stagger' : this.swinging < SWING ? 'swing' : walker.airborne > 0.16 ? (walker.velocity.y > 0.5 ? 'rise' : 'fall')
         : pace > 2.9 ? 'run' : pace > 0.25 ? 'walk' : this.resting < 0.45 ? 'land' : 'idle';
-    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze, talking: this.talking, nods: this.nods, reach: this.reach }, dt);
+    figure.show({ act, pace, armed: this.armed, swings: this.swings, gaze: this.gaze, talking: this.talking, nods: this.nods, reach: this.reach, turning: this.turning }, dt);
 
     const { object: body } = figure;
     // It is on the back only when Kael means to fly
@@ -310,9 +349,14 @@ export class Hero {
       body.rotation.set(-s.pitch, s.heading, s.bank, 'YXZ');
       body.position.copy(this.position).add(hand.set(0, -0.98, -0.42).applyEuler(body.rotation));
     } else {
-      body.rotation.set(0, this.heading, 0, 'YXZ');
-      body.position.copy(this.position);
+      body.rotation.set(THREE.MathUtils.degToRad(this.pitch.value), this.heading, THREE.MathUtils.degToRad(this.roll.value), 'YXZ');
+      body.position.copy(this.position).setY(this.position.y + this.lag);
     }
+    // Down among houses and rock there is less wind than aloft
+    const { wind } = AIR;
+    if (this.flight) this.breeze.set(-this.flight.state.air.x, -this.flight.state.air.y, -this.flight.state.air.z);
+    else this.breeze.set(wind.value.x * 0.4 - walker.velocity.x, -walker.velocity.y, wind.value.y * 0.4 - walker.velocity.z);
+    if (body.parent?.visible) figure.settle(act, this.breeze, dt);
     // Backed into a corner, the camera would look at the inside of Kael's jacket
     body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
     const far = this.mode === 'hook' ? this.hold!.at : this.tether;

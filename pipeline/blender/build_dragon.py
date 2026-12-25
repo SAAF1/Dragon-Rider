@@ -393,13 +393,19 @@ def lower_detail(obj, data, name, ratio):
         work = bmesh.new()
         work.from_mesh(piece.data)
         bmesh.ops.delete(work, geom=[x for x in work.faces if x.material_index != part], context="FACES")
+        # Where more than two triangles share an edge nothing gives way, and the rest of the part would be simplified out of existence
+        bmesh.ops.split_edges(work, edges=[e for e in work.edges if len(e.link_faces) > 2])
+        bmesh.ops.dissolve_degenerate(work, edges=work.edges, dist=1e-4)
         work.to_mesh(piece.data)
         work.free()
-        mine = len(piece.data.polygons)
+        mine, area = len(piece.data.polygons), sum(x.area for x in piece.data.polygons)
         goal = ratio * mine if part else np.clip(limit - sum(len(x.data.polygons) for x in pieces), 0.6 * ratio * mine, ratio * mine)
         piece.modifiers.new("lod", "DECIMATE").ratio = goal / mine
         bpy.context.view_layer.objects.active = piece
         bpy.ops.object.modifier_apply(modifier="lod")
+        left = sum(x.area for x in piece.data.polygons) / area
+        if left < 0.85:
+            raise SystemExit(f"{name}: only {left:.0%} of the {obj.data.materials[part].name} is left, something has gone missing")
         pieces.append(piece)
     bpy.ops.object.select_all(action="DESELECT")
     for piece in pieces:
@@ -552,8 +558,31 @@ def main():
     finish(name, rig, data, [material(f"{name}_skin", solid), material(f"{name}_membrane", thin, True), material(f"{name}_eye", [eye])])
 
 
+def as_one(data, reach=0.075):
+    """Let the two skins of a wing move as one: points that lie close together, on whichever side, share their weights. Otherwise the skins
+    pass through each other where the wing folds tightly. Where the wing meets the body everything stays as it is, or a gap would open there."""
+    wing = np.flatnonzero(data["slot_v"] == 1)
+    if not len(wing):
+        return data
+    v = data["v"][wing]
+    far, near = cKDTree(v).query(v, k=40, distance_upper_bound=reach, workers=-1)
+    share = np.where(np.isfinite(far), np.exp(-(np.minimum(far, reach) / (0.5 * reach)) ** 2), 0)
+    old = data["w"][wing]
+    new = np.einsum("ij,ijk->ik", share, np.r_[old, np.zeros((1, old.shape[1]))][near]) / share.sum(1, keepdims=True)
+    cut = np.sort(new, axis=1)[:, -4][:, None]
+    new = np.where(new >= cut, new, 0)
+    new /= new.sum(1, keepdims=True)
+    away = cKDTree(data["v"][data["slot_v"] == 0]).query(v, workers=-1)[0][:, None]
+    keep = np.clip(1 - away / (2 * reach), 0, 1)
+    out = data["w"].copy()
+    out[wing] = old * keep + new * (1 - keep)
+    log("the skins of the wings share their weights, which moved by", (np.abs(out[wing] - old).sum(1) / 2).mean().round(3))
+    return data | {"w": out}
+
+
 def finish(name, rig, data, mats):
     """Levels of detail, skeleton, sockets, review pictures and the exported file."""
+    data = as_one(data)
     lods = [(mesh_object(f"{name}_LOD0", data, mats), data)]
     lods += [lower_detail(lods[0][0], data, f"{name}_LOD{i}", ratio) for i, ratio in ((1, 0.35), (2, 0.09))]
     arm = armature(rig, name)

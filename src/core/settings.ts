@@ -32,6 +32,25 @@ export const GRASS: Record<Quality, { triangles: number; reach: number; density:
   ultra: { triangles: 420_000, reach: 2, density: 1.8 },
 };
 
+/** How finely rock near the camera is rebuilt, see world/closeRock.ts. */
+export interface RockDetail {
+  /** Longest edge of a triangle, in metres, beside the camera and at each step further out. */
+  edges: readonly [number, number, number, number];
+  /** Metres at which each step takes over from the one before, and at which it ends. */
+  handOver: readonly [number, number, number];
+  reach: number;
+  /** Corners that there is room for in all, and that one cell may have at each step. */
+  room: number;
+  cell: readonly [number, number, number, number];
+  /** Milliseconds of building in one picture. */
+  patience: number;
+}
+const LAPTOP_ROCK: RockDetail = { edges: [0.2, 0.45, 1, 1.9], handOver: [3.5, 22, 52], reach: 125, room: 108_000, cell: [7000, 2600, 2600, 2600], patience: 2 };
+export const ROCK: Record<Quality, RockDetail> = {
+  performance: LAPTOP_ROCK, balanced: LAPTOP_ROCK, cinematic: LAPTOP_ROCK,
+  ultra: { edges: [0.1, 0.22, 0.5, 1], handOver: [6, 40, 100], reach: 230, room: 640_000, cell: [24_000, 12_000, 6000, 3600], patience: 5 },
+};
+
 /** Fire, spray, sparks, straw and what warm air carries. share: how many of them, where 1 is as made. reach: from how much further away they are seen. falls: great waterfalls that throw up spray at once. */
 export const SMALL_THINGS: Record<Quality, { share: number; reach: number; falls: number }> = {
   performance: { share: 0.6, reach: 1, falls: 2 }, balanced: { share: 0.85, reach: 1, falls: 2 }, cinematic: { share: 1, reach: 1, falls: 2 }, ultra: { share: 1.8, reach: 1.7, falls: 4 },

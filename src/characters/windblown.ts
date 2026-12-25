@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { FINE } from '../world/assets';
 
 /**
  * Loose hair and the end of a scarf in the wind. A few chains of points are carried by the air that flows past; ribbons are drawn along them.
@@ -17,6 +18,8 @@ export interface Loose {
   length: number;
   /** Ribbons drawn between the chains, and how wide each is, at the root and at the tip. */
   ribbons: number;
+  /** How many of them are drawn unless the player has asked for the finest picture. */
+  plain: number;
   width: [number, number];
   /** How readily the air takes it along, per second, and how wildly it flutters. */
   drag: number;
@@ -26,11 +29,11 @@ export interface Loose {
 
 export const HAIR: Loose = {
   roots: [[-0.074, 1.522, -0.060], [-0.036, 1.512, -0.108], [0.036, 1.512, -0.108], [0.074, 1.522, -0.060]].map((at) => ({ at: at as THREE.Vector3Tuple, way: [at[0]! * 5, -0.55, -0.75] })),
-  length: 0.33, ribbons: 64, width: [0.0085, 0.0016], drag: 9, flutter: 0.9, colour: 0x2b1d15,
+  length: 0.33, ribbons: 176, plain: 64, width: [0.0085, 0.0016], drag: 9, flutter: 0.9, colour: 0x2b1d15,
 };
 export const SCARF: Loose = {
   roots: [{ at: [-0.030, 1.452, -0.108], way: [-0.1, -0.35, -0.9] }, { at: [0.034, 1.458, -0.108], way: [0.1, -0.3, -0.9] }],
-  length: 0.46, ribbons: 1, width: [1, 1], drag: 6, flutter: 0.75, colour: 0x6b3529,
+  length: 0.46, ribbons: 1, plain: 1, width: [1, 1], drag: 6, flutter: 0.75, colour: 0x6b3529,
 };
 
 const [flow, push, along, side, tip, home, other] = Array.from({ length: 7 }, () => new THREE.Vector3());
@@ -105,8 +108,9 @@ export class Windblown {
     const cloth = loose.ribbons === 1;
     // The same hair every time, without a random number generator
     const chance = (n: number) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+    // Any number of them, counted from the first, lies evenly between the chains
     this.strands = Array.from({ length: loose.ribbons }, (_, i) => ({
-      share: cloth ? 0.5 : (i + chance(i)) / loose.ribbons, length: cloth ? 1 : 0.45 + 0.55 * chance(i + 60),
+      share: cloth ? 0.5 : (i * 0.618034 + 0.3) % 1, length: cloth ? 1 : 0.45 + 0.55 * chance(i + 60),
       spread: new THREE.Vector3(chance(i + 7) - 0.5, chance(i + 19) - 0.5, chance(i + 31) - 0.5).multiplyScalar(0.07), wide: 0.6 + 0.8 * chance(i + 43), roll: Math.PI * chance(i + 71),
     }));
     const geometry = new THREE.BufferGeometry(), count = loose.ribbons * POINTS * 2, index: number[] = [];
@@ -146,11 +150,14 @@ export class Windblown {
   }
 
   private draw(): void {
+    const drawn = FINE.reach > 1 ? this.strands.length : this.loose.plain;
+    this.object.geometry.setDrawRange(0, drawn * (POINTS - 1) * 6);
     const { chains, loose, object } = this, position = object.geometry.attributes.position as THREE.BufferAttribute, normal = object.geometry.attributes.normal as THREE.BufferAttribute;
     this.body.updateWorldMatrix(true, false);
     back.copy(this.body.matrixWorld).invert();
     const cloth = this.strands.length === 1;
     this.strands.forEach((strand, r) => {
+      if (r >= drawn) return;
       const place = strand.share * (chains.length - 1), low = Math.min(Math.floor(place), chains.length - 2), mix = place - low;
       const [a, b] = [chains[low]!, chains[low + 1]!];
       for (let i = 0; i < POINTS; i++) {

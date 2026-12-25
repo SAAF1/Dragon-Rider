@@ -3,6 +3,7 @@ import {
   attribute, cameraPosition, dot, float, length, max, mix, mx_cell_noise_float, normalLocal, normalWorld, normalize, positionGeometry, positionLocal, positionWorld, pow,
   smoothstep, texture, uv, varying, vec3,
 } from 'three/tsl';
+import { fireOn } from '../light/fires';
 import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { SUN } from '../rendering/sun';
@@ -18,6 +19,9 @@ export interface Coat {
   lie: readonly [number, number, number];
   /** Colour that the painted hide is multiplied by at the tips. The roots are much darker. */
   tint: readonly [number, number, number];
+  /** The blue channel of the hide's roughness picture says how long the hair is at each place, from none to all of it, and where the green one is
+   * nearly black lie the eyes. The hide itself then shows between the hair and is tinted with it. Without this the hair is equally long everywhere. */
+  mapped?: boolean;
 }
 
 /** How many skins lie over each other close by. */
@@ -54,16 +58,17 @@ function furMaterial(hide: THREE.MeshStandardMaterial, coat: Coat): THREE.Materi
   material.positionNode = positionLocal.add(normalLocal.mul(height.mul(coat.long).mul(0.62))).add(flat.mul(height.mul(height)).mul(coat.long).mul(ruffled.oneMinus()));
 
   // Every hair keeps its place on the skin through all the layers. Far off, hairs would be finer than a pixel, so there they are drawn as tufts
+  const grown = coat.mapped ? texture(hide.roughnessMap!, uv()).b : float(1);
   const range = length(positionWorld.sub(cameraPosition)), root = varying(positionGeometry);
   const thick = max(range.mul(0.0011), 0.0032).div(0.0032).log2().floor().exp2().mul(0.0032).toVar();
   const strand = mx_cell_noise_float(root.div(thick)), tuft = mx_cell_noise_float(root.div(thick.mul(4.3)));
-  const reach = strand.mul(0.62).add(tuft.mul(0.38));
+  const reach = strand.mul(0.62).add(tuft.mul(0.38)).mul(grown);
   material.opacityNode = smoothstep(out.mul(1.05).sub(0.12), out.mul(1.05).add(0.1), reach);
 
   // The hide was sculpted with every tuft as a crack in stone. Read blurred, only its markings are left
-  const marks = texture(hide.map!, uv()).level(float(3.2)).rgb;
-  const shade = mix(float(0.34), float(1.22), out).mul(strand.mul(0.35).add(0.82));
-  const colour = mix(vec3(dot(marks, vec3(0.2126, 0.7152, 0.0722))), marks, 1.1).mul(vec3(...coat.tint)).mul(shade).toVar();
+  const marks = texture(hide.map!, uv()).level(float(coat.mapped ? 0.8 : 3.2)).rgb;
+  const shade = (coat.mapped ? mix(float(0.92), float(1.42), out) : mix(float(0.34), float(1.22), out)).mul(strand.mul(0.35).add(0.82));
+  const colour = mix(vec3(dot(marks, vec3(0.2126, 0.7152, 0.0722))), marks, coat.mapped ? 0.8 : 1.1).mul(vec3(...coat.tint)).mul(shade).toVar();
   material.colorNode = colour;
   material.roughnessNode = float(0.72);
   // Thin tips let the light behind them through: the bright rim of an animal against the sun
@@ -74,12 +79,24 @@ function furMaterial(hide: THREE.MeshStandardMaterial, coat: Coat): THREE.Materi
   return material;
 }
 
+/** The hide where it shows: as light as the hair on it, and with eyes that throw light back to whoever looks into them. */
+function bare(hide: THREE.MeshStandardMaterial, coat: Coat): void {
+  hide.metalness = 0; // that channel holds the length of the hair
+  hide.color.setRGB(...coat.tint);
+  const eye = smoothstep(0.36, 0.2, texture(hide.roughnessMap!, uv()).g), iris = texture(hide.map!, uv()).rgb;
+  const seen = pow(max(dot(normalWorld, normalize(cameraPosition.sub(positionWorld))), 0), 2);
+  // The renderer builds its own material out of this one and takes the node along
+  const lit = LIGHT.fill(positionWorld, normalWorld as Vec3).add(fireOn(positionWorld as Vec3, normalWorld as Vec3));
+  Object.assign(hide, { emissiveNode: iris.mul(vec3(1.05, 1.15, 0.6)).mul(lit).mul(seen.mul(1.2).add(0.15)).mul(eye).mul(smoothstep(0.03, 0.1, iris.g.sub(iris.b))) });
+}
+
 /**
  * Let hair grow on an animal. from: the level of detail whose shape it follows, a simple one, because the hair hides it. Returns what to add beside each finer
  * level: it moves with the same bones.
  */
 export function fur(from: THREE.SkinnedMesh, coat: Coat, layers = SKINS): THREE.SkinnedMesh {
   const mesh = new THREE.SkinnedMesh(skins(from.geometry, layers), furMaterial(from.material as THREE.MeshStandardMaterial, coat));
+  if (coat.mapped) bare(from.material as THREE.MeshStandardMaterial, coat);
   mesh.name = `${from.name}_fur`;
   mesh.bind(from.skeleton, from.bindMatrix);
   mesh.frustumCulled = false;
