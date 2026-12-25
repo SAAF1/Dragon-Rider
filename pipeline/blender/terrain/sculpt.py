@@ -110,9 +110,11 @@ class Sculpt:
         """Blender meshes [LOD0 to LOD3] that share one UV layout."""
         v, f = self.verts, self.faces
         target = self.shape.triangles
+        v = loupe(v, self.shape.fine)
         if len(f) > target * 12:
             v, f = simplify(v, f, target_count=target * 12, agg=6)
         v, f = simplify(v, f, target_count=target, agg=7)
+        v = loupe(v, self.shape.fine, back=True)
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(v.tolist(), [], f.tolist())
         mesh.validate()
@@ -125,6 +127,27 @@ class Sculpt:
         for o in lods:
             o.data.validate()
         return lods
+
+
+def loupe(points, spots, back=False):
+    """Swell the space round a few spots, or undo that. A mesh that is simplified meanwhile keeps more triangles there."""
+    points = np.asarray(points, np.float64).copy()
+    for x, y, z, reach, times in reversed(spots) if back else spots:
+        away = points - (x, y, z)
+        r = np.linalg.norm(away, axis=1)
+        s = np.linspace(0, 1, 4001)
+        # How much larger lengths come out: times at the spot, as they were from twice the reach on
+        grown = np.concatenate([[0], np.cumsum(1 + (times - 1) * (1 - _step(s[:-1] * 2 - 1)))]) / 4000 * 2 * reach
+        plain = s * 2 * reach
+        extra = grown[-1] - plain[-1]
+        r2 = np.where(r < grown[-1], np.interp(r, grown, plain), r - extra) if back else np.where(r < plain[-1], np.interp(r, plain, grown), r + extra)
+        points = np.array((x, y, z)) + away * (r2 / np.maximum(r, 1e-6))[:, None]
+    return points
+
+
+def _step(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def unwrap(obj):

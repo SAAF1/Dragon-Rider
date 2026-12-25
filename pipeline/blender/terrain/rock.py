@@ -13,7 +13,7 @@ from numba import njit, prange
 SIDES = 9
 RINGS = 7
 # kind, cx, cy, z0, z1, tilt x, tilt y, lean x, lean y, blend, then RINGS radius factors, then SIDES facet cosines, sines and radii.
-PRISM, TUBE, CAVE, FLAT = 0.0, 1.0, 2.0, 3.0
+PRISM, TUBE, CAVE, FLAT, CLEAR = 0.0, 1.0, 2.0, 3.0, 4.0
 ROW = 10 + RINGS + 3 * SIDES + 1
 
 
@@ -53,6 +53,14 @@ def flat(centre, level, reach, keep=0.15, deep=1e6):
     row = np.zeros(ROW)
     row[0] = FLAT
     row[1:8] = [*centre, level, *reach, keep, deep]
+    return row
+
+
+def clear(centre, size, rough=0.6):
+    """Room that must stay free whatever the cracks and blocks do: a vault over a place where people walk. rough: metres that its walls may stand in."""
+    row = np.zeros(ROW)
+    row[0] = CLEAR
+    row[1:8] = [*centre, *size, rough]
     return row
 
 
@@ -233,6 +241,14 @@ def field(x, y, z, rows, beds, seed, fine):
         t = min(max((m[5] - away) / (m[5] - m[4]), 0.0), 1.0) * min((z - m[3] + m[7]) / (m[7] * 0.6), 1.0)
         t = t * t * (3 - 2 * t)
         d += (z - m[3] - (ground + 1.5) * m[6] - d) * t
+    for r in range(rows.shape[0]):
+        m = rows[r]
+        if m[0] != CLEAR:
+            continue
+        px, py, pz = (x - m[1]) / m[4], (y - m[2]) / m[5], (z - m[3]) / m[6]
+        room = (math.sqrt(px * px + py * py + pz * pz) - 1) * min(m[4], m[5], m[6])
+        if room < 14:
+            d = -_smin(-d, room - (small + 0.6 * big) * m[7], 2.5)
     return d
 
 

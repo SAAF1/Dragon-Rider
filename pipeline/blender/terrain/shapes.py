@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .rock import cave, flat, prism, tube
+from .rock import cave, clear, flat, prism, tube
 
 STACK = (1.24, 1.1, 1.03, 1.0, 0.98, 0.96, 0.92)
 HUNG = (0.22, 0.52, 0.8, 0.96, 1.02, 1.0, 0.95)
@@ -24,6 +24,7 @@ class Shape:
     falls: tuple = ()  # ((x, y, z) on top, heading in degrees, width, drop)
     size: float = 1.0  # How large it stands in the game. Places for people are sculpted ten times too large, so that cracks and blocks come out small.
     clear: tuple = ()  # (x, y, radius, metres) where nothing taller may grow.
+    fine: tuple = ()  # (x, y, z, metres, times): round here the mesh is this many times as fine, because people see it from close by.
     damp: float = 0.0  # 1 in a hollow that never dries: moss and ferns instead of grass.
 
 
@@ -238,7 +239,9 @@ def arch_sea(rng):
     rows += _cluster(rng, (152, 8), 5, 50, 21, 300, STACK, drop=(0.1, 0.8))
     path = _curve([(-172, 0, 262), (-90, 0, 318), (0, 2, 338), (90, 6, 326), (170, 8, 268)], 8)
     rows += _arch(path, (66, 46, 38, 42, 58), (70, 42, 31, 38, 66))
-    return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3)
+    # A vault over the ledge with the nest, and room to swing across its gap. Ledge (x, y, z) is (100 - z, -x, 244 + y) here
+    rows += [clear((98, -26, 247), (15, 19, 10)), clear((93, -3, 247), (8, 14, 11))]
+    return Shape(np.array(rows), 303, 28000, floor=-8, columnar=0.3, fine=((97, -14, 248, 42, 2.6),))
 
 
 def glade(rng):

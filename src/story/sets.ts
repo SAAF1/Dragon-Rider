@@ -59,8 +59,8 @@ export interface Set { object: THREE.Group; site: Site }
 export const NEST = { x: 26, z: 4 };
 export const GAP = { from: -1.5, to: 6.5 };
 export const LANDING = { x: -37, z: 5 };
-/** On the stone horn beyond the gap, for the hook. */
-export const HORN = { x: 11, y: 5.2, z: 10.6 };
+/** On the face of the overhang above the gap, for the hook. It can be seen from the whole way across, and lies a little inside the rock, so that the rope ends in it. */
+export const HORN = { x: 6.2, y: 11.2, z: 7.6 };
 
 /** Sticks and old shell round the egg. The places themselves are rock, and part of the world. */
 export function buildNest(site: Site, at: { x: number; z: number }, radius: number, seed: number): Set {

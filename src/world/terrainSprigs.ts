@@ -63,7 +63,7 @@ class Shape {
    * A branch through points, with its own radius at each. ribs makes the foot of a trunk run out into roots: how far the
    * outline swells and sinks at a point, as a share of the radius.
    */
-  branch(bark: 'bark' | 'pale', path: V3[], radii: number[], sides: number, random: () => number, light: (p: V3) => number, ribs?: (i: number, angle: number) => number): void {
+  branch(bark: 'bark' | 'pale', path: V3[], radii: number[], sides: number, random: () => number, light: (p: V3) => number, ribs?: (i: number, angle: number) => number, /** How far the wind moves it. */ bend = (p: V3) => p.y * p.y * 0.12): void {
     const [x, y, w, h] = SPRIG[bark];
     const shift = random() * Math.PI * 2, off = random() * 0.4;
     let last = -1, a = new THREE.Vector3();
@@ -81,7 +81,7 @@ class Shape {
         const swell = ribs?.(i, (k % sides) / sides * Math.PI * 2) ?? 0;
         // The bark's picture repeats sideways, so once round meets itself.
         this.corner(p.clone().addScaledVector(n, radii[i]! * (1 + swell)), n, x + 3 + (k / sides) * (w - 6), y + 4 + up * (h - 8),
-          [p.y * p.y * 0.12, light(p) * (1 + Math.min(swell, 0) * 1.6), WOOD, 0.5]);
+          [bend(p), light(p) * (1 + Math.min(swell, 0) * 1.6), WOOD, 0.5]);
         if (last >= 0 && k) this.index.push(last + k - 1, last + k, ring + k - 1, ring + k - 1, last + k, ring + k);
       }
       last = ring;
@@ -318,9 +318,10 @@ export function vineShape(seed: number): THREE.BufferGeometry {
       return v(x + Math.sin(t * 5 + phase) * 0.012, 1 - t * long, Math.sin(t * 3.4 + phase * 2) * 0.012 + 0.01 * Math.sin(t * Math.PI));
     });
     const lit = (p: V3, t: number): [V3, number, number] => [v(p.x * 3, 0.45, 0.8).normalize(), (1 - p.y) * 0.05 + t * 0.004, 0.45 + 0.5 * random()];
-    // The stem, from a bit of clover's green so that it needs no picture of its own.
-    shape.strip('bark', path, v(1, 0, 0), 0.0014, 0.5, (p) => [v(0, 0.3, 1), (1 - p.y) * 0.05, 0.5], WOOD);
-    const count = Math.round(38 * long);
+    // The stem comes out of a crack in the face behind it and is round, so that no side of it is too thin to see and its leaves never seem to float
+    const thick = 0.0034 + random() * 0.001;
+    shape.branch('bark', [v(x * 0.7, 0.985, -0.13), v(x * 0.9, 1.004, -0.03), ...path], [1.5, 1.3, 1.1, 1, 0.9, 0.75, 0.6, 0.35].map((r) => thick * r), 3, random, (p) => 0.45 + 0.1 * p.y, undefined, (p) => Math.max(1 - p.y, 0) * 0.05);
+    const count = Math.round(56 * long);
     for (let c = 0; c < count; c++) {
       const t = (c + random() * 0.7) / count, i = Math.min(4, Math.floor(t * 5)), at = path[i]!.clone().lerp(path[i + 1]!, t * 5 - i);
       const a = c * 2.39996 + phase, out = v(Math.cos(a) * 0.75, -0.75 - random() * 0.6, Math.abs(Math.sin(a)) * 0.75).normalize();

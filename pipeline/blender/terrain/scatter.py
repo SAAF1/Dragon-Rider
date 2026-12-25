@@ -92,7 +92,8 @@ def plants(sculpt, co, no, seed):
         for mask, rate, reach in ((steep & below, wild[3] * 2.2, 1.0), (under, wild[3] * 0.55, 1.3)):
             for i in np.flatnonzero(mask & (roll < rate * crowd)):
                 tall = rng.uniform(16, 52) * reach * (0.6 + 0.4 * min(crowd[i], 1.5))
-                out = normal[i] * np.array([1, 1, 0]) * 1.2
+                # As far out as the stems of vineShape() in terrainSprigs.ts reach back, so that they come out of the rock
+                out = normal[i] * np.array([1, 1, 0]) * min(1.8 / sculpt.shape.size, tall * 0.07)
                 x, y, z = at[i] + out
                 # Turned to lie along the face.
                 turn = math.degrees(math.atan2(normal[i, 1], normal[i, 0])) + 90 + rng.uniform(-20, 20)
