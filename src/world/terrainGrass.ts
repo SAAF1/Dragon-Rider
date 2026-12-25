@@ -205,18 +205,20 @@ export class Grass extends THREE.Group {
     const outward = varying(face.mul(step(0, dot(face, toEye)).mul(2).sub(1)));
     const close = varying(float(1).sub(smoothstep(6, 40, range)));
     const round = varying(facing).mul(image.g.sub(0.5).mul(1.6));
-    const normal = normalize(varying(mix(slope, vec3(0, 1, 0), 0.5)).add(outward.add(round).mul(close.mul(0.6).add(0.12))));
+    // Further off its tufts stand apart, and take on the look of the moss that lies under them, or each would be a dark spot on it
+    const merged = varying(ring.moss ? smoothstep(ring.near, ring.far * 0.55, range) : float(0));
+    const normal = normalize(varying(mix(slope, vec3(0, 1, 0), 0.5)).add(outward.add(round).mul(close.mul(0.6).mul(merged.oneMinus()).add(0.12))));
     material.normalNode = transformNormalToView(normal);
 
     // Moss is dark and wet at the foot, with paler green tips, and brown where it has dried on top of a cushion.
-    const hue = varying(ring.moss ? mix(vec3(0.046, 0.06, 0.018), mix(vec3(0.096, 0.092, 0.034), vec3(0.1, 0.13, 0.034), soaked), smoothstep(0.35, 1, lush.mul(0.7).add(other.mul(0.35)))) : turfHue(foot, grain, inVertex));
+    const hue = varying(ring.moss ? mix(vec3(0.046, 0.06, 0.018), mix(vec3(0.096, 0.092, 0.034), vec3(0.1, 0.13, 0.034), soaked), max(smoothstep(0.35, 1, lush.mul(0.7).add(other.mul(0.35))), merged)) : turfHue(foot, grain, inVertex));
     const tone = fract(image.r.add(varying(own.mul(3.7).add(seed.mul(3)))));
     const vary = mix(vec3(0.68, 0.78, 0.8), vec3(1.36, 1.24, 1.0), tone);
     // Some blades are dead, and many are dry at the tip.
     const dead = smoothstep(0.88, 0.92, tone).add(smoothstep(0.6, 1, image.b).mul(smoothstep(0.35, 0.6, tone)).mul(0.6)).min(1).mul(ring.moss ? 0.12 : close.mul(0.6).add(0.4));
     const blade = mix(hue.mul(vary), vec3(0.33, 0.25, 0.11).mul(image.r.mul(0.5).add(0.6)), dead.mul(0.6));
     // Deep in the sward little light gets in.
-    const shade = mix(varying(mix(float(0.17), float(0.75), smoothstep(16, 60, range))), close.mul(0.2).add(1.05), pow(up, 0.8));
+    const shade = mix(varying(mix(float(0.17), float(0.75), smoothstep(16, 60, range))), close.mul(0.2).add(1.05), max(pow(up, 0.8), merged.mul(0.85)));
     const colour = mix(vec3(dot(blade, vec3(0.3, 0.6, 0.1))), blade, 0.88).mul(shade).toVar();
     material.colorNode = colour;
     material.roughnessNode = varying(mix(float(0.6), float(0.95), smoothstep(4, 30, range)));
@@ -227,7 +229,7 @@ export class Grass extends THREE.Group {
     const around = varying(LIGHT.fill(foot.add(vec3(0, 0.6, 0)) as THREE.Node<'vec3'>, vec3(0, 1, 0))).mul(up.mul(0.75).add(0.1)).mul(0.1);
     material.emissiveNode = colour.mul(vec3(1.02, 1, 0.5)).mul((SUN.colour as unknown as THREE.Node<'vec3'>).mul(through).mul(LIGHT.sunShare(positionWorld)).add(around));
     // Among ordinary moss grows the kind that glows, at its tips and in clumps
-    if (ring.moss) material.emissiveNode = (material.emissiveNode as unknown as THREE.Node<'vec3'>).add(LUMEN.colour.mul(varying(LUMEN.field(foot).mul(smoothstep(0.45, 0.8, own.mul(0.35).add(inVertex(grain.fine, foot.xz.div(4.1)).b.mul(0.9)))))).mul(pow(up, 3)).mul(0.3));
+    if (ring.moss) material.emissiveNode = (material.emissiveNode as unknown as THREE.Node<'vec3'>).add(LUMEN.shown(varying(LUMEN.field(foot).mul(smoothstep(0.55, 0.85, own.mul(0.35).add(inVertex(grain.fine, foot.xz.div(4.1)).b.mul(0.9))))).mul(pow(up, 3)).mul(0.26) as THREE.Node<'float'>));
     return material;
   }
 

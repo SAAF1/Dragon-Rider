@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { dot, exp, float, Fn, If, length, max, sin, vec3 } from 'three/tsl';
+import { dot, exp, float, Fn, If, length, max, sin, smoothstep, vec3 } from 'three/tsl';
 import { swatch } from '../rendering/looks';
 import { AIR } from './worldField';
 import { shared } from './shared';
@@ -10,14 +10,16 @@ type Float = THREE.Node<'float'>;
 /** A place where Lumen-Moss grows thick, in the metres of its site: x, y, z, how far it spreads, and how much light it gives. */
 export type Seat = readonly [x: number, y: number, z: number, reach: number, light: number];
 /** One hollow full of it. matrix: from its own metres to the world. */
-export interface Grove { matrix: THREE.Matrix4; seats: readonly Seat[] }
+export interface Grove { matrix: THREE.Matrix4; seats: readonly Seat[]; /** How strongly all of it shines. */ power: number }
 
 const MOST = 6;
 /** The nearest grove shines when it is closer than this. */
 const NEAR = 160;
 /** Seconds for one breath. */
 const BREATH = 7;
+/** The swatch as a source of light. On a print light turns paler than the thing that gives it, so it starts out purer. */
 const COLOUR = new THREE.Color(swatch('biolum_turquoise'));
+COLOUR.r *= 0.3;
 
 /**
  * Lumen-Moss: pale moss in the sun, turquoise light in the shade. The materials of rock and moss ask where it grows, and every lit thing nearby receives its light.
@@ -29,6 +31,10 @@ class Lumen {
   private readonly lights = Array.from({ length: MOST }, () => shared(0));
   /** The eye opens by two stops from a clear day to a dark storm. The moss gives up less than that of its light, so it still gains on the day as it darkens. */
   private readonly strength = shared(1);
+  /** Height of the ground that the grove stands on. */
+  private readonly floor = shared(-1e4);
+  /** Radiance that the eye, as open as it is now, brings to the middle of the print. Set by surroundings.ts. */
+  middle: () => Float = () => float(1);
   /** Without a grove nearby the shaders skip it all. */
   private readonly on = shared(0);
   /** Where it was touched last. It follows a little behind, so that steps leave light. */
@@ -45,7 +51,7 @@ class Lumen {
   update(eye: THREE.Vector3, time: number, sun: number): void {
     const dt = THREE.MathUtils.clamp(time - this.time.value, 0, 0.25), at = AIR.dripping.value;
     this.time.value = time;
-    this.strength.value = THREE.MathUtils.lerp(0.4, 1, THREE.MathUtils.smoothstep(sun, 0.2, 2.5));
+    this.strength.value = THREE.MathUtils.lerp(0.4, 1, THREE.MathUtils.smoothstep(sun, 0.2, 2.5)) * (this.grove?.power ?? 1);
     v.set(at.x, at.y, at.z);
     if (v.distanceTo(this.touched.value) > 6) this.touched.value.copy(v);
     else this.touched.value.lerp(v, 1 - Math.exp(-dt / 0.6));
@@ -54,6 +60,7 @@ class Lumen {
     this.on.value = nearest ? 1 : 0;
     if (!nearest || nearest === this.grove) return;
     this.grove = nearest;
+    this.floor.value = v.setFromMatrixPosition(nearest.matrix).y;
     this.seats.forEach((u, i) => {
       const [x, y, z, reach, light] = nearest.seats[i] ?? [0, 0, 0, 1, 0];
       v.set(x, y, z).applyMatrix4(nearest.matrix);
@@ -83,6 +90,19 @@ class Lumen {
       });
       return out;
     })() as unknown as Float;
+  }
+
+  /** 1 at the foot of its walls, 0 from two metres up. */
+  foot(p: Vec3): Float {
+    return smoothstep(2, 0.1, p.y.sub(this.floor)) as Float;
+  }
+
+  /** The light that so much of it gives off, as the eye sees it: however much there is, it never burns out to white. */
+  shown(much: Float): Vec3 {
+    return Fn(() => {
+      const most = this.middle().mul(3.2).toVar();
+      return this.colour.mul(much.div(much.div(most).add(1)));
+    })() as unknown as Vec3;
   }
 
   /** What arrives from it at a surface at p facing n. */

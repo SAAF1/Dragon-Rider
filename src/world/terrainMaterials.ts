@@ -202,23 +202,23 @@ export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close
     const grown = smoothstep(CLOSE.reach, CLOSE.reach.mul(0.62), length(positionLocal.sub(cameraPosition)));
     material.positionNode = positionLocal.add(normalLocal.mul(attribute<'float'>('rise', 'float').add(0.03).mul(grown).sub(grown.oneMinus().mul(0.35))));
   }
-  // Lumen-Moss grows where light/lumen.ts has it, and in every deep hollow. It needs the shade: under ledges, on leaning walls, in the dark at their foot. In
-  // the cracks between stones it runs in thin broken veins, and where moss lies thick the tips of its cushions burn. A wall that glowed all over
-  // would show the outline of the hollow's mouth, and look like a lit window
-  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a));
-  const shade = max(smoothstep(0.35, -0.25, shape.y), smoothstep(0.85, 0.4, bake.a));
+  // Lumen-Moss grows where light/lumen.ts has it, and in every deep hollow. It needs the shade, and gathers where water does: in the cracks between stones, under
+  // ledges and at the damp foot of a wall. There it stands dense, as threads and dots, and a metre further there is none. A wall that glowed all over would
+  // look like splashed paint, and a hollow that did like a lit window
+  const deep = smoothstep(0.6, 1, grotto).mul(smoothstep(0.5, 0.12, bake.a)).mul(0.7);
+  const shade = max(smoothstep(0.35, -0.25, shape.y), smoothstep(0.85, 0.4, bake.a)).mul(facing.mul(smoothstep(-0.1, 0.12, dot(smooth, sun))).mul(0.94).oneMinus());
   const thick = LUMEN.field(positionWorld as Vec3).toVar(), grows = max(deep, thick.mul(shade)).toVar();
-  const clumps = smoothstep(0.5, 0.74, texture(grain.fine, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y.mul(1.3)).div(5.5)).level(float(2.5)).b);
-  // The cracks between stones within reach, not between blocks: a block-wide one would light a whole wall
   const joints = mix(smoothstep(0.5, 0.1, broadNormal.value.a), smoothstep(0.5, 0.1, stands), beside);
-  const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
-  const vein = seams.mul(clumps).mul(grows).toVar();
-  const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
+  const seams = chips ? mix(joints, smoothstep(0.5, 0.16, chips.value.a), hand) : joints;
+  const damps = max(max(seams, under), LUMEN.foot(positionWorld as Vec3).mul(weight.y.oneMinus()).mul(0.75));
   const sideways = step(smooth.x.abs(), smooth.z.abs()), across = vec2(mix(positionWorld.z, positionWorld.x, sideways), positionWorld.y.add(mix(positionWorld.x, positionWorld.z, sideways).mul(0.6)));
-  // Its colonies: ragged patches of cushions on damp walls and floors, a hand to a metre wide, brightest in the middle
-  const colony = smoothstep(0.48, 0.92, texture(grain.fine, across.div(7.3)).level(float(1.5)).b.mul(0.7).add(clumps.mul(0.12)).add(mossy.a.mul(0.22)));
-  const cushions = colony.mul(tips.mul(0.62).add(0.05)).mul(thick).mul(shade.mul(0.85).add(0.15)).mul(turfShare.mul(0.7).oneMinus());
-  // In the sun it is pale moss like any other
-  material.emissiveNode = LUMEN.colour.mul(facing.mul(smoothstep(-0.1, 0.12, dot(smooth, sun))).mul(0.94).oneMinus()).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).mul(thick.mul(2.5).add(1)).add(stone.mul(vein).mul(0.5)).add(cushions.mul(0.72)));
+  const crowd = smoothstep(0.5, 0.72, texture(grain.fine, across.div(6.1)).level(float(2.2)).b).toVar();
+  const near = crowd.mul(damps.mul(0.8).add(0.2)).mul(grows).toVar();
+  // Threads run where fine noise crosses its middle, and dots sit on the highest tufts of the moss
+  const strand = texture(grain.fine, across.div(1.7)).level(float(1)).b.sub(0.5).abs();
+  const bits = max(smoothstep(0.035, 0.006, strand).mul(0.75), smoothstep(0.6, 0.82, mossy.a));
+  const lit = smoothstep(0.12, 0.6, near).mul(mix(bits, float(0.3), afar)).mul(0.5);
+  // The stone right round it catches its light, softly
+  material.emissiveNode = LUMEN.shown(lit.add(near.mul(near).mul(0.035)) as THREE.Node<'float'>);
   return material;
 }

@@ -426,6 +426,7 @@ export class Surroundings {
 
 /** The light of the world, shared by every shader that needs more than its material gives it. */
 export const LIGHT = new Surroundings();
+LUMEN.middle = () => LIGHT.middle;
 
 /** The surroundings as a light in the scene: every lit material picks it up by itself. */
 export class SkyLight extends THREE.Light {
