@@ -15,6 +15,7 @@ import { POOL } from './glade';
 import { GLADE } from './terrainLayout';
 import { fallCourse, STEPS, type Course } from './fallCourse';
 import type { Shore } from './shore';
+import type { Stream } from './streamBed';
 import { LIGHT } from '../light/surroundings';
 import { SUN } from '../rendering/sun';
 import { surge } from '../rendering/surge';
@@ -35,7 +36,7 @@ export interface Water {
   update(time: number, camera: THREE.Vector3): void;
 }
 
-const COLUMNS = 3;
+const COLUMNS = 7;
 const LAYERS = 2;
 const ROWS = 24;
 /** What the loose water of a fall does: clumps ride down beside the sheets, spray bursts from ledges and foot, mist hangs and drifts. */
@@ -149,19 +150,31 @@ export class Handover {
   }
 }
 
+/** Let a fall begin as wide as the stream that feeds it, and spread in the air. */
+function fed(course: Course, { left, right }: Stream, scale: number): Course {
+  const side = new THREE.Vector3(-course.out.z, 0, course.out.x), [l, r] = [left.at(-1)! * scale, right.at(-1)! * scale];
+  course.points.forEach((p, i) => {
+    const still = 1 - THREE.MathUtils.smoothstep((i / (STEPS - 1)) * course.seconds, 0, 2.2);
+    p.addScaledVector(side, ((l - r) / 2) * still);
+    course.half[i] = THREE.MathUtils.lerp(course.half[i]!, (l + r) / 2, still);
+  });
+  return course;
+}
+
 /** Every waterfall as one mesh of falling sheets, and one set of loose clumps, spray and mist. */
-export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /** Where they come down on the sea, and how far they churn it up. */ feet: { x: number; z: number; reach: number }[] } {
+export function buildFalls(falls: { fall: Fall; at: Placement; stream?: Stream | undefined }[]): Water & { /** Where they come down on the sea, and how far they churn it up. */ feet: { x: number; z: number; reach: number }[] } {
   const time = uniform(0);
   const random = rng(31);
   const helper = new THREE.Object3D(), p = new THREE.Vector3(), side = new THREE.Vector3();
-  const courses = falls.map(({ fall, at }) => {
+  const courses = falls.map(({ fall, at, stream }) => {
     helper.position.set(...at.position);
     helper.rotation.set(0, at.turn ?? 0, 0);
     const scale = at.scale ?? 1;
     if (typeof scale === 'number') helper.scale.setScalar(scale);
     else helper.scale.set(...scale);
     helper.updateMatrix();
-    return fallCourse(fall.path.map((v) => new THREE.Vector3(...v).applyMatrix4(helper.matrix)), fall.width * helper.scale.x);
+    const course = fallCourse(fall.path.map((v) => new THREE.Vector3(...v).applyMatrix4(helper.matrix)), fall.width * helper.scale.x);
+    return stream ? fed(course, stream, helper.scale.x) : course;
   });
   falling = courses;
   const known = new Courses(courses), handover = new Handover(courses), torn = tornWater(), mist = vapour();
@@ -247,16 +260,17 @@ function sheetMaterial(known: Courses, torn: THREE.Texture, time: THREE.UniformN
     // The outer water has shed more to the wind than the heart of the fall
     const centre = at.centre.add(blown(at.centre, at.out, at.age.mul(at.age).mul(back.mul(0.016).add(0.007)).min(1.6) as Float)).toVar();
     const view = normalize(centre.sub(cameraPosition)).toVar(), aside = vec3(at.out.z.negate(), 0, at.out.x).toVar();
-    // Its width lies level and square to the eye, but along the edge of the rock at the lip, and for an eye right above or below it
-    const turned = vec3(view.z.negate(), 0, view.x).toVar(), sure = length(turned).toVar(), edge = aside.mul(dot(turned, aside).lessThan(0).select(-1, 1));
-    const right = normalize(mix(edge, turned.div(max(sure, 1e-4)), smoothstep(0.1, 0.5, sure).mul(smoothstep(0, 1.8, at.age)))).toVar();
-    const half = length(vec2(dot(right, aside).mul(at.half), dot(right, at.out).mul(at.half.mul(0.45)))).mul(back.mul(0.55).add(1)).toVar();
+    // It hangs along the edge of the rock. Only an eye that looks along the cliff sees it turned, as thick as such a fall is
+    const turned = normalize(vec3(view.z.negate(), 0, view.x).add(aside.mul(1e-3))).toVar(), facing = dot(turned, aside).toVar();
+    const right = normalize(mix(aside.mul(facing.lessThan(0).select(-1, 1)), turned, smoothstep(0.6, 0.2, facing.abs()).mul(smoothstep(0, 1.8, at.age)))).toVar();
+    const half = length(vec2(dot(right, aside).mul(at.half), dot(right, at.out).mul(at.half.mul(0.45)))).mul(back.mul(0.55).mul(smoothstep(0.1, 1.6, at.age)).add(1)).toVar();
     water.assign(vec4(x, at.run, at.speed, at.much));
     look.assign(vec4(x.mul(half).add(dot(right, at.out).mul(at.half)).add(row.mul(13.7)), at.half, at.age, life.z));
     across.assign(right);
     fall.assign(at.down);
     light.assign(lightOn(centre as Vec3, at.out));
-    return centre.add(right.mul(x).mul(half)).sub(view.mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3).mul(smoothstep(0, 1.2, at.age)));
+    // Its thickness lies before the cliff, not in it
+    return centre.add(at.out.mul(dot(right, at.out).abs()).mul(half).mul(0.4)).add(right.mul(x).mul(half)).sub(vec3(view.x, view.y.mul(0.3), view.z).mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3).mul(smoothstep(0, 1.2, at.age)));
   })();
 
   const x = water.x, run = water.y, speed = water.z, much = water.w, half = look.y, age = look.z, front = look.w;
@@ -282,12 +296,14 @@ function sheetMaterial(known: Courses, torn: THREE.Texture, time: THREE.UniformN
   const thick = mix(cover.mul(1.5).add(small.water.y.mul(0.5)), smoothstep(cover.oneMinus(), mix(float(2.1), float(1.7), front).sub(cover), clumps.add(0.5)).mul(cover.mul(2.2).add(0.6)).add(cover.mul(clumps.add(0.2)).mul(1.1)), airy).toVar();
   const lean = big.lean.mul(0.9).add(small.lean.mul(0.8)).mul(airy.mul(0.85).add(0.15));
   const eye = normalize(cameraPosition.sub(positionWorld));
+  // Whoever looks down along it sees through between the sheets, into the spray
+  const beside = smoothstep(0.985, 0.8, dot(eye, fall).abs());
   const n = normalize(across.mul(x.mul(0.9).add(lean.x.mul(1.5))).add(fall.mul(lean.y.mul(1.5))).add(eye.mul(sqrt(heart).mul(0.7).add(0.35)))) as Vec3;
   const through = exp(thick.mul(-1.6)).toVar();
   const white = foamLight(light as unknown as Vec4, n, through as Float).mul(mix(float(0.7), float(1.12), smoothstep(0.1, 0.75, clumps)));
-  const clear = light.xyz.mul(vec3(0.3, 0.42, 0.42));
+  const clear = light.xyz.mul(vec3(0.13, 0.2, 0.2));
   material.colorNode = mix(clear, white, airy.mul(0.75).add(small.water.y.mul(0.5)).min(1));
-  material.opacityNode = exp(thick.mul(-2.3)).oneMinus().mul(smoothstep(0, 0.25, age)).mul(smoothstep(0, 0.12, heart)).mul(softly(2.5)).mul(smoothstep(2, 14, length(positionWorld.sub(cameraPosition))));
+  material.opacityNode = exp(thick.mul(-2.3)).oneMinus().mul(smoothstep(0, 0.25, age).mul(airy.mul(0.4).add(0.6))).mul(beside).mul(smoothstep(0, 0.12, heart)).mul(softly(2.5)).mul(smoothstep(2, 14, length(positionWorld.sub(cameraPosition))));
   return material;
 }
 

@@ -9,6 +9,8 @@ import { sodTextures } from './terrainSod';
 import { PlantCards, type PlantRow } from './terrainPlants';
 import { setShore } from '../rendering/sea';
 import { findShore } from './shore';
+import { cutBeds, type Stream } from './streamBed';
+import { buildStreams } from './streams';
 import { buildFalls, buildSurf, type Fall } from './terrainWater';
 import type { WorldPart } from './index';
 
@@ -57,19 +59,20 @@ export async function buildTerrain(): Promise<WorldPart> {
   const layout = formationPlacements(reach, rng(7));
 
   const plants = new PlantCards(plantSheet, sprigs);
-  const falls: { fall: Fall; at: Placement }[] = [];
+  const falls: { fall: Fall; at: Placement; stream: Stream | undefined }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
+    const beds = cutBeds(gltf, name, dressing.falls);
     const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod), rockMaterial(baked, grain, sod, true));
     lods.name = name;
     plants.addHosts(dressing.plants, lods.instances);
-    for (const at of layout[name]) for (const fall of dressing.falls) falls.push({ fall, at });
+    for (const at of layout[name]) dressing.falls.forEach((fall, i) => falls.push({ fall: { ...fall, path: beds[i]?.path ?? fall.path }, at, stream: beds[i] }));
     object.add(lods);
     return lods;
   });
   const shore = findShore(rocks.map((r) => r.solid()));
   const water = buildFalls(falls), surf = buildSurf(shore);
   setShore(shore, water.feet);
-  object.add(plants, water.object, surf.object);
+  object.add(plants, buildStreams(falls), water.object, surf.object);
 
   const shadows = new RockShadows(rocks);
   object.add(shadows);

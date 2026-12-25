@@ -24,17 +24,21 @@ export interface Course {
   arrives: boolean;
 }
 
+/** Where on a path the water goes over the edge. The path starts a way back on level ground: that is the stream which feeds the fall. */
+export function lipOf(path: readonly THREE.Vector3[]): number {
+  for (let i = 0; i < path.length - 2; i++) {
+    const [a, b, c] = [path[i]!, path[i + 1]!, path[i + 2]!];
+    if (a.y - b.y > Math.hypot(b.x - a.x, b.z - a.z) * 0.8 && b.y - c.y > Math.hypot(c.x - b.x, c.z - b.z) * 0.8) return i;
+  }
+  return 0;
+}
+
 /**
  * Let water fall down a path that is known to be clear of the rock. It leaves the lip with a little speed, falls freely as air slows it,
  * and where the rock stands out further than its own curve would go it strikes, loses speed and spreads.
  */
 export function fallCourse(path: THREE.Vector3[], width: number): Course {
-  let lip = 0;
-  // The path starts a way back on level ground
-  for (let i = 0; i < path.length - 2; i++) {
-    const [a, b, c] = [path[i]!, path[i + 1]!, path[i + 2]!];
-    if (a.y - b.y > Math.hypot(b.x - a.x, b.z - a.z) * 0.8 && b.y - c.y > Math.hypot(c.x - b.x, c.z - b.z) * 0.8) { lip = i; break; }
-  }
+  const lip = lipOf(path);
   const start = path[lip]!, end = path[path.length - 1]!, out = new THREE.Vector3(end.x - start.x, 0, end.z - start.z);
   if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
   out.normalize();
