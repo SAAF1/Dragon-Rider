@@ -23,6 +23,8 @@ const TREE_DETAIL = 42;
 const LITTER = 40, LITTER_KIND = 15;
 /** Creepers and roots are drawn over the edge of damp ground closer than this. */
 const OVERHANG = 45, HUNG_KIND = 16, RELIC_KIND = 17;
+/** Leaves and other flat things slide off anything steeper than this, the sine of 30 degrees. On the side of a stone they would stick out into the air. */
+const LIES = 0.5;
 /** Numbers per plant: x, y, z, size, turn, seed, tone, glow. */
 const PLANT = 8;
 /** A stand has room for this many times its plants, for the setting on which they grow furthest. */
@@ -278,6 +280,7 @@ export class Undergrowth extends THREE.Group {
       if (cell.damp < 0.3 || cell.damp > 0.8) continue;
       const left = cell.scattered[RELIC_KIND] ??= scatter(cell, RELIC_KIND, 0.035, blocked(cell), undefined, lift);
       for (let k = 0; k < left.length; k += SPOT) {
+        if (Math.hypot(left[k + 4]!, left[k + 5]!) > LIES) continue;
         const seed = left[k + 3]! % 1;
         this.relics.add(left[k]!, left[k + 1]!, left[k + 2]!, 1.1 + seed * 0.9, seed * 391, seed, left[k + 4]!, left[k + 5]!);
       }
@@ -313,10 +316,11 @@ function drape({ brinks, centre, seed }: Cell): Float32Array {
 }
 
 /** Fallen leaves, where there are trees above to drop them. They end with the slope of the ground. */
-function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => number): Float32Array {
+export function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => number): Float32Array {
   const out: number[] = [];
   for (let i = 0; i < spots.length; i += SPOT) {
     const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1, deep = shade(x, y, z);
+    if (Math.hypot(spots[i + 4]!, spots[i + 5]!) > LIES) continue;
     // In the open only a few leaves have blown together here and there
     const size = deep > 0.12 + seed * 0.3 ? 1.1 + seed * 1.3 : (seed * 13.3) % 1 < 0.3 ? 0.35 + seed * 0.4 : 0;
     if (size) out.push(x, y, z, size, seed * 391, seed, spots[i + 4]!, spots[i + 5]!);
