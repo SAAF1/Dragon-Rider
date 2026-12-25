@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { callDown } from '../light/fires';
-import { attribute, float, uv, varying, vec3 } from 'three/tsl';
+import { float, instancedBufferAttribute, mix, uv, varying, vec3 } from 'three/tsl';
 import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 
@@ -10,7 +10,10 @@ export const SKY_BOLT: Stroke = { width: 1.5, life: 0.75, arms: 7, rough: 0.09, 
 export const ARC: Stroke = { width: 0.07, life: 0.13, arms: 1, rough: 0.2, bright: 12 };
 /** Most pieces drawn at once, and how often a living stroke finds a new way, in seconds. */
 const ROOM = 1800, JITTER = 0.05;
+/** Points to either side that say where a stroke goes on the whole. */
+const ROUGHLY = 9;
 
+type V4 = THREE.Node<'vec4'>;
 interface Living extends Stroke { from: THREE.Vector3; to: THREE.Vector3; age: number; seed: number; drawn: number; points: THREE.Vector3[][] }
 const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
 
@@ -47,28 +50,30 @@ export function refined(way: THREE.Vector3[], eye: THREE.Vector3, rough: number,
 
 /** Every stroke of lightning in the picture, in one draw. Ribbons that always face the eye. */
 export class Lightning {
-  readonly object: THREE.InstancedMesh;
+  readonly object: THREE.Mesh;
   private readonly strokes: Living[] = [];
-  private readonly heat: THREE.InstancedBufferAttribute;
+  private readonly shape = new THREE.InstancedBufferGeometry();
+  /** Both ends of each piece with their heat, and the edge that each end shares with the piece next to it. */
+  private readonly ends = [0, 1, 2, 3].map(() => new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4));
   private readonly eye = new THREE.Vector3();
-  private readonly matrix = new THREE.Matrix4();
-  private readonly x = new THREE.Vector3();
-  private readonly y = new THREE.Vector3();
-  private readonly z = new THREE.Vector3();
+  private readonly edge = [new THREE.Vector4(), new THREE.Vector4()];
 
   constructor() {
-    const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    this.heat = new THREE.InstancedBufferAttribute(new Float32Array(ROOM), 1);
-    plane.setAttribute('heat', this.heat);
+    const plane = new THREE.PlaneGeometry(1, 1), { shape } = this;
+    shape.index = plane.index;
+    for (const name of ['position', 'uv']) shape.setAttribute(name, plane.getAttribute(name));
+    shape.instanceCount = 0;
     const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-    const across = uv().x.sub(0.5).abs().mul(2), heat = varying(attribute<'float'>('heat', 'float'));
+    const [first, last, here, there] = this.ends.map((e) => instancedBufferAttribute<'vec4'>(e, 'vec4')) as [V4, V4, V4, V4], place = mix(first, last, uv().y) as V4;
+    material.positionNode = place.xyz.add(mix(here.xyz, there.xyz, uv().y).mul(uv().x.sub(0.5).mul(2)));
+    const across = uv().x.sub(0.5).abs().mul(2), heat = varying(place.w);
     // A white wire in a wide blue glow
     const wire = float(1).sub(across.mul(5.5)).clamp(0, 1), glow = float(1).sub(across).pow(3);
     shines(material, vec3(0.7, 0.86, 1).mul(wire.mul(1.4)).add(vec3(0.1, 0.3, 1).mul(glow.mul(0.34))).mul(heat));
-    this.object = new THREE.InstancedMesh(plane, material, ROOM);
+    this.object = new THREE.Mesh(shape, material);
     this.object.frustumCulled = false;
     this.object.renderOrder = 6;
-    this.object.count = 0;
+    this.object.visible = false;
   }
 
   get busy(): boolean {
@@ -84,7 +89,7 @@ export class Lightning {
 
   clear(): void {
     this.strokes.length = 0;
-    this.object.count = 0;
+    this.object.visible = false;
   }
 
   private find(s: Living): void {
@@ -99,7 +104,7 @@ export class Lightning {
   }
 
   draw(camera: THREE.Camera, dt: number): void {
-    const { strokes, object, heat, eye, matrix, x, y, z } = this;
+    const { strokes, object, eye, edge, ends } = this;
     eye.setFromMatrixPosition(camera.matrixWorld);
     let i = 0;
     for (let k = strokes.length - 1; k >= 0; k--) {
@@ -111,20 +116,29 @@ export class Lightning {
       // It flickers twice and dies away
       const share = s.age / s.life, power = s.bright * (1 - share) ** 1.6 * (0.55 + 0.45 * Math.abs(Math.sin(s.age * 31 + s.seed)));
       s.points.forEach((way, arm) => {
-        for (let q = 0; q + 1 < way.length && i < ROOM; q++) {
-          a.copy(way[q]!); y.copy(way[q + 1]!).sub(a);
-          const wide = s.width * (arm ? 0.5 * (1 - (q + 1) / way.length) + 0.12 : s.loose ? 1 - (q + 1) / way.length : 1) * Math.max(1, a.distanceTo(eye) / 420) * 5;
-          z.copy(eye).sub(a);
-          x.crossVectors(y, z).normalize().multiplyScalar(wide);
-          matrix.makeBasis(x, y.multiplyScalar(1.04), z.normalize()).setPosition(a);
-          object.setMatrixAt(i, matrix);
-          heat.setX(i++, power * (arm ? 0.6 * (1 - q / way.length) : s.loose ? 1 - q / way.length : 1));
+        const most = way.length - 1;
+        for (let q = 0; q <= most && i < ROOM; q++) {
+          // Two pieces that meet share an edge, so that there is no notch at the corner, and the last one runs out into a point
+          const p = way[q]!, left = 1 - q / most, fades = arm || s.loose ? left : 1, now = edge[q % 2]!, before = edge[(q + 1) % 2]!;
+          // Square to where the stroke goes on the whole, as its glow is broader than its smallest kinks are long
+          n.subVectors(way[Math.min(q + ROUGHLY, most)]!, way[Math.max(q - ROUGHLY, 0)]!);
+          a.crossVectors(n, b.subVectors(eye, p)).normalize();
+          if (q && a.x * before.x + a.y * before.y + a.z * before.z < 0) a.negate();
+          a.multiplyScalar(s.width * (arm ? 0.5 * left + 0.12 : fades) * Math.min(1, left / 0.12) * Math.max(1, b.length() / 420) * 2.5);
+          // Where it comes at the eye many pieces lie behind each other, and each must give the less light
+          const seen = Math.sqrt(Math.max(1 - (n.dot(b) / Math.max(n.length() * b.length(), 1e-6)) ** 2, 0));
+          now.set(a.x, a.y, a.z, power * Math.max(seen, 0.06) * (arm ? 0.6 * left : fades));
+          if (!q) continue;
+          const o = way[q - 1]!;
+          ends[0]!.setXYZW(i, o.x, o.y, o.z, before.w);
+          ends[1]!.setXYZW(i, p.x, p.y, p.z, now.w);
+          ends[2]!.setXYZW(i, before.x, before.y, before.z, 0);
+          ends[3]!.setXYZW(i++, now.x, now.y, now.z, 0);
         }
       });
     }
-    object.count = i;
+    this.shape.instanceCount = i;
     object.visible = i > 0;
-    if (!i) return;
-    object.instanceMatrix.needsUpdate = heat.needsUpdate = true;
+    if (i) for (const e of ends) e.needsUpdate = true;
   }
 }
