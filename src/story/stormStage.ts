@@ -212,7 +212,7 @@ export class StormStage {
     this.stage.shift(STORM_STEPS[this.lit]!, 6);
     this.roads.show(this.jets, true);
     this.stage.sparks.throw(90, b.mouth, w.set(0, 34, 0), 16, GOLDEN, 2, 0.14);
-    this.skirmish.flames.burst(b.mouth, { x: 0, y: 26, z: 0 }, 3);
+    this.skirmish.flames.burst(b.mouth, { x: 0, y: 26, z: 0 }, 1.5);
     audio.play('thunder', b.mouth, { speed: 0.8, gain: 1.4 });
     audio.play('tempest_start', b.mouth, { speed: 0.5, gain: 2 });
     audio.vael('roar', this.stage.hero.position);
@@ -336,6 +336,12 @@ export class StormStage {
       this.throwAbout(dt);
     }
     this.fall(dt, time);
+    for (let i = this.booms.length - 1; i >= 0; i--) {
+      const b = this.booms[i]!;
+      if ((b.in -= dt) > 0) continue;
+      audio.play(b.far ? 'thunder_far' : 'thunder', b.at);
+      this.booms.splice(i, 1);
+    }
     if (this.heart && (this.pulse -= dt) < 0) {
       // A tree of light in the middle of the eye
       this.pulse = chance(0.05, 0.16);
@@ -429,16 +435,10 @@ export class StormStage {
   private readonly booms: { at: THREE.Vector3; in: number; far?: boolean }[] = [];
 
   /** The picture's part: film shots go over whatever camera the game has set. */
-  draw(camera: THREE.PerspectiveCamera, time: number, dt: number): void {
+  draw(camera: THREE.PerspectiveCamera, time: number): void {
+    this.frame(camera);
     // Nobody waves when nobody sees it: their shadows would be drawn all the same
     if (this.welcomes) this.stage.crowdSeen(camera, 260);
-    for (let i = this.booms.length - 1; i >= 0; i--) {
-      const b = this.booms[i]!;
-      if ((b.in -= dt) > 0) continue;
-      audio.play(b.far ? 'thunder_far' : 'thunder', b.at);
-      this.booms.splice(i, 1);
-    }
-    this.frame(camera);
     if (!this.stage.ride && this.lone.dragon.object.visible) this.lone.draw(camera, time);
     this.night.update(camera.position, time);
     if (this.astrid?.dragon.object.visible) this.astrid.draw(camera, time);

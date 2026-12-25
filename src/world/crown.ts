@@ -47,10 +47,10 @@ export function iceMaterial(left: ReturnType<typeof dial> = dial(1)): THREE.Mesh
   const body = mix(color(0x0a1a22), color(0x6d8c96), veils.mul(veils).mul(0.75).add(rimLight.mul(0.35)));
   material.colorNode = mix(mix(body, color(0xd3dde0), max(crack.mul(0.5), bubble.mul(0.6))), color(0xdfe6e8), frost.mul(0.7));
   material.roughnessNode = mix(mix(float(0.07), float(0.34), veils), float(0.75), frost);
-  const rim = smoothstep(0.1, 0, over).mul(smoothstep(0.99, 0.9, left));
+  const rim = smoothstep(0.035, 0, over).mul(smoothstep(0.99, 0.9, left));
   material.emissiveNode = color(0x183848).mul(rimLight.mul(0.28).add(crack.mul(0.1)).add(veils.mul(0.03)))
     // What burns behind it shines through, and most through the thin edges
-    .add(min(fireOn(p.add(view.mul(-1.2)) as unknown as THREE.Node<'vec3'>), vec3(0.8)).mul(vec3(0.34, 0.5, 0.56)).mul(rimLight.mul(0.4).add(veils.mul(0.22)))).add(vec3(2.4, 1.1, 0.3).mul(rim));
+    .add(min(fireOn(p.add(view.mul(-1.2)) as unknown as THREE.Node<'vec3'>), vec3(0.8)).mul(vec3(0.34, 0.5, 0.56)).mul(rimLight.mul(0.4).add(veils.mul(0.22)))).add(vec3(0.7, 0.32, 0.09).mul(rim));
   material.opacityNode = step(0, over).mul(0.94);
   material.alphaTest = 0.4;
   return material;
@@ -203,7 +203,6 @@ export class Beacon {
     for (const part of [sheath, ropes]) {
       part.position.copy(this.mouth);
       part.scale.set(size, 1, size);
-      part.frustumCulled = false;
     }
     const glow = halo(this.flare);
     glow.position.copy(this.mouth).setY(this.mouth.y + 25 * size);

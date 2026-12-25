@@ -873,6 +873,8 @@ const DAWN = { height: 5.5, haze: 3.2, cover: 0.34, low: 0.7, veil: 0.03, storm:
 /** What the Storm Crown is from now on. */
 export const CALM_CROWN = { height: 12, haze: 2.4, cover: 0.3, low: 0.95, veil: 0.05, storm: 0, mist: 0.0001, swell: 0.4, key: 0, tempest: 0 };
 const BRIDGES = new THREE.Vector3(-1545, 318, 590), RINGS = new THREE.Vector3(1500, 1700, -1900);
+/** Where Halvard and the others stand and wave. */
+const RAIL = new THREE.Vector3(-1600.6, 283.8, 526.2);
 /** Golden air that carries everybody home: past the village, up through the great arch, and on to the Ring. */
 const HOMEWARD = [
   { from: [-1240, 30, 1230], to: [-1530, 330, 610], radius: 120, speed: 16 },
@@ -902,6 +904,25 @@ const a4_dawn: Scene<Stage> = {
             const { position: q, heading: h } = w.ride!.state, a = h + 2.2 - t * 0.12;
             eye.set(q.x + Math.sin(a) * 19, Math.max(q.y - 3 + t * 0.5, 4), q.z + Math.cos(a) * 19);
             at.set(q.x + Math.sin(h) * 5, q.y + 1.5, q.z + Math.cos(h) * 5);
+          },
+        });
+      },
+      update(w) {
+        const s = act(w);
+        if (s.held || s.filming || !w.near(RAIL, 200)) return;
+        s.held = 1;
+        // Those for whom it was done: over their shoulders as Vael comes, and then their faces
+        s.film({
+          seconds: 5.2, fov: 44, fly: (pilot) => flyTo(pilot, w.ride!.state, BRIDGES, 0.7),
+          pose(t, eye, at) {
+            const { position: p } = w.parts.vael.object;
+            if (t < 2.7) {
+              eye.set(RAIL.x - 2.6, RAIL.y + 2.3, RAIL.z - 5.6 + t * 0.12);
+              at.copy(p).lerp(RAIL, 0.1);
+            } else {
+              eye.set(RAIL.x - 0.9 + t * 0.08, RAIL.y + 1.6, RAIL.z + 3.1);
+              at.set(RAIL.x - 0.2, RAIL.y + 1.5, RAIL.z);
+            }
           },
         });
       },
