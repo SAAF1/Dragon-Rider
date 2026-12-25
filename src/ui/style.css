@@ -301,9 +301,10 @@ dialog.covered::backdrop { display: none; }
 .prompt.wordless span { display: none; }
 .prompt kbd:first-child ~ span { margin-left: .4em; }
 /* Hold this key, and the scene runs by */
-.hurry { position: absolute; right: var(--spine); bottom: var(--edge); }
-.hurry .prompt { display: flex; align-items: center; }
-.hurry .prompt::after { content: ''; width: 1.5em; height: 1em; margin-left: .35em; background: #f3ead6; clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%); }
+/* Above speed and height, in a place that nothing else uses, on foot as well */
+.hurry { position: absolute; right: var(--spine); bottom: calc(var(--edge) + 4.4rem); }
+.hurry .prompt { display: flex; align-items: center; justify-content: flex-end; max-width: 17vw; text-align: right; }
+.hurry .prompt::after { content: ''; width: 1.5em; height: 1em; flex: none; margin-left: .35em; background: #f3ead6; clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%); }
 /* Speech keeps its place, whether or not there is something to press below it */
 .low .prompt { position: absolute; bottom: 0; }
 kbd.mouse { min-width: 1.9em; height: 1.9em; border-color: transparent; background: none; }

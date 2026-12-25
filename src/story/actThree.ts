@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
 import type { Jet } from '../physics/wind';
-import { KEYS } from '../play/controls';
+import { written } from '../core/copy';
+import { FOOT_KEYS, KEYS } from '../play/controls';
 import { curve } from '../play/rail';
 import { COURT_AT } from '../world/academy';
 import { beside, closeUp, over, talk } from './film';
+import { dustRing } from '../effects/wash';
 import type { Hint, Scene } from './runner';
 import { attend, c, HIGH_MOODS, kaelFace, NORTH, onCourt, patrol, SPOT, STANDS, together, TOUCH, vaelFace } from './aether';
 import { a3_armory } from './armoryScene';
@@ -147,6 +149,17 @@ const a3_ascent: Scene<Stage> = {
   ],
 };
 
+const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
+const muzzle = (w: Stage) => w.chick.mouth(new THREE.Vector3());
+/** Metres from which a hand can be laid on Vael, and from which Kael can climb up. */
+const HAND = 1.9, SADDLE = 4.2;
+/** The storm in Vael. */
+const STATIC = new THREE.Color(0.32, 0.62, 1);
+const toKael = (w: Stage) => Math.atan2(w.hero.position.x - w.troupe.soren.at.x, w.hero.position.z - w.troupe.soren.at.z);
+/** Soren has set the task: before that, nobody rides off. */
+const offered = (w: Stage) => w.hud.left < 2;
+let called = false, answered = false;
+
 const a3_welcome: Scene<Stage> = {
   place: 'hud.altitude_academy', objective: 'story.objectives.a3_welcome', next: 'a3_trials',
   begin(w) {
@@ -163,22 +176,26 @@ const a3_welcome: Scene<Stage> = {
         w.director.show({ from: (t) => c(17 - t * 0.7, 8.5 - t * 0.35, 33 - t * 0.5), at: (t) => c(-2.5, 3 + t * 0.1, -2), fov: 52, hand: 0.4 });
       },
       update: attend,
-      until: (_, t) => t > 6,
+      until: (_, t) => t > 4.8,
     },
     {
-      enter(w) { w.hero.still = undefined; w.director.release(1.6); },
+      enter(w) { called = false; w.hero.still = undefined; w.director.release(1.6); },
       update(w) {
         attend(w);
+        // Astrid does not wait until they are there
+        if (!called && w.near(c(0, 0, 4.6), 11)) {
+          called = true;
+          w.troupe.astrid.gesture('wave');
+          w.say(lines('a3_welcome', 2, 2));
+        }
         // Vael follows, half a step behind
         if (!w.chick.walking && w.hero.position.z < w.chick.at.z - 5.5) w.chick.goal = w.hero.position.clone().add(new THREE.Vector3(2.5, 0, 4.4)).setY(COURT_AT.y);
       },
       goal: () => c(0, 1.8, 3.4),
       until: (w) => w.near(c(0, 0, 4.6), 2.4),
     },
-    talk(lines('a3_welcome', 2, 4), {
-      '02': (w) => over(kaelFace(w), w.troupe.astrid, 1, 34),
+    talk(lines('a3_welcome', 3, 3), {
       '03': (w) => closeUp(kaelFace(w), -0.55),
-      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
     }, {
       from(w) {
         onCourt(w);
@@ -187,70 +204,194 @@ const a3_welcome: Scene<Stage> = {
       enter(w) {
         together(w);
         attend(w);
-        w.troupe.astrid.gesture('wave');
+        // The player's own view would show for a moment between the walk and the first line
+        w.director.show(over(kaelFace(w), w.troupe.astrid, 1, 34));
       },
       update: attend,
     }),
-    talk(lines('a3_welcome', 5, 6), {
-      // He steps past Kael, up to the dragon
-      '05': (w) => ({ from: c(1.05, 1.72, 7.6), at: () => w.troupe.soren.face.add(new THREE.Vector3(0, -0.12, 0)), fov: 32, lag: 4, hand: 0.7 }),
-      '06': () => ({ from: (t: number) => c(6.6 - t * 0.05, 1.75, 5.6), at: c(2.3, 1.72, 5.75), fov: 33, hand: 0.6 }),
-    }, {
-      update(w, dt, t) {
-        attend(w);
-        const { soren } = w.troupe, v = vaelFace(w).face;
-        soren.gaze.at = v;
-        if (t > 1.6 && t < 1.8) w.chick.goal = SPOT.vael.clone().add(new THREE.Vector3(-0.15, 0, -1.25));
-        w.chick.watch = soren.face;
-        if (t > 1.2 && !soren.goal && soren.at.distanceTo(c(2.25, 0, 5.3)) > 0.2) soren.goal = { to: c(2.25, 0, 5.3), facing: 0.1 };
-        const second = w.hud.line?.includes('06') || t > 5;
-        w.chick.wants.crouch = second ? 0.45 : 0.1;
-        w.chick.wants.tilt = second ? 0.35 : 0;
-        soren.right.to = second ? v.clone().add(new THREE.Vector3(-0.05, -0.22, -0.72)) : undefined;
-        if (second && Math.random() < dt * 5) w.spark(v.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.2, (Math.random() - 0.5) * 0.6)), 7, 0.8);
+    {
+      // Soren wants to see what is between the two, and it is the player who shows it: a hand on Vael's muzzle
+      from(w) {
+        onCourt(w);
+        together(w);
       },
-    }),
-    talk(lines('a3_welcome', 7), {
-      // He turns from the dragon to its rider, and Kael to him
-      '07': (w) => {
-        const { soren } = w.troupe;
-        w.hero.put(SPOT.kael, Math.PI / 2 + 0.18);
-        w.hero.still = 'idle';
-        return closeUp({ get face() { return soren.face; }, heading: 0.18 - Math.PI / 2 }, 0.5, 1.8);
-      },
-      '08': (w) => closeUp(kaelFace(w), -0.42, 1.45, { fov: 24, drop: 0.18 }),
-      '09': (w) => {
-        w.hero.put(SPOT.kael, NORTH);
-        w.hero.still = 'idle';
-        w.troupe.soren.goal = { to: SPOT.soren.clone(), facing: 0.1 };
-        return closeUp(w.troupe.astrid, 0.45);
-      },
-      '10': (w) => closeUp(w.troupe.soren, 0.62),
-      '11': () => ({ from: (t: number) => c(-0.5 + t * 0.1, 1.15, 2.6), at: c(1.15, 1.95, 7.5), fov: 42, hand: 0.6 }),
-    }, {
+      say: lines('a3_welcome', 4, 5),
       enter(w) {
-        w.troupe.soren.right.to = undefined;
-        w.troupe.soren.goal = { to: w.troupe.soren.at.clone(), facing: 0.18 - Math.PI / 2 };
-        w.chick.wants.crouch = w.chick.wants.tilt = 0;
+        w.hero.still = undefined;
+        w.director.drop();
+        w.hero.put(SPOT.kael, 0.25);
+        w.chick.goal = SPOT.near.clone();
+      },
+      update(w) {
+        attend(w);
+        const { soren } = w.troupe;
+        if (w.hud.line?.includes('04')) return;
+        soren.gaze.at = vaelFace(w).face;
+        w.chick.watch = kaelFace(w).face;
+        if (!soren.goal && soren.at.distanceTo(SPOT.witness) > 0.2) soren.goal = { to: SPOT.witness.clone(), facing: -1.2 };
+        // The head comes down as Kael comes closer
+        w.chick.wants.bow = w.chick.walking ? 0 : 1.1 * (1 - THREE.MathUtils.smoothstep(flat(w.hero.position, muzzle(w)), 1.2, 3.4));
+      },
+      goal: (w) => muzzle(w).add(new THREE.Vector3(0, 0.7, 0)),
+      hint: (w) => (!w.hud.speaking && !w.chick.walking && flat(w.hero.position, muzzle(w)) < HAND ? { text: written('tutorial.touch') ? 'tutorial.touch' : 'names.vael', keys: FOOT_KEYS.use } : undefined),
+      until: (w, t) => t > 0.6 && !w.hud.speaking && !w.chick.walking && w.feet.use && flat(w.hero.position, muzzle(w)) < HAND,
+    },
+    {
+      // The hand comes to rest, and the storm in Vael answers it
+      enter(w) {
+        const { chick, hero } = w, way = chick.at.clone().sub(hero.position).setY(0).normalize();
+        hero.put(muzzle(w).setY(COURT_AT.y).addScaledVector(way, -0.74), Math.atan2(way.x, way.z));
+        hero.still = 'idle';
+        const side = new THREE.Vector3(way.z, 0, -way.x), middle = hero.position.clone().addScaledVector(way, 0.55);
+        // From the side on which Soren does not stand, so that the old rider looks on between the two
+        if (side.dot(w.troupe.soren.at.clone().sub(middle)) > 0) side.negate();
+        w.director.show({ from: (t) => middle.clone().addScaledVector(side, 2.5 - t * 0.05).addScaledVector(way, -0.55).setY(COURT_AT.y + 1.6), at: middle.clone().setY(COURT_AT.y + 1.42), fov: 40, hand: 0.6, ease: 0.9 });
+        answered = false;
+      },
+      update(w, dt, t) {
+        const { chick, hero, troupe: { soren } } = w, nose = muzzle(w), way = nose.clone().sub(hero.position).setY(0);
+        attend(w);
+        chick.watch = kaelFace(w).face;
+        chick.wants.bow = THREE.MathUtils.clamp(chick.wants.bow + dt * 0.8 * (nose.y - hero.position.y - 1.32), 0, 1.6);
+        w.troupe.kael.at = nose;
+        soren.gaze.at = nose;
+        if (t > 0.5) hero.still = 'touch';
+        hero.reach = nose.clone().addScaledVector(way.normalize(), -0.09).add(new THREE.Vector3(0, 0.05, 0));
+        if (t > 1.3 && !answered) {
+          answered = true;
+          w.spark(nose, 26, 1.4);
+          w.bristle(5, 1.5);
+          audio.vael('chirp', nose);
+          w.say(lines('a3_welcome', 6, 6));
+        }
+        // It runs on along the frills for as long as the hand lies there
+        chick.wants.tilt = answered ? 0.25 : 0;
+        if (!answered) return;
+        if (Math.random() < dt * 9) w.spark(nose, 9, 1);
+        if (Math.random() < dt * 9) w.bristle(1, 1.6);
+        // Its blue light on hand, face and scales, strongest when it first leaps
+        const flash = 0.35 + 0.65 * Math.exp(-(t - 1.3) * 1.6);
+        w.glow = { at: nose.clone().addScaledVector(way, -0.12).setY(nose.y + 0.16), colour: STATIC, strength: 5 * flash * (0.65 + 0.35 * Math.sin(t * 31) * Math.sin(t * 17)), size: 0.35, haze: 0 };
+      },
+      until: (w, t) => t > 2 && answered && !w.hud.speaking,
+    },
+    talk(lines('a3_welcome', 7, 7), {
+      // From the dragon to its rider, and Kael to him
+      '07': (w) => closeUp({ get face() { return w.troupe.soren.face; }, heading: toKael(w) }, 0.5, 1.8),
+    }, {
+      from(w) {
+        onCourt(w);
+        together(w);
+        w.chick.put(SPOT.near, NORTH + 0.12, 1);
+        w.troupe.soren.put(SPOT.witness, -1.2, 'listen');
+      },
+      enter(w) {
+        const { soren } = w.troupe;
+        w.glow = undefined;
+        w.chick.wants.bow = w.chick.wants.tilt = 0;
+        w.hero.put(w.hero.position.clone(), Math.atan2(soren.at.x - w.hero.position.x, soren.at.z - w.hero.position.z));
+        w.hero.still = 'idle';
+        soren.goal = { to: soren.at.clone(), facing: toKael(w) };
       },
       update: attend,
     }),
+    {
+      // The two of them talk on while the player is free, and whoever wants to prove something climbs up
+      say: lines('a3_welcome', 8, 10),
+      enter(w) {
+        w.hero.still = undefined;
+        w.director.drop();
+        w.hero.put(w.hero.position.clone(), toKael(w) + Math.PI);
+      },
+      update: attend,
+      goal: (w) => w.chick.at.clone().setY(w.chick.at.y + 2.7),
+      hint: (w) => (w.near(w.chick.at, SADDLE) && offered(w) ? { text: 'hud.mount_prompt', keys: FOOT_KEYS.use } : undefined),
+      until: (w, t) => t > 0.6 && offered(w) && w.feet.use && w.near(w.chick.at, SADDLE),
+    },
+    {
+      // Kael's answer comes from the saddle
+      enter(w) {
+        const { chick } = w;
+        w.mount();
+        // Close beside the face and level with it, or Vael's horns stand before it. Where that is shows once Kael sits
+        const head = w.parts.rider?.object.getObjectByName('head'), face = beside(chick.at, chick.heading, 0, 2.7, 0.3);
+        const seen = (t: number) => (head && t < 0.2 ? head.getWorldPosition(face) : face);
+        w.director.show({ from: (t) => beside(seen(t), chick.heading, -2.2 + t * 0.04, 0.3, 1.25), at: (t) => beside(seen(t), chick.heading, 0, -0.1, 0.1), fov: 34, hand: 0.6 });
+        w.say(lines('a3_welcome', 11, 11));
+      },
+      update(w, _, t) {
+        attend(w);
+        // The head goes down, out of the way of Kael's
+        w.chick.watch = beside(w.chick.at, w.chick.heading, 1.5, 0.4, 7);
+        w.chick.wants.bow = 1.6;
+        if (t > 0.7 && t < 0.8) audio.vael('joy', w.chick.at);
+      },
+      until: (w, t) => t > 1.5 && !w.hud.speaking,
+    },
   ],
   end: (w) => { w.hero.still = undefined; w.director.drop(); },
 };
+
+/** Where Vael waits with Kael in the saddle, before the edge that faces the rings, and looks out at them. */
+const SADDLED = c(0, 0, 13), OUT = 0;
+let off: number | undefined;
+/** Off the ground in one leap, over the edge and up. The camera stays behind with those who stay. */
+function spring(w: Stage): void {
+  const from = SADDLED.clone().setY(SADDLED.y + STANDS), end = beside(from, OUT, -6, 19, 62);
+  w.takeWing(from, OUT);
+  w.parts.vael.ease(0.35);
+  w.ride!.follow(curve(from, { x: 0, y: 5, z: 2 }, end, { x: 0, y: 7, z: 34 }, 3.4, { effort: () => 1 }));
+  dustRing(SADDLED, 1);
+  audio.play('wing_flare', SADDLED, { speed: 0.9 });
+  audio.vael('joy', SADDLED);
+  const s = w.flying!;
+  w.director.show({ from: (t) => beside(SADDLED, OUT, 1.8, 3.4 - Math.min(t, 1) * 0.9, -5.8), at: () => new THREE.Vector3(s.position.x, s.position.y + 0.6, s.position.z), fov: 52, hand: 1.2, lag: 7, ease: 0.3 });
+}
 
 const a3_trials: Scene<Stage> = {
   place: 'hud.altitude_academy', objective: 'story.objectives.a3_trials', next: 'a3_armory',
   begin(w) {
     onCourt(w);
-    together(w);
+    w.hero.put(SADDLED, OUT);
+    w.chick.put(SADDLED, OUT, 1);
+    w.mount();
+    w.troupe.soren.put(beside(SADDLED, OUT, 1.95, 0, 2.7), Math.PI - 0.6, 'listen');
+    w.troupe.astrid.put(beside(SADDLED, OUT, -3.4, 0, 5.6), Math.PI + 0.55, 'idle');
   },
   steps: [
-    talk(lines('a3_trials', 1, 2), {
-      '01': () => ({ from: (t: number) => c(5.6 - t * 0.12, 2.3 + t * 0.05, -4.2), at: c(0.6, 2.9, 9), fov: 48, hand: 0.5 }),
-      '02': (w) => closeUp(w.troupe.soren, 0.5),
-    }, { update: (w) => { attend(w); patrol(w, w.time); } }),
-    { update: (w, dt) => { w.dim = Math.min(1, w.dim + dt / 0.4); }, until: (w) => w.dim >= 1 },
+    talk(lines('a3_trials', 1, 1), {}, {
+      // From the saddle, past Kael, down at the old rider who looks up, with nothing but sky behind. It is there before the first word
+      enter: (w) => w.director.show({ from: (t: number) => beside(SADDLED, OUT, 1.5 - t * 0.03, 2.4, -1.25 + t * 0.03), at: beside(SADDLED, OUT, 1.25, 1.72, 2.7), fov: 40, hand: 0.6 }),
+      update(w) {
+        attend(w);
+        patrol(w, w.time);
+        w.chick.watch = beside(SADDLED, OUT, -1, 3, 12);
+      },
+    }),
+    {
+      // "Begin whenever you're ready": the player does, and Vael springs off the court towards the rings
+      say: lines('a3_trials', 2, 2),
+      enter(w) {
+        off = undefined;
+        w.director.show({ from: (t) => beside(SADDLED, OUT, 1.9 - Math.min(t, 6) * 0.05, 3.5, -5.6), at: beside(SADDLED, OUT, 0.2, 2.2, 9), fov: 50, hand: 0.6, ease: 1.2 });
+      },
+      update(w, dt, t) {
+        patrol(w, w.time);
+        if (off === undefined) {
+          attend(w);
+          w.chick.wants.crouch = t > 0.8 ? 0.5 : 0;
+          w.chick.watch = beside(SADDLED, OUT, 0, 6, 60);
+          if (t < 0.8 || !w.feet.jump) return;
+          off = t;
+          spring(w);
+          return;
+        }
+        w.troupe.soren.gaze.at = w.troupe.astrid.gaze.at = w.hero.position;
+        if (t - off > 2.3) w.dim = Math.min(1, w.dim + dt / 0.5);
+      },
+      hint: () => (off === undefined ? { text: 'tutorial.takeoff', keys: FOOT_KEYS.jump } : undefined),
+      until: (w) => w.dim >= 1,
+    },
     trial('rings', { gate: [5, lines('a3_trials', 3, 3)] }),
     trial('dive', { gate: [8, lines('a3_trials', 4, 4)] }),
     trial('thermal'),

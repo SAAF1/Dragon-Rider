@@ -77,13 +77,14 @@ const SHOTS = {
     at(0, 3, 'climb_game'), at(0, 9, 'higher_game'), at(1, 1, 'cloud_game'), at(1, 4, 'cloud_later_game'), at(2, 1.5, 'out_of_it_game'), at(2, 5, 'rings_game'), at(3, 1, 'riders_game'), at(3, 5, 'riders_later_game'), at(3, 5.2, 'rider_close', RIDE.rider), at(4, 1.5, 'landing_game'), at(4, 4, 'landed_game'),
   ],
   welcome: [
-    at(0, 1.5, 'court_game'), at(1, 1, 'walk_game'), at(1, 1.6, 'walk_close', KAEL.side, 4), at(2, 1.5, 'astrid_game'), at(2, 7, 'answer_game'), at(3, 0.4, 'line05_start_game'), at(3, 1.5, 'line05_game'), at(3, 3.2, 'line05_end_game'), at(3, 6, 'soren_later_game'), at(3, 6.3, 'kael_close', KAEL.face), at(4, 0.6, 'line07_start_game'), at(4, 2.5, 'line07_game'), at(4, 4.6, 'line07_end_game'), at(4, 8, 'line08_game'), at(4, 13, 'line09_game'),
+    at(0, 1.5, 'court_game'), at(1, 1, 'walk_game'), at(1, 1.6, 'walk_close', KAEL.side, 4), at(2, 1.2, 'answer_game'), at(2, 6, 'astrid_game'), at(3, 0.8, 'line05_start_game'), at(3, 2.2, 'line05_game'), at(4, 0.7, 'hand_game'), at(4, 1.7, 'crackle_game'), at(4, 4, 'line06_game'), at(4, 4.2, 'kael_close', KAEL.face), at(5, 0.6, 'line07_start_game'), at(5, 2.5, 'line07_game'), at(5, 4.6, 'line07_end_game'), at(6, 1.5, 'line08_game'), at(6, 6.5, 'line09_game'), at(6, 11, 'line10_game'), at(7, 1, 'saddle_game'), at(7, 2.4, 'answer_from_saddle_game'),
   ],
+  trials_open: [at(0, 0.8, 'courses_game'), at(0, 3.5, 'courses_later_game'), at(1, 1.6, 'ready_game'), at(1, 4, 'ready_later_game'), at(1, 6.2, 'away_game'), at(1, 7, 'away_later_game'), at(1, 7.8, 'gone_game')],
   trial_rings: [at(2, 2, 'brief_game'), at(2, 7.5, 'start_game'), at(2, 15, 'gates_game'), at(2, 15.4, 'gates_close', RIDE.front), at(2, 30, 'further_game'), at(2, 45, 'near_the_end_game'), at(2, 56, 'last_gates_game')],
   trial_dive: [at(3, 2, 'brief_game'), at(3, 9, 'fold_game'), at(3, 12, 'fold_close', RIDE.side), at(3, 15, 'cliffs_game'), at(3, 19, 'pull_out_game'), at(3, 22, 'canyon_game'), at(3, 33, 'medal_game')],
   trial_thermal: [at(4, 2, 'brief_game'), at(4, 10, 'warm_air_game'), at(4, 25, 'circling_game'), at(4, 25.4, 'circling_close', RIDE.above), at(4, 45, 'across_game'), at(4, 65, 'high_game')],
   trial_catch: [at(5, 2, 'brief_game'), at(5, 8, 'vault_game', undefined, 4), at(5, 10, 'fall_game'), at(5, 13, 'glide_game'), at(5, 18, 'whistle_game'), at(5, 20, 'called_game'), at(5, 24, 'after_game')],
-  armory: [at(0, 2, 'stands_game'), at(0, 8, 'soren_game'), at(1, 1.2, 'card_game'), at(1, 4.2, 'saddle_game'), at(1, 8, 'soarer_game'), at(1, 9.5, 'wings_game'), at(1, 12, 'kael_game'), at(2, 1.5, 'last_words_game')],
+  armory: [at(0, 2, 'stands_game'), at(1, 0.6, 'soren_game'), at(1, 2.2, 'card_game'), at(1, 4.2, 'saddle_game'), at(1, 7, 'soarer_game'), at(1, 9.5, 'wings_game'), at(1, 12.5, 'kael_game'), at(2, 1.5, 'last_words_game')],
   spar: [
     at(0, 2, 'astrid_game'), at(0, 7, 'kael_game'), at(1, 4, 'race_game'), at(1, 18, 'race_later_game'), at(2, 4, 'bout_game'), at(2, 12, 'bout_a_game'), at(2, 18, 'bout_b_game'), at(2, 18.3, 'bout_close', RIDE.side), at(3, 1.5, 'squall_game'), at(3, 7, 'break_off_game'),
   ],
@@ -100,7 +101,7 @@ const SHOTS = {
     at(2, 0.6, 'kneel_game'), at(2, 2.5, 'egg_game'), at(2, 3, 'kneel_face_close', KAEL.kneeling), at(2, 3.2, 'kneel_side_close', () => [2.6, 1, 0.8, 0, 0.6, 0.6]),
   ],
   defend: [
-    at(0, 0.6, 'start_game'), at(1, 1.5, 'lynx_arrive_game', undefined, 3), at(1, 4, 'lynx_stalk_game'), at(1, 6, 'stand_close', KAEL.body), at(1, 9, 'jostle_game', undefined, 3), at(2, 1, 'fight_game'), at(2, 2, 'fight_wide_close', () => [5.5, 3.2, -4, 0, 0.5, 0.5]), at(3, 1, 'after_game'),
+    at(0, 0.8, 'lynx_arrive_game', undefined, 3), at(0, 2.6, 'rim_game'), at(0, 4.2, 'first_one_game'), at(1, 1.6, 'torch_game'), at(2, 1.5, 'lynx_stalk_game'), at(2, 6, 'stand_close', KAEL.body), at(2, 9, 'jostle_game', undefined, 3), at(3, 1, 'fight_game'), at(3, 2, 'fight_wide_close', () => [5.5, 3.2, -4, 0, 0.5, 0.5]), at(4, 1, 'after_game'),
   ],
   hatch: [
     at(0, 0.4, 'start_game'), at(0, 2.4, 'cave_game'), at(0, 2.6, 'cave_wide_close', () => [3, 2.4, -3, 0, 1, 3]), at(1, 1.5, 'crack_game', undefined, 2), at(2, 0.1, 'split_game', undefined, 3),
@@ -139,7 +140,7 @@ const prey = (mood) => (s) => s.fight?.pack.some((l) => l.mood === mood);
 const LEANER = [-1592.9, 283.4, 521.6];
 const MOTIONS = {
   nest: [film(1, 0.6, 'run_still', still(3.4, 0.8, 1.6, 0, 0.7, 1.6)), film(2, 0, 'kneel_game')],
-  defend: [film(1, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'swing_still', still(2.6, 1.2, 1.4, 0, 0.8, 0.4), 8, (s) => s.fight && s.fight.pack.some((l) => l.mood === 'stagger' || l.mood === 'flee'))],
+  defend: [film(2, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'swing_still', still(2.6, 1.2, 1.4, 0, 0.8, 0.4), 8, (s) => s.fight && s.fight.pack.some((l) => l.mood === 'stagger' || l.mood === 'flee'))],
   hatch: [film(2, 1.5, 'tumble_game', undefined, 12), film(5, 0, 'throw_game'), film(6, 0.2, 'walk_game')],
   tithe: [film(0, 3, 'halvard_talks', world([-1601.4, 285, 521.6], [-1600.6, 284.8, 523.5])), film(1, 1, 'folk_near', dolly(LEANER, 8.2, 2.2), 12), film(3, 0.8, 'walk_still', still(3, 0.7, 1, 0, 0.7, 1))],
   growing: [film(0, 0, 'come_still', still(2.2, 1.1, 0.8, -0.3, 0.4, 3)), film(1, 0.25, 'pounce_game'), film(undefined, 0, 'new_body', chick(), 8, (s) => s.grown > 0.27), film(8, 2.1, 'grow_game', undefined, 12)],
@@ -150,7 +151,7 @@ const MOTIONS = {
 
 /** The one strip of a tour: step, seconds into it, or when something happens. */
 const STRIPS = {
-  hum: [1, 1], nest: [2, 0.1], defend: [1, 0, prey('lunge')], hatch: [5, 0], tithe: [3, 1], catch: [2, 0], growing: [1, 0.3], lanterns: [2, 1], flight: [2, 1.4], raid: [1, 5], horn: [1, 1.6],
+  hum: [1, 1], nest: [2, 0.1], defend: [2, 0, prey('lunge')], hatch: [5, 0], tithe: [3, 1], catch: [2, 0], growing: [1, 0.3], lanterns: [2, 1], flight: [2, 1.4], raid: [1, 5], horn: [1, 1.6],
   ascent: [1, 2.2], welcome: [1, 2.5], trial_rings: [2, 6], trial_dive: [3, 9], trial_thermal: [4, 8], trial_catch: [5, 0, (s) => s.leap === 'fall'], armory: [0, 2], spar: [2, 4], awakening: [3, 1],
 };
 /** Seconds of game without a picture after which one is taken. */
