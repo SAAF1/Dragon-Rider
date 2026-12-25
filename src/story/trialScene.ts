@@ -170,7 +170,7 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
       if (!leaving) w.dim = Math.max(0, w.dim - dt / 0.6);
     },
     // Once Vael has been called, the thing to look for is Vael
-    goal: (w) => (part !== 'run' ? undefined : w.run?.gate ?? (id === 'catch' && w.leap?.away ? w.ride!.state.position : undefined)),
+    goal: (w) => (part !== 'run' ? undefined : w.run?.gate ?? (id === 'catch' && w.leap?.mode === 'called' ? w.ride!.state.position : undefined)),
     hint: (w) => (part === 'run' ? HINTS[id](w) : part === 'won' && since > 1 ? hint('combat.retry', KEYS.breath) : undefined),
     until: (w) => part === 'won' && leaving && !again && w.dim >= 1,
   };

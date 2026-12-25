@@ -40,11 +40,17 @@ await page.waitForTimeout(600); // buildings are placed on the first drawn frame
 await pace(0, 1e9);
 await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), copy.ui.title_screen.cta_continue);
 await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
-/** Draw some frames of the frozen world, and wait for each. */
+/**
+ * Draw some frames of the frozen world, and wait for each before the next is asked for: while the software renderer builds its shaders, frames that
+ * nobody waits for pile up, and with them gigabytes.
+ */
 const draw = (n) => page.evaluate(async (count) => {
   const gl = document.querySelector('canvas').getContext('webgl2');
   for (let i = 0; i < count; i++) {
+    window.__PACE__.turns = 1;
     await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    window.__PACE__.turns = 1e9;
     if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 }, n);

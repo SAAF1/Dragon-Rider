@@ -194,9 +194,8 @@ const a3_welcome: Scene<Stage> = {
       goal: () => c(0, 1.8, 3.4),
       until: (w) => w.near(c(0, 0, 4.6), 2.4),
     },
-    talk(lines('a3_welcome', 3, 4), {
+    talk(lines('a3_welcome', 3, 3), {
       '03': (w) => closeUp(kaelFace(w), -0.55),
-      '04': (w) => closeUp(w.troupe.astrid, 0.42, 1.45, { fov: 24, drop: 0.18 }),
     }, {
       from(w) {
         onCourt(w);
@@ -216,7 +215,7 @@ const a3_welcome: Scene<Stage> = {
         onCourt(w);
         together(w);
       },
-      say: lines('a3_welcome', 5, 5),
+      say: lines('a3_welcome', 4, 5),
       enter(w) {
         w.hero.still = undefined;
         w.director.drop();
@@ -226,6 +225,7 @@ const a3_welcome: Scene<Stage> = {
       update(w) {
         attend(w);
         const { soren } = w.troupe;
+        if (w.hud.line?.includes('04')) return;
         soren.gaze.at = vaelFace(w).face;
         w.chick.watch = kaelFace(w).face;
         if (!soren.goal && soren.at.distanceTo(SPOT.witness) > 0.2) soren.goal = { to: SPOT.witness.clone(), facing: -1.2 };
@@ -233,8 +233,8 @@ const a3_welcome: Scene<Stage> = {
         w.chick.wants.bow = w.chick.walking ? 0 : 1.1 * (1 - THREE.MathUtils.smoothstep(flat(w.hero.position, muzzle(w)), 1.2, 3.4));
       },
       goal: (w) => muzzle(w).add(new THREE.Vector3(0, 0.7, 0)),
-      hint: (w) => (!w.chick.walking && flat(w.hero.position, muzzle(w)) < HAND ? { text: written('tutorial.touch') ? 'tutorial.touch' : 'names.vael', keys: FOOT_KEYS.use } : undefined),
-      until: (w, t) => t > 0.6 && !w.chick.walking && w.feet.use && flat(w.hero.position, muzzle(w)) < HAND,
+      hint: (w) => (!w.hud.speaking && !w.chick.walking && flat(w.hero.position, muzzle(w)) < HAND ? { text: written('tutorial.touch') ? 'tutorial.touch' : 'names.vael', keys: FOOT_KEYS.use } : undefined),
+      until: (w, t) => t > 0.6 && !w.hud.speaking && !w.chick.walking && w.feet.use && flat(w.hero.position, muzzle(w)) < HAND,
     },
     {
       // The hand comes to rest, and the storm in Vael answers it
@@ -316,12 +316,14 @@ const a3_welcome: Scene<Stage> = {
         // Close beside the face and level with it, or Vael's horns stand before it. Where that is shows once Kael sits
         const head = w.parts.rider?.object.getObjectByName('head'), face = beside(chick.at, chick.heading, 0, 2.7, 0.3);
         const seen = (t: number) => (head && t < 0.2 ? head.getWorldPosition(face) : face);
-        w.director.show({ from: (t) => beside(seen(t), chick.heading, -2.3 + t * 0.04, 0.22, 0.75), at: (t) => beside(seen(t), chick.heading, 0, -0.1, 0.15), fov: 34, hand: 0.6 });
+        w.director.show({ from: (t) => beside(seen(t), chick.heading, -2.2 + t * 0.04, 0.3, 1.25), at: (t) => beside(seen(t), chick.heading, 0, -0.1, 0.1), fov: 34, hand: 0.6 });
         w.say(lines('a3_welcome', 11, 11));
       },
       update(w, _, t) {
         attend(w);
-        w.chick.watch = beside(w.chick.at, NORTH, 0, 5, 30);
+        // The head goes down, out of the way of Kael's
+        w.chick.watch = beside(w.chick.at, w.chick.heading, 1.5, 0.4, 7);
+        w.chick.wants.bow = 1.6;
         if (t > 0.7 && t < 0.8) audio.vael('joy', w.chick.at);
       },
       until: (w, t) => t > 1.5 && !w.hud.speaking,
@@ -357,10 +359,9 @@ const a3_trials: Scene<Stage> = {
     w.troupe.astrid.put(beside(SADDLED, OUT, -3.4, 0, 5.6), Math.PI + 0.55, 'idle');
   },
   steps: [
-    talk(lines('a3_trials', 1, 1), {
-      // From the saddle, past Kael, down at the old rider who looks up, with nothing but sky behind
-      '01': () => ({ from: (t: number) => beside(SADDLED, OUT, 1.5 - t * 0.03, 2.4, -1.25 + t * 0.03), at: beside(SADDLED, OUT, 1.25, 1.72, 2.7), fov: 40, hand: 0.6 }),
-    }, {
+    talk(lines('a3_trials', 1, 1), {}, {
+      // From the saddle, past Kael, down at the old rider who looks up, with nothing but sky behind. It is there before the first word
+      enter: (w) => w.director.show({ from: (t: number) => beside(SADDLED, OUT, 1.5 - t * 0.03, 2.4, -1.25 + t * 0.03), at: beside(SADDLED, OUT, 1.25, 1.72, 2.7), fov: 40, hand: 0.6 }),
       update(w) {
         attend(w);
         patrol(w, w.time);

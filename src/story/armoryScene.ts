@@ -138,7 +138,7 @@ export const a3_armory: Scene<Stage> = {
           chick.wants.flutter = chick.wants.gape = 0;
           part = 'choose';
           since = 0;
-          w.hero.still = undefined;
+          w.hero.put(w.hero.position.clone(), Math.atan2(chick.at.x - w.hero.position.x, chick.at.z - w.hero.position.z));
           w.director.release(1.4);
         }
       },
@@ -148,9 +148,9 @@ export const a3_armory: Scene<Stage> = {
         if (part !== 'choose') return undefined;
         const piece = before(w);
         if (piece) return w.winnings.affords(piece) ? { text: 'ui.roost.fit', keys: FOOT_KEYS.use } : undefined;
-        return w.winnings.gear.length && w.near(w.chick.at, 4) ? { text: 'hud.mount_prompt', keys: FOOT_KEYS.use } : undefined;
+        return w.winnings.gear.length && !w.hud.speaking && w.near(w.chick.at, 4) ? { text: 'hud.mount_prompt', keys: FOOT_KEYS.use } : undefined;
       },
-      until: (w, t) => t > 1 && part === 'choose' && !before(w) && w.winnings.gear.length > 0 && w.near(w.chick.at, 4) && w.feet.use,
+      until: (w, t) => t > 1 && part === 'choose' && !before(w) && w.winnings.gear.length > 0 && !w.hud.speaking && w.near(w.chick.at, 4) && w.feet.use,
     },
     talk(lines('a3_armory', 4), { '04': (w) => {
       const v = vaelFace(w).face;
