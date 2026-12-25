@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, exp, float, fog, length, max, mix, normalize, normalWorldGeometry, positionWorld, pow, shadow, smoothstep, vec4 } from 'three/tsl';
+import {
+  cameraPosition, cross, dot, exp, float, floor, Fn, fog, fract, If, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, pow, shadow, sin, smoothstep, sqrt, vec2, vec3, vec4,
+} from 'three/tsl';
 import { AIR } from '../light/worldField';
 import { MOODS, type LookName, type Mood } from '../light/moods';
 import { shared } from '../light/shared';
@@ -12,6 +14,8 @@ import { makeSea, SWELL } from './sea';
 import { SUN } from './sun';
 
 const DOME_RADIUS = 14000;
+/** Radians from the middle of the moon to its rim. Larger than the real one, as painters and films have it. */
+const MOON_WIDE = 0.03;
 /** Simplified stand-ins that only cast shadows live on this layer. */
 export const SHADOW_ONLY_LAYER = 1;
 /** Things that also need fine shadows on themselves and each other: the dragon, the rider and nearby creatures. */
@@ -168,15 +172,52 @@ export class Atmosphere {
     (shadow as { camera: THREE.Camera }).camera = view;
   }
 
-  /** The sun itself, with the bright air right round it. */
+  /** The sun or the moon itself, with the bright air right round it. */
   disc(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
-    const toSun = max(dot(way, SUN.direction), 0);
-    return (SUN.colour as unknown as THREE.Node<'vec3'>).mul(pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5))) as THREE.Node<'vec3'>;
+    return Fn(() => {
+      const toSun = max(dot(way, SUN.direction), 0).toVar(), shape = pow(toSun, 9000).mul(26).add(pow(toSun, 700).mul(0.5)).toVar();
+      If(this.light.night.greaterThan(0), () => {
+        // A ball lit from the side, with its dark plains and the pale rays of its craters
+        const right = normalize(cross(SUN.direction, vec3(0, 1, 0))), over = cross(right, SUN.direction);
+        const at = vec2(dot(way, right), dot(way, over)).div(MOON_WIDE).toVar(), out = length(at).toVar();
+        const face = vec3(at, sqrt(max(float(1).sub(out.mul(out)), 0))).toVar();
+        const plains = smoothstep(-0.22, 0.3, mx_noise_float(face.mul(1.6).add(vec3(3.1, 7.7, 1.3))).add(mx_noise_float(face.mul(5.3)).mul(0.3)));
+        const pitted = mx_noise_float(face.mul(13)).mul(0.12).add(1);
+        const lit = smoothstep(-0.03, 0.42, dot(face, normalize(vec3(-0.6, 0.35, 0.74)))).mul(mix(float(0.42), float(1), plains)).mul(pitted);
+        const ball = smoothstep(1, 0.95, out).mul(toSun.greaterThan(0.9).select(1, 0)).mul(lit).mul(0.42);
+        shape.assign(ball.add(pow(toSun, 900).mul(0.05)).add(pow(toSun, 90).mul(0.014)));
+      });
+      return (SUN.colour as unknown as THREE.Node<'vec3'>).mul(shape);
+    })() as unknown as THREE.Node<'vec3'>;
+  }
+
+  /** Stars where the sky is dark enough for them. They drown near the last glow, near the moon and in the haze over the sea. */
+  private stars(way: THREE.Node<'vec3'>, sky: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+    return Fn(() => {
+      const light = float(0).toVar();
+      If(this.light.night.greaterThan(0).and(way.y.greaterThan(0.02)), () => {
+        for (const [many, share] of [[46, 0.09], [92, 0.05]] as const) {
+          // One in many cells of a fine grid round the eye holds a star, anywhere inside it
+          const p = way.mul(many), cell = floor(p), luck = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))).mul(43758.5453)).toVar();
+          const seat = fract(vec3(luck.mul(91.7), luck.mul(57.3), luck.mul(31.9))).mul(0.6).add(0.2), off = length(p.sub(cell).sub(seat)).div(many).toVar();
+          const twinkle = sin(this.time.mul(luck.mul(5).add(1.5)).add(luck.mul(400))).mul(0.25).add(0.75);
+          const size = fract(luck.mul(713.1)).pow(5).mul(1.4).add(0.12);
+          light.addAssign(smoothstep(0.0011, 0.0002, off).mul(luck.lessThan(share).select(1, 0)).mul(size).mul(twinkle));
+        }
+      });
+      // Against the brightness of the sky around them, so they fade as the glow in the west grows
+      const dim = dot(this.light.down, vec3(0.2126, 0.7152, 0.0722)).mul(0.55);
+      const drown = exp(dot(sky, vec3(0.2126, 0.7152, 0.0722)).div(max(this.light.down.y, 1e-4)).mul(-5));
+      return vec3(0.9, 0.95, 1).mul(light).mul(dim).mul(drown).mul(this.light.night).mul(smoothstep(0.02, 0.3, way.y));
+    })() as unknown as THREE.Node<'vec3'>;
   }
 
   /** The open sky as it is drawn. Towards the horizon it is seen through ever more mist, so it meets the far sea without a line. */
   sky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
-    return mix(this.light.smoothSky(way, 1), this.light.haze(way), exp(max(way.y, 0).mul(-26))).add(this.disc(way)) as THREE.Node<'vec3'>;
+    return Fn(() => {
+      const air = mix(this.light.smoothSky(way, 1), this.light.haze(way), exp(max(way.y, 0).mul(-26))).toVar() as THREE.Node<'vec3'>;
+      return air.add(this.disc(way)).add(this.stars(way, air));
+    })() as unknown as THREE.Node<'vec3'>;
   }
 
   private makeDome(): THREE.Mesh {

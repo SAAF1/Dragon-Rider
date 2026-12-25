@@ -4,7 +4,7 @@ import {
   cameraPosition, clamp, color, dot, exp, float, length, max, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, smoothstep, step, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUN } from '../rendering/sun';
+import { LIGHT } from '../light/surroundings';
 import { shines } from '../rendering/behind';
 import { beaconFire, Buildings, fireMaterial, type Kit, loadKit, mergePieces, placed, Surveyor, windTime } from './architecture';
 import type { WorldPart } from './index';
@@ -69,7 +69,7 @@ export function crystals(count = 74, seed = 41): THREE.BufferGeometry {
 /** How far away this bit of a pillar is. */
 const away = () => length(positionWorld.sub(cameraPosition));
 /** Daylight drowns a far fire: under a high sun a pillar is seen from close by only. In the storm and at dusk it stands out for many kilometres. */
-const outshone = () => mix(float(1), exp(away().div(-1300)), smoothstep(0.04, 0.16, SUN.direction.y));
+const outshone = () => mix(float(1), exp(away().div(-1300)), smoothstep(0.04, 0.16, LIGHT.hour.y));
 
 /** The round glow at the mouth of the pillar. A sprite, so it faces the camera from every side. */
 function halo(strength: ReturnType<typeof dial>): THREE.Sprite {

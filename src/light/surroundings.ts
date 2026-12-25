@@ -33,6 +33,15 @@ const ROWS_PER_FRAME = 4;
  */
 const dusk = (height: number) => 2 ** (0.62 * Math.max(0, 0.5 - height));
 
+/**
+ * When the sun is well down, the moon takes over as the light that casts shadows. It stands high on the other side of the sky, so whatever is dark before the
+ * last glow in the west has light on its back. Without it a night has no light with a direction, and everything looks cut out of paper.
+ * power: how much more it gives a surface that faces it than the whole sky does. It is pale beside the deep blue of the sky.
+ */
+export const MOON = { rises: -2, full: -4, up: Math.sin((27 * Math.PI) / 180), aside: 2.3, power: 2.4, colour: [1.02, 1, 0.93] as Rgb } as const;
+/** Share of its light at a height of the sun. */
+const moonlit = (height: number) => Math.min(Math.max((MOON.rises - height) / (MOON.rises - MOON.full), 0), 1);
+
 const luma = (c: Rgb) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const v3 = (n: unknown) => n as Vec3;
 
@@ -53,7 +62,11 @@ const sumGlow = (n: Vec3, colour: (i: number) => Vec3): Vec3 => max(basisNodes(n
 export class Surroundings {
   /** Radiance that the eye, as open as it is now, brings to the middle of the print. Set by rendering/develop.ts. */
   middle: Float = float(1);
-  /** Way to the sun, its light on a surface facing it, and the light on open level ground. */
+  /** Way to the sun itself, also when it has set: the colours of the sky lie round it. */
+  readonly hour = shared(new THREE.Vector3(0, 1, 0));
+  /** 1 when the moon has taken over. */
+  readonly night = shared(0);
+  /** Way to the light that casts the shadows, sun or moon, what it gives a surface facing it, and the light on open level ground. */
   readonly sun = SUN.direction;
   readonly sunlight = SUN.colour;
   readonly down = shared(new THREE.Vector3());
@@ -143,10 +156,19 @@ export class Surroundings {
 
   /** Move the sun itself, every frame if need be. The sky follows through become. */
   face(heading: number, height: number): void {
-    const up = Math.sin((height * Math.PI) / 180), flat = Math.sqrt(1 - up * up);
     this.turned = heading;
     this.heading.set(Math.sin(heading), Math.cos(heading));
-    this.sun.value.set(this.heading.x * flat, up, this.heading.y * flat);
+    this.point(height);
+  }
+
+  private point(height: number): THREE.Vector3 {
+    const up = Math.sin((height * Math.PI) / 180), flat = Math.sqrt(1 - up * up), { value } = this.sun;
+    this.hour.value.set(this.heading.x * flat, up, this.heading.y * flat);
+    this.night.value = moonlit(height);
+    // They change places while neither gives any light
+    if (height > MOON.rises) return value.copy(this.hour.value);
+    const wide = Math.sqrt(1 - MOON.up ** 2), at = this.turned + MOON.aside;
+    return value.set(Math.sin(at) * wide, MOON.up, Math.cos(at) * wide);
   }
 
   /** Call every frame. */
@@ -198,7 +220,7 @@ export class Surroundings {
     thin.sunlight(sunUp, a);
     thick.sunlight(sunUp, b);
     const sun = [0, 1, 2].map((k) => (a[k]! + (b[k]! - a[k]!) * share) * (1 - mood.veil)) as Rgb;
-    const way = this.sun.value.set(heading.x * flat, sunUp, heading.y * flat);
+    const way = this.point(mood.height);
     const read = (y: number, toSunAround: number): Rgb => {
       const r = Math.min(Math.round(Math.sqrt((Math.asin(Math.min(Math.max(y, 0), 1)) * 2) / Math.PI) * (UP - 1)), UP - 1);
       const c = Math.min(Math.round(Math.sqrt(Math.acos(Math.min(Math.max(toSunAround, -1), 1)) / Math.PI) * (AROUND - 1)), AROUND - 1), at = (r * AROUND + c) * 3;
@@ -209,11 +231,14 @@ export class Surroundings {
     const around = (x: number, z: number) => (x * heading.x + z * heading.y) / Math.max(Math.hypot(x, z), 1e-4);
     for (const [x, y, z] of ways) if (y > 0) shine(clear, x, y, z, read(y, around(x, z)), angle);
     const skyDown = arriving(clear, 0, 1, 0);
+    // Heavy cloud hides the moon
+    const moon = moonlit(mood.height) * MOON.power * luma(skyDown) * (1 - mood.veil) * (1 - 0.95 * mood.storm), high = way.y;
+    MOON.colour.forEach((c, k) => { sun[k]! += c * moon; });
     // The high clouds: lit by the sun from the side and by the sky all round, and darker the stormier
     const white = (1 - 0.78 * mood.storm) * CLOUD / Math.PI;
     // Up there the sun has crossed little air yet, so its light is nearly white
     const sunHigh = sun.map((v) => v * 0.4 + luma(sun) * 0.6);
-    const cloud = [0, 1, 2].map((k) => white * (sunHigh[k]! * (0.22 + 0.5 * sunUp) + skyDown[k]! * 0.9 + (mood.veil * sunHigh[k]! * sunUp) / (1 - mood.veil + 1e-3) * 0.5)) as Rgb;
+    const cloud = [0, 1, 2].map((k) => white * (sunHigh[k]! * (0.22 + 0.5 * high) + skyDown[k]! * 0.9 + (mood.veil * sunHigh[k]! * high) / (1 - mood.veil + 1e-3) * 0.5)) as Rgb;
     const hidden = Math.min(0.92, mood.cover * 0.62 + mood.veil * 0.5);
 
     const half = this.picture.image.data as unknown as Uint16Array;
@@ -236,14 +261,14 @@ export class Surroundings {
       const s = read(y, around(x, z)), part = hidden * Math.min(1, 0.35 + y * 1.3);
       shine(above, x, y, z, [0, 1, 2].map((k) => (s[k]! * (1 - 0.35 * mood.storm)) * (1 - part) + cloud[k]! * part) as Rgb, angle);
     }
-    const ground = arriving(above, 0, 1, 0).map((v, k) => Math.max(v, 0) + sun[k]! * sunUp) as Rgb;
+    const ground = arriving(above, 0, 1, 0).map((v, k) => Math.max(v, 0) + sun[k]! * high) as Rgb;
     for (const [x, y, z] of ways) {
       if (y >= 0) continue;
       // Looking down at the sea: its own colour, the sky it mirrors, and the glitter under the sun
       const facing = -y, mirror = 0.02 + 0.98 * Math.pow(1 - facing, 5) / (1 + 6 * mood.swell * (1 - facing));
       const s = read(-y, around(x, z)), toGlitter = Math.max(0, x * way.x - y * way.y + z * way.z);
       const glitter = (mirror * Math.pow(toGlitter, 14) * 15) / (2 * Math.PI);
-      shine(sea, x, y, z, [0, 1, 2].map((k) => WATER[k]! * ground[k]! + mirror * (s[k]! * (1 - hidden) + cloud[k]! * hidden) + glitter * sun[k]! * Math.max(sunUp, 0.12)) as Rgb, angle);
+      shine(sea, x, y, z, [0, 1, 2].map((k) => WATER[k]! * ground[k]! + mirror * (s[k]! * (1 - hidden) + cloud[k]! * hidden) + glitter * sun[k]! * Math.max(high, 0.12)) as Rgb, angle);
       // Looking down at cloud: white, brighter towards the sun because cloud passes light on forwards
       const forward = 0.75 + 0.5 * Math.max(0, x * way.x + z * way.z);
       shine(deck, x, y, z, ground.map((v, k) => (CLOUD / Math.PI) * (v * forward + sun[k]! * 0.12)) as Rgb, angle);
@@ -257,7 +282,7 @@ export class Surroundings {
     this.cloudHollow.value.fromArray(shade.map((v, k) => (v + (skyDown[k]! * bright - v) * blue) * deep));
     this.sunlight.value.setRGB(sun[0], sun[1], sun[2]);
     // Things stand as well as lie, so a low sun counts for more than it gives the ground. Under a storm most of the world lies in the shade of the high clouds
-    const seen = 1 - 0.72 * mood.storm, all = ground.map((v, k) => v + sun[k]! * (0.3 * seen - sunUp * (1 - seen))) as Rgb;
+    const seen = 1 - 0.72 * mood.storm, all = ground.map((v, k) => v + sun[k]! * (0.3 * seen - high * (1 - seen))) as Rgb;
     this.meter.value = Math.log2(Math.max((luma(all) * 0.18) / Math.PI, 1e-5));
     this.tone.value.fromArray(all).divideScalar(Math.max(luma(all), 1e-5));
   }
@@ -304,7 +329,7 @@ export class Surroundings {
   /** Where in the sky's picture a direction lies. */
   private place(way: Vec3): { across: Float; up: Float } {
     const up = clamp(way.y, 0, 1), flat = max(length(way.xz), 1e-4);
-    const toSun = clamp(dot(way.xz.div(flat), normalize(this.sun.xz)), -1, 1);
+    const toSun = clamp(dot(way.xz.div(flat), normalize(this.hour.xz)), -1, 1);
     // acos(x), without its steep ends
     const turn = atan(sqrt(max(float(1).sub(toSun.mul(toSun)), 0)), toSun);
     const across = sqrt(max(turn, 0).div(Math.PI)), high = sqrt(asin(up).mul(2 / Math.PI));

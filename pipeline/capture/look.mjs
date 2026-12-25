@@ -29,6 +29,7 @@ const LIGHTS = {
   nest: { aside: 50, mood: { height: 13, haze: 3, cover: 0.45, low: 0.85, veil: 0.2, storm: 0.1, mist: 0.0003, swell: 0.6, key: -0.15 } },
   hatching: { aside: 10, mood: { height: 9, haze: 2, cover: 0.95, low: 0.95, veil: 0.8, storm: 0.44, mist: 0.0007, swell: 0.9, key: -0.9 } },
   low: { aside: -20, mood: { height: 11 } },
+  night: { aside: 70, mood: { height: -7, haze: 1.2, cover: 0.4, low: 0.6, veil: 0.16, storm: 0.1, mist: 0.0004, swell: 0.5, key: -0.8 } },
   blue: { aside: 120, mood: { height: 1, haze: 1, cover: 0.5, low: 0.5, veil: 0.78, storm: 0.3, mist: 0.0009, swell: 0.6, key: -1.1 } },
   gold: { aside: -60, mood: { height: 14, haze: 4, cover: 0.36, low: 1, veil: 0.1, storm: 0, mist: 0.00025, swell: 0.6, key: 0.1 } },
   storm: { aside: 90, mood: { height: 6, haze: 2.2, cover: 0.93, low: 1.1, veil: 0.7, storm: 0.9, mist: 0.0012, swell: 1.35, key: -0.8 } },

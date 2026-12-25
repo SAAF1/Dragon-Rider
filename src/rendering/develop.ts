@@ -182,7 +182,7 @@ export class Develop {
       seen.addAssign(max(spilt.sub(seen), 0).mul(vec3(0.05, 0.016, 0.004)));
       const exposure = this.stops().toVar();
       // After sunset a film camera is set for the lamps: skin beside them stays skin, and the sky behind goes deep blue
-      const late = smoothstep(0.03, -0.06, light.sun.y).toVar();
+      const late = smoothstep(0.03, -0.06, light.hour.y).toVar();
       const neutral = mix(mix(vec3(1), light.tone, 0.52), LAMPLIT, late).toVar();
       // In blue shade the eye, and whoever sets a film camera, lean the other way. Gold and red are left as they are: that warmth is the point of them
       const cast = this.eyeNow.sample(vec2(0.5)).yz.sub(vec2(log2(neutral.x.div(neutral.y)), log2(neutral.z.div(neutral.y)))).toVar();
