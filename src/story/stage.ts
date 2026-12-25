@@ -1084,7 +1084,7 @@ export class Stage {
     this.ice?.draw(dt);
     this.lynxes.update(this.fight, LEDGE, camera, this.time, dt);
     this.stones.update(dt, (p) => this.ground(p).y);
-    if (this.stormy) this.storm!.draw(camera, this.time, dt);
+    if (this.stormy) this.storm!.draw(camera, this.time);
     // The fight's own fires hold the light
     if (this.raid || (this.stormy && (this.ride || this.storm!.spire || this.storm!.acting))) {
       near.haze.value = 1;

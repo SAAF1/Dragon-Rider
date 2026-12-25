@@ -136,7 +136,7 @@ export function clash(storm: (w: Stage) => StormStage, hold: Hint, enter: (w: St
       }
       if (bout.won && !won) {
         skirmish.burst(maw);
-        for (const p of [maw, t.puppet.at]) skirmish.flames.burst(p, { x: WAY.x * 12, y: 4, z: WAY.z * 12 }, 2.6);
+        skirmish.flames.burst(v.copy(maw).addScaledVector(WAY, -4).clone(), { x: -WAY.x * 9, y: 5, z: -WAY.z * 9 }, 2.2);
         skirmish.flames.boom(maw, { x: WAY.x, y: 0.4, z: WAY.z });
         // The blow goes out over the water in a ring
         for (let k = 0; k < 120; k++) {
@@ -151,7 +151,7 @@ export function clash(storm: (w: Stage) => StormStage, hold: Hint, enter: (w: St
       }
       if (bout.won) {
         // What is left of its fire falls out of its throat
-        if (since < 1.5 && Math.random() < dt * 26) skirmish.flames.burst(maw, { x: WAY.x * 5, y: -9, z: WAY.z * 5 }, 0.5);
+        if (since < 1.5 && Math.random() < dt * 26) skirmish.flames.burst(maw, { x: -WAY.x * 6, y: -9, z: -WAY.z * 6 }, 0.4);
         skirmish.flames.flash(maw, 9 * Math.exp(-since * 2.2), 14, AMBER);
         skirmish.flames.end(dt);
       }

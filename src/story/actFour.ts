@@ -11,7 +11,7 @@ import { inSaddle } from './saddle';
 import { FLOOR } from './aether';
 import type { Shot as Picture } from '../play/director';
 import { Spire } from './spire';
-import type { Stage } from './stage';
+import { LAMP, type Stage } from './stage';
 import { lines } from './talk';
 import { EYE, flyTo, STORM_STEPS, type Shot, type StormStage } from './stormStage';
 
@@ -151,10 +151,16 @@ const a4_maelstrom: Scene<Stage> = {
       const { state } = w.ride!, { x, z } = state.position;
       flyTo(pilot, state, { x: x + Math.sin(LAUNCH) * 600, y: 2090, z: z + Math.cos(LAUNCH) * 600 }, 0.2);
     }, 2.2, {
-      update(w, dt) { beside(w, dt); across(w, w.hud.talk.cue?.id !== '04'); },
+      update(w, dt) {
+        beside(w, dt);
+        across(w, w.hud.talk.cue?.id !== '04');
+        // The lantern on Vael's winch, as a film would have it
+        const s = act(w);
+        s.lamp = w.hud.talk.cue?.id === '05' ? lampOn(() => w.parts.rider!.face, () => w.ride!.flyer.drawn.heading, 1, 1.1) : undefined;
+      },
     }),
     {
-      enter: (w) => { across(w, false); w.shift(STORM_STEPS[0]!, 9); w.storm!.astrid?.roll(-1); audio.vael('chirp', w.hero.position); },
+      enter: (w) => { act(w).lamp = undefined; across(w, false); w.shift(STORM_STEPS[0]!, 9); w.storm!.astrid?.roll(-1); audio.vael('chirp', w.hero.position); },
       update(w, dt, t) { beside(w, dt, t > 2.5); act(w).gale = lerp(0.25, 1, clamp(t / 12, 0, 1)); },
       goal: () => new THREE.Vector3(-260, 2140, -2000),
       until: (_, t) => t > 7,
@@ -211,6 +217,9 @@ function beside(w: Stage, dt: number, leaves = false): void {
   const side = 17 + 2.5 * sway;
   astrid.update({ at: new THREE.Vector3(s.position.x + Math.cos(h) * side + Math.sin(h) * (9 + 4 * sway), s.position.y + 2.5 + 1.6 * Math.sin(w.time * 0.9), s.position.z - Math.sin(h) * side + Math.cos(h) * (9 + 4 * sway)), going, fast: 90, grip: 60 }, w.time, dt);
 }
+
+/** A small light before a face, on the side away from the camera, for talks where the sky gives none. side: 1 is their right. */
+const lampOn = (face: () => THREE.Vector3, h: () => number, side: 1 | -1, strength: number, colour = LAMP) => ({ at: () => near(face(), h(), side * 1.3, 0.5, 1.5), colour, strength });
 
 /** Kael and Astrid look across at each other. */
 function across(w: Stage, on = true): void {
@@ -408,7 +417,7 @@ const a4_beacon_2: Scene<Stage> = {
         // And who sees it from below: Astrid, on her rounds above the arches
         if (astrid && t > 5.6 && t - dt <= 5.6) {
           astrid.put(ROUNDS, heading(ROUNDS, mouth), 24);
-          s.afar = true;
+          s.lamp = lampOn(() => astrid.rider!.face, () => astrid.attitude.heading, -1, 1.3);
           if (astrid.rider) astrid.rider.glance = mouth.clone().setY(mouth.y + 120);
           s.film(filmed(onAstrid(w, 30), 60));
         }
@@ -432,7 +441,7 @@ const a4_beacon_2: Scene<Stage> = {
       // Over the edge, and into the saddle
       goal: (w) => act(w).spire!.landing.setY(act(w).beacons[NORTH]!.floor.y + 1.5),
       hint: () => CALL,
-      enter(w) { w.hero.still = undefined; act(w).astrid?.dragon.hide(); act(w).afar = false; act(w).cut(); },
+      enter(w) { w.hero.still = undefined; act(w).astrid?.dragon.hide(); act(w).lamp = undefined; act(w).cut(); },
       update(w, dt) { onSpire(w, dt); },
       until: (w) => w.feet.use || !w.hero.walker.grounded && w.hero.walker.airborne > 0.5,
     },
@@ -537,7 +546,7 @@ const a4_beacon_3: Scene<Stage> = {
       },
       update(w, dt, t) {
         const s = act(w);
-        if (t > 6 && t - dt <= 6) return s.film(filmed(onKael(w), 60, circling(w, SUMMIT, 170, 60)));
+        if (t > 6 && t - dt <= 6) return s.film(filmed(overHorns(w, 29), 60, (pilot) => { pilot.beat = 0; }));
         // Then somebody who sees more of it from where he stands
         if (t > 9 && !warned && quiet(w)) {
           warned = t;
@@ -663,10 +672,10 @@ const a4_apex: Scene<Stage> = {
         s.skirmish.fight!.storm.charge = 1;
         // Along Vael, from the glowing throat back to Kael
         s.film({
-          seconds: 60, fov: 38, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: EYE.x, y: EYE.y + 30, z: EYE.z + 600 }, 0.4),
+          seconds: 60, fov: 36, fly: (pilot) => flyTo(pilot, w.ride!.state, { x: EYE.x, y: EYE.y + 30, z: EYE.z + 600 }, 0),
           pose(t, eye, at) {
             const { position: p } = w.parts.vael.object, h = w.ride!.state.heading, on = smootherstep(t, 0.6, 4.4), { face } = w.parts.rider!;
-            eye.copy(near(p, h, 8, -0.6, 8.5)).lerp(near(face, h, 3.4, 0.2, 0.7), on);
+            eye.copy(near(p, h, 8, -0.6, 8.5)).lerp(near(face, h, 1.9, 1, 2.4), on);
             at.copy(near(p, h, 0, 0.9, 2.2)).lerp(face, on);
           },
         });
@@ -941,6 +950,8 @@ const DAWN = { height: 5.5, haze: 3.2, cover: 0.34, low: 0.7, veil: 0.03, storm:
 /** What the Storm Crown is from now on. */
 export const CALM_CROWN = { height: 12, haze: 2.4, cover: 0.3, low: 0.95, veil: 0.05, storm: 0, mist: 0.0001, swell: 0.4, key: 0, tempest: 0 };
 const BRIDGES = new THREE.Vector3(-1545, 318, 590), RINGS = new THREE.Vector3(1500, 1700, -1900);
+/** Where Halvard and the others stand and wave. */
+const RAIL = new THREE.Vector3(-1600.6, 283.8, 526.2);
 /** Golden air that carries everybody home: past the village, up through the great arch, and on to the Ring. */
 const HOMEWARD = [
   { from: [-1240, 30, 1230], to: [-1530, 330, 610], radius: 120, speed: 16 },
@@ -979,6 +990,25 @@ const a4_dawn: Scene<Stage> = {
             const { position: q, heading: h } = w.ride!.state, a = h + 2.2 - t * 0.12;
             eye.set(q.x + Math.sin(a) * 19, Math.max(q.y - 3 + t * 0.5, 4), q.z + Math.cos(a) * 19);
             at.set(q.x + Math.sin(h) * 5, q.y + 1.5, q.z + Math.cos(h) * 5);
+          },
+        });
+      },
+      update(w) {
+        const s = act(w);
+        if (s.held || s.filming || !w.near(RAIL, 200)) return;
+        s.held = 1;
+        // Those for whom it was done: over their shoulders as Vael comes, and then their faces
+        s.film({
+          seconds: 5.2, fov: 44, fly: (pilot) => flyTo(pilot, w.ride!.state, BRIDGES, 0.7),
+          pose(t, eye, at) {
+            const { position: p } = w.parts.vael.object;
+            if (t < 2.7) {
+              eye.set(RAIL.x - 2.6, RAIL.y + 2.3, RAIL.z - 5.6 + t * 0.12);
+              at.copy(p).lerp(RAIL, 0.1);
+            } else {
+              eye.set(RAIL.x - 0.9 + t * 0.08, RAIL.y + 1.6, RAIL.z + 3.1);
+              at.set(RAIL.x - 0.2, RAIL.y + 1.5, RAIL.z);
+            }
           },
         });
       },

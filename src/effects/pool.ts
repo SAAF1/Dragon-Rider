@@ -296,6 +296,8 @@ export class Pool {
         out.assign(spot.add(side.mul(across).mul(select(flies, speed.w.mul(swells), high)).mul(0.5).mul(own.z)));
         out.addAssign(select(flies, over.mul(up.sub(0.5)).mul(speed.w).mul(swells).mul(smoothstep(0.75, 1, lean.dot(toEye).abs())).mul(0.5), vec3(0)));
         at.assign(vec4(across.mul(2), up, fract(this.time.mul(own.y).div(64).add(seed.mul(0.37))).mul(64), log2(eye(out).mul(0.26).div(high).max(1))));
+        // Nobody looks at a fire from inside it: it thins out right before the camera
+        way.assign(vec4(smoothstep(0.4, 1.1, eye(out).div(high.add(0.25))), 0, 0, 1));
       }).ElseIf(kind.lessThan(SMOKE + 0.5), () => {
         const blown = AIR.wind.mul(AIR.gust(from.xz as V2).mul(1.1).add(0.45)).mul(more.w).mul(age.sub(slowed)), stir = age.mul(0.5).add(seed.mul(7));
         spot.addAssign(speed.xyz.mul(slowed).add(vec3(blown.x, own.y.mul(age.sub(slowed.mul(0.4))), blown.y)));
@@ -399,13 +401,13 @@ export class Pool {
         const gone = share.mul(select(share.greaterThan(0.001), float(1), float(0)));
         // The round foot of a flame that stands would show as a ball on one that flies
         const foot = select(share.greaterThan(0.001), smoothstep(0.04, 0.42, at.y), float(1));
-        const thick = max(read.x.mul(read.x).sub(gone.mul(0.5)), 0).mul(gone.oneMinus()).mul(foot).toVar(), hot = clamp(read.y.sub(gone.mul(0.35)), 0, 1).toVar();
+        const thick = max(read.x.mul(read.x).sub(gone.mul(0.5)), 0).mul(gone.oneMinus()).mul(foot).mul(way.x).toVar(), hot = clamp(read.y.sub(gone.mul(0.35)), 0, 1).toVar();
         // Colours of glowing soot: dull red where it cools, gold where it is hottest, and never white
         const red = vec3(1, 0.12, 0.01), orange = vec3(1, 0.29, 0.035), gold = vec3(1, 0.47, 0.11);
         const colour = mix(mix(red, orange, smoothstep(0.2, 0.62, hot)), gold, smoothstep(0.6, 1, hot).mul(smoothstep(0.05, 0.6, thick)));
         // The heart above the wick is darker than its rim: there the vapour has not caught fire yet
         const heart = exp(at.x.mul(at.x).mul(-14).sub(at.y.sub(0.12).mul(at.y.sub(0.12)).mul(90))).mul(0.45).oneMinus();
-        const cover = clamp(thick.mul(0.75).add(read.z.mul(0.12).mul(gone.oneMinus())), 0, 0.85);
+        const cover = clamp(thick.mul(0.75).add(read.z.mul(0.12).mul(gone.oneMinus()).mul(way.x)), 0, 0.85);
         light.assign(vec4(colour.mul(pow(thick, 1.15).mul(1.1)).mul(hot.mul(hot).mul(1.15).add(0.12)).mul(heart).mul(FIERCE).mul(what.w), cover));
       }).ElseIf(kind.lessThan(SMOKE + 0.5), () => {
         const read = film(smoke, at.z as Float, cell, level).toVar();
