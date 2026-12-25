@@ -62,7 +62,7 @@ export async function buildTerrain(): Promise<WorldPart> {
   const falls: { fall: Fall; at: Placement; stream: Stream | undefined }[] = [];
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
     const beds = cutBeds(gltf, name, dressing.falls);
-    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod), rockMaterial(baked, grain, sod, true));
+    const lods = new RockLods(gltf, name, layout[name], rockMaterial(baked, grain, sod, false, name === 'glade'), rockMaterial(baked, grain, sod, true, name === 'glade'));
     lods.name = name;
     plants.addHosts(dressing.plants, lods.instances);
     for (const at of layout[name]) dressing.falls.forEach((fall, i) => falls.push({ fall: { ...fall, path: beds[i]?.path ?? fall.path }, at, stream: beds[i] }));

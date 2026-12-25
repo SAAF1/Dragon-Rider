@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { mix, saturate, texture, vec3 } from 'three/tsl';
+import { dot, mix, saturate, select, smoothstep, texture, vec3 } from 'three/tsl';
 import { personMaterial } from '../characters/skin';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { mergePieces, placed, type Kit } from './architecture';
 import { loadAsset } from './assets';
-import { Bones, Herd, type Extra, type Member } from './herd';
+import { Bones, Herd, type Extra, type Member, type Own } from './herd';
 import { rng } from './noise';
 
 type Side = readonly ['L' | 'R', 1 | -1];
@@ -56,6 +57,25 @@ const EXTRAS: Record<string, Extra> = {
       b.aim('upper_arm_R', -0.32 - 0.25 * pull, -0.86 + 0.2 * pull, 0.4); b.aim('forearm_R', 0.6 - 0.75 * pull, 0.08 + 0.4 * pull, 0.8);
     },
   },
+  /** A hand over the eyes, out to sea and slowly round. */
+  lookout: {
+    from: 'idle', seconds: 7,
+    bend: (b, t) => {
+      b.turn('spine_02', -3, 10 * wave(t)); b.turn('neck', 2, 9 * wave(t, 1, 0.04)); b.turn('head', -2, 13 * wave(t, 1, 0.07));
+      b.aim('upper_arm_R', -0.62, 0.28, 0.74); b.aim('forearm_R', 0.86, 0.50, 0.02);
+      b.aim('upper_arm_L', 0.42, -0.9, -0.1); b.aim('forearm_L', -0.55, -0.62, 0.52);
+    },
+  },
+  /** Fishing over the edge: both hands on the rod, a lift of it now and then. */
+  angle: {
+    from: 'idle', seconds: 6,
+    bend: (b, t) => {
+      const lift = Math.max(0, wave(t, 1)) ** 3;
+      b.turn('spine_01', 5 - 5 * lift); b.turn('neck', 12); b.turn('head', 9, 6 * wave(t, 1, 0.3));
+      b.aim('upper_arm_R', -0.16, -0.95, -0.22 + 0.2 * lift); b.aim('forearm_R', 0.70, 0.02 + 0.3 * lift, 0.70);
+      b.aim('upper_arm_L', -0.05, -0.62, 0.78 + 0.1 * lift); b.aim('forearm_L', -0.42, 0.22 + 0.4 * lift, 0.88);
+    },
+  },
   gut: {
     from: 'idle', seconds: 3,
     bend: (b, t) => {
@@ -71,6 +91,9 @@ const EXTRAS: Record<string, Extra> = {
 /** Sun-bleached wool, by the plants that dyed it. Multiplies the colours of the model. */
 const DYES = [[1.12, 1.06, 0.95], [1.2, 0.74, 0.64], [0.72, 0.88, 1.12], [0.66, 0.61, 0.57], [0.86, 0.98, 0.74], [1.24, 1.02, 0.68], [0.9, 0.8, 0.9]] as const;
 
+/** Hair and beards: black, dark brown, brown, red, fair, grey and white. Multiplies the grey of the model's own. */
+const HAIR = [[0.42, 0.38, 0.36], [0.72, 0.52, 0.38], [1.05, 0.72, 0.48], [1.7, 0.78, 0.38], [2.1, 1.55, 0.92], [1.45, 1.45, 1.45], [2.5, 2.45, 2.35]] as const;
+
 /** Riders wear leather, in blacks, browns and the academy's blue. */
 export const RIDERS = [[0.62, 0.72, 0.98], [0.95, 0.78, 0.62], [0.52, 0.52, 0.55], [0.8, 0.86, 1.05], [1.1, 0.72, 0.6]] as const;
 
@@ -81,7 +104,7 @@ export interface Post {
   clip: string;
   rate?: number;
   /** Things in their hands. */
-  holds?: 'mallet';
+  holds?: 'mallet' | 'rod';
 }
 /** The way that somebody walks to and fro, over the ground of the deck, and what they carry. */
 export interface Round {
@@ -95,10 +118,17 @@ interface Model { name: string; model: Awaited<ReturnType<typeof loadAsset>> }
 interface Person { body: Member; herd: Herd; seed: number; post?: Post; round?: Round; along: number; back: boolean; wait: number; startled: number; hiding?: THREE.Vector3; hid: boolean; hears: number; /** Seconds since the raid began. */ alarmed: number; /** Where they let go of what they carried. */ dropped?: THREE.Vector3; turned: number }
 
 /** Sizes of what is carried, against those of the scanned models. */
-const HELD = { crate: 0.62, basket: 0.85, bucket: 0.9, mallet: 1 } as const;
+const HELD = { rod: 1, crate: 0.62, basket: 0.85, bucket: 0.9, mallet: 1 } as const;
 const tipped = new THREE.Euler();
 const v = new THREE.Vector3(), matrix = new THREE.Matrix4(), other = new THREE.Matrix4();
 const turnTo = (from: number, to: number, most: number) => from + THREE.MathUtils.clamp(Math.atan2(Math.sin(to - from), Math.cos(to - from)), -most, most);
+
+/** A pole of ash with a line at its end, along z from the lower hand. The line hangs as if the pole pointed a little upwards. */
+function rodShape(): THREE.BufferGeometry {
+  const pole = new THREE.CylinderGeometry(0.005, 0.016, 2.9, 6).rotateX(Math.PI / 2).translate(0, 0, 1.1), line = new THREE.CylinderGeometry(0.0025, 0.0025, 5, 3).rotateX(-0.12).translate(0, -2.48, 2.85);
+  const paint = (g: THREE.BufferGeometry, [r, gr, b]: readonly [number, number, number]) => g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position!.count }, () => [r, gr, b]).flat(), 3));
+  return mergeGeometries([paint(pole, [0.20, 0.13, 0.07]), paint(line, [0.30, 0.29, 0.26])])!;
+}
 
 /** What villagers take notice of. The game writes it, once per picture. */
 export const HEED: { dragon?: THREE.Vector3; player?: THREE.Vector3; raid: boolean; /** Somebody who speaks to everyone. */ talk?: THREE.Vector3 | undefined } = { raid: false };
@@ -113,8 +143,8 @@ export class Folk extends THREE.Group {
   private last = -1;
 
   /** Fetch the villagers' models. */
-  static models(): Promise<Model[]> {
-    return MeshoptSimplifier.ready.then(() => Promise.all(['villager_a', 'villager_b'].map(async (name) => ({ name, model: await loadAsset(name) }))));
+  static models(names: readonly string[] = ['villager_a', 'villager_b']): Promise<Model[]> {
+    return MeshoptSimplifier.ready.then(() => Promise.all(names.map(async (name) => ({ name, model: await loadAsset(name) }))));
   }
 
   constructor(models: readonly Model[], props: Kit, posts: readonly Post[], rounds: readonly Round[], shelters: readonly THREE.Vector3[], dyes: readonly (readonly [number, number, number])[] = DYES) {
@@ -124,9 +154,13 @@ export class Folk extends THREE.Group {
     this.add(...this.herds);
     [...posts.map((post) => ({ post })), ...rounds.map((round) => ({ round }))].forEach((job, i) => {
       // Neighbours in the list stand next to each other: never the same model in the same colour
-      const herd = this.herds[i % 2]!, body = herd.join(), dye = dyes[(i * 3 + Math.floor(i / 2)) % dyes.length]!, pale = 0.85 + random() * 0.3;
+      const herd = this.herds[i % this.herds.length]!, body = herd.join(), dye = dyes[(i * 3 + Math.floor(i / 2)) % dyes.length]!, pale = 0.85 + random() * 0.3;
       body.tint.setRGB(dye[0] * pale, dye[1] * pale, dye[2] * pale);
       body.size = 0.93 + random() * 0.13;
+      const mine = rng(1000 + i * 37), shade = HAIR[Math.floor(mine() * HAIR.length)]!; // apart from `random`, or everybody would get another place to hide
+      body.hair = new THREE.Color().setRGB(shade[0], shade[1], shade[2]);
+      body.tone = mine() ** 2 * 0.8;
+      body.stout = mine() * 1.7 - 0.7;
       const post = 'post' in job ? job.post : undefined, round = 'round' in job ? job.round : undefined;
       const start = post?.at ?? round!.way[0]!;
       // Everybody has a place of their own to hide
@@ -144,6 +178,11 @@ export class Folk extends THREE.Group {
       }
       this.people.push(person);
     });
+    const rod = new THREE.InstancedMesh(rodShape(), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85 }), total);
+    rod.frustumCulled = false;
+    rod.layers.enable(HERO_LAYER);
+    this.held.set('rod', rod);
+    this.add(rod);
     for (const piece of ['crate', 'bucket', 'basket', 'mallet']) {
       const mesh = new THREE.InstancedMesh(mergePieces(props, [placed(piece, new THREE.Vector3())], 1, new THREE.Vector3()), props.material, total);
       mesh.frustumCulled = false;
@@ -271,7 +310,11 @@ export class Folk extends THREE.Group {
       }
       herd.point('socket_hand_R', body, matrix);
       if (what === 'mallet') matrix.multiply(other.makeRotationX(Math.PI).setPosition(0, 0.09, 0));
-      else {
+      else if (what === 'rod') {
+        // From one hand through the other, and out over the drop
+        const back = v.setFromMatrixPosition(matrix).clone(), front = new THREE.Vector3().setFromMatrixPosition(herd.point('socket_hand_L', body, other));
+        matrix.lookAt(front, back, THREE.Object3D.DEFAULT_UP).setPosition(back);
+      } else {
         const hand = v.setFromMatrixPosition(matrix).clone();
         if (what === 'bucket') hand.y -= 0.5;
         else hand.lerp(v.setFromMatrixPosition(herd.point('socket_hand_L', body, other)), 0.5).add(v.set(Math.sin(body.heading) * 0.04, what === 'crate' ? -0.14 : -0.09, Math.cos(body.heading) * 0.04));
@@ -290,7 +333,7 @@ export class Folk extends THREE.Group {
 }
 
 /** The people's own material, with clothes of every colour. Faces and hands keep theirs. The far model has its colours in its corners. */
-export function look(source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>): THREE.Material {
+export function look(source: THREE.MeshStandardMaterial, { tint, tone, hair, head }: Own): THREE.Material {
   if (source.userData.metres === undefined) {
     const far = new THREE.MeshStandardNodeMaterial().copy(source as never) as THREE.MeshStandardNodeMaterial;
     far.color.setRGB(1, 1, 1);
@@ -298,7 +341,9 @@ export function look(source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'
   }
   const material = personMaterial(source) as THREE.MeshStandardNodeMaterial;
   const skin = saturate(texture(source.map!).a.mul(2).sub(1));
-  material.colorNode = (material.colorNode as unknown as THREE.Node<'vec3'>).mul(mix(tint, vec3(1), skin));
+  const paint = material.colorNode as unknown as THREE.Node<'vec3'>, grey = dot(paint, vec3(0.3, 0.59, 0.11));
+  const hairy = mix(paint, vec3(grey), 0.85).mul(hair), crown = smoothstep(0.55, 0.85, head);
+  material.colorNode = mix(mix(paint.mul(tint), select(hair.x.lessThan(0), paint, hairy), crown), paint.mul(mix(vec3(1), vec3(0.74, 0.60, 0.50), tone)), skin);
   return material;
 }
 

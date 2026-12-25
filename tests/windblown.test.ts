@@ -1,6 +1,7 @@
 import { Group, Object3D, Sphere, Vector3, type BufferAttribute } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { HAIR, SCARF, Windblown } from '../src/characters/windblown';
+import { FINE } from '../src/world/assets';
 
 /** Hair or scarf on a head that flies along +z, after a while in the wind. */
 function blown(loose: typeof HAIR, air: Vector3, seconds = 2, moving = 0) {
@@ -14,11 +15,20 @@ function blown(loose: typeof HAIR, air: Vector3, seconds = 2, moving = 0) {
     part.update(1 / 60, air, []);
   }
   const at = part.object.geometry.attributes.position as BufferAttribute;
-  return Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i));
+  return Array.from({ length: (at.count / loose.ribbons) * (FINE.reach > 1 ? loose.ribbons : loose.plain) }, // what is drawn
+    (_, i) => new Vector3().fromBufferAttribute(at, i));
 }
 const middle = (points: Vector3[]) => points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
 
 describe('loose hair and scarf', () => {
+  it('shows more hair where the player wants the finest picture, and all of it blows', () => {
+    FINE.reach = 2.6;
+    try {
+      const all = blown(HAIR, new Vector3(0, 0, -40));
+      expect(all.length).toBe(HAIR.ribbons * 16);
+      expect(all.every((p) => p.z < -0.05)).toBe(true);
+    } finally { FINE.reach = 1; }
+  });
   it.each([['hair', HAIR], ['scarf', SCARF]] as const)('%s hangs in still air and streams back in the wind of flight', (_, loose) => {
     const [still, fast] = [middle(blown(loose, new Vector3())), middle(blown(loose, new Vector3(0, 0, -30), 2, 30))];
     expect(fast.z).toBeLessThan(still.z - loose.length * 0.1);
