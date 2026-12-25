@@ -16,7 +16,7 @@ import { missing } from './heard.mjs';
 import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A picture at every so many seconds of the game as well, to see all that a player sees. */ every: { type: 'string' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -617,7 +617,7 @@ async function play(leg) {
     for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
     for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
   };
-  let looks = 0, tape;
+  let looks = 0, tape, due = 0;
   const waits = [], wait = { at: '', for: 0 };
   /**
    * Play on until done says so, or for a number of seconds of game time. steer may press keys. The game moves only when told to, two
@@ -632,6 +632,10 @@ async function play(leg) {
       const next = await page.evaluate(() => window.__ADVANCE__(2));
       if (!next) break; // back on the title screen
       s = next;
+      if (args.every && s.clock >= due) {
+        due = s.clock + Number(args.every);
+        await picture(`every_${leg}_${String(Math.round(s.clock)).padStart(3, '0')}_${s.step}`);
+      }
       // Every stretch in which the player can only watch
       if (s.watching) wait.for += 0.1;
       if (!s.watching || wait.at !== `${s.scene} ${s.step}`) {
