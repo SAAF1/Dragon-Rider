@@ -1032,12 +1032,13 @@ const a4_dawn: Scene<Stage> = {
       // And from there on without us, until they are two small shapes in all that light
       say: lines('a4_dawn', 11),
       enter(w) {
-        const { position: q, heading: h } = w.ride!.state, stands = near(new THREE.Vector3(q.x, q.y, q.z), h, 13, 5, 58); // clear of the rings: they come, pass, and are gone
+        // High over the court: they come out of the rings, pass overhead, and are gone
+        const stands = new THREE.Vector3(1542, 1722, -2162);
         act(w).film({
           seconds: 60, fov: 50, fly: (pilot, t) => flyTo(pilot, w.ride!.state, { x: RINGS.x + 40, y: RINGS.y + 200 + t * 8, z: RINGS.z - 900 }, 0.8),
           pose(t, eye, at) {
             const p = w.ride!.state.position;
-            eye.copy(stands).y += t * 0.35;
+            eye.copy(stands).y += t * 0.3;
             at.set(p.x, p.y + 1 + t * 0.5, p.z);
           },
         });
