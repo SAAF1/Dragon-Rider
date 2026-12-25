@@ -439,7 +439,8 @@ def pack():
     Origin: Kael's socket_back. Behind is +y."""
     common.fresh()
     CANVAS, BRASS, LEATHER, WOOD, ROPE = "#a88f69", "#7d6338", "#5a3423", "#5d3d26", "#8d7850"
-    CLOSER = np.array([0, -0.045, 0.0])  # to Kael's back
+    # To Kael's back, and small enough that the hinges stay below the neck: beside the head they looked like the ears of a bear
+    CLOSER, SMALLER = np.array([0, -0.030, -0.085]), 0.84
     parts = []
 
     def add(kind, v, f):
@@ -511,7 +512,7 @@ def pack():
         add(ROPE, *swept(np.stack([s * (0.085 + 0.085 * coil), 0.125 + 0.0155 * np.cos(coil * 2 * np.pi * 12), -0.345 + 0.0155 * np.sin(coil * 2 * np.pi * 12)], 1), 0.0038, 6))
         add(BRASS, *ring_along_x(np.array([[s * 0.19, 0.125, -0.345], [s * 0.202, 0.125, -0.345]]), 0.0155, 16))
 
-    parts = [(kind, v + CLOSER, f) for kind, v, f in parts]
+    parts = [(kind, v * SMALLER + CLOSER, f) for kind, v, f in parts]
     start = np.cumsum([0, *(len(v) for _, v, _ in parts)])
     v, f = np.concatenate([p[1] for p in parts]), np.concatenate([p[2] + a for p, a in zip(parts, start)])
     kinds = [CANVAS, BRASS, LEATHER, WOOD, ROPE]

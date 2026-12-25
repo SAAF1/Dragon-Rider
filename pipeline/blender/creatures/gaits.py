@@ -28,12 +28,12 @@ class Animal:
         self.fore, self.hind = fore, hind
 
     def place(self, turns, offset):
-        """Head position and rotation of every bone after posing."""
+        """Head position and rotation of every bone after posing. turns may also hold ("move", bone): how far a bone slides on its parent."""
         rot, pos = {}, {}
         for k, (head, _, parent) in self.b.items():
             up = rot[parent] if parent else np.eye(3)
             rot[k] = turns.get(k, up)
-            pos[k] = pos[parent] + up @ (head - self.b[parent][0]) if parent else head + offset
+            pos[k] = pos[parent] + up @ (head - self.b[parent][0] + turns.get(("move", k), 0)) if parent else head + offset
         return rot, pos
 
     def _bend(self, a, b, start, goal):

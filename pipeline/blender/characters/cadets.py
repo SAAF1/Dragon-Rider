@@ -165,9 +165,9 @@ def build(name):
     animate(name, rig, coat)
 
 
-def animate(name, rig, coat):
+def animate(name, rig, coat, clips=CLIPS, more=()):
     person, k, told = Person(people.skeleton(coat)), coat["height"] / kael.HEIGHT, {}
-    for clip, (seconds, loop, pose, facts) in CLIPS.items():
+    for clip, (seconds, loop, pose, facts) in clips.items():
         told[clip] = (seconds, loop, pose, {**facts, **({"speed": round(facts["speed"] * k, 3)} if "speed" in facts else {})})
 
         def solve(t):
@@ -180,7 +180,7 @@ def animate(name, rig, coat):
     grip = lambda s: (f"hand_{s}", palm[s] * k, person.spread[s], person.way[f"hand_{s}"])
     sockets = finish.add_sockets(rig, {"hand_R": grip("R"), "hand_L": grip("L")})
     finish.tell(rig, told)
-    common.export([rig, *(bpy.data.objects[f"{name}_LOD{i}"] for i in range(3)), *sockets], name, animations=True)
+    common.export([rig, *(bpy.data.objects[f"{name}_LOD{i}"] for i in range(3)), *(bpy.data.objects[n] for n in more), *sockets], name, animations=True)
 
 
 if __name__ == "__main__":
