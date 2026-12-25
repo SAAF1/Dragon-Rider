@@ -46,7 +46,10 @@ const kits = new Map<KitName, Promise<Kit>>();
 
 export function loadKit(name: KitName): Promise<Kit> {
   let kit = kits.get(name);
-  if (!kit) kits.set(name, kit = makeKit(name));
+  if (!kit) {
+    kits.set(name, kit = makeKit(name));
+    kit.catch(() => kits.delete(name));
+  }
   return kit;
 }
 

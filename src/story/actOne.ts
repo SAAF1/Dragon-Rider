@@ -181,8 +181,9 @@ const STATIC = new THREE.Color(0.16, 0.5, 1);
 /** True in the one step that passes a moment. */
 const passes = (moment: number, t: number, dt: number) => t >= moment && t - dt < moment;
 const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
-/** What is left of the day, on the two of them. */
-const GLOW = () => ({ at: g(1.5, 1.5, 1.1), strength: 2.6 });
+/** What the shaft of sun on the nest throws at whoever is near it: gold, and from the side, so that a hand, a fish and a small back stand out from the dark. */
+const GOLD = new THREE.Color(1, 0.7, 0.36);
+const GLOW = () => ({ at: g(-1.9, 2.5, 0.1), colour: GOLD, strength: 11, size: 0.8 });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -309,7 +310,7 @@ const a1_hatch: Scene<Stage> = {
       say: lines('a1_hatch', 5, 5),
       enter(w) {
         offering = false;
-        w.performance.film({ ...film(), opening: 'two' });
+        w.performance.film({ ...film(), opening: 'two', light: GLOW });
         w.performance.hand(OFFERED, true, 30);
         w.performance.mood('kael', 'warm');
         w.chick.wants.shake = w.chick.wants.gape = w.chick.wants.peck = 0;

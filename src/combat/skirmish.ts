@@ -324,6 +324,38 @@ export class Skirmish implements WorldPart {
     flames.end(dt);
   }
 
+  /** Vael's Tempest-Fire and another's flame meet at a point between them. gathers: 0..1, how far the other has drawn breath. fierce: 0..1. */
+  clash(me: { mouth: Vec3; fire: boolean; eye: THREE.Vector3 }, foe: { mouth: Vec3; who: object; gathers: number; roars: boolean }, point: Vec3, fierce: number, dt: number): void {
+    const { flames, beam, now } = this, still = { x: 0, y: 0, z: 0 };
+    this.object.visible = true;
+    flames.begin(now);
+    beam.wide = 1.7 + 0.5 * fierce;
+    const way = spot.set(point.x - me.mouth.x, point.y - me.mouth.y, point.z - me.mouth.z), far = way.length();
+    way.normalize();
+    const aim = { x: way.x, y: way.y, z: way.z }, back = Math.hypot(point.x - foe.mouth.x, point.y - foe.mouth.y, point.z - foe.mouth.z), to = { x: -aim.x, y: -aim.y, z: -aim.z };
+    beam.update(me.fire, me.mouth, aim, far, me.eye, now, dt);
+    if (me.fire) flames.tempest(me.mouth, aim, far, true, still, dt);
+    if (foe.roars) flames.jet(foe.who, foe.mouth, to, still, dt, 2.7, Math.max(back - 4, 6), back);
+    else if (foe.gathers) flames.gather(foe.who, foe.mouth, to, still, foe.gathers, dt, 3.4);
+    if (foe.roars && me.fire) {
+      // Where they meet, neither gets on: a small sun of both, that lashes out all round
+      flames.crush(point, fierce, dt);
+      this.crushed += dt * (16 + 26 * fierce);
+      for (; this.crushed >= 1; this.crushed--) {
+        const a = Math.random() * 6.3, up = Math.random() * 2 - 1, out = (9 + Math.random() * 17) * (0.7 + 0.6 * fierce), flat = Math.sqrt(1 - up * up) * out;
+        this.arcs.strike(point, { x: point.x + Math.sin(a) * flat, y: point.y + up * out, z: point.z + Math.cos(a) * flat }, now, { width: 0.1, rough: 0.2, forks: 4, life: 0.09 + Math.random() * 0.12, light: 1.1 });
+      }
+      flames.flash(point, 4.5 + 2.5 * fierce, 11);
+    }
+    this.sing('beam', me.fire, 'tempest_beam', me.mouth);
+    this.sing('foe', foe.roars, 'fire_breath', foe.mouth);
+    this.crawling += dt * 18;
+    for (; this.crawling >= 1; this.crawling--) this.crawl(1.1);
+    flames.end(dt);
+    if (!me.fire && !foe.roars) beam.wide = 1;
+  }
+  private crushed = 0;
+
   /** A stroke that is seen from afar. */
   fork(from: Vec3, to: Vec3, width: number): void {
     this.arcs.strike(from, to, this.now, { width, rough: 0.12, forks: 7, life: 0.62, heat: 0.45, light: 1.1, sky: true });
@@ -366,12 +398,13 @@ export class Skirmish implements WorldPart {
     if (this.fight) this.fight.rivals.length = this.fight.bolts.length = 0;
   }
 
-  /** Lightning out of the clouds to a place. */
-  bolt(to: Vec3, power = 1): void {
-    const { now } = this, a = Math.random() * 6.3;
+  /** Lightning out of the clouds to a place. from: the side that it comes from, as a heading. */
+  bolt(to: Vec3, power = 1, from = Math.random() * 6.3): void {
+    const { now } = this, a = from;
     spot.set(to.x + Math.sin(a) * 130, to.y + 240 + Math.random() * 80, to.z + Math.cos(a) * 130);
     this.arcs.strike(spot, to, now, { width: 0.42 * power, rough: 0.11, forks: 6, life: 0.6, heat: 0.75, light: 1.3, sky: true });
     summon(spot, mouth.set(to.x, to.y, to.z), now, power);
+    audio.play('storm_bolt', to);
   }
 
   private rivalOf(who: Fighter | undefined): Rival | undefined {

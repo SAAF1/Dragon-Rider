@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MOODS, SOUNDS, TAKES, track } from '../src/audio/bank';
 import { AudioEngine } from '../src/audio/engine';
 import {
-  busGains, canvasFor, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, muffled, panOf, pickTake, placeFor, untilBar, windFor, type Ear, type Motion, type Playing,
+  busGains, canvasFor, eggPulse, eggRate, falloff, FlightCues, hearFalls, hearSea, hearSkim, hearVillage, lag, letGo, muffled, panOf, pickTake, placeFor, untilBar, windFor, type Ear, type Motion, type Playing,
 } from '../src/audio/mixer';
 import { findFalls } from '../src/audio/places';
 import { DEFAULTS, parseSettings } from '../src/core/settings';
@@ -140,6 +140,13 @@ describe('voices', () => {
   it('refuses what matters less than all that plays', () => {
     expect(placeFor([v(3, 1), v(3, 0.2)], v(1, 1), 2)).toBe(-1);
     expect(placeFor([v(1, 0.8)], v(1, 0.1), 1)).toBe(-1);
+  });
+  it('lets go of the longest unused sounds first, and never of the newest', () => {
+    const items = [['old', 40], ['middle', 30], ['new', 50]] as const;
+    expect(letGo(items, 200)).toEqual([]);
+    expect(letGo(items, 90)).toEqual(['old']);
+    expect(letGo(items, 60)).toEqual(['old', 'middle']);
+    expect(letGo(items, 10)).toEqual(['old', 'middle']);
   });
   it('never repeats a take at once, and reaches all of them', () => {
     let last = -1;

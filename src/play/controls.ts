@@ -96,9 +96,21 @@ export function stickAxis(raw: number): number {
   return Math.sign(raw) * Math.min(1, (size - DEAD) / (1 - DEAD)) ** 1.5;
 }
 
+/**
+ * The game itself has let go of the mouse, but the browser has not said so yet. On a busy computer it may say so only when the next flight has
+ * begun, which must not look like the player leaving that one.
+ */
+let released = false;
+function letMouseGo(): void {
+  released = true;
+  // Not before everybody has heard it
+  document.addEventListener('pointerlockchange', () => setTimeout(() => { released = false; }, 0), { once: true });
+  document.exitPointerLock();
+}
+
 /** Ask the browser for the mouse. It only agrees shortly after a click or a key, so ask then and not after loading. */
 export function holdMouse(surface: HTMLElement, refused?: () => void): void {
-  if (document.pointerLockElement === surface) return;
+  if (document.pointerLockElement === surface && !released) return;
   try {
     void Promise.resolve(surface.requestPointerLock()).catch(() => refused?.());
   } catch {
@@ -136,6 +148,8 @@ export class Controls {
   private readonly keys = { x: 0, y: 0 };
   private readonly stop = new AbortController();
   private active = false;
+  /** The browser has handed the mouse over. */
+  private holds = false;
   private pausePressed = false;
   private padSeen = false;
 
@@ -168,7 +182,12 @@ export class Controls {
     surface.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     // Escape leaves pointer lock without a key event, so losing the lock is the pause.
     document.addEventListener('pointerlockchange', () => {
-      if (this.active && document.pointerLockElement !== surface) this.onPause();
+      // Only a mouse that was held can be lost: between two requests browsers say for a moment that nobody has it
+      const had = this.holds;
+      this.holds = document.pointerLockElement === surface;
+      if (!this.active || this.holds || !had) return;
+      if (released) this.lock();
+      else this.onPause();
     }, { signal });
     addEventListener('blur', () => { if (this.active) this.onPause(); }, { signal });
     document.addEventListener('visibilitychange', () => { if (this.active && document.hidden) this.onPause(); }, { signal });
@@ -182,8 +201,9 @@ export class Controls {
     this.look.x = this.look.y = 0;
     Object.assign(this.mouse, { beat: false, tuck: false });
     this.keys.x = this.keys.y = 0;
+    this.holds = document.pointerLockElement === this.surface && !released;
     if (active) this.lock();
-    else if (document.pointerLockElement === this.surface) document.exitPointerLock();
+    else if (document.pointerLockElement === this.surface) letMouseGo();
   }
 
   dispose(): void {

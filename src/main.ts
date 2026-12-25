@@ -4,7 +4,7 @@ import { audio } from './audio';
 import { fallCourses } from './world/terrainWater';
 import { findFalls, VILLAGE } from './audio/places';
 import { Pace } from './core/pace';
-import { FINE_REACH, loadSettings, PACE, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
+import { FINE_REACH, loadSettings, PACE, SMALL_THINGS, pixelsPerPoint, saveSettings, SHADOW_SIZE, TRIANGLES, type Settings } from './core/settings';
 import { sunAside, viewById, type View } from './core/shots';
 import { bySlices, RUSH } from './core/slices';
 import { strayView } from './core/stray';
@@ -14,6 +14,7 @@ import { FINE } from './world/assets';
 import { FILM, THRIFT } from './world/thrift';
 import { Dragon } from './dragon/dragon';
 import { Blaze, EFFECTS, SmokeColumns, Torchlight } from './effects';
+import { Flames } from './combat/flames';
 import { RisingAir, Shaft } from './effects/air';
 import { dustRing } from './effects/wash';
 import { CLEFT, FIRES_AFAR, GROTTO, PALL, UPDRAFTS } from './story/places';
@@ -118,7 +119,7 @@ async function main(): Promise<void> {
     atmosphere.setShadowSize(SHADOW_SIZE[s.quality]);
     picture.setQuality(s.quality);
     setGrass(s.quality);
-    EFFECTS.pool.share = { performance: 0.6, balanced: 0.85, cinematic: 1, ultra: 1 }[s.quality];
+    EFFECTS.scale(SMALL_THINGS[s.quality]);
   };
   const resize = () => {
     camera.aspect = innerWidth / innerHeight;
@@ -227,7 +228,7 @@ async function main(): Promise<void> {
       return window.__DRAGONSKY__!;
     };
     // For pipeline/capture/effects.mjs, which lights fires of its own
-    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses };
+    if (eye) window.__EFFECTS__ = { EFFECTS, Torchlight, Blaze, SmokeColumns, RisingAir, Shaft, dustRing, GROTTO, CLEFT, FIRES_AFAR, PALL, UPDRAFTS, fallCourses, Flames };
     return;
   }
 
@@ -358,6 +359,8 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   /** What the player is waiting for, and how many files had come when the present load began. */
   let awaited: readonly Goods[] | undefined, files = { done: 0, all: 0 };
   const from = { done: 0, all: 0 };
+  /** How many wait at this moment. */
+  let waits = 0;
   supply.begins = () => { Object.assign(from, files); };
   THREE.DefaultLoadingManager.onProgress = (_, done, all) => {
     files = { done, all };
@@ -370,12 +373,13 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     veil.again();
     veil.progress(supply.share(goods));
     // Behind the closed veil nothing moves and nothing is drawn, so that all the time goes into what is awaited
-    const was = loading;
-    RUSH.on = loading = true;
+    waits++;
+    RUSH.on = true;
     try { await supply.need(goods); } finally {
-      RUSH.on = false;
-      loading = was;
-      awaited = undefined;
+      if (!--waits) {
+        RUSH.on = false;
+        awaited = undefined;
+      }
     }
   };
   /** Between two scenes the curtain is down already. If the next one is not here yet, the veil comes over it with its line. */
@@ -601,7 +605,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
     else if (roost.active) {
       if (!calm()) clock += dt;
       roost.update(dt, clock, calm());
-    } else if (!loading) {
+    } else if (!loading && !waits) {
       if (!calm()) clock += dt;
       // A slow drift around the view, so the title feels alive.
       offset.set(Math.sin(clock * 0.05) * 45, Math.sin(clock * 0.037) * 14, 0);
@@ -612,6 +616,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   // For tests/story.play.mjs: play on by steps of 1/20 s without drawing, and say how things stand
   if (params.has('probe')) window.__ADVANCE__ = (steps, dt = 1 / 20) => {
     for (let i = 0; i < steps; i++) advance(dt);
+    if (stage?.stormy) stage.storm!.frame(camera); // a filmed moment is heard from where it is filmed
     camera.updateMatrixWorld();
     audio.listen(camera);
     return window.__STORY__?.();
@@ -626,7 +631,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   let turn = 0;
   const counted = { triangles: 0, drawCalls: 0 };
   const draw = () => {
-    if (loading) return;
+    if (loading || waits) return;
     if (story) stage!.draw();
     // look: where a test wants the camera, and where it looks, in metres right, up and ahead of whoever is played
     if (pace.look && (story || flight)) {
@@ -683,7 +688,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) meter.hidden = !meter.hidden; });
   renderer.setAnimationLoop((ms: number) => {
     const dt = Math.min(Math.max(ms / 1000 - last, 0), 0.25);
-    if (!filming && stepsPerPicture <= 0 && !document.hidden && !loading) {
+    if (!filming && stepsPerPicture <= 0 && !document.hidden && !loading && !waits) {
       if (speed.note(ms - last * 1000, ms, finest)) renderer.setPixelRatio(speed.ratio(finest));
       if (!meter.hidden && speed.typical) meter.value = `${Math.round(1000 / speed.typical)} \u00b7 ${renderer.getPixelRatio().toFixed(2)}`;
     }

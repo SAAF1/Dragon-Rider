@@ -174,7 +174,7 @@ export class FlightSession {
     this.impact = 0;
     const sea = swellHeight(drawn.x, drawn.z, time);
     const tips = this.dragon.wingtips();
-    this.effects.update(s, tips, drawn.y - sea, sea, this.camera.position, time, passed);
+    this.effects.update(s, tips, drawn.y - sea, sea, this.camera, time, passed);
     this.wash.update(s, drawn, tips, passed);
   }
 

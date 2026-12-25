@@ -36,7 +36,10 @@ export function loadAsset(name: string): Promise<GLTF> {
   const url = urls[`/assets/processed/${name}.glb`];
   if (!url) throw new Error(`No processed asset called ${name}`);
   let model = loaded.get(name);
-  if (!model) loaded.set(name, model = fetchModel(url));
+  if (!model) {
+    loaded.set(name, model = fetchModel(url));
+    model.catch(() => loaded.delete(name)); // whoever asks again gets another try
+  }
   return model.then(copyModel);
 }
 

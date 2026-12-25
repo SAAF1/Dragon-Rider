@@ -270,7 +270,7 @@ export class Stage {
   private constructor(
     readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
     readonly fish: THREE.Object3D,
-    readonly shoal: Shoal, private readonly calm: boolean, folk: readonly Figure[], readonly rays: RaySchool,
+    readonly shoal: Shoal, readonly calm: boolean, folk: readonly Figure[], readonly rays: RaySchool,
   ) {
     this.chick = new Hatchling(parts.vael);
     this.people = new Map(folk.map((figure) => [figure.object.name, new Actor(figure, (p) => this.ground(p).y)]));

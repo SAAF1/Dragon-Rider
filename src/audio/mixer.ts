@@ -36,6 +36,19 @@ export function falloff(distance: number, near: number, far: number): number {
 /** Vael calls louder against the wind, by up to 5 dB. */
 export const overWind = (airspeed: number) => 1 + 0.8 * smooth(20, 60, airspeed);
 
+/** What to let go of so that the rest fits: the longest unused first. items: oldest first, each with its size. Returns their keys. */
+export function letGo<K>(items: Iterable<readonly [K, number]>, room: number): K[] {
+  const all = [...items], gone: K[] = [];
+  let held = all.reduce((sum, [, size]) => sum + size, 0);
+  // The newest always stays, or it would be fetched again and again
+  for (const [key, size] of all.slice(0, -1)) {
+    if (held <= room) break;
+    gone.push(key);
+    held -= size;
+  }
+  return gone;
+}
+
 /** Where the listener is and which way their right ear points. */
 export interface Ear extends Place { right: Place }
 

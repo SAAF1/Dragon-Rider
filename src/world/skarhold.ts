@@ -68,10 +68,12 @@ const CHIMNEYS: Record<string, THREE.Vector3> = {
  * The scenes of src/story play between 5 to the right and 4 to the left, up to 9 out: nothing solid may stand there. */
 export const QUAY: readonly (readonly [piece: string, left: number, out: number, degrees: number])[] = [
   ['stores', 3.2, -2.7, 0], ['boatyard', -10.6, 3.4, 90], ['landing', 8.8, 3.3, 10], ['mending', 15.6, 1, 173], ['net_heap', 14.3, 0.2, 23], ['net_frame', 17.5, -3.2, -3], ['washday', 22.5, -3.6, 0],
-  ['lantern', 5.1, 1.5, -40], ['lantern', -8.2, -1.3, 60], ['barrels', 12.9, 2.2, -37], ['hearth', 13.2, -2, 103], ['coil', 1.7, 6.8, 43], ['oars', -0.6, -3.1, 0], ['floats', 4.95, 6.35, 1], ['net_heap', -7.6, -0.6, 83], 
+  ['lantern', 5.1, 1.5, -40], ['lantern', -8.2, -1.3, 60], ['barrels', 12.9, 2.2, -37], ['hearth', 13.2, -2, 103], ['coil', 1.7, 6.8, 43], ['oars', -0.6, -3.1, 0], ['floats', 4.95, 6.35, 1], ['net_heap', -7.6, -0.6, 83], ['lantern', -1.6, 8, -80],
 ];
 const QUAY_AT = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(17)).setPosition(-1601, 283.4, 518.6);
 const FROM_QUAY = QUAY_AT.clone().invert();
+/** Where that deck's rail is open, x and z. */
+export const GAP = [-1601.7, 528.4] as const;
 /** Middles of its four corners: the store by the rock, the landing table, the boat, and beyond the hut. */
 const CORNERS = [[1, -3], [7, 4.5], [-10, 2.5], [17, -1]] as const;
 const QUAY_TURN = THREE.MathUtils.degToRad(17);
@@ -242,6 +244,11 @@ function* layOut(survey: Surveyor): Generator<unknown, { items: Placed[]; cloth:
     else quay.push(at(0));
     if (piece === 'washday') washing.push({ ...at(2.2), piece: 'washing' });
   }
+  // The gap in the rail, where gliders leave, is a gate: a lantern on either side, each with a streamer that shows the wind
+  for (const { piece, matrix } of ledges[0]!.items) {
+    const at = new THREE.Vector3().setFromMatrixPosition(matrix);
+    if (piece === 'lantern' && Math.hypot(at.x - GAP[0], at.z - GAP[1]) < 2.8) cloth.push(placed('flag', at.setY(at.y + 2.9), wind + random() * 0.3, 0.34));
+  }
   return { items: ledges.flatMap((l) => l.items), cloth, washing, nets, heaps, quay, ledges };
 }
 
@@ -365,7 +372,8 @@ export async function buildSkarhold(): Promise<WorldPart> {
         () => Buildings.rise(kit, plain, [24, 120], { close: [{ kit: near, pieces: CLOSE, within: WITHIN }, { kit: houses, pieces: new Set(['hut', 'longhouse', 'shed']), within: 5 }] }),
         () => Buildings.rise(near, [...things.filter((i) => near.has(i.piece)), ...winches], [2.5, 26], { hideAt: 90, shaded: onQuay }),
         () => Buildings.rise(props, things.filter((i) => props.has(i.piece)), [2.5, 20], { hideAt: 70, slight: true, shaded: onQuay }),
-        () => Buildings.rise(props, boxes, [3, 6], { until: WITHIN + 1, slight: true }),
+        // The simplest model of the box has lost its frame, so the middle one serves as far as this goes
+        () => Buildings.rise(props, boxes, [3, 99], { until: WITHIN + 1, slight: true }),
         () => Buildings.rise(near, heaps, [6, 20], { hideAt: 60, slight: true, material: netMaterial(false) }),
       ]) {
         yield;
