@@ -3,7 +3,7 @@ import type { Expression } from '../characters/expression';
 import { Reach } from '../characters/actor';
 import { Feet } from '../characters/feet';
 import { LOOSE_UNTIL } from '../characters/rider';
-import { HAIR, SCARF, Windblown } from '../characters/windblown';
+import { Frame, HAIR, SCARF, Windblown } from '../characters/windblown';
 import type { Collider } from '../physics/collider';
 import type { Figure } from '../characters/figure';
 
@@ -28,8 +28,8 @@ export class Person {
   private readonly feet?: Feet;
   /** The scarf's end and the hair below the helmet. */
   private readonly wisps: Windblown[];
-  /** Head, shoulders and what hangs on the back, which hair and scarf cannot enter. */
-  private readonly solid = [new THREE.Sphere(undefined, 0.105), new THREE.Sphere(undefined, 0.15), new THREE.Sphere(undefined, 0.15)];
+  /** What hair and scarf cannot enter, with the glider on the back. */
+  private readonly frame?: Frame;
   private readonly bones: Partial<Record<'head' | 'neck' | 'spine_03' | 'spine_02' | 'clavicle_L' | 'clavicle_R', THREE.Object3D>> = {};
 
   constructor(private readonly figure: Figure, solids?: Collider) {
@@ -42,6 +42,7 @@ export class Person {
     }
     const { head, neck } = this.bones, hips = figure.object.getObjectByName('hips');
     if (solids && hips) this.feet = new Feet(figure.object, hips, solids);
+    if (solids && head) this.frame = new Frame(figure.object, figure.socket('back'));
     this.wisps = solids && head && neck ? [new Windblown(figure.object, head, HAIR), new Windblown(figure.object, neck, { ...SCARF, length: 0.6 })] : [];
   }
 
@@ -164,11 +165,8 @@ export class Person {
   settle(act: Act, air: THREE.Vector3, dt: number): void {
     this.feet?.update(dt, STANDING.includes(act));
     if (!this.wisps[0]?.object.visible || dt <= 0) return;
-    const { solid, bones } = this;
-    bones.head!.getWorldPosition(solid[0]!.center).y += 0.09;
-    bones.spine_03!.getWorldPosition(solid[1]!.center);
-    this.socket('back').getWorldPosition(solid[2]!.center);
-    for (const part of this.wisps) part.update(dt, air, solid);
+    const bars = this.frame!.update();
+    for (const part of this.wisps) part.update(dt, air, bars);
   }
 }
 

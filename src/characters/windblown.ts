@@ -36,6 +36,59 @@ export const SCARF: Loose = {
   length: 0.46, ribbons: 1, plain: 1, width: [1, 1], drag: 6, flutter: 0.75, colour: 0x6b3529,
 };
 
+/** A round bar that hair and cloth cannot enter, from a to b in the world. */
+export interface Bar { a: THREE.Vector3; b: THREE.Vector3; radius: number }
+const bar = (radius: number): Bar => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), radius });
+
+/** Head, neck, shoulders and trunk of somebody, for loose hair to lie on. */
+export class Frame {
+  private readonly head = bar(0.105);
+  private readonly neck = bar(0.066);
+  private readonly shoulders = bar(0.088);
+  private readonly trunk = bar(0.125);
+  private readonly load = bar(0.15);
+  readonly bars: readonly Bar[] = [this.head, this.neck, this.shoulders, this.trunk];
+  private readonly bones: Record<'head' | 'neck' | 'upper_arm_L' | 'upper_arm_R' | 'spine_01' | 'spine_03', THREE.Object3D>;
+
+  /** load: what hangs on the back. */
+  constructor(body: THREE.Object3D, private readonly carried?: THREE.Object3D) {
+    this.bones = Object.fromEntries(['head', 'neck', 'upper_arm_L', 'upper_arm_R', 'spine_01', 'spine_03'].map((name) => [name, body.getObjectByName(name)!])) as Frame['bones'];
+    if (carried) this.bars = [...this.bars, this.load];
+  }
+
+  update(): readonly Bar[] {
+    const { head, neck, shoulders, trunk, load, bones } = this;
+    bones.head.getWorldPosition(neck.b);
+    head.a.copy(neck.b).y += 0.09;
+    head.b.copy(head.a);
+    bones.neck.getWorldPosition(neck.a);
+    bones.upper_arm_L.getWorldPosition(shoulders.a);
+    bones.upper_arm_R.getWorldPosition(shoulders.b);
+    bones.spine_01.getWorldPosition(trunk.a);
+    bones.spine_03.getWorldPosition(trunk.b);
+    if (this.carried) load.b.copy(this.carried.getWorldPosition(load.a));
+    return this.bars;
+  }
+}
+
+const closest = new THREE.Vector3(), length = new THREE.Vector3();
+/** Move a point out of every bar. */
+function outside(p: THREE.Vector3, bars: readonly Bar[]): void {
+  for (const { a, b, radius } of bars) {
+    length.copy(b).sub(a);
+    const long = length.lengthSq(), share = long > 1e-9 ? THREE.MathUtils.clamp(closest.copy(p).sub(a).dot(length) / long, 0, 1) : 0;
+    closest.copy(a).addScaledVector(length, share);
+    const far = p.distanceTo(closest);
+    if (far >= radius) continue;
+    if (far < 1e-6) p.y += radius;
+    else p.sub(closest).multiplyScalar(radius / far).add(closest);
+  }
+}
+
+/** Metres per second from which the air has its full grip. Below, it hardly moves what gravity pulls down: in a breeze hair sways, it does not stand off. */
+const FULL = 13;
+const WAVE = 0.009;
+
 const [flow, push, along, side, tip, home, other] = Array.from({ length: 7 }, () => new THREE.Vector3());
 const back = new THREE.Matrix4();
 const turn = new THREE.Quaternion();
@@ -63,9 +116,9 @@ class Chain {
     along.copy(this.way).applyQuaternion(this.bone.getWorldQuaternion(turn));
   }
 
-  /** air: metres per second past the body. keepOut: balls that it cannot enter, in the world. */
-  step(dt: number, time: number, air: THREE.Vector3, keepOut: readonly THREE.Sphere[]): void {
-    const { at, speed, loose } = this, link = loose.length / (POINTS - 1), rate = air.length();
+  /** air: metres per second past the body. */
+  step(dt: number, time: number, air: THREE.Vector3, keepOut: readonly Bar[]): void {
+    const { at, speed, loose } = this, link = loose.length / (POINTS - 1), rate = air.length(), grip = loose.drag * THREE.MathUtils.clamp(rate / FULL, 0.28, 1);
     this.follow();
     at[0]!.set(0, 0, 0);
     at[1]!.copy(along).multiplyScalar(link);
@@ -77,19 +130,18 @@ class Chain {
       const swirl = (Math.sin(beat) + 0.6 * Math.sin(beat * 1.71 + 2)) * rate * loose.flutter * out * 0.34;
       flow.copy(air).addScaledVector(side, swirl);
       flow.y += (Math.sin(beat * 0.83 + 1.3) + 0.5 * Math.sin(beat * 2.13)) * rate * loose.flutter * out * 0.24;
-      push.copy(flow).sub(v).multiplyScalar(1 - Math.exp(-loose.drag * dt));
+      push.copy(flow).sub(v).multiplyScalar(1 - Math.exp(-grip * dt));
       v.add(push);
       v.y += GRAVITY * dt;
       home.copy(p);
       p.addScaledVector(v, dt);
-      for (const ball of keepOut) {
-        tip.copy(p).add(this.root).sub(ball.center);
-        const deep = ball.radius - tip.length();
-        if (deep > 0) p.addScaledVector(tip.normalize(), deep);
+      // It does not stretch, and it does not enter the body. Either spoils the other a little, so they take turns
+      for (let turns = 0; turns < 3; turns++) {
+        outside(p.add(this.root), keepOut);
+        p.sub(this.root);
+        other.copy(p).sub(at[i - 1]!).setLength(link);
+        p.copy(at[i - 1]!).add(other);
       }
-      // It does not stretch
-      other.copy(p).sub(at[i - 1]!).setLength(link);
-      p.copy(at[i - 1]!).add(other);
       v.copy(p).sub(home).divideScalar(dt);
     }
   }
@@ -127,7 +179,7 @@ export class Windblown {
   }
 
   /** air: metres per second at which the air moves past the body, in the world. */
-  update(dt: number, air: THREE.Vector3, keepOut: readonly THREE.Sphere[]): void {
+  update(dt: number, air: THREE.Vector3, keepOut: readonly Bar[]): void {
     const steps = Math.min(Math.ceil(dt / STEP), 4);
     for (let n = 0; n < steps; n++) {
       const part = Math.min(dt / steps, STEP);
@@ -135,7 +187,7 @@ export class Windblown {
       for (const chain of this.chains) chain.step(part, this.time, air, keepOut);
       if (this.strands.length === 1) this.spread();
     }
-    this.draw();
+    this.draw(keepOut);
   }
 
   /** Woven cloth keeps its width: draw its two edges together or push them apart, more softly towards the free end. */
@@ -149,7 +201,7 @@ export class Windblown {
     }
   }
 
-  private draw(): void {
+  private draw(keepOut: readonly Bar[]): void {
     const drawn = FINE.reach > 1 ? this.strands.length : this.loose.plain;
     this.object.geometry.setDrawRange(0, drawn * (POINTS - 1) * 6);
     const { chains, loose, object } = this, position = object.geometry.attributes.position as THREE.BufferAttribute, normal = object.geometry.attributes.normal as THREE.BufferAttribute;
@@ -170,6 +222,11 @@ export class Windblown {
           const spot = out * strand.length * (POINTS - 1), j = Math.min(Math.floor(spot), POINTS - 2), t = spot - j;
           const point = (chain: Chain, into: THREE.Vector3) => into.copy(chain.at[j]!).lerp(chain.at[j + 1]!, t).add(chain.root);
           point(a, home).lerp(point(b, tip), mix).addScaledVector(strand.spread, out * (0.4 + out));
+          // No hair is a ruler: each waves a little in its own way
+          home.x += Math.sin(out * 7 + strand.roll * 5) * out * WAVE;
+          home.z += Math.cos(out * 6 + strand.roll * 9) * out * WAVE;
+          // Between two locks to either side of the neck lies the neck
+          outside(home, keepOut);
           along.copy(a.at[j + 1]!).sub(a.at[j]!);
           // Every lock is turned its own way, or all would vanish when seen edge on
           side.crossVectors(along.normalize(), THREE.Object3D.DEFAULT_UP).normalize().applyAxisAngle(along, strand.roll + out * 1.5).multiplyScalar(((loose.width[0] * (1 - out) + loose.width[1] * out) * strand.wide) / 2);

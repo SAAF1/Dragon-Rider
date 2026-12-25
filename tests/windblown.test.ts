@@ -1,4 +1,4 @@
-import { Group, Object3D, Sphere, Vector3, type BufferAttribute } from 'three/webgpu';
+import { Group, Object3D, Vector3, type BufferAttribute } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { HAIR, SCARF, Windblown } from '../src/characters/windblown';
 import { FINE } from '../src/world/assets';
@@ -38,11 +38,27 @@ describe('loose hair and scarf', () => {
     for (const p of blown(HAIR, new Vector3(20, 5, -70), 3, 70)) expect(p.distanceTo(new Vector3(0, 1.51, -0.08))).toBeLessThan(HAIR.length + 0.15);
   });
   it('stays out of the body', () => {
-    const body = new Group(), head = new Object3D(), ball = new Sphere(new Vector3(0, 1.3, -0.2), 0.15);
+    const body = new Group(), head = new Object3D(), ball = { a: new Vector3(0, 1.3, -0.2), b: new Vector3(0, 1.3, -0.2), radius: 0.15 };
     body.add(head);
     const part = new Windblown(body, head, SCARF);
     for (let i = 0; i < 120; i++) part.update(1 / 60, new Vector3(), [ball]);
     const at = part.object.geometry.attributes.position as BufferAttribute;
-    for (let i = 0; i < at.count; i++) expect(new Vector3().fromBufferAttribute(at, i).distanceTo(ball.center)).toBeGreaterThan(0.10);
+    for (let i = 0; i < at.count; i++) expect(new Vector3().fromBufferAttribute(at, i).distanceTo(ball.a)).toBeGreaterThan(0.10);
+  });
+  it.each([['from behind', new Vector3(0, 0, 6)], ['from the side', new Vector3(5, 0, 2)], ['hard from behind', new Vector3(0, 0, 25)]])('goes round the neck and not through it in a wind %s', (_, air) => {
+    const neck = { a: new Vector3(0, 1.38, -0.02), b: new Vector3(0, 1.52, 0), radius: 0.066 };
+    const body = new Group(), head = new Object3D();
+    head.position.set(0, 1.5, 0);
+    body.add(head);
+    const part = new Windblown(body, head, HAIR), at = part.object.geometry.attributes.position as BufferAttribute;
+    for (let i = 0; i < 240; i++) part.update(1 / 60, air, [neck]);
+    for (let i = 0; i < HAIR.plain * 16; i++) {
+      const p = new Vector3().fromBufferAttribute(at, i);
+      if (p.y < 1.52 && p.y > 1.38) expect(Math.hypot(p.x, p.z + 0.01)).toBeGreaterThan(0.045);
+    }
+  });
+  it('hangs down in a breeze instead of standing off like wire', () => {
+    const roots = 1.517, tips = blown(HAIR, new Vector3(0, 0, -1.4), 4).filter((_, i) => i % 16 > 13);
+    expect(middle(tips).y).toBeLessThan(roots - HAIR.length * 0.45);
   });
 });
