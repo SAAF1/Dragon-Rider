@@ -1,3 +1,4 @@
+import { atOnce, type Work } from '../core/slices';
 import { FILM } from './thrift';
 import * as THREE from 'three/webgpu';
 import { shared } from '../light/shared';
@@ -45,7 +46,10 @@ const kits = new Map<KitName, Promise<Kit>>();
 
 export function loadKit(name: KitName): Promise<Kit> {
   let kit = kits.get(name);
-  if (!kit) kits.set(name, kit = makeKit(name));
+  if (!kit) {
+    kits.set(name, kit = makeKit(name));
+    kit.catch(() => kits.delete(name));
+  }
   return kit;
 }
 
@@ -163,7 +167,10 @@ export function placed(piece: string, at: THREE.Vector3, turn = 0, scale: number
 }
 
 /** Join placed pieces into one geometry in world space, relative to origin. slack: how loose cloth is, by its distance from the pole, or below the line that it hangs on. */
-export function mergePieces(kit: Kit, items: Placed[], lod: number, origin: THREE.Vector3, slack: 'pole' | 'line' | false = false): THREE.BufferGeometry {
+export const mergePieces = (...what: Parameters<typeof merging>): THREE.BufferGeometry => atOnce(merging(...what));
+
+/** The same, a few pieces at a time. */
+export function* merging(kit: Kit, items: readonly Placed[], lod: number, origin: THREE.Vector3, slack: 'pole' | 'line' | false = false): Generator<unknown, THREE.BufferGeometry, void> {
   const parts = items.map(({ piece, matrix }) => {
     const mesh = kit.piece(piece, lod);
     return { geometry: mesh.geometry, matrix: matrix.clone().multiply(mesh.matrixWorld), start: new THREE.Vector3().setFromMatrixPosition(matrix) };
@@ -173,8 +180,12 @@ export function mergePieces(kit: Kit, items: Placed[], lod: number, origin: THRE
   const position = new Float32Array(vertices * 3), normal = new Int8Array(vertices * 4), map = new Float32Array(vertices * 2);
   const masks = new Uint8Array(vertices * 4), index = new Uint32Array(indices), loose = new Float32Array(slack ? vertices : 0);
   const p = new THREE.Vector3(), n = new THREE.Vector3(), turn = new THREE.Matrix3();
-  let v = 0, i = 0;
+  let v = 0, i = 0, since = 0;
   for (const { geometry, matrix, start } of parts) {
+    if ((since += geometry.attributes.position!.count) > 4000) {
+      since = 0;
+      yield;
+    }
     const { position: gp, normal: gn, uv: gu, color: gc } = geometry.attributes as Record<string, THREE.BufferAttribute>;
     const mirrored = matrix.determinant() < 0;
     turn.getNormalMatrix(matrix);
@@ -264,19 +275,31 @@ export class Buildings extends THREE.Group {
   private readonly pieces: { model: THREE.InstancedMesh[]; matrix: THREE.Matrix4; centre: THREE.Vector3; radius: number; level: number; haste: number; within: number; lamp: THREE.Vector4 }[] = [];
   private readonly drawn: THREE.InstancedMesh[] = [];
   private readonly sharp = new Map<THREE.InstancedMesh[], THREE.InstancedMesh>();
-  private readonly caster?: THREE.Mesh;
+  private caster?: THREE.Mesh;
   private readonly shaded = new THREE.Vector3(Infinity, 0, 0);
   private filmed = false;
 
-  private readonly far?: Far;
+  private far?: Far | undefined;
   private readonly hideAt: number;
   private readonly until: number;
 
   /** switchAt: metres at which the next level starts. */
-  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], { hideAt = 260, close, until = Infinity, slight = false, material, shaded }: BuildingOptions = {}) {
+  constructor(kit: Kit, items: Placed[], private readonly switchAt: readonly number[], options: BuildingOptions = {}, later = false) {
     super();
-    this.hideAt = hideAt;
-    this.until = until;
+    this.hideAt = options.hideAt ?? 260;
+    this.until = options.until ?? Infinity;
+    if (!later) atOnce(this.put(kit, items, options));
+  }
+
+  /** Put them up a little at a time. */
+  static *rise(kit: Kit, items: Placed[], switchAt: readonly number[], options: BuildingOptions = {}): Generator<unknown, Buildings, void> {
+    const made = new Buildings(kit, items, switchAt, options, true);
+    yield* made.put(kit, items, options);
+    return made;
+  }
+
+  private *put(kit: Kit, items: Placed[], { close, slight = false, material, shaded }: BuildingOptions): Work {
+    const { switchAt } = this;
     const closer = (piece: string) => close?.find((c) => c.pieces.has(piece));
     const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
     const plan = items.map(({ piece, matrix }) => {
@@ -320,25 +343,26 @@ export class Buildings extends THREE.Group {
           this.add(twin);
         }
         this.drawn.push(...new Set(model));
+        yield;
       }
       const bounds = model[0]!.geometry.boundingSphere!.clone().applyMatrix4(matrix);
       this.pieces.push({ model, matrix, centre: bounds.center, radius: bounds.radius, level: -1, haste: HOUSES.has(piece) ? 1.8 : 1, within: (closer(piece)?.within ?? 0) * (piece === 'deck' ? 1 / 3 : 1), lamp: LAMPS.closest(bounds.center, bounds.radius + 9) });
     }
     if (this.drawn.length) this.add(...this.drawn);
-    this.far = !material && this.pieces.length > MANY ? this.merge(kit, items) : undefined;
+    this.far = !material && this.pieces.length > MANY ? yield* this.merge(kit, items) : undefined;
     if (slight) return;
     const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3());
     // A deck's shadow is that of a board: the close kit has it in fewer triangles
     const plainer: Kit = { ...kit, piece: (piece, lod) => ((piece === 'deck' && closer(piece)?.kit) || kit).piece(piece, lod) };
-    const caster = shadowOnly(new THREE.Mesh(mergePieces(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
+    const caster = shadowOnly(new THREE.Mesh(yield* merging(plainer, items.filter((i) => !SLIGHT.has(i.piece)), switchAt.length, middle), new THREE.MeshBasicNodeMaterial()));
     caster.position.copy(middle);
     this.add(this.caster = caster);
   }
 
   /** All pieces at their simplest in one mesh, of which each frame draws a choice: one draw call where there would be one for every model. */
-  private merge(kit: Kit, items: readonly Placed[]): Far {
+  private *merge(kit: Kit, items: readonly Placed[]): Generator<unknown, Far, void> {
     const middle = new THREE.Box3().setFromPoints(this.pieces.map((p) => p.centre)).getCenter(new THREE.Vector3()), lod = this.switchAt.length;
-    const geometry = mergePieces(kit, [...items], lod, middle), all = geometry.index!.array as Uint32Array, runs: [number, number][] = [];
+    const geometry = yield* merging(kit, items, lod, middle), all = geometry.index!.array as Uint32Array, runs: [number, number][] = [];
     const lamps = new Float32Array(geometry.attributes.position!.count * 4);
     let first = 0, corner = 0;
     items.forEach(({ piece }, i) => {

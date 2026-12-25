@@ -26,7 +26,7 @@ const START_SPEED = 21;
 const EDGE = WORLD_SIZE * 0.72;
 
 /** Everything solid in the finished world. Call once buildings stand, which is after the first drawn frame. */
-function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: number; but: string }): Solid[] {
+export function solidsOf(world: THREE.Object3D, near?: { at: THREE.Vector3; reach: number; but: string }): Solid[] {
   const solids: Solid[] = [];
   const add = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, moves = false) => {
     solids.push({ position: geometry.attributes.position!.array, index: geometry.index!.array, matrix: matrix.elements, moves });

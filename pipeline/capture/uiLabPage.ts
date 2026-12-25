@@ -32,7 +32,7 @@ const title = (how: Tale) => titleScreen(ui, settings, undefined, how, { zone: n
 const goal: Mark = { at: at(0.34, 0.16, 140), kind: 'goal' };
 const calm: HudState = { marks: [], curtain: 0, quiet: false };
 /** seconds: how long it has been going on. The mission is read first, and what to press after it. */
-function story(state: Partial<HudState>, before?: (hud: StoryHud) => void, seconds = 0.4): () => void {
+function story(state: Partial<HudState>, before?: (hud: StoryHud) => void, seconds = 1): () => void {
   const hud = new StoryHud(ui);
   hud.scene('hud.altitude_arches', 'story.objectives.a1_nest');
   before?.(hud);

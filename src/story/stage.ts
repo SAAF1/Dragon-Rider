@@ -10,7 +10,7 @@ import { idlePilot, type FlightState, type Pilot, type Vec3 } from '../physics/f
 import { idleFeet, type FootWish } from '../play/controls';
 import { FOOT_NEAR } from '../play/footCamera';
 import { asDrawn } from '../play/flyer';
-import { FlightSession, gatherRock, gatherSolids } from '../play/session';
+import { FlightSession, gatherRock } from '../play/session';
 import type { Atmosphere } from '../rendering/atmosphere';
 import type { Picture } from '../rendering/picture';
 import type { FlightEffects } from '../play/flightEffects';
@@ -75,6 +75,8 @@ export interface StageParts {
   picture: Picture;
   vael: Dragon;
   world: THREE.Object3D;
+  /** Everything in the world that can be run into. */
+  solids: Collider;
   crown: CrownPart;
   clouds: CloudField;
   effects: FlightEffects;
@@ -82,6 +84,8 @@ export interface StageParts {
   /** The weather of each part of the world, for scenes that do not ask for their own. */
   regions: Region[];
   renderer: THREE.WebGPURenderer;
+  /** Whether everything that a scene needs has been fetched. If not, that comes first from now on. */
+  arrived(scene: string): boolean;
   /** Fetches the wild dragons, once. */
   wild(): Promise<Skirmish>;
 }
@@ -102,6 +106,9 @@ const REACH = 30;
 const v = new THREE.Vector3(), way = new THREE.Vector3();
 const shade = new THREE.Color();
 const under: Contact = { distance: 0, x: 0, y: 0, z: 0 };
+
+/** Who is not there from the beginning. */
+export type Late = 'egg' | 'lynx' | 'hatchling' | 'halvard';
 
 /** The cast, the sets and everything that scenes can ask of them. Built once, the first time the story starts. */
 export class Stage {
@@ -150,12 +157,38 @@ export class Stage {
   private readonly beam = new Shaft();
 
   static async load(parts: StageParts, calm: boolean): Promise<Stage> {
-    const [folkA, folkB, halvard, kael, glider, egg, pack, fish, shoal, young, rays] = await Promise.all([
-      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('halvard'), Figure.load('kael'), loadGlider(), Egg.load(), LynxPack.load(), loadFish(), Shoal.load(), Dragon.load('vael_hatchling'), RaySchool.load(),
+    const [folkA, folkB, kael, glider, fish, shoal, rays] = await Promise.all([
+      Figure.load('villager_a'), Figure.load('villager_b'), Figure.load('kael'), loadGlider(), loadFish(), Shoal.load(), RaySchool.load(),
     ]);
     if (!kael) throw new Error('No model of Kael');
-    const solids = gatherSolids(parts.world);
-    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael, solids), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), egg, pack, fish, shoal, calm, [folkA, folkB, halvard].filter((f) => f !== undefined), young, rays);
+    const { solids } = parts;
+    return new Stage(parts, solids, buildNest(LEDGE, NEST_AT, 0.85, 5), buildNest(GROTTO, { x: 0, z: 0 }, 0.8, 17), new Hero(parts.camera, solids, new Person(kael, solids), glider, calm, gatherRock(parts.world, LEDGE.origin, 60, 'ledge')), fish, shoal, calm, [folkA, folkB].filter((f) => f !== undefined), rays);
+  }
+
+  /** Those who join the first acts later on, by the name of their models. */
+  async fetch(who: Late): Promise<void> {
+    const { root, parts: { picture, scene, camera } } = this;
+    const ready = (object: THREE.Object3D) => picture.prepare(object, scene, camera);
+    if (who === 'egg') {
+      await this.egg.fetch();
+      await ready(this.egg);
+    } else if (who === 'lynx') {
+      await this.lynxes.fetch();
+      await ready(this.lynxes.object);
+    } else if (who === 'hatchling') {
+      const young = await Dragon.load('vael_hatchling');
+      await ready(young.object);
+      this.chick.bear(young);
+      root.add(young.object);
+    } else {
+      const figure = await Figure.load(who);
+      if (!figure) return;
+      await ready(figure.object);
+      const actor = new Actor(figure, (p) => this.ground(p).y);
+      actor.hide();
+      this.people.set(who, actor);
+      root.add(figure.object);
+    }
   }
 
   /** Films a scene when asked to, and then gives the camera back. */
@@ -163,7 +196,7 @@ export class Stage {
   /** Whoever is on stage, while lines are spoken. */
   readonly performance: Performance;
   /** The people of the village, by the names of their models. */
-  readonly people: ReadonlyMap<string, Actor>;
+  readonly people: Map<string, Actor>;
   /** The people and dragons of the Aether Ring, once prepare() has fetched them. */
   troupe!: Troupe;
   /** Kael off Vael's back in mid-air. A scene that allows it says so in takeWing. */
@@ -198,6 +231,7 @@ export class Stage {
 
   /** Fetch what a scene needs before it begins. True once everything is there. */
   ready(scene: string): boolean {
+    if (!this.parts.arrived(scene)) return false;
     if (!/^a3_/.test(scene) || this.troupe) return true;
     this.fetching ??= this.prepare(scene).catch((error: unknown) => { this.fetching = undefined; console.error(error); });
     return false;
@@ -205,7 +239,7 @@ export class Stage {
 
   async prepare(scene: string): Promise<void> {
     if (!/^a3_/.test(scene) || this.troupe) return;
-    const troupe = await Troupe.load(this.solids, this.hero.figure.object), { renderer, camera, scene: whole } = this.parts;
+    const troupe = await Troupe.load(this.solids, this.hero.figure.object), { picture, camera, scene: whole } = this.parts;
     if (this.parts.rider) this.leap = await Leap.load(camera, this.solids, this.parts.rider, this.root, this.calm);
     this.gates = await Gates.build();
     this.skirmish = await Skirmish.load(this.parts.vael, 0);
@@ -213,12 +247,14 @@ export class Stage {
     this.root.add(this.skirmish.object, this.lightning.object, this.rain.object, this.tempest.object, this.ice.object);
     this.root.add((this.grapple = new Grapple(this.parts.vael, this.solids)).object);
     this.root.add(troupe.object, this.gates.object);
-    await renderer.compileAsync(troupe.object, camera, whole);
+    await picture.prepare(troupe.object, whole, camera);
     troupe.clear();
     this.troupe = troupe;
     this.performance.invite([{ name: 'astrid', actor: troupe.astrid }, { name: 'soren', actor: troupe.soren }]);
   }
 
+  readonly egg = new Egg();
+  private readonly lynxes = new LynxPack();
   private readonly gate = gateRing();
   /** Vael in the air with Kael on their back. */
   ride?: FlightSession;
@@ -237,17 +273,17 @@ export class Stage {
 
   private constructor(
     readonly parts: StageParts, readonly solids: Collider, readonly ledge: Set, readonly grotto: Set, readonly hero: Hero,
-    readonly egg: Egg, private readonly lynxes: LynxPack, readonly fish: THREE.Object3D,
-    readonly shoal: Shoal, readonly calm: boolean, folk: readonly Figure[], young: Dragon, readonly rays: RaySchool,
+    readonly fish: THREE.Object3D,
+    readonly shoal: Shoal, readonly calm: boolean, folk: readonly Figure[], readonly rays: RaySchool,
   ) {
-    this.chick = new Hatchling(parts.vael, young);
+    this.chick = new Hatchling(parts.vael);
     this.people = new Map(folk.map((figure) => [figure.object.name, new Actor(figure, (p) => this.ground(p).y)]));
-    this.performance = new Performance(hero, this.chick, this.director, solids, egg);
+    this.performance = new Performance(hero, this.chick, this.director, solids, this.egg);
     this.ray.add(rays.one());
     this.ray.visible = false;
     this.gate.visible = false;
     this.root.add(
-      ledge.object, grotto.object, hero.object, egg, lynxes.object, this.stones.mesh, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.columns.object, this.beam.object, young.object, rays, rays.herd, this.ray, ...this.lampBeams,
+      ledge.object, grotto.object, hero.object, this.egg, this.lynxes.object, this.stones.mesh, ...folk.map((f) => f.object), shoal, this.gate, this.torch, this.bundle, this.horn.object, this.fish, this.columns.object, this.beam.object, rays, rays.herd, this.ray, ...this.lampBeams,
     );
     hero.on.hooked = () => audio.play('hook_throw', hero.position);
     hero.on.caught = () => audio.play('hook_catch', hero.hold?.at);

@@ -198,42 +198,57 @@ async function gear(stands: readonly Placed[]): Promise<THREE.Group> {
   return all;
 }
 
-/** The Aether Ring: plate 12's citadel, with three rings. */
+/** The Aether Ring: plate 12's citadel, with three rings. What only those who land there see comes with buildCourtyard. */
 export async function buildAcademy(): Promise<WorldPart> {
   const court = courtyard();
-  const [kit, close, props, models, tack] = await Promise.all([loadKit('arch_stone'), loadKit('arch_court'), loadKit('arch_props'), Folk.models(), gear(court.stands)]);
+  const kit = await loadKit('arch_stone');
   const object = new THREE.Group();
   const rings = new Buildings(kit, ringSegments(), [170, 620]);
-  close.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>, 0.3);
   const arena = await buildCourt(COURT_AT);
   const stabled = new Stabled(court.beds);
-  object.add(rings, tack, arena.object, stabled);
+  object.add(rings, arena.object, stabled);
   LAMPS.add(court.lights);
-  let parts: Buildings[] = [], folk: Folk, crowd: Spectators | undefined;
+  let towers: Buildings, crowd: Spectators | undefined;
   return {
     object,
+    *erect() {
+      const { items, cloth, fires } = layOut(new Surveyor(object.parent));
+      object.add(towers = new Buildings(kit, items, [130, 700], { hideAt: 90 }), flags(kit, cloth), flames([...fires, ...court.fires]));
+      const benches = items.find((i) => i.piece === 'amphitheatre');
+      if (benches) object.add(crowd = new Spectators(new THREE.Vector3().setFromMatrixPosition(benches.matrix)));
+      object.parent?.traverse((node) => { if (node instanceof PlantCards) node.weed(COURT_AT, ARENA.radius + 15, 30); });
+    },
     update(camera, time) {
       windTime.value = time;
-      if (!parts.length) {
-        const { items, cloth, fires } = layOut(new Surveyor(object.parent));
-        parts = [
-          new Buildings(kit, items, [130, 700], { hideAt: 90 }), new Buildings(close, court.stone, [16, 90], { hideAt: 200 }),
-          new Buildings(props, court.props.filter((p) => props.has(p.piece)), [5, 22], { hideAt: 70, slight: true }),
-        ];
-        folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS);
-        object.add(...parts, flags(kit, cloth), flags(close, court.cloth, 0, 'line'), flames([...fires, ...court.fires]), folk);
-        const benches = items.find((i) => i.piece === 'amphitheatre');
-        if (benches) object.add(crowd = new Spectators(new THREE.Vector3().setFromMatrixPosition(benches.matrix)));
-        object.parent?.traverse((node) => { if (node instanceof PlantCards) node.weed(COURT_AT, ARENA.radius + 15, 30); });
-      }
-      for (const part of parts) part.update(camera);
+      towers.update(camera);
       rings.update(camera);
-      folk.update(time, camera);
       stabled.update(camera, time);
-      tack.children.forEach((piece, i) => { piece.visible = !TACK.taken.includes((['saddle', 'fin', 'winch'] as const)[i]!); });
       crowd?.update(time, camera);
-      tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
       arena.choose(camera);
+    },
+  };
+}
+
+/** Stalls, forge and mess on the court, with those who work there. */
+export async function buildCourtyard(): Promise<WorldPart> {
+  const court = courtyard(), object = new THREE.Group();
+  const [close, props, models, tack] = await Promise.all([loadKit('arch_court'), loadKit('arch_props'), Folk.models(), gear(court.stands)]);
+  close.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>, 0.3);
+  object.add(tack);
+  let parts: Buildings[] = [], folk: Folk;
+  return {
+    object,
+    *erect() {
+      parts = [yield* Buildings.rise(close, court.stone, [16, 90], { hideAt: 200 })];
+      parts.push(yield* Buildings.rise(props, court.props.filter((p) => props.has(p.piece)), [5, 22], { hideAt: 70, slight: true }));
+      yield* Folk.rehearse(models);
+      object.add(...parts, flags(close, court.cloth, 0, 'line'), folk = new Folk(models, props, court.posts, court.rounds, court.shelters, RIDERS));
+    },
+    update(camera, time) {
+      for (const part of parts) part.update(camera);
+      folk.update(time, camera);
+      tack.children.forEach((piece, i) => { piece.visible = !TACK.taken.includes((['saddle', 'fin', 'winch'] as const)[i]!); });
+      tack.visible = camera.position.distanceTo(tack.children[0]!.position) < 60;
     },
   };
 }

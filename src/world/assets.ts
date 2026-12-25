@@ -4,6 +4,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ktx2Loader } from '../rendering/ktx2';
 
+// Unpacking takes tens of milliseconds a model, which would hold up the picture
+if (typeof Worker !== 'undefined') MeshoptDecoder.useWorkers?.(2);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const urls = import.meta.glob<string>('/assets/processed/*.glb', { query: '?url', import: 'default', eager: true });
 
@@ -34,7 +36,10 @@ export function loadAsset(name: string): Promise<GLTF> {
   const url = urls[`/assets/processed/${name}.glb`];
   if (!url) throw new Error(`No processed asset called ${name}`);
   let model = loaded.get(name);
-  if (!model) loaded.set(name, model = fetchModel(url));
+  if (!model) {
+    loaded.set(name, model = fetchModel(url));
+    model.catch(() => loaded.delete(name)); // whoever asks again gets another try
+  }
   return model.then(copyModel);
 }
 

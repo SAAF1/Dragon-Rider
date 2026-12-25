@@ -4,6 +4,7 @@ import {
   smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
+import { bySlices } from '../core/slices';
 import type { Atmosphere } from './atmosphere';
 import { fireHalo, fireOn } from '../light/fires';
 import { evenNoise } from './blueNoise';
@@ -58,6 +59,44 @@ export class Picture {
     this.near.restart();
     this.steady.restart();
     this.film.restart();
+  }
+
+  /** Build the shaders for everything that shows, before the first picture. */
+  async compile(scene: THREE.Scene, camera: THREE.PerspectiveCamera): Promise<void> {
+    const { renderer } = this;
+    renderer.setRenderTarget(this.scene);
+    const made = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await made;
+  }
+
+  /**
+   * Make new things ready to be drawn, a little per picture, while the game goes on: first their pictures, then their shaders. One of each kind will
+   * do. three.js builds a shader for the very target that it draws into, so this must be the one that the scene is drawn into.
+   */
+  async prepare(things: THREE.Object3D, scene: THREE.Scene, camera: THREE.PerspectiveCamera): Promise<void> {
+    const { renderer } = this, kinds = new Map<string, THREE.Mesh>(), pictures = new Set<THREE.Texture>();
+    things.traverse((node) => {
+      const { geometry, material } = node as THREE.Mesh;
+      if (!geometry) return;
+      for (const m of Array.isArray(material) ? material : [material]) {
+        const kind = [m.uuid, node.type, node.layers.mask, node.receiveShadow, ...Object.keys(geometry.attributes)].join();
+        if (!kinds.has(kind)) kinds.set(kind, node as THREE.Mesh);
+        for (const value of Object.values(m)) if ((value as THREE.Texture | undefined)?.isTexture) pictures.add(value as THREE.Texture);
+      }
+    });
+    await bySlices((function* () { for (const picture of pictures) yield renderer.initTexture(picture); })());
+    for (const node of kinds.values()) {
+      const { visible, frustumCulled } = node, before = renderer.getRenderTarget();
+      node.visible = true;
+      node.frustumCulled = false;
+      renderer.setRenderTarget(this.scene);
+      // It takes note of what there is to do at once, and rests between shaders by itself
+      const made = renderer.compileAsync(node, camera, scene);
+      renderer.setRenderTarget(before);
+      Object.assign(node, { visible, frustumCulled });
+      await made;
+    }
   }
 
   /** settle draws a frozen scene so many times over, so that still pictures are as clean as a running game. */

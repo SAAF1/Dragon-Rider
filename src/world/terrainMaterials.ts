@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, exp2, float, floor, fract, length, log2, max, mix, normalize,
-  normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3, vertexColor,
+  normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
 import { CHIP, CLOSE, CLOSE_TILE } from './closeRock';
@@ -62,11 +62,10 @@ export function triplanar(map: THREE.Texture, metres: number | THREE.Node<'float
 
 /**
  * Basalt with turf on level ground. The bake gives each formation its shape down to about a metre, and tiling
- * scans take over below that, so a 500 m cliff stays sharp up close. baked: RGB normal in model space, A occlusion.
+ * scans take over below that, so a 500 m cliff stays sharp up close. bake: RGB normal in model space, A occlusion.
  * close: for the finer mesh of closeRock.ts, whose corners stand out by their rise.
  */
-export function rockMaterial(baked: THREE.Texture, grain: Grain, sod: Sod, close = false, /** A hollow open to the sky, where moss glows softly and not in sparks. */ mild = false): THREE.MeshStandardNodeMaterial {
-  const bake = texture(baked, uv());
+export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Grain, sod: Sod, close = false, /** A hollow open to the sky, where moss glows softly and not in sparks. */ mild = false): THREE.MeshStandardNodeMaterial {
   const sun = SUN.direction;
   const n = bake.xyz.mul(2).sub(1);
   const turn = varying(attribute<'vec3'>('turn', 'vec3'));

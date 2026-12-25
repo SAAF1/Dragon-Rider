@@ -1,3 +1,4 @@
+import { atOnce, type Work } from '../core/slices';
 import type { Vec3 } from './flightModel';
 
 /** A mesh that stands somewhere in the world. matrix is column-major, as in three.js. */
@@ -86,11 +87,21 @@ function follow(copy: Copy): void {
 export class Collider {
   private readonly copies: Copy[] = [];
 
+  private readonly shapes = new Map<ArrayLike<number>, Shape>();
+
   constructor(solids: Iterable<Solid>) {
-    const shapes = new Map<ArrayLike<number>, Shape>();
+    atOnce(this.add(solids));
+  }
+
+  /** More things to run into, one after another. */
+  *add(solids: Iterable<Solid>): Work {
+    const { shapes } = this;
     for (const { position, index, matrix, moves } of solids) {
       let shape = shapes.get(position);
-      if (!shape) shapes.set(position, shape = makeShape(position, index));
+      if (!shape) {
+        shapes.set(position, shape = makeShape(position, index));
+        yield;
+      }
       const m = Float64Array.from(matrix);
       const { low, high } = shape;
       const [cx, cy, cz] = [0, 1, 2].map((k) => (low[k]! + high[k]!) / 2) as [number, number, number];

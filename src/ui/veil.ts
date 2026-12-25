@@ -27,6 +27,12 @@ export class Veil {
     this.line.style.transform = `scaleX(${share})`;
   }
 
+  /** The line begins anew, for another wait. */
+  again(): void {
+    this.far = 0;
+    this.line.style.transform = 'scaleX(0)';
+  }
+
   /** Cover the picture from one moment to the next, where it is bright mist or darkness already. */
   cut(tone: 'mist' | 'ink'): void {
     this.node.className = `veil closed at-once ${tone}`;

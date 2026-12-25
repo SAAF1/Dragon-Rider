@@ -56,7 +56,10 @@ const textures = new Map<string, Promise<THREE.Texture>>();
 /** Load assets/processed/<name>.ktx2 as a tiling texture, once for all who ask. Whether it holds colour or data is stored in the file. */
 export function loadTexture(name: string): Promise<THREE.Texture> {
   let texture = textures.get(name);
-  if (!texture) textures.set(name, texture = fetchTexture(name));
+  if (!texture) {
+    textures.set(name, texture = fetchTexture(name));
+    texture.catch(() => textures.delete(name)); // whoever asks again gets another try
+  }
   return texture;
 }
 

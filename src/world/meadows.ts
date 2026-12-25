@@ -71,6 +71,12 @@ export async function buildMeadows(): Promise<WorldPart> {
 
   return {
     object,
+    // Grass keeps off the floors of new buildings
+    joined() {
+      if (!hosts) return;
+      prints.splice(0, Infinity, ...footprints(object.parent ?? object), ...gladePrints(), ...courtPrints());
+      near.clear();
+    },
     update(camera, time) {
       const { r, g, b } = LIGHT.sunlight.value;
       LUMEN.update(camera.position, time, 0.2126 * r + 0.7152 * g + 0.0722 * b);
