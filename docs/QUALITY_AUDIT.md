@@ -1,5 +1,73 @@
 # Quality audit of the story
 
+## Third report: for someone who has never seen the game, 25 December 2026, on `051afcc`
+
+All four acts, for the first time. The older reports follow below unchanged. Pictures: `docs/audit/third/`.
+
+**Verdict.** The game opens and ends beautifully, and the new daylight clouds are a clear step up. Between those points three causes make most of the bad pictures: a dark hero on a dark ground, light that turns the air into flat colour, and a walking camera that does not avoid Vael. The blind score has not moved: 4.6 now, 4.5 before.
+
+### The three worst pictures, and why (`worst.jpg`)
+
+1. **The camera inside Vael's skull**, `a3_armory`. When Soren has spoken and the player stands still, the walking camera settles in Vael's head after 1.6 s and is still there at 4 s, the last picture taken. *Cause, read in the code and not tested by a change:* the camera keeps 4.3 m behind Kael, Vael stands 5 m behind Kael with the head towards them, and Vael does not seem to count as something to avoid. Every scene on foot with a grown Vael behind Kael is open to it.
+2. **The lit beacon as a beige card**, `a4_beacon_1` (also seen at beacons 2 and 3 on the older build `8d6c49b`). The reward for the whole scene is a blank picture. *Likely cause, not tested:* the glow of the pillar fills the air so strongly that sky, clouds and tower vanish. The orange haze behind Vael in `a2_first_flight` (`also.jpg`) looks like the same family: light in the air too strong at short range.
+3. **A black glider on a black cliff**, `a2_lanterns`. The blind reviewer's lowest score, 3. *Cause, engine-wide:* the player is always seen from behind, on the shadow side, with nothing to part them from the ground. The same in `a3_awakening`, `a2_first_flight`, `a2_horn` and `a4_maelstrom`. A rim of light on Vael and Kael would help more scenes than any other single change.
+
+### The three best, and why (`best.jpg`)
+
+1. **Sunrise after the storm**, `a4_dawn`. 2. **The title.** Both have a low sun behind the scene, and Vael as a clear dark shape on bright air.
+3. **Vael's face at the hatching**, `a1_hatch`. A close face with a light in the eye. Act IV has not one like it.
+
+### The first five minutes
+
+| Part | What a new player feels |
+|---|---|
+| Title | Beautiful at once. The second volume slider still has no name (`ui.settings.volume_creatures`); 18 texts in `content/copy.json` are placeholders |
+| `a1_hum` | Beautiful. Confusing: keys appear without words while anyone speaks. Kael drops out of sight under the deck's edge at the jump |
+| `a1_nest` | Beautiful, above all Kael's face. "Lumen-Moss everywhere", but none can be seen to glow. Dark scraps hang in the sky |
+| `a1_defend` | The weakest: lynxes like bears, Kael often with the back to the egg, only "F" to go by |
+| `a1_hatch` | A black bush covers the first picture; then the best scene of the act |
+
+### Act IV
+
+- **Works:** the storm's mood, the apex, the end of Ignis-Maw, the dawn, the open sky.
+- **Confusing:** `a4_beacon_1`. A wrong tower stands in front, and two look-alike marks lie over each other.
+- **Missing:** a face. No close picture of a person in the whole act, and Ignis-Maw shows theirs only in flight.
+- **Cheap:** flat blue ice and a camera inside the torch flame on foot in `a4_beacon_2`; Vael's smoke as a string of cotton balls; wind as thick straight lines, even at the calm sunrise.
+
+### Also found (`also.jpg`)
+
+- The "E ▶▶" sign is drawn over the altitude number: `a3_ascent`, `a3_trials` (whistle-catch).
+- Storm clouds still break into dark speckles at their edges. Daylight clouds no longer do.
+- `a3_ascent`: a stretch of almost empty grey, Vael a speck.
+- `a4_ignis` ran out of memory in two of three runs on this build, on a machine without a graphics card. The one good run peaked at about 8 GB for all browser processes. That is no proof of a fault on a player's computer, but the scene should be measured on one.
+
+### Blind second opinion (`blind.jpg`)
+
+Twelve pictures drawn by seed 20261225 from 152 (`pipeline/critic/blind_draw.py`), mixed with the same eight plates, for a reviewer who knew nothing of the project.
+
+| Mean | Light | Materials | Composition | Believability | Overall |
+|---|---|---|---|---|---|
+| Ours | 5.0 | 4.9 | 4.7 | 4.0 | **4.6** (3 to 6.5) |
+| Plates | 9.1 | 9.1 | 8.9 | 8.8 | **9.1** (8.5 to 9.5) |
+
+Round two: ours 4.5, plates 8.6. **Read this as no measurable change.** Different scenes, another reviewer, and in round two some of ours were chosen to show faults. Every plate again ranked above every picture of ours. Best of ours: `a2_first_catch` (6.5), `a1_nest` and `a2_growing` (6). One of the twelve, `apex_01`, was caught while the curtain was still lifting and is paler than the game.
+
+Their five worst faults, in order: the hero cannot be read against the ground; cliffs like wallpaper on blocks; flat or badly graded light; the camera frames badly; lifeless or malformed figures. Two pictures were called broken: `apex_01`, and `a3_welcome` for spectators like legless dolls.
+
+### Corrections to what I reported along the way
+
+- The armory fault is at the hand-over to the player. I first said the scene's opening; I saw it there once and could not repeat it.
+- An earlier memory crash was my own tool hoarding undrawn pictures. That is mended; the `a4_ignis` crashes above came after it.
+- Hatchling's torn wings and Kael's torn jacket, seen on `8d6c49b`, did not show in seven late pictures of `a1_hatch` on this build. They were not the same instants, so this is no proof of a cure.
+
+### What was not done
+
+- About six pictures a scene: faults between them were missed. Three trials (rings, dive, thermal) were not photographed this round.
+- The end of `a4_ignis`, the lighting of beacons 2 and 3 and the part of beacon 2 on foot were seen only on `8d6c49b`.
+- No waiting times were measured, and the times come from a test pilot, not a person. Nobody has played this with a graphics card for this report.
+
+---
+
 ## Second report: as a player, 24 December 2026, on `b0339e4`
 
 Ranked by how much a player minds, not by how a picture looks. The first report, on `21626ba`, follows below unchanged. Pictures: `docs/audit/second/`.
