@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import type { Quality } from '../core/settings';
 import type { Atmosphere } from './atmosphere';
-import { FIRES, fireHalo, fireOn } from '../light/fires';
+import { fireHalo, fireOn } from '../light/fires';
 import { evenNoise } from './blueNoise';
 import { Clouds, type CloudField } from './clouds';
 import { Develop } from './develop';
@@ -13,13 +13,16 @@ import { NearLight } from './nearLight';
 import { setMirror } from './sea';
 import { Steady, type Followed } from './steady';
 import { SUN } from './sun';
+import { FILM } from '../world/thrift';
+
+type DrawOne = Parameters<THREE.WebGPURenderer['setRenderObjectFunction']>[0] & {};
 
 /** Draws the finished picture: the scene, the clouds in front of and behind things, sunbeams, and then what a camera does: glare, contrast, film. */
 export class Picture {
   private readonly scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
   private readonly clouds: Clouds;
   private readonly near: NearLight;
-  /** Scene and clouds together, still in the full range of real light. */
+  /** Solid things and clouds together, still in the full range of real light. */
   private readonly whole = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly beams = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly wholeQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
@@ -38,7 +41,7 @@ export class Picture {
     (this.beamQuad.material as THREE.NodeMaterial).fragmentNode = this.beamNode(texture(depth));
     (this.wholeQuad.material as THREE.NodeMaterial).fragmentNode = this.compose(texture(this.scene.texture), texture(depth));
     this.film = new Develop(renderer, atmosphere.light);
-    this.steady = new Steady(this.whole.texture, depth, this.clouds.picture, this.film.exposure);
+    this.steady = new Steady(this.scene.texture, depth, this.clouds.picture, this.film.exposure);
     this.film.show(this.steady.picture);
   }
 
@@ -50,6 +53,7 @@ export class Picture {
 
   /** Call when the camera jumps. */
   restart(): void {
+    FILM.cut = true;
     this.clouds.restart();
     this.near.restart();
     this.steady.restart();
@@ -81,11 +85,13 @@ export class Picture {
     this.film.render(dt);
   }
 
-  /** Scene, clouds, near light and beams, laid together in the full range of real light. */
+  /** Rock, sea and sky, near light, clouds and beams, laid together in the full range of real light, and last whatever hangs in the air. */
   private light(scene: THREE.Scene, camera: THREE.PerspectiveCamera, x: number, y: number): void {
     const { renderer, u } = this;
     renderer.setRenderTarget(this.scene);
+    renderer.setRenderObjectFunction(this.solid);
     renderer.render(scene, camera);
+    renderer.setRenderObjectFunction(null);
     renderer.setRenderTarget(null);
     this.clouds.render(renderer, camera, x, y);
     this.near.render(renderer, camera, x, y);
@@ -100,8 +106,27 @@ export class Picture {
     this.beamQuad.render(renderer);
     renderer.setRenderTarget(this.whole);
     this.wholeQuad.render(renderer);
+    // Back to where the depth of all solid things still is
+    renderer.copyTextureToTexture(this.whole.texture, this.scene.texture);
+    renderer.setRenderTarget(this.scene);
+    renderer.setRenderObjectFunction(this.airborne);
+    const { shadowsMove } = this.atmosphere;
+    // Nothing has moved since the first pass
+    this.atmosphere.shadowsMove = renderer.autoClear = renderer.opaque = scene.matrixWorldAutoUpdate = false;
+    renderer.render(scene, camera);
+    renderer.autoClear = renderer.opaque = scene.matrixWorldAutoUpdate = true;
+    this.atmosphere.shadowsMove = shadowsMove;
+    renderer.setRenderObjectFunction(null);
     renderer.setRenderTarget(null);
   }
+
+  // Which things a pass draws. Fire, smoke, spray and rain (behind.ts) leave no depth, so the clouds could not know that they hang in front
+  private readonly solid: DrawOne = (object, scene, camera, geometry, material, ...rest) => {
+    if (!material.userData.air) this.renderer.renderObject(object, scene, camera, geometry, material, ...rest);
+  };
+  private readonly airborne: DrawOne = (object, scene, camera, geometry, material, ...rest) => {
+    if (material.userData.air) this.renderer.renderObject(object, scene, camera, geometry, material, ...rest);
+  };
 
   /** Light streaming past clouds and cliffs: how much open sky lies between each pixel and the sun. */
   private beamNode(depth: THREE.TextureNode): THREE.Node {
@@ -144,9 +169,12 @@ export class Picture {
         const near = (x ? share.x : share.x.oneMinus()).mul(y ? share.y : share.y.oneMinus());
         const end = this.clouds.ends.sample(place).r.toVar(), read = this.clouds.picture.sample(place).toVar();
         const weight = near.add(0.02).div(abs(end.sub(min(far, 60000))).div(far).mul(40).add(1)).toVar();
-        // That ray went on past the edge of this rock, and what it found lies behind it
-        const behind = end.greaterThan(far.mul(1.1)).and(read.z.greaterThan(far.mul(0.9))).and(far.lessThan(6500)); // the far end of the sea is no rock
-        sum.addAssign(behind.select(vec4(0, 0, far, 1), read).mul(weight));
+        // That ray went on past the edge of this rock or wing, so only a share of what it found hangs in front of it: in the middle of a cloud that
+        // grows with every metre, while a cloud further off lies either before or behind. The far end of the sea is no rock
+        const ahead = far.div(max(read.z, 1)), beyond = smoothstep(1.03, 1.2, end.div(far)).mul(far.lessThan(6500).select(1, 0));
+        const before = mix(exp(pow(min(ahead, 4), 3).negate()).oneMinus(), smoothstep(0.88, 1.2, ahead), smoothstep(60, 400, read.z));
+        const kept = mix(float(1), before, beyond).toVar();
+        sum.addAssign(vec4(read.xy.mul(kept), mix(far, min(read.z, far), kept), read.w.oneMinus().mul(kept).oneMinus()).mul(weight));
         weights.addAssign(weight);
       }
       const cloud = sum.div(weights).toVar();
@@ -187,24 +215,9 @@ export class Picture {
       // Light that enters a crease bounces about in it and comes out coloured, so creases are never plain grey
       const open = pow(vec3(bounce.a), mix(vec3(1.35), hue.mul(0.5).add(0.35).oneMinus().mul(1.1).add(1), 0.6)).toVar();
       const relit = own.mul(mix(open, vec3(contact), sunny)).add(bounce.rgb.mul(hue).mul(0.16)).add(min(mist, raw.rgb));
-      // Water and mist in the air leave no depth, but tell their cover (behind.ts). Creases and contact shadows belong to the rock behind them
-      const veiled = clamp(raw.a.negate(), 0, 1).toVar();
-      const near = solid.select(mix(relit, raw.rgb, smoothstep(0, 0.4, veiled)), raw.rgb);
-      // How far away what shines there is: 300 m, unless the line of sight passes close by a fire or a stroke of lightning
-      const shines = float(300).toVar();
-      for (const [fire, room] of [[FIRES.lightning, 90], [FIRES.near, 24]] as const) {
-        const { along, aside } = fire.passes(u.eye as unknown as THREE.Node<'vec3'>, way as THREE.Node<'vec3'>);
-        shines.assign(mix(shines, min(along.mul(0.8), shines), smoothstep(room * 2.2, room, aside).mul(smoothstep(0, 0.02, max(max(fire.glow.r, fire.glow.g), fire.glow.b)))));
-      }
-      // Fire, sparks and beams leave no depth. Before open sky they would lie under the far clouds, though they hang in front of them.
-      // The sea melts into that sky with distance (atmosphere.ts), and by as much they come out in front of the clouds over it too
-      const behind = this.atmosphere.sky(way as THREE.Node<'vec3'>);
-      const melted = smoothstep(6800, 10400, far).toVar();
-      const before = melted.mul(melted).mul(smoothstep(shines, shines.mul(3.3), cloud.z));
-      // Only before open sky (the sea ends at 13500 m, and is a veil itself): a fall before the far sea hides nothing but haze
-      const hides = veiled.mul(smoothstep(15000, 18000, far)).toVar();
-      const hung = max(raw.rgb.sub(behind.mul(max(melted, misty)).mul(hides.oneMinus())), 0).mul(cloud.w.oneMinus()).sub(lit.mul(hides)).mul(before);
-      return vec4(max(near.mul(cloud.w).add(lit).add(hung), 0).add(streaming).add(halo), 1);
+      // The sea says by its alpha that creases and contact shadows belong to the ground below it
+      const near = solid.and(raw.a.greaterThanEqual(0)).select(relit, raw.rgb);
+      return vec4(max(near.mul(cloud.w).add(lit), 0).add(streaming).add(halo), 1);
     })();
   }
 }

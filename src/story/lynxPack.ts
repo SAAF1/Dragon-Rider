@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { Figure } from '../characters/figure';
 import type { Lynx, LynxFight, Mood } from './lynxFight';
-import { FIGHT } from './lynxFight';
+import { FIGHT, LANDS } from './lynxFight';
 import type { Site } from './sets';
+import { EyeShine } from './eyeShine';
 
 const PERCH = 6.5, CLIMB = 9;
 
@@ -11,10 +12,13 @@ export class LynxPack {
   readonly object = new THREE.Group();
 
   private readonly moods: string[] = [];
+  private readonly eyes: EyeShine[];
 
   private constructor(private readonly bodies: Figure[]) {
     this.object.add(...bodies.map((b) => b.object));
     this.object.visible = false;
+    this.eyes = bodies.map((b) => new EyeShine(b.object));
+    this.object.add(...this.eyes.flatMap((e) => e.glints));
   }
 
   static async load(): Promise<LynxPack> {
@@ -33,8 +37,10 @@ export class LynxPack {
   }
 
   private height({ mood, time }: Lynx): number {
-    if (mood === 'arrive') return PERCH * Math.max(0, 1 - (time / FIGHT.arrive / 0.75) ** 2);
+    if (mood === 'arrive') return PERCH * Math.max(0, 1 - (time / FIGHT.arrive / LANDS) ** 2);
     if (mood === 'flee') return CLIMB * (time / FIGHT.climb) ** 1.3;
+    // Thrown back off its feet
+    if (mood === 'stagger') return 0.45 * Math.max(0, 1 - ((time / FIGHT.stagger) * 2.6 - 1) ** 2);
     return 0;
   }
 
@@ -44,7 +50,7 @@ export class LynxPack {
     fight.pack.forEach((lynx, i) => {
       const figure = this.bodies[i]!, body = figure.object;
       body.visible = lynx.mood !== 'wait' && lynx.mood !== 'gone';
-      if (!body.visible) return;
+      if (!body.visible) return this.eyes[i]!.hide();
       const from = body.position.clone();
       this.place(lynx, site, body.position);
       const climbing = lynx.mood === 'flee' && lynx.time > 0.02;
@@ -55,6 +61,7 @@ export class LynxPack {
       this.move(figure, lynx.mood, pace, this.moods[i] !== lynx.mood);
       this.moods[i] = lynx.mood;
       figure.update(dt, camera);
+      this.eyes[i]!.shine(camera);
     });
   }
 
@@ -62,6 +69,7 @@ export class LynxPack {
     const step = (clip: 'prowl' | 'run' | 'flee') => figure.play(clip, { fade: 0.2, rate: pace / figure.clips[clip]!.speed! });
     if (mood === 'circle') return pace < 0.15 ? figure.play('snarl') : step(pace > 2.6 ? 'run' : 'prowl');
     if (mood === 'flee') return figure.play('flee', { fade: 0.1, rate: Math.max(pace / figure.clips.flee!.speed!, 0.8) });
+    if (mood === 'watch') return figure.play('snarl', { fade: 0.4 });
     if (!fresh) return;
     if (mood === 'crouch') figure.play('crouch', { fade: 0.15, rate: 2 });
     else if (mood === 'arrive' || mood === 'lunge') figure.play('lunge', { fade: 0.05, rate: 1.7 });

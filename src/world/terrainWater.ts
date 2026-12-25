@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, cross, dot, exp, float, floor, Fn, fract, instancedBufferAttribute, int, ivec2, length, max, min, mix, normalize, positionWorld, pow, smoothstep, sqrt,
+  abs, attribute, cameraPosition, clamp, cross, dot, exp, float, floor, Fn, fract, instancedBufferAttribute, int, ivec2, length, max, min, mix, normalize, positionWorld, pow, smoothstep, sqrt, step,
   texture, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
+import { sprayed } from '../effects/spray';
 import { fireOn } from '../light/fires';
 import { AIR } from '../light/worldField';
 import { overSolid, softly } from '../rendering/behind';
@@ -39,6 +40,8 @@ const LAYERS = 2;
 const ROWS = 24;
 /** What the loose water of a fall does: clumps ride down beside the sheets, spray bursts from ledges and foot, mist hangs and drifts. */
 const CLUMP = 0, BURST = 1, MIST = 2;
+/** Seconds in which the spray near the eye takes the place of what is drawn here, about as long as it hangs in the air. */
+const TAKES = 2;
 
 /** The courses of all falls as rows of numbers that the shaders read: three rows for each fall. */
 class Courses {
@@ -111,6 +114,41 @@ export function underFall({ x, y, z }: { x: number; y: number; z: number }, fall
   return most;
 }
 
+/** Which falls effects/spray.ts gives their spray just now, and how far it has taken over the foot of each. One takes over as the other dies down. */
+export class Handover {
+  /** The rows of up to four falls, and how much of each is taken over. */
+  readonly rows = uniform(new THREE.Vector4(-1, -1, -1, -1));
+  readonly shares = uniform(new THREE.Vector4());
+  private readonly taken = new Map<number, number>();
+  private before = -Infinity;
+  private readonly stood = new THREE.Vector3(Infinity, 0, 0);
+
+  constructor(private readonly courses: readonly Course[]) {}
+
+  update(time: number, eye: THREE.Vector3): void {
+    // A new view starts with everything in its place
+    const passed = time - this.before, pace = passed >= 0 && passed < 0.5 && this.stood.distanceTo(eye) < 30 ? passed / TAKES : 1;
+    this.before = time;
+    this.stood.copy(eye);
+    const wanted = new Map(sprayed(this.courses, eye).map(({ fall, strength }) => [this.courses.indexOf(fall), strength]));
+    for (const row of new Set([...this.taken.keys(), ...wanted.keys()])) {
+      const now = this.taken.get(row) ?? 0, share = now + THREE.MathUtils.clamp((wanted.get(row) ?? 0) - now, -pace, pace);
+      if (share > 0) this.taken.set(row, share);
+      else this.taken.delete(row);
+    }
+    const most = [...this.taken].sort((a, b) => b[1] - a[1]);
+    for (let i = 0; i < 4; i++) {
+      this.rows.value.setComponent(i, most[i]?.[0] ?? -1);
+      this.shares.value.setComponent(i, most[i]?.[1] ?? 0);
+    }
+  }
+
+  /** How much of its foot a fall still draws itself. Half of it stays: the high cloud and the mist that hang about for longer than the spray. */
+  left(row: Float): Float {
+    return dot(step(abs(vec4(this.rows).sub(row)), vec4(0.5)), this.shares).mul(-0.5).add(1) as Float;
+  }
+}
+
 /** Every waterfall as one mesh of falling sheets, and one set of loose clumps, spray and mist. */
 export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /** Where they come down on the sea, and how far they churn it up. */ feet: { x: number; z: number; reach: number }[] } {
   const time = uniform(0);
@@ -126,7 +164,7 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
     return fallCourse(fall.path.map((v) => new THREE.Vector3(...v).applyMatrix4(helper.matrix)), fall.width * helper.scale.x);
   });
   falling = courses;
-  const known = new Courses(courses), torn = tornWater(), mist = vapour();
+  const known = new Courses(courses), handover = new Handover(courses), torn = tornWater(), mist = vapour();
 
   const position: number[] = [], life: number[] = [], which: number[] = [], index: number[] = [];
   const kind: number[] = [], where: number[] = [];
@@ -182,7 +220,7 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
   quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
   quad.instanceCount = kind.length / 4;
-  const loose = new THREE.Mesh(quad, looseMaterial(known, torn, mist, time, new Float32Array(kind), new Float32Array(where)));
+  const loose = new THREE.Mesh(quad, looseMaterial(known, handover, torn, mist, time, new Float32Array(kind), new Float32Array(where)));
   loose.renderOrder = 3;
   sheets.frustumCulled = loose.frustumCulled = false;
 
@@ -193,6 +231,7 @@ export function buildFalls(falls: { fall: Fall; at: Placement }[]): Water & { /*
     object, feet,
     update(t, camera) {
       time.value = t;
+      handover.update(t, camera);
       brooks.update(t, camera);
     },
   };
@@ -207,15 +246,17 @@ function sheetMaterial(known: Courses, torn: THREE.Texture, time: THREE.UniformN
     const at = known.read(row, life.y), x = life.x.mul(2).sub(1).toVar(), back = life.z.oneMinus();
     // The outer water has shed more to the wind than the heart of the fall
     const centre = at.centre.add(blown(at.centre, at.out, at.age.mul(at.age).mul(back.mul(0.016).add(0.007)).min(1.6) as Float)).toVar();
-    const view = normalize(centre.sub(cameraPosition)).toVar(), right = normalize(cross(at.down, view)).toVar();
-    const aside = vec3(at.out.z.negate(), 0, at.out.x);
+    const view = normalize(centre.sub(cameraPosition)).toVar(), aside = vec3(at.out.z.negate(), 0, at.out.x).toVar();
+    // Its width lies level and square to the eye, but along the edge of the rock at the lip, and for an eye right above or below it
+    const turned = vec3(view.z.negate(), 0, view.x).toVar(), sure = length(turned).toVar(), edge = aside.mul(dot(turned, aside).lessThan(0).select(-1, 1));
+    const right = normalize(mix(edge, turned.div(max(sure, 1e-4)), smoothstep(0.1, 0.5, sure).mul(smoothstep(0, 1.8, at.age)))).toVar();
     const half = length(vec2(dot(right, aside).mul(at.half), dot(right, at.out).mul(at.half.mul(0.45)))).mul(back.mul(0.55).add(1)).toVar();
     water.assign(vec4(x, at.run, at.speed, at.much));
     look.assign(vec4(x.mul(half).add(dot(right, at.out).mul(at.half)).add(row.mul(13.7)), at.half, at.age, life.z));
     across.assign(right);
     fall.assign(at.down);
     light.assign(lightOn(centre as Vec3, at.out));
-    return centre.add(right.mul(x).mul(half)).sub(view.mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3));
+    return centre.add(right.mul(x).mul(half)).sub(view.mul(sqrt(max(x.mul(x).oneMinus(), 0))).mul(at.half).mul(0.3).mul(smoothstep(0, 1.2, at.age)));
   })();
 
   const x = water.x, run = water.y, speed = water.z, much = water.w, half = look.y, age = look.z, front = look.w;
@@ -251,7 +292,7 @@ function sheetMaterial(known: Courses, torn: THREE.Texture, time: THREE.UniformN
 }
 
 /** Everything loose, each on a small square of its own. */
-function looseMaterial(known: Courses, torn: THREE.Texture, vapours: THREE.Texture, time: THREE.UniformNode<'float', number>, kinds: Float32Array, wheres: Float32Array): THREE.MeshBasicNodeMaterial {
+function looseMaterial(known: Courses, handover: Handover, torn: THREE.Texture, vapours: THREE.Texture, time: THREE.UniformNode<'float', number>, kinds: Float32Array, wheres: Float32Array): THREE.MeshBasicNodeMaterial {
   const material = overSolid(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   const kind = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(kinds, 4), 'vec4'), where = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(wheres, 4), 'vec4');
   const look = varyingProperty('vec4', 'looseLook'), more = varyingProperty('vec3', 'looseMore'), across = varyingProperty('vec3', 'looseAcross'), upwards = varyingProperty('vec3', 'looseUp'), light = varyingProperty('vec4', 'looseLight');
@@ -274,13 +315,15 @@ function looseMaterial(known: Courses, torn: THREE.Texture, vapours: THREE.Textu
     const view = normalize(centre.sub(cameraPosition)).toVar();
     const up = falling.select(at.down.negate(), normalize(cross(cross(view, vec3(0, 1, 0)).add(vec3(1e-4, 0, 0)), view))).toVar();
     const right = normalize(cross(view, up)).toVar();
+    // Only what the sea throws up is taken over. Ledges, and falls that end in the air, keep what is drawn here
+    const left = falling.or(where.x.lessThan(0.86)).or(at.arrives.lessThan(0.5)).select(1, handover.left(kind.x)).toVar();
     const wide = size.mul(falling.select(age.mul(0.75).add(0.55), hanging.select(age.mul(0.9).add(0.7), age.mul(1.5).add(0.45))));
     const tall = wide.mul(falling.select(1.9, hanging.select(0.75, 1.15)));
     const from = length(centre.sub(cameraPosition));
     const strength = falling.select(
       smoothstep(0.06, 0.25, age).mul(smoothstep(1, 0.93, age).mul(at.much)),
       hanging.select(smoothstep(0, 0.22, age).mul(smoothstep(1, 0.4, age)).mul(0.36), smoothstep(0, 0.08, age).mul(smoothstep(1, 0.3, age))).mul(at.much.mul(0.6).add(0.4)),
-    ).mul(smoothstep(wide.mul(0.2), wide.mul(0.9), from));
+    ).mul(smoothstep(wide.mul(0.2), wide.mul(0.9), from)).mul(left);
     look.assign(vec4(kind.y, seed.add(again), age, strength));
     more.assign(vec3(corner, wide));
     across.assign(right);

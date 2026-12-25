@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Dragon } from '../dragon/dragon';
 import type { Turns } from '../dragon/flight';
+import { foldWings } from '../dragon/fold';
 
 /** Metres from which the dragons are fetched, are drawn, and are drawn a little finer. */
 const FETCH = 350, SHOWN = 170, NEAR = 38;
@@ -70,7 +71,6 @@ export class Stabled extends THREE.Group {
     look.y += (wantY - look.y) * follow;
     look.x += (wantX - look.x) * follow;
     const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
-    const pair = (name: string, x: number, y: number, z: number) => { set(`${name}_L`, x, y, z); set(`${name}_R`, x, -y, -z); };
     const breath = Math.sin(time * (asleep ? 1.1 : 1.7) + i * 2);
     set('jaw', -3.5, 0, 0);
     set('spine_02', breath * 0.8, 0, 0);
@@ -79,10 +79,7 @@ export class Stabled extends THREE.Group {
     set('head', asleep ? -30 : -look.x * 0.3 + 20, asleep ? 22 : look.y * 0.34, 0);
     // The tail lies round the body, and its tip never keeps quite still
     for (let n = 1; n <= 8; n++) set(`tail_0${n}`, n < 3 ? 6 : -4, -21 + (n > 5 && !asleep ? 7 * Math.sin(time * 0.9 + n * 0.5) : 0), 0);
-    pair('wing_shoulder', 0, 58, 4 + breath * 0.8);
-    pair('wing_elbow', 0, -118, -6);
-    pair('wing_wrist', 0, 140, -5);
-    for (let n = 1; n <= 5; n++) pair(`wing_finger_${n}`, 0, (3 - n) * 13, -1);
+    foldWings(turns, 'lying', 1, { shoulder: breath * 0.8 });
     for (const side of ['L', 'R']) {
       set(`leg_front_${side}`, 44, 0, 0);
       set(`leg_front_lower_${side}`, -86, 0, 0);
@@ -92,7 +89,7 @@ export class Stabled extends THREE.Group {
       set(`leg_rear_hock_${side}`, -48, 0, 0);
       set(`leg_rear_foot_${side}`, 12, 0, 0);
     }
-    dragon.stand(this.at(at), heading, turns, 1, 1, dt);
+    dragon.stand(this.at(at), heading, turns, 1, 1, dt, 1);
     const blink = (time + i * 1.7) % 4.6;
     dragon.blink(asleep ? 1 : blink < 0.18 ? Math.sin((blink / 0.18) * Math.PI) : 0.12);
   }

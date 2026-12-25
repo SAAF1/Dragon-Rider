@@ -379,7 +379,7 @@ export class Dragon implements WorldPart {
   }
 
   /** Put a dragon on the ground in a pose of its own, from the first call until the next place(). grown: 0 just hatched, 1 a scout, 2 a soarer. size: its scale, where a scout has 1. */
-  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number, dt = 0): void {
+  stand(at: THREE.Vector3, heading: number, turns: Turns, grown: number, size: number, dt = 0, folded?: number): void {
     if (this.placement || this.body || !this.object.visible) {
       this.place(undefined, undefined, true);
       this.object.visible = this.standing = true;
@@ -393,6 +393,7 @@ export class Dragon implements WorldPart {
     this.object.position.copy(at);
     this.object.rotation.set(0, heading, 0, 'YXZ');
     this.pose(turns);
+    if (folded !== undefined) this.air.foldLeft = this.air.foldRight = folded;
   }
 
   /** Show one level of detail while standing. */

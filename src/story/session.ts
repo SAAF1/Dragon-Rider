@@ -118,7 +118,7 @@ export class StorySession {
 
   private step(controls: Controls, invertPitch: boolean, time: number, dt: number): void {
     const { stage, runner, hud } = this;
-    const flying = !!stage.flying;
+    const flying = !!stage.flying || !!(stage.stormy && stage.storm?.contest && !stage.storm.contest.won);
     const pilot = flying ? controls.read(dt, invertPitch) : undefined;
     // Behind the curtain nothing moves
     const feet = !flying && runner.curtain < 0.6 && !this.done ? controls.readFeet(dt) : STILL;
@@ -174,7 +174,7 @@ export class StorySession {
     const site = LEDGE.local(hero.position), flown = stage.ride?.kael ?? stage.flying;
     const goal = this.done ? undefined : runner.scene.steps[runner.step]?.goal?.(stage);
     return {
-      watching: this.watching, caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
+      watching: this.watching, caught: stage.caught, watch: stage.watch && { seen: stage.watch.seen, by: stage.watch.by, near: stage.watch.near }, prey: stage.prey && flat(stage.prey), height: stage.height, skimmed: stage.skimmed, escort: stage.escort && { met: stage.escort.met, next: stage.escort.next }, dim: stage.dim, grown: stage.chick.shown ? stage.chick.size : null,
       scene: runner.id, step: runner.step, phase: runner.phase, failures: runner.failures, mode: stage.ride ? 'ride' : hero.mode,
       at: flat(hero.position), site: flat(site), heading: hero.heading, siteTurn: LEDGE.turn, yaw: hero.camera.yaw, grounded: hero.walker.grounded, canHook: hero.canHook, still: hero.still ?? null,
       bout: stage.skirmish?.fight && { parries: stage.skirmish.fight.parries, mine: stage.skirmish.fight.vael.touched ?? 0, target: stage.skirmish.fight.target && flat(stage.skirmish.fight.target.state.position), incoming: stage.skirmish.notice.incoming, rivals: stage.skirmish.fight.rivals.map((r) => ({ plan: r.mind!.plan, touched: r.touched ?? 0, bank: r.state.bank, pitch: r.state.pitch, speed: r.state.airspeed, ...flat(r.state.position) })) }, veins: stage.parts.vael.veins,

@@ -4,6 +4,7 @@
  *
  *   card      the title of an act, alone in a quiet opening
  *   brief     what a trial asks for, for a few seconds, before Soren goes on
+ *   teach     a key that the player cannot do without, between two lines of a talk
  *   speech    what somebody says; nothing talks over it
  *   danger    two words of warning in a fight; warning is the same for flying. While something else is read, their chevrons have to do
  *   fight     how a fight goes: staggered, cleared
@@ -14,7 +15,7 @@
  *   news      a checkpoint, a warm wind; no news while people talk
  *   place     the name of a reach that one flies into
  */
-export const ORDER = ['card', 'brief', 'speech', 'danger', 'warning', 'fight', 'drill', 'lesson', 'mission', 'prompt', 'news', 'place'] as const;
+export const ORDER = ['card', 'brief', 'teach', 'speech', 'danger', 'warning', 'fight', 'drill', 'lesson', 'mission', 'prompt', 'news', 'place'] as const;
 export type Line = (typeof ORDER)[number];
 
 /** Seconds of quiet between two lines, so that one has gone before the next one comes. */

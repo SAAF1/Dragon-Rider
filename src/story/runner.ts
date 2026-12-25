@@ -9,6 +9,8 @@ export interface Hint {
   text: CopyKey;
   /** Key codes, as in play/controls.ts. */
   keys: readonly string[];
+  /** What nobody can do without: it is read before the next line is spoken. */
+  first?: boolean;
 }
 
 export interface Step<W> {

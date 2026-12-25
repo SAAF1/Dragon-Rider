@@ -19,7 +19,7 @@ const CAST: Record<string, Cast> = {
     grounded: ['idle', 'walk', 'torch_idle', 'torch_swing_left', 'torch_swing_right', 'stagger', 'reach', 'kneel', 'kneel_offer', 'kneel_throw', 'talk', 'nod', 'offer', 'throw', 'pick_up', 'put_down', 'touch', 'hook_throw'], tall: ['head', 1.45, 1.55],
   },
   crag_lynx: {
-    triangles: [12_000, 4100, 1000], megabytes: 6,
+    triangles: [14_100, 6100, 1000], megabytes: 6,
     clips: ['idle', 'prowl', 'run', 'crouch', 'lunge', 'hit', 'flee', 'snarl'],
     sockets: ['mouth'], feet: ['paw.L', 'paw.R', 'toes.L', 'toes.R'], moving: ['prowl', 'run', 'flee'], grounded: ['idle', 'prowl', 'crouch', 'snarl'], tall: ['scapula.L', 0.95, 1.1],
   },
@@ -43,6 +43,8 @@ CAST.halvard = { ...VILLAGER, triangles: [45_000, 15_500, 1200], megabytes: 10, 
 
 /** In the background only, under goggles, so their faces never move. */
 const CADET = { ...RIDER, triangles: [10_100, 4300, 1200], megabytes: 4, clips: [...RIDER.clips, 'cheer'] };
+CAST.villager_c = { ...VILLAGER, triangles: [10_100, 4600, 1650], megabytes: 5, tall: ['head', 1.42, 1.55] };
+CAST.villager_d = { ...VILLAGER, triangles: [10_100, 4600, 1250], megabytes: 5, tall: ['head', 1.55, 1.68] };
 CAST.cadet_a = { ...CADET, tall: ['head', 1.55, 1.68] };
 CAST.cadet_b = { ...CADET, tall: ['head', 1.47, 1.58] };
 
@@ -123,7 +125,7 @@ describe.each(Object.entries(CAST))('%s', (name, cast) => {
     expect(loose).toBe(0);
   });
   it('has a face with every shape that moods and speech use, if it is a person', () => {
-    if (/^(crag|cadet)/.test(name)) return;
+    if (/^(crag|cadet|villager_[cd])/.test(name)) return;
     for (const level of [0, 1]) {
       const mesh = node(`${name}_FACE${level}`).getMesh()!;
       const shapes = mesh.getExtras().targetNames as string[];

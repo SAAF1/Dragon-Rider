@@ -6,7 +6,8 @@ import { loadTexture } from '../rendering/ktx2';
 import { LAMPS } from '../world/lamps';
 import { Pool, type Hold } from './pool';
 import { Shimmer } from './shimmer';
-import { FallSpray } from './spray';
+import { LITTER } from './litter';
+import { FallSpray, SPRAY } from './spray';
 import type { Course } from '../world/fallCourse';
 
 /** Colours of light from small fires and from static electricity. */
@@ -34,6 +35,8 @@ interface Flash { at: THREE.Vector3; colour: THREE.Color; strength: number; born
 class Effects {
   readonly object = new THREE.Group();
   pool!: Pool;
+  /** Films of a flame and of a rolling puff of smoke, 8 by 8 pictures each. */
+  films: readonly [THREE.Texture, THREE.Texture] = [new THREE.Texture(), new THREE.Texture()];
   readonly arcs = new Arcs();
   /** Hot air over a fire bends what is seen through it: EFFECTS.shimmer.over(at, 1.5, 4) in every picture. */
   readonly shimmer = new Shimmer();
@@ -54,11 +57,21 @@ class Effects {
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
       map.anisotropy = 1;
     }
+    this.films = [films[0]!, films[1]!];
     this.pool = new Pool(films[0]!, films[1]!);
     this.arcs.object.name = 'static';
-    this.object.add(this.pool.object, this.arcs.object, this.shimmer.object);
+    this.object.add(this.pool.object, this.pool.litter, this.arcs.object, this.shimmer.object);
     return this.object;
   }
+
+  /** How much of everything this computer can take. See SMALL_THINGS in core/settings.ts. */
+  scale({ share, reach, falls }: { share: number; reach: number; falls: number }): void {
+    this.pool.share = share;
+    LITTER.share = Math.max(share, 1); // so cheap that nobody has to go without
+    this.reach = reach;
+    Object.assign(SPRAY, { most: falls, reach });
+  }
+  reach = 1;
 
   tick(time: number): void {
     if (time < this.now - 1) {
@@ -127,7 +140,7 @@ class Effects {
     const ahead = new THREE.Vector3(way.x, way.y, way.z).normalize();
     for (let k = 0; k < 9; k++) this.after(k * 0.022, () => {
       const at = nose(), far = 1 - k / 14;
-      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { size: size * 0.09, grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.34, drag: 7, carried: 0.05, under: LIT_MIST });
+      this.pool.puff(at, w.copy(ahead).multiplyScalar(size * 5.2 * far).add(anyway(b).multiplyScalar(size * 0.8)), { soft: true, size: size * (0.07 + Math.random() * 0.07), grow: 4.4, life: 0.42 + Math.random() * 0.12, rise: 0.05, white: 0.95, cover: 0.4, drag: 7, carried: 0.05, under: LIT_MIST });
       for (let m = 0; m < 2; m++) this.pool.ember(at, w.copy(ahead).multiplyScalar(size * (2.5 + Math.random() * 5)).add(anyway(b).multiplyScalar(size * 1.5)), { size: 0.0013 + Math.random() * 0.0012, life: 0.3 + Math.random() * 0.28, colour: MOTE, fall: 0.35, drag: 8, dance: 0.02 });
     });
     for (let k = 0; k < 5; k++) this.after(0.02 + k * 0.05, () => {
@@ -215,14 +228,15 @@ export class Torchlight {
   }
 }
 
-const GLARE = new THREE.Color(0.9, 0.28, 0.06);
+const GLARE = new THREE.Color(7.5, 2.1, 0.34);
 
 /** Burning wood: tongues of several sizes along whatever burns, a rolling column of black smoke, and embers that the heat takes up. */
 export class Blaze {
   private hold?: Hold | undefined;
   private readonly soot = new Rate();
   private readonly bits = new Rate();
-  private readonly tongues: { at: THREE.Vector3; height: number; seed: number; pace: number }[];
+  private readonly torn = new Rate();
+  private readonly tongues: { at: THREE.Vector3; height: number; wide: number; seed: number; pace: number }[];
   private readonly middle = new THREE.Vector3();
   private grown = 0;
 
@@ -233,7 +247,8 @@ export class Blaze {
     const reach = Math.max(...places.map((p) => this.middle.distanceTo(p as THREE.Vector3)), 0.5);
     this.tongues = places.flatMap((p) => {
       const inner = 1 - 0.6 * (this.middle.distanceTo(p as THREE.Vector3) / reach);
-      return [0, 1].map((k) => ({ at: new THREE.Vector3(p.x + off() * size * 0.16, p.y, p.z + off() * size * 0.16), height: size * inner * (k ? 0.45 + Math.random() * 0.3 : 0.8 + Math.random() * 0.45), seed: Math.random() * 9, pace: (k ? 27 : 21) / Math.sqrt(Math.max(size, 0.5)) }));
+      // A tall one, a smaller one beside it, and a broad low sheet of fire from which both rise, so that no gap stays between a place and the next
+      return ([[0.8, 0.45, 1.15, 21, 0.16], [0.45, 0.3, 1.15, 27, 0.16], [0.42, 0.14, 2.7, 18, 0.05]] as const).map(([low, more, wide, pace, aside]) => ({ at: new THREE.Vector3(p.x + off() * size * aside, p.y, p.z + off() * size * aside), height: size * inner * (low + Math.random() * more), wide, seed: Math.random() * 9, pace: pace / Math.sqrt(Math.max(size, 0.5)) }));
     });
   }
 
@@ -249,16 +264,21 @@ export class Blaze {
     this.hold ??= pool.hold(this.tongues.length);
     this.grown += (fierce - this.grown) * (1 - Math.exp(-1.2 * dt));
     const { grown } = this, { x, y } = AIR.wind.value, gust = AIR.gustAt(middle.x, middle.z), push = (0.03 + gust * 0.085) / Math.sqrt(Math.max(size, 0.5));
-    this.tongues.forEach(({ at, height, seed, pace }, i) => {
+    this.tongues.forEach(({ at, height, wide, seed, pace }, i) => {
       const slot = this.hold!.slots[i];
       if (slot === undefined) return;
       // One flares up while another sinks
       const high = height * grown * (0.8 + 0.3 * Math.sin(EFFECTS.now * 1.7 + seed * 5));
-      pool.flame(at, { height: high, lean: lean.set(x * push * high, 0, y * push * high), light: 0.7, wide: 1.15, pace, seed }, slot);
+      pool.flame(at, { height: high, lean: lean.set(x * push * high, 0, y * push * high), light: 0.7, wide, pace, seed }, slot);
     });
+    // Pieces of fire tear off the tips, roll up on their own and go out in the smoke
+    for (let k = this.torn.due((5 + size * 1.6) * grown, dt); k > 0; k--) {
+      const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!, up = 2 + size * 0.7;
+      pool.flame(a.set(from.at.x + off() * size * 0.14, from.at.y + size * grown * (0.3 + Math.random() * 0.4), from.at.z + off() * size * 0.14), { height: size * (0.22 + Math.random() * 0.3), wide: 1.5, light: 0.6, pace: 24, life: 0.45 + Math.random() * 0.5, lean: b.set(x * push * 2 + off() * 0.3, 1, y * push * 2 + off() * 0.3).normalize(), going: w.set(x * 0.25 + off() * 0.7, up, y * 0.25 + off() * 0.7), drag: 0.8 });
+    }
     for (let k = this.soot.due(9 * this.smoke * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;
-      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.6 + Math.random() * 0.35), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.62, grow: 5, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
+      pool.puff(a.set(from.x + x * push * size * 0.7, from.y + size * grown * (0.12 + Math.random() * 0.5), from.z + y * push * size * 0.7), w.set(off() * 0.4, 2.6 + size * 0.6, off() * 0.4), { size: size * 0.5, grow: 6, life: 5.5 + Math.random() * 3, rise: 1.5 + size * 0.25, white: 0.07, cover: 0.62, drag: 0.8, carried: 0.75, under: GLARE });
     }
     for (let k = this.bits.due(9 * size * grown, dt); k > 0; k--) {
       const from = this.tongues[Math.floor(Math.random() * this.tongues.length)]!.at;

@@ -176,8 +176,6 @@ def fill_small_holes(skin, where, longest=10):
         if here == first and 3 <= len(ring) <= longest:
             ring = ring[::-1]
             f += [(ring[0], a, b) for a, b in zip(ring[1:], ring[2:])]
-            together = np.ptp(at[ring], axis=0).max() < 0.02  # in one place of the picture
-            uv += [at[[ring[0], a, b]] if together else np.tile(at[ring[0]], (3, 1)) for a, b in zip(ring[1:], ring[2:])]
             touching = skin.f[np.isin(skin.f, ring).any(1)]
             around = {a: np.setdiff1d(touching[(touching == a).any(1)], ring) for a in ring}
             level = {a: skin.v[o, 1].mean() for a, o in around.items() if len(o)}
@@ -186,6 +184,20 @@ def fill_small_holes(skin, where, longest=10):
                 for a in ring:
                     skin.v[a, 1] = level.get(a, np.mean(list(level.values())))
                     skin.n[a] = skin.n[rim].mean(0) / np.linalg.norm(skin.n[rim].mean(0))
+                # Nobody painted skin inside a pocket, and its edge is smeared: take it from the nearest place outside, on the same piece of the picture
+                inner = np.union1d(ring, rim)
+                outer = np.setdiff1d(skin.f[np.isin(skin.f, inner).any(1)], inner)
+                outer = outer[np.linalg.norm(at[outer] - np.median(at[ring], axis=0), axis=1) < 0.04]
+                for a in inner if len(outer) else ():
+                    at[a] = at[outer[np.linalg.norm(skin.v[outer] - skin.v[a], axis=1).argmin()]]
+                    skin.uv[skin.f == a] = at[a]
+                # Nor may a face reach from one edge over the pocket to the other
+                within = np.isin(skin.f, inner).all(1)
+                skin.uv[within] = skin.uv[within][:, :1]
+                together = False
+            else:
+                together = np.ptp(at[ring], axis=0).max() < 0.02  # in one place of the picture
+            uv += [at[[ring[0], a, b]] if together else np.tile(at[ring[0]], (3, 1)) for a, b in zip(ring[1:], ring[2:])]
             m += [slot[ring[0]]] * (len(ring) - 2)
     if f:
         skin.f, skin.uv, skin.m = np.concatenate([skin.f, f]), np.concatenate([skin.uv, uv]), np.concatenate([skin.m, m])
@@ -342,14 +354,19 @@ class Shapes:
             around = blob(e.iris[0] / MM, e.iris[1] / MM, 13, 7) * (e.inside(at) > -0.004)
             for way, sign in (("look_left", 1), ("look_right", -1)):
                 out[way] = out[way] + vec(0.7 * sign * around, -0.25 * around * smooth(-0.006, 0.006, (at[:, 0] - e.iris[0]) * sign), 0)
+            def clear(moved, before=0):
+                """Skin that is lifted runs into the ball, which bulges forward there: keep in front of it. before: what another shape has done already."""
+                way = p + before + moved - e.middle
+                far, need = np.linalg.norm(way, axis=1), np.minimum(np.linalg.norm(p - e.middle, axis=1), e.size + 1.0 * MM)
+                return moved + way * (np.where(here & (p[:, 1] < e.middle[1]), np.maximum(need / np.maximum(far, 1e-6) - 1, 0), 0))[:, None]
             squint = move(e.lids(at, 0.10, 0.28, lid_))
             bag = blob(e.iris[0] / MM, e.iris[1] / MM - 11, 14, 6)
-            out[f"squint_{s}"] = squint + vec(0, -0.6 * bag, 1.4 * bag) 
+            out[f"squint_{s}"] = clear(squint + vec(0, -0.6 * bag, 1.4 * bag))
             # Cheeks
             cx, cz = e.iris[0] / MM + 4 * e.out, (e.iris[1] / MM) * 0.42 + (self.mouth / MM) * 0.58
             puff = blob(cx, cz, 15, 14)
             top = blob(e.iris[0] / MM + 3 * e.out, e.iris[1] / MM - 15, 17, 9)
-            out[f"cheek_{s}"] = vec(0.7 * e.out * puff, -2.2 * puff - 1.0 * top, 2.6 * puff + 2.6 * top) + 0.5 * move(e.lids(at, 0.0, 0.30, lid_))
+            out[f"cheek_{s}"] = clear(vec(0.7 * e.out * puff, -2.2 * puff - 1.0 * top, 2.6 * puff + 2.6 * top) + 0.5 * move(e.lids(at, 0.0, 0.30, lid_)), out[f"squint_{s}"])
             # Brows
             bx, bz = k.brows[s][0], k.brows[s][1]
             inner, outer = blob(bx[0], bz[0], 11, 13), blob(bx[1], bz[1], 14, 14)

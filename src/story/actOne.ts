@@ -11,10 +11,10 @@ import type { Stage } from './stage';
 
 const USE: Hint = { text: 'hud.pickup_prompt', keys: FOOT_KEYS.use };
 const LAUNCH: Hint = { text: 'tutorial.glider_launch', keys: FOOT_KEYS.jump };
-const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS };
-const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare };
+const STEER: Hint = { text: 'tutorial.glider_steer', keys: STEER_KEYS, first: true };
+const LAND: Hint = { text: 'hud.land_prompt', keys: KEYS.flare, first: true };
 const HOOK: Hint = { text: 'tutorial.grapple', keys: FOOT_KEYS.tool };
-const TORCH: Hint = { text: 'tutorial.torch', keys: FOOT_KEYS.tool };
+const TORCH: Hint = { text: 'tutorial.torch', keys: FOOT_KEYS.tool, first: true };
 const FEED: Hint = { text: 'hud.feed_prompt', keys: FOOT_KEYS.use };
 
 const landing = LEDGE.at(LANDING.x, 1.5, LANDING.z);
@@ -24,8 +24,8 @@ const entrance = LEDGE.at(-31, 0, 5.2);
 const edge = LEDGE.at(GAP.from - 2.2, 0, 6.2);
 const across = LEDGE.at(GAP.to + 4.2, 0, 6.6);
 const hold = { at: LEDGE.at(HORN.x, HORN.y, HORN.z), to: across, reach: 18 };
-const pack = LEDGE.at(NEST_AT.x + 4.4, 0, NEST_AT.z + 3.4);
-const torchAt = LEDGE.at(NEST_AT.x + 4.1, 0.22, NEST_AT.z + 3.0);
+const pack = LEDGE.at(NEST_AT.x + 3.5, 0, NEST_AT.z + 2.5);
+const torchAt = LEDGE.at(NEST_AT.x + 3.2, 0.22, NEST_AT.z + 2.1);
 
 /** The way along the ledge, as a heading. */
 const ALONG = LEDGE.turn + Math.PI / 2;
@@ -71,7 +71,7 @@ const a1_hum: Scene<Stage> = {
     {
       say: lines('a1_hum', 5),
       goal: () => landing,
-      hint: (w) => (w.hero.mode === 'walk' ? LAUNCH : w.near(landing, 90) ? LAND : STEER),
+      hint: (w) => (w.hero.mode === 'walk' ? LAUNCH : w.near(landing, 130) ? LAND : STEER),
       until: (w) => w.hero.mode === 'walk' && w.hero.walker.grounded && w.near(landing, 25),
     },
   ],
@@ -109,6 +109,8 @@ const a1_nest: Scene<Stage> = {
       };
     }, {
       enter(w) {
+        // The storm draws in while nobody looks up from the egg
+        w.shift(STORY_MOODS.gathering, 15);
         w.hero.still = 'kneel';
         w.hero.face(Math.atan2(nest.x - w.hero.position.x, nest.z - w.hero.position.z));
       },
@@ -121,12 +123,15 @@ const a1_nest: Scene<Stage> = {
   end: (w) => { w.performance.release(0); w.hero.still = undefined; },
 };
 
-const beside = LEDGE.at(NEST_AT.x + 1, 0, NEST_AT.z + 2.6);
+/** Between the egg and the rim. */
+const guard = LEDGE.at(NEST_AT.x + 0.9, 0, NEST_AT.z + 2.4);
 const a1_defend: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a1_defend', next: 'a1_hatch',
   begin(w) {
-    onLedge(w, beside, ALONG);
-    w.set(STORY_MOODS.ambush, OUT + 0.6, 'fight');
+    onLedge(w, guard, OUT);
+    // The same light as when they last looked up, and then on into dusk
+    w.set(STORY_MOODS.gathering, OUT + 0.9, 'fight');
+    w.shift(STORY_MOODS.ambush, 14);
     w.bundle.visible = true;
     w.bundle.position.copy(pack);
     w.putTorch(torchAt);
@@ -134,8 +139,31 @@ const a1_defend: Scene<Stage> = {
   failed: (w) => fell(w) || !!w.fight?.lost,
   steps: [
     {
+      // From behind the egg: one after another they drop on to the rim, black against the sky
       say: lines('a1_defend', 1, 1),
-      enter: () => audio.play('lynx_growl', LEDGE.at(30, 5, -6)),
+      enter(w) {
+        w.startFight();
+        audio.play('lynx_growl', LEDGE.at(30, 5, 9));
+        w.hero.still = 'idle';
+        w.director.show({ from: (t) => LEDGE.at(NEST_AT.x - 1.7 + t * 0.1, 1.05, NEST_AT.z - 2.6 + t * 0.06), at: LEDGE.at(NEST_AT.x + 0.2, 1.5, NEST_AT.z + 6), fov: 52, hand: 1.2 });
+      },
+      update(w, dt, t) {
+        // The one that will come first, eye to eye
+        if (passes(3, t, dt)) w.director.show({ from: LEDGE.at(NEST_AT.x + 2.1, 0.7, NEST_AT.z + 1.4), at: LEDGE.at(26.3, 1.05, 10.8), fov: (s) => 40 - s * 2.5, hand: 1.4 });
+      },
+      until: (_, t) => t > 5.2,
+    },
+    {
+      from(w) {
+        onLedge(w, guard, OUT);
+        w.bundle.visible = true;
+        w.putTorch(torchAt);
+        w.startFight();
+      },
+      enter(w) {
+        w.hero.still = undefined;
+        w.director.release(0.9);
+      },
       goal: () => torchAt,
       hint: (w) => (w.near(pack, 2.6) ? USE : undefined),
       until: (w) => w.used(pack, 2.6),
@@ -143,12 +171,13 @@ const a1_defend: Scene<Stage> = {
     {
       say: lines('a1_defend', 2, 2),
       from(w) {
-        onLedge(w, LEDGE.at(NEST_AT.x + 1.2, 0, NEST_AT.z - 1.9), LEDGE.turn + Math.PI);
+        onLedge(w, guard, OUT);
         w.bundle.visible = true;
+        w.startFight();
       },
       enter(w) {
         w.putTorch();
-        w.startFight();
+        w.beginFight();
       },
       hint: () => TORCH,
       until: (w) => w.fight!.repelled > 0,
@@ -181,8 +210,9 @@ const STATIC = new THREE.Color(0.16, 0.5, 1);
 /** True in the one step that passes a moment. */
 const passes = (moment: number, t: number, dt: number) => t >= moment && t - dt < moment;
 const film = () => ({ from: ASIDE, lamp: 0.35, hold: true });
-/** What is left of the day, on the two of them. */
-const GLOW = () => ({ at: g(1.5, 1.5, 1.1), strength: 2.6 });
+/** What the shaft of sun on the nest throws at whoever is near it: gold, and from the side, so that a hand, a fish and a small back stand out from the dark. */
+const GOLD = new THREE.Color(1, 0.7, 0.36);
+const GLOW = () => ({ at: g(-1.9, 2.5, 0.1), colour: GOLD, strength: 11, size: 0.8 });
 const kneeling = (w: Stage) => {
   w.hero.still = 'kneel';
   w.hero.walker.put(seat, TO_WATER);
@@ -309,7 +339,7 @@ const a1_hatch: Scene<Stage> = {
       say: lines('a1_hatch', 5, 5),
       enter(w) {
         offering = false;
-        w.performance.film({ ...film(), opening: 'two' });
+        w.performance.film({ ...film(), opening: 'two', light: GLOW });
         w.performance.hand(OFFERED, true, 30);
         w.performance.mood('kael', 'warm');
         w.chick.wants.shake = w.chick.wants.gape = w.chick.wants.peck = 0;

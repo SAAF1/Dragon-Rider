@@ -1,9 +1,10 @@
 /**
  * Three Crag-Lynx against one torch, on a flat floor. Pure rules in metres and seconds: no rendering, no input.
  * They circle the egg, one at a time crouches as a warning, and then lunges at the egg or at Kael.
+ * In the story they stay on the open side of the egg, and only the first comes at once: the others look on until it has been driven off.
  */
 export interface Flat { x: number; z: number }
-export type Mood = 'wait' | 'arrive' | 'circle' | 'crouch' | 'lunge' | 'recover' | 'stagger' | 'flee' | 'gone';
+export type Mood = 'wait' | 'arrive' | 'watch' | 'circle' | 'crouch' | 'lunge' | 'recover' | 'stagger' | 'flee' | 'gone';
 
 export const FIGHT = {
   /** Seconds before the first crouch, and between one attack and the next. */
@@ -47,19 +48,35 @@ export interface Lynx extends Flat {
   /** Metres run in this mood, for the gait. */
   run: number;
   /** Where it jumps down, and climbs away. */
-  readonly lair: Flat;
-  /** Place on the ring round the egg, in radians. */
+  lair: Flat;
+  /** Place on the ring round the egg, in radians, and which way round it goes. */
   angle: number;
+  way: number;
   aim: Flat;
 }
 
+export interface Ground {
+  /** Where they run to, if not to where they came from. */
+  dens?: readonly Flat[];
+  /** They keep within this many radians of +z as seen from the egg. */
+  arc?: number;
+  /** The brink: nobody goes further out than this z. */
+  brink?: number;
+  /** They only look on until begin() is called, and then come one first and the others after it. */
+  patient?: boolean;
+}
+
 export interface FightEvents {
+  landed?(lynx: Lynx): void;
   crouched?(lynx: Lynx): void;
   jostled?(count: number): void;
   knocked?(from: Lynx): void;
   hit?(lynx: Lynx): void;
   fled?(lynx: Lynx, count: number): void;
 }
+
+/** The share of an arrival after which its feet are down. */
+export const LANDS = 0.75;
 
 const away = (a: Flat, b: Flat) => Math.hypot(a.x - b.x, a.z - b.z);
 const angleTo = (a: Flat, b: Flat) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -77,12 +94,24 @@ export class LynxFight {
 
   constructor(
     private readonly egg: Flat, lairs: readonly Flat[], private readonly on: FightEvents = {},
-    private readonly random: () => number = Math.random,
+    private readonly random: () => number = Math.random, private readonly ground: Ground = {},
   ) {
+    this.patient = !!ground.patient;
     this.pack = lairs.map((lair, i) => ({
       x: lair.x, z: lair.z, heading: angleTo(lair, egg), mood: 'wait', time: -i * 0.55, hits: 0, target: 'egg', run: 0,
-      lair, angle: angleTo(egg, lair), aim: egg,
+      lair, angle: angleTo(egg, lair), way: 1, aim: egg,
     }));
+  }
+
+  /** They only look on for now. */
+  patient: boolean;
+
+  /** Kael is ready: the first one comes. */
+  begin(): void {
+    this.patient = false;
+    this.untilAttack = FIGHT.opening;
+    const first = this.pack.find((l) => l.mood === 'watch');
+    if (first) this.enter(first, 'circle');
   }
 
   get won(): boolean {
@@ -100,7 +129,7 @@ export class LynxFight {
   update(dt: number, kael: Flat): void {
     this.untilSwing -= dt;
     this.charge = Math.min(1, this.charge + dt / FIGHT.burst.reload);
-    this.untilAttack -= dt;
+    if (!this.patient) this.untilAttack -= dt;
     if (this.untilAttack <= 0) this.sendOne(kael);
     for (const lynx of this.pack) this.act(lynx, dt, kael);
   }
@@ -152,8 +181,12 @@ export class LynxFight {
   }
 
   private driveOff(lynx: Lynx): void {
+    const { dens } = this.ground;
+    if (dens) lynx.lair = [...dens].sort((a, b) => away(a, lynx) - away(b, lynx))[0]!;
     this.enter(lynx, 'flee');
     this.repelled++;
+    // The others have seen enough
+    for (const other of this.pack) if (other.mood === 'watch') this.enter(other, 'circle');
     this.on.fled?.(lynx, this.repelled);
     this.untilAttack = Math.max(this.untilAttack, FIGHT.pause[1]);
   }
@@ -195,7 +228,7 @@ export class LynxFight {
     const { egg } = this;
     const go = (heading: number, pace: number, turn = 6) => {
       l.heading += turned(heading - l.heading) * (1 - Math.exp(-turn * dt));
-      l.x += Math.sin(heading) * pace * dt; l.z += Math.cos(heading) * pace * dt;
+      l.x += Math.sin(heading) * pace * dt; l.z = Math.min(l.z + Math.cos(heading) * pace * dt, this.ground.brink ?? Infinity);
       l.run += pace * dt;
     };
     switch (l.mood) {
@@ -203,11 +236,19 @@ export class LynxFight {
         if (l.time >= 0) this.enter(l, 'arrive');
         break;
       case 'arrive':
-        if (l.time > FIGHT.arrive) this.enter(l, 'circle');
+        if (l.time >= FIGHT.arrive * LANDS && l.time - dt < FIGHT.arrive * LANDS) this.on.landed?.(l);
+        if (l.time > FIGHT.arrive) this.enter(l, this.ground.patient && !this.repelled && (this.patient || l !== this.pack[0]) ? 'watch' : 'circle');
+        break;
+      case 'watch':
+        l.heading += turned(angleTo(l, egg) - l.heading) * (1 - Math.exp(-3 * dt));
         break;
       case 'circle': {
         const stalking = this.untilAttack < 1 && !this.pack.some((o) => o !== l && (o.mood === 'crouch' || o.mood === 'lunge' || (o.mood === 'circle' && o.time > l.time)));
-        l.angle += (FIGHT.prowl / FIGHT.ring) * dt;
+        l.angle = turned(l.angle + l.way * (FIGHT.prowl / FIGHT.ring) * dt);
+        // Back and forth on the open side
+        const { arc = Infinity, brink = Infinity } = this.ground;
+        if (Math.abs(l.angle) > arc) l.way = -Math.sign(l.angle);
+        if (Math.abs(l.angle) > arc + 0.3) l.angle = Math.sign(l.angle) * arc;
         const ring = stalking ? FIGHT.stalkTo - 0.1 : FIGHT.ring;
         const goal = { x: egg.x + Math.sin(l.angle) * ring, z: egg.z + Math.cos(l.angle) * ring };
         // Keep out of the torch's way
@@ -216,6 +257,7 @@ export class LynxFight {
           const from = angleTo(kael, l);
           goal.x += Math.sin(from) * 2; goal.z += Math.cos(from) * 2;
         }
+        goal.z = Math.min(goal.z, brink);
         const gap = away(l, goal);
         const pace = Math.min(stalking ? FIGHT.stalk : FIGHT.prowl + gap * 0.9, 4, gap / dt);
         if (gap > 0.05) go(angleTo(l, goal), pace);
@@ -250,8 +292,8 @@ export class LynxFight {
       }
       case 'stagger': {
         const from = angleTo(kael, l);
-        const pace = 5 * Math.max(0, 1 - l.time / FIGHT.stagger);
-        l.x += Math.sin(from) * pace * dt; l.z += Math.cos(from) * pace * dt;
+        const pace = 7.5 * Math.max(0, 1 - l.time / FIGHT.stagger);
+        l.x += Math.sin(from) * pace * dt; l.z = Math.min(l.z + Math.cos(from) * pace * dt, this.ground.brink ?? Infinity);
         l.angle = angleTo(egg, l);
         if (l.time > FIGHT.stagger) this.enter(l, 'circle');
         break;

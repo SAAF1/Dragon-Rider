@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, smoothstep, sqrt, texture, texture3D, vec2, vec3,
+  abs, asin, atan, cameraPosition, clamp, diffuseColor, dot, exp, float, Fn, length, max, mix, normalize, normalWorld, positionWorld, pow, reflect, smoothstep, sqrt, texture, texture3D, vec2, vec3,
 } from 'three/tsl';
 import { fireOn } from './fires';
 import { KEY } from './key';
@@ -368,23 +368,31 @@ export class Surroundings {
 
   /**
    * What a film crew's white board would add to a face or a flank that lies in shade: enough to read it by, never more, in the colour of the light that is there.
-   * Only from the side of the eye, so the far edge still falls off into the dark. present: what already arrives.
+   * Only from the side of the eye, so the far edge still falls off into the dark. present: what already arrives. more: for things darker than cloth or skin.
    */
-  board(p: Vec3, n: Vec3, present: Vec3): Vec3 {
+  board(p: Vec3, n: Vec3, present: Vec3, more = 1): Vec3 {
     const here = max(dot(present, vec3(0.2126, 0.7152, 0.0722)), 1e-4).toVar();
     // Held a little above the eye, so that it models the face
     const facing = dot(n, normalize(normalize(cameraPosition.sub(p)).add(vec3(0, 0.55, 0)))).mul(0.6).add(0.4).max(0);
-    const enough = this.middle.mul(2 ** -BOARD * (Math.PI / 0.18)).mul(facing.mul(facing)).mul(this.openness(p).a.mul(0.6).add(0.4));
+    const enough = this.middle.mul(2 ** -BOARD * (Math.PI / 0.18) * more).mul(facing.mul(facing)).mul(this.openness(p).a.mul(0.6).add(0.4));
     const hue = mix(present.div(here), vec3(1), 0.35);
     return hue.mul(max(enough.sub(here), 0).mul(0.8)) as Vec3;
   }
 
-  /** The light behind a hero: a thin bright edge in the colour of the sky that parts a dark shape from a dark ground. Fades where there is light enough. */
+  /**
+   * The light behind a hero: a thin bright edge that parts a dark shape from a dark ground. It comes from the piece of sky that the edge looks at past the
+   * figure: gold on the side of the sun, blue on the other, and strongest where the rocks leave a gap. Fades where there is light enough.
+   */
   edge(p: Vec3, n: Vec3, present: Vec3): Vec3 {
-    const here = max(dot(present, vec3(0.2126, 0.7152, 0.0722)), 1e-4).toVar(), toEye = normalize(cameraPosition.sub(p)).toVar();
-    const rim = pow(max(dot(n, toEye), 0).oneMinus(), 3).mul(smoothstep(0, 0.75, dot(n, normalize(vec3(0, 1.1, 0).sub(toEye)))));
-    const enough = this.middle.mul(2 ** -EDGE).mul(this.openness(p).a.mul(0.7).add(0.3));
-    return mix(present.div(here), vec3(0.86, 0.96, 1.16), 0.5).mul(max(enough.sub(here.mul(0.045)), 0)).mul(rim) as Vec3;
+    const LUMA = vec3(0.2126, 0.7152, 0.0722);
+    const here = max(dot(present, LUMA), 1e-4).toVar(), toEye = normalize(cameraPosition.sub(p)).toVar(), past = reflect(toEye.negate(), n).toVar();
+    const map = this.openness(p).toVar(), gap = smoothstep(0.1, 0.75, map.a.add(dot(v3(map.rgb.mul(255).sub(128).div(127)), past).mul(0.9)));
+    const sky = this.skyAt(normalize(vec3(past.x, max(past.y, 0.06), past.z)) as Vec3, float(0.5)).toVar(), bright = max(dot(sky, LUMA), 1e-6).toVar();
+    // How much brighter that piece is than the sky on the whole. Only a bright one draws an edge down the sides as well
+    const ahead = clamp(bright.mul(Math.PI).div(max(dot(this.down, LUMA), 1e-6)), 0.5, 2.6).toVar();
+    const shape = max(smoothstep(0, 0.75, dot(n, normalize(vec3(0, 1.1, 0).sub(toEye)))), smoothstep(1.1, 2.4, ahead).mul(gap));
+    const enough = this.middle.mul(2 ** -EDGE).mul(map.a.mul(0.7).add(0.3)).mul(mix(float(0.7), ahead, gap));
+    return mix(present.div(here), sky.div(bright), 0.75).mul(max(enough.sub(here.mul(0.045)), 0)).mul(pow(max(dot(n, toEye), 0).oneMinus(), 3)).mul(shape) as Vec3;
   }
 
   /** What a glossy surface at p mirrors from a direction. */
@@ -441,7 +449,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
-      context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));
+      context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present, (material.userData.board as number | undefined) ?? 1));
       context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present).mul((material.userData.edge as number | undefined) ?? 1));
     }
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.

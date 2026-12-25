@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { EFFECTS, Torchlight } from '../src/effects';
+import { RisingAir } from '../src/effects/air';
 import { Pool } from '../src/effects/pool';
 import { AIR } from '../src/light/worldField';
 
@@ -99,5 +100,34 @@ describe('a torch carried along', () => {
     const slow = carry(20).thrown, fast = carry(120).thrown;
     expect(fast / slow).toBeGreaterThan(0.9);
     expect(fast / slow).toBeLessThan(1.1);
+  });
+});
+
+describe('columns of warm air', () => {
+  const column = (x: number) => ({ x, z: 0, radius: 100, low: 0, high: 900, lift: 10 });
+  const litter = (air: RisingAir) => ((air.object.getObjectByName('litter') as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount;
+
+  it('are shown near the eye, two at a time, and not swapped at the border', () => {
+    EFFECTS.pool = make();
+    const air = new RisingAir(), all = [column(0), column(1000), column(2500), column(9000)];
+    air.follow(all, new THREE.Vector3(400, 300, 0));
+    const two = litter(air);
+    expect(two).toBeGreaterThan(0);
+    air.follow(all, new THREE.Vector3(9000, 300, 0));
+    expect(litter(air)).toBe(two / 2);
+    // Just out of reach it stays, well out of reach it goes
+    air.follow(all, new THREE.Vector3(9000 + 1300, 300, 0));
+    expect(litter(air)).toBe(two / 2);
+    air.follow(all, new THREE.Vector3(9000 + 1500, 300, 0));
+    expect(litter(air)).toBe(0);
+  });
+
+  it('give back their places in the pool', () => {
+    EFFECTS.pool = make();
+    const air = new RisingAir();
+    for (let i = 0; i < 30; i++) air.show([column(0), column(500)]);
+    air.hide();
+    EFFECTS.pool.tick(1);
+    expect(drawn(EFFECTS.pool)).toBe(0);
   });
 });

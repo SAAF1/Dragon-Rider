@@ -349,7 +349,7 @@ export function makeSea(shared: SeaSky): { mesh: THREE.Mesh; follow(camera: THRE
   material.receivedShadowPositionNode = positionWorld.add(vec3(flicker().sub(0.5), 0, flicker().mul(13.7).fract().sub(0.5)).mul(clamp(distance.mul(0.07), 0.3, 26)));
   // Even in the shade of a cliff the whole sky still lights the water from within
   material.receivedShadowNode = ((shade: Float) => mix(float(0.2), float(1), shade)) as never;
-  // It covers whatever lies below: creases of the sea bed are not to be drawn on it (behind.ts)
+  // It covers whatever lies below: creases of the sea bed are not to be drawn on it (picture.ts)
   material.outputNode = vec4(output.rgb, -1);
 
   const mesh = new THREE.Mesh(rings(), material);

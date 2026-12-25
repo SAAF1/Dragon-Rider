@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Contest } from './clash';
 import { audio } from '../audio';
 import { Rider } from '../characters/rider';
 import type { Skirmish } from '../combat/skirmish';
@@ -53,6 +54,8 @@ export class StormStage {
   lit = 0;
   /** 0..1: how hard the gale throws a dragon about. */
   gale = 1;
+  /** The storm lets nobody sink out of it. Only for scenes that stay up at the crown: anywhere else this air would blow Vael up into the sky. */
+  carries = true;
   /** Slows down everything but the player's own clock. */
   pace = 1;
   /** Seconds between strokes of lightning, on average. 0 for none. */
@@ -88,6 +91,10 @@ export class StormStage {
   phase: 0 | 1 | 2 | 3 = 0;
   /** Vael acts by themselves, with Kael in the saddle. */
   acting = false;
+  /** Fire against fire at the end, while it lasts and until the scene is over. */
+  contest?: Contest | undefined;
+  /** No shaking of the picture, for those who asked for that. */
+  get calmly(): boolean { return this.stage.calm; }
   stagePlace?: THREE.Vector3;
   stageWay?: THREE.Vector3;
   tyrant?: Tyrant | undefined;
@@ -158,6 +165,7 @@ export class StormStage {
     this.night.open.value = lit >= 3 ? 1 : 0;
     this.roads.show(this.jets);
     this.gale = 1;
+    this.carries = true;
     this.pace = 1;
     this.strikes = 3.2;
     this.breeze = undefined;
@@ -165,6 +173,7 @@ export class StormStage {
     this.downs = 0;
     this.dark = this.drinks = this.heart = this.acting = false;
     this.held = this.phase = 0;
+    this.contest = undefined;
     this.day = false;
     this.rents[0]!.wide = EYE_WIDE;
     this.tyrant?.dragon.hide();
@@ -230,7 +239,7 @@ export class StormStage {
     wind.x += (5 + 8 * n(0.7, 1)) * a + this.shear.x;
     wind.y += 7 * n(0.9, 4) * a + this.shear.y;
     wind.z += (2 + 8 * n(0.8, 8)) * a + this.shear.z;
-    if (p.y < LOWEST) wind.y += Math.min((LOWEST - p.y) / 9, 26);
+    if (this.carries && p.y < LOWEST) wind.y += Math.min((LOWEST - p.y) / 9, 26);
     this.breeze?.(p, air);
   }
 
@@ -390,12 +399,24 @@ export class StormStage {
     audio.play('wing_flare', stage.hero.position, { speed: 0.6, gain: 1.1 });
   }
 
+  /** On up (1) or down (-1) from a place until there is cloud, or as far as a height. */
+  private toCloud(at: THREE.Vector3, way: 1 | -1, last: number): void {
+    const { clouds } = this.stage.parts;
+    for (let k = 0; k < 16 && (last - at.y) * way > 0 && clouds.thicknessAt(at) < 0.25; k++) at.y += way * Math.min(120, Math.abs(last - at.y));
+  }
+
   /** A stroke somewhere in the cloud wall round the player: some only light the cloud from inside, others are seen. at: strike a certain place instead. */
   thunder(at?: THREE.Vector3): void {
     const { stage, skirmish } = this, p = stage.parts.camera.position, ahead = stage.facing + chance(-1.25, 1.25), far = chance(420, 1300);
     if (at) v.copy(at);
     else v.set(p.x + Math.sin(ahead) * far, p.y + chance(-320, -60), p.z + Math.cos(ahead) * far);
+    // One in three goes to a dark tower, if one stands before the player
+    const tower = at || Math.random() > 0.33 ? undefined : this.beacons.find((b) => !b.lit && Math.abs(wrap(Math.atan2(b.mouth.x - p.x, b.mouth.z - p.z) - this.stage.facing)) < 0.9 && b.mouth.distanceTo(p) < 1900 && b.mouth.distanceTo(p) > 260);
+    if (tower) v.copy(tower.mouth);
     w.set(v.x + chance(-190, 190), v.y + chance(330, 560), v.z + chance(-190, 190));
+    // It leaves a cloud, and ends in a cloud, on a tower or on the sea: never in empty air
+    this.toCloud(w, 1, 2900);
+    if (!tower && !at) this.toCloud(v, -1, 4);
     const away = v.distanceTo(p);
     // The eye is used to the dark: a little light is much
     summon(w, v, stage.time, clamp(away / 110, 1, 9) * 0.28, clamp(away * 0.24, 40, 190));
@@ -410,7 +431,7 @@ export class StormStage {
   /** The picture's part: film shots go over whatever camera the game has set. */
   draw(camera: THREE.PerspectiveCamera, time: number, dt: number): void {
     // Nobody waves when nobody sees it: their shadows would be drawn all the same
-    if (this.welcomes) this.stage.crowdSeen(camera, 150);
+    if (this.welcomes) this.stage.crowdSeen(camera, 260);
     for (let i = this.booms.length - 1; i >= 0; i--) {
       const b = this.booms[i]!;
       if ((b.in -= dt) > 0) continue;
@@ -425,7 +446,7 @@ export class StormStage {
   }
 
   /** Where the camera was, before a shot took it: the shot glides away from it and back to it. */
-  private frame(camera: THREE.PerspectiveCamera): void {
+  frame(camera: THREE.PerspectiveCamera): void {
     const { shot } = this;
     if (!shot) return;
     const t = this.filmed, share = Math.min(shot.in ? smootherstep(t, 0, shot.in) : 1, shot.out ? 1 - smootherstep(t, shot.seconds - shot.out, shot.seconds) : 1);
@@ -442,7 +463,7 @@ export class StormStage {
   report(): object {
     const { fight } = this.skirmish;
     return {
-      lit: this.lit, phase: this.phase, tyrant: this.tyrant?.dragon.object.visible ? { move: this.tyrant.move, vigour: this.tyrant.who.vigour, spent: this.tyrant.spent, ...this.tyrant.puppet.at } : null, filming: this.filming, downs: this.downs, ice: this.beacons.map((b) => +b.ice.value.toFixed(3)), locks: this.spire?.left ?? null, landed: this.spire?.landed ?? null,
+      lit: this.lit, phase: this.phase, clash: this.contest && !this.contest.won ? this.contest.share : null, tyrant: this.tyrant?.dragon.object.visible ? { move: this.tyrant.move, vigour: this.tyrant.who.vigour, spent: this.tyrant.spent, ...this.tyrant.puppet.at } : null, filming: this.filming, downs: this.downs, ice: this.beacons.map((b) => +b.ice.value.toFixed(3)), locks: this.spire?.left ?? null, landed: this.spire?.landed ?? null,
       ...(fight && { vigour: fight.vael.vigour, breath: fight.vael.breath, charge: fight.storm.charge, here: fight.storm.here, tempest: fight.vael.tempest, target: fight.target && { ...fight.target.state.position }, incoming: this.skirmish.notice.incoming, rivals: fight.rivals.map((r) => ({ plan: r.mind!.plan, vigour: r.vigour, ...r.state.position })) }),
     };
   }

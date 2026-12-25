@@ -40,20 +40,21 @@ def footfall(q, front, speed, seconds, duty, pitch, lift):
     return ahead, (max(line(q, *lift), 0) if q > duty else 0.0), line(q, *pitch)
 
 
-def walk(seconds=1.0, speed=1.25):
+def walk(seconds=1.0, speed=1.25, front=0.335, far=1.0):
+    """far: how much further than at a stroll the body goes along with each step."""
     def pose(t):
         q = t / seconds
-        out = {"pos": (0.022 * np.sin(TAU * (q - 0.05)), 0.0, -0.040 - 0.017 * np.cos(2 * TAU * (q - 0.06))),
-               "hip": (3, -3.5 * np.sin(TAU * (q - 0.02)), -7 * np.cos(TAU * q)),
+        out = {"pos": (0.022 * np.sin(TAU * (q - 0.05)), 0.0, -0.040 * far - 0.017 * far * np.cos(2 * TAU * (q - 0.06))),
+               "hip": (3 * far, -3.5 * np.sin(TAU * (q - 0.02)), -7 * far * np.cos(TAU * q)),
                "spine": (1 + 1.2 * np.cos(2 * TAU * (q - 0.1)), 3.5 * np.sin(TAU * (q - 0.04)), 13 * np.cos(TAU * (q - 0.02))),
                "head": (1 + 0.8 * np.cos(2 * TAU * (q - 0.15)), 0.6 * np.sin(TAU * q), 1.2 * np.cos(TAU * q))}
         for s, shift in (("L", 0), ("R", 0.5)):
-            ahead, up, pitch = footfall(q - shift, 0.335, speed, seconds, 0.62,
+            ahead, up, pitch = footfall(q - shift, front, speed, seconds, 0.62,
                                         ((0, -17), (0.09, 0), (0.34, 0), (0.50, 20), (0.62, 44), (0.70, 50), (0.84, 12), (0.95, -16)),
                                         ((0.62, 0), (0.70, 0.045), (0.80, 0.055), (0.90, 0.035), (1.0, 0)))
             out[f"foot{s}"], out[f"step{s}"], out[f"knee{s}"] = (-0.045, ahead, up), (pitch, 5), (0.08, 1, 0)
             arm = -np.cos(TAU * (q - shift - 0.03))  # opposite to the leg
-            out[f"hand{s}"] = (0.075 - 0.025 * max(arm, 0), 0.055 + 0.175 * arm, -0.452 + 0.055 * max(arm, 0) + 0.012 * min(arm, 0))
+            out[f"hand{s}"] = (0.075 - 0.025 * max(arm, 0), 0.055 + 0.175 * far * arm, -0.452 + 0.055 * far ** 2 * max(arm, 0) + 0.012 * min(arm, 0))
             out[f"elbow{s}"], out[f"wrist{s}"] = (0.3, -1, 0), (8 - 7 * np.cos(TAU * (q - shift - 0.13)), 0)
             out[f"shrug{s}"] = (0, 5 * arm)
             out[f"grip{s}"] = (0.3,)
@@ -61,7 +62,7 @@ def walk(seconds=1.0, speed=1.25):
     return pose
 
 
-def run(seconds=20 / 30, speed=3.9):
+def run(seconds=20 / 30, speed=3.9, front=0.265, duty=0.32):
     def pose(t):
         q = t / seconds
         out = {"pos": (0.012 * np.sin(TAU * (q - 0.02)), 0.0, -0.062 - 0.042 * np.cos(2 * TAU * (q - 0.14))),
@@ -69,7 +70,7 @@ def run(seconds=20 / 30, speed=3.9):
                "spine": (6 + 2 * np.cos(2 * TAU * (q - 0.2)), 4 * np.sin(TAU * q), 24 * np.cos(TAU * (q - 0.03))),
                "head": (5 + 1.5 * np.cos(2 * TAU * (q - 0.22)), 0, 2.5 * np.cos(TAU * q))}
         for s, shift in (("L", 0), ("R", 0.5)):
-            ahead, up, pitch = footfall(q - shift, 0.265, speed, seconds, 0.32,
+            ahead, up, pitch = footfall(q - shift, front, speed, seconds, duty,
                                         ((0, -9), (0.05, 0), (0.15, 2), (0.24, 28), (0.32, 58), (0.44, 88), (0.58, 78), (0.76, 14), (0.92, -8)),
                                         ((0.32, 0), (0.42, 0.14), (0.56, 0.31), (0.72, 0.24), (0.86, 0.10), (1.0, 0)))
             out[f"foot{s}"], out[f"step{s}"], out[f"knee{s}"] = (-0.075, ahead, up), (pitch, 2), (0.05, 1, 0.1)
@@ -299,8 +300,9 @@ def lean(side):
 
 CLIPS = {
     "idle": (6.0, True, idle(), {}),
-    "walk": (1.0, True, walk(), {"speed": 1.25}),
-    "run": (20 / 30, True, run(), {"speed": 3.9}),
+    # As fast as the game lets Kael go, near enough: played much faster than they were made, these look like scuttling
+    "walk": (28 / 30, True, walk(28 / 30, 1.75, 0.44, 1.28), {"speed": 1.75}),
+    "run": (0.64, True, run(0.64, 4.7, 0.31, 0.29), {"speed": 4.7}),
     "jump": (0.8, False, jump(), {"at": 0.29}),
     "fall": (1.1, True, fall(), {}),
     "land": (0.85, False, land(), {}),
