@@ -15,13 +15,18 @@ from types import SimpleNamespace
 import bpy
 import bmesh  # only exists once bpy is loaded
 import numpy as np
+from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
+from skimage.measure import marching_cubes
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import build_dragon as build
 import common
 import import_sculpt as importer
 import sculpt
+from weights import sculpts
 from creatures import build as rigging
 from creatures.paint import Canvas, Noise, save, smooth, to_srgb
 from head_graft import Graft
@@ -34,6 +39,8 @@ MIDDLE = -0.008   # x of its middle
 CAMERA = Camera(42.0996, 4.213, -0.66, 2.6, 1.6956, -0.0703, -0.0124)
 TRIANGLES = 19500  # of one side
 TEXTURE = 2048
+WING = 9000        # triangles of one wing
+SKIN, CELL = 0.0021, 0.0015  # half the thickness of its skin, and how finely it is measured
 TAIL = np.array([[0.10, 0.008], [0.15, 0.025], [0.20, 0.040], [0.25, 0.065], [0.30, 0.090], [0.35, 0.112], [0.40, 0.137], [0.45, 0.190], [0.50, 0.245]])  # y, x of its bent tail
 LEAN = 0.052      # its front stands a little lower than its rear: how much to raise it for each length ahead
 # The mouth is a smile: the height of the lips by x, read off a straight view of the sculpt once its feet are level
@@ -262,6 +269,46 @@ def weigh(solid_v, solid_f, bones, v, n, mouth, lower):
     return rigging.trim(w), swap
 
 
+def wrapped(v, f, centres, wing):
+    """A closed skin round the wing of the full sculpt, SKIN metres off it on every side. centres, wing: triangles of the light model, and which of them are wing."""
+    mine = f[(v[f][:, :, 0] > 0.0).all(1)]
+    at = v[mine].mean(1)
+    # A little of the body as well, so that no gap opens where they meet
+    mine = mine[wing[cKDTree(centres).query(at, workers=-1)[1]] | (cKDTree(centres[wing]).query(at, workers=-1)[0] < 0.011)]
+    points = np.r_[v[np.unique(mine)], sculpts.scatter(v, mine, 900_000)[2]]
+    low = points.min(0) - 5 * CELL
+    shape = np.ceil((points.max(0) - low) / CELL).astype(int) + 6
+    close = np.zeros(shape, bool)
+    close[tuple(((points - low) / CELL).astype(int).T)] = True
+    at = np.argwhere(ndimage.binary_dilation(close, iterations=3))
+    d = np.full(shape, 3 * CELL, np.float32)
+    d[tuple(at.T)] = cKDTree(points).query(low + (at + 0.5) * CELL, workers=-1)[0]
+    d -= SKIN
+    # Arm and fingers are hollow in the sculpt
+    air = ndimage.label(d > 0)[0]
+    d[(d > 0) & (air != air[0, 0, 0])] = -CELL
+    d = ndimage.gaussian_filter(d, 0.8)
+    nv, nf, _, _ = marching_cubes(d, 0, spacing=(CELL,) * 3)
+    nv = nv + low + 0.5 * CELL
+    piece = connected_components(coo_matrix((np.ones(len(nf) * 2), (nf[:, [0, 1]].ravel(), nf[:, [1, 2]].ravel())), shape=(len(nv),) * 2))[1]
+    count = np.bincount(piece[nf[:, 0]])
+    nf = nf[count[piece[nf[:, 0]]] > 0.02 * len(nf)]
+    used, index = np.unique(nf, return_inverse=True)
+    nv, nf = nv[used], index.reshape(-1, 3)
+    a, b, c = nv[nf].transpose(1, 0, 2)
+    if (np.cross(b - a, c - a) * a).sum() < 0:  # facing inwards
+        nf = nf[:, ::-1]
+    obj = build.new_object("wing", nv * SIZE, nf)
+    mod = obj.modifiers.new("cut", "DECIMATE")
+    mod.ratio = WING / len(nf)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier="cut")
+    out, faces = build.arrays(obj)
+    bpy.data.objects.remove(obj)
+    print(f"wing wrapped: {len(mine)} triangles of the sculpt, {len(nf)} round them, {len(faces)} kept, in {(count > 0.02 * count.sum()).sum()} pieces")
+    return out / SIZE, faces
+
+
 def painted(label, source, v, f, share, view, back, wing_deep=None):
     """One texture set: the sculpt's surface with the picture on it, stored the way the dragon's materials read it."""
     uv, n, baked = sculpt.surface(f"{NAME}_{label}", source, v, f, share, TEXTURE, 0.0055)
@@ -392,6 +439,17 @@ def main():
     wing = importer.tidy(wings[f].mean(1) > 0.5, f, 100)
     deep = importer.thickness(both_v * SIZE, both_f, v * SIZE, n) / SIZE
     deep = np.where(deep > 0.05, 0, deep)  # a ray that starts inside a skin of no thickness meets nothing
+    # The sculpt's wing is frayed: skins without thickness, full of slits, that pass through each other when it moves and that no lighter model can be
+    # made of. A closed one is wrapped round it
+    nv, nf = wrapped(now, build.arrays(clean)[1], v[f].mean(1), wing)
+    nn = plain(nv, nf)
+    nw, _ = weigh(both_v, both_f, bones, nv, nn, mouth, np.zeros(len(nv)))
+    near = cKDTree(nv).query(nv, k=24, distance_upper_bound=3.2 * SKIN, workers=-1)[1]  # both sides of the skin move as one
+    nw = np.r_[nw, np.zeros((1, nw.shape[1]))][near].sum(1)
+    nw = rigging.trim(nw / nw.sum(1, keepdims=True))
+    nd = importer.thickness(nv * SIZE, nf, nv * SIZE, nn) / SIZE
+    f, wing = np.r_[f[~wing], nf + len(v)], np.r_[np.zeros((~wing).sum(), bool), np.ones(len(nf), bool)]
+    v, n, w, deep = np.r_[v, nv], np.r_[n, nn], np.r_[w, nw], np.r_[deep, np.where(nd > 0.05, 0, nd)]
     print("wing thickness", np.quantile(deep[np.unique(f[wing])], [0.1, 0.3, 0.5, 0.7, 0.9]).round(4))
     out = {k: [] for k in ("v", "f", "uv", "n", "w", "slot", "slot_v")}
     start = 0
@@ -406,7 +464,7 @@ def main():
     head_first = lambda c: 1 + 1.5 * smooth(-0.24, -0.34, c[:, 1])
     for used, faces, slot in importer.split(v, f, wing):
         pv, pf = v[used], faces - faces.min()
-        sculpt.normals = from_whole
+        sculpt.normals = plain if slot else from_whole
         label = ("skin", "membrane")[slot]
         uv, _, paths = painted(label, clean, pv, pf, (lambda c: np.ones(len(c))) if slot else head_first, view, back, deep[used] if slot else None)
         materials.append(build.material(f"{NAME}_{label}", paths, bool(slot)))

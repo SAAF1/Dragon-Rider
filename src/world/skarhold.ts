@@ -293,7 +293,9 @@ function peopleOf(items: readonly Placed[], ledges: readonly Ledge[]): { posts: 
   for (const ledge of lived.slice(1)) {
     const along = (share: number) => ledge.near + (ledge.far - ledge.near) * share, walk = (from: number, to: number) => Array.from({ length: 13 }, (_, i) => ledge.point(along(from + ((to - from) * i) / 12), 7.75));
     const out = (share: number, d = 0) => ({ at: ledge.point(along(share), 8.72), heading: ledge.angle(along(share)) + d });
-    posts.push({ ...out(0.27 + random() * 0.05), clip: 'lean' }, { ...out(0.72), clip: 'lean' });
+    // Every ledge has its own at the rail: somebody who fishes, somebody who keeps watch, somebody who just leans on it
+    const job = lived.indexOf(ledge) % 3;
+    posts.push({ ...out(0.27 + random() * 0.05), clip: job === 1 ? 'angle' : 'lean', ...(job === 1 && { holds: 'rod' as const }) }, { ...out(0.72), clip: job === 2 ? 'lean' : 'lookout' });
     const pair = ledge.point(along(0.57), 6.6), beside = ledge.point(along(0.57) + 0.95, 6.9), toward = Math.atan2(beside.x - pair.x, beside.z - pair.z);
     posts.push({ at: pair, heading: toward, clip: 'talk' }, { at: beside, heading: toward + Math.PI, clip: 'listen' });
     // Up to the step in the deck, on whose small stair nobody carries anything
@@ -327,7 +329,7 @@ const seen = new THREE.Vector3();
 
 /** Skarhold: the village of plate 10, on terraces round four spires in zone B. */
 export async function buildSkarhold(): Promise<WorldPart> {
-  const [kit, near, houses, props, models, goat] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models(), Goats.model()]);
+  const [kit, near, houses, props, models, goat] = await Promise.all([loadKit('arch_timber'), loadKit('arch_near'), loadKit('arch_house'), loadKit('arch_props'), Folk.models(['villager_a', 'villager_b', 'villager_d', 'villager_c']), Goats.model()]);
   composeGroups(near, props);
   near.cloth.positionNode = swaying(attribute<'float'>('slack', 'float') as unknown as THREE.Node<'float'>);
   const object = new THREE.Group();

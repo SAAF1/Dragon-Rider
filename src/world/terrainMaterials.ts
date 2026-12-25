@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, exp2, float, floor, fract, length, log2, max, min, mix, normalize,
+  attribute, cameraPosition, clamp, color, cross, dFdx, dFdy, dot, exp2, float, floor, fract, length, log2, max, mix, normalize,
   normalLocal, normalWorldGeometry, positionLocal, positionWorld, pow, sign, smoothstep, texture, transformNormalToView, varying, vec2, vec3, vertexColor,
 } from 'three/tsl';
 import heightUrl from '../../assets/processed/terrain_rock_height.bin?url';
@@ -65,7 +65,7 @@ export function triplanar(map: THREE.Texture, metres: number | THREE.Node<'float
  * scans take over below that, so a 500 m cliff stays sharp up close. bake: RGB normal in model space, A occlusion.
  * close: for the finer mesh of closeRock.ts, whose corners stand out by their rise.
  */
-export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Grain, sod: Sod, close = false): THREE.MeshStandardNodeMaterial {
+export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Grain, sod: Sod, close = false, /** A hollow open to the sky, where moss glows softly and not in sparks. */ mild = false): THREE.MeshStandardNodeMaterial {
   const sun = SUN.direction;
   const n = bake.xyz.mul(2).sub(1);
   const turn = varying(attribute<'vec3'>('turn', 'vec3'));
@@ -144,14 +144,19 @@ export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Gr
   // higher in its own texture breaks through first, which leaves ragged edges.
   const range = length(positionWorld.sub(cameraPosition));
   const hold = sodHold(positionWorld, shape.y as unknown as THREE.Node<'float'>, drift, grain, inFragment).sub(sprayed.mul(2))
-    .sub(float(0.66).sub(min(smooth.y, face.mul(sign(dot(face, smooth))).y)).max(0).mul(3.5));
+    // How steep it is, by the surface that runs on smoothly. Asked of each flat face by itself, all that grows would end in a line at the face's edge
+    .sub(float(0.66).sub(close ? smooth.y : mix(smooth.y, face.mul(sign(dot(face, smooth))).y, 0.3)).max(0).mul(3.5));
   const mossy = triplanar(sod.moss, 3.1, weight).value;
   const sward = texture(sod.sward, positionWorld.xz.div(2.7));
-  const soil = texture(sod.soil, positionWorld.zx.div(2.3));
+  // From above it would run in streaks down the sides of the blocks that stand out near the camera
+  const soil = close ? triplanar(sod.soil, 2.3, weight).value : texture(sod.soil, positionWorld.zx.div(2.3));
   const breaks = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.38, 0.62, share.mul(1.3).sub(0.15).add(height.sub(0.5).mul(0.55)));
+  // Moss does not end in a line: it lies thickest in the cracks and on ledges, and thins out through single tufts
+  const tufts = fine.value.b.sub(0.5).mul(0.7).add(smoothstep(0.42, 0.08, stands).mul(beside).mul(0.3));
+  const mossed = (share: THREE.Node<'float'>, height: THREE.Node<'float'>) => smoothstep(0.34, 0.74, share.mul(1.25).sub(0.12).add(height.sub(0.5).mul(0.95)).add(tufts.mul(smoothstep(0.02, 0.2, share))));
   const level = smoothstep(0.7, 0.92, smooth.y);
   const climbing = hollow.mul(smoothstep(-0.2, 0.5, shelf.add(drift.sub(0.5).mul(1.6)).add(fine.value.b.sub(0.5).mul(0.6)).add(level.mul(0.45)))).toVar();
-  const mossShare = max(max(breaks(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), breaks(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9)), breaks(climbing, mossy.a.mul(1.1)));
+  const mossShare = max(max(mossed(smoothstep(-0.25, 0.55, hold.add(speckle.sub(1).mul(-0.5))), mossy.a), mossed(shelfMoss.mul(0.8), mossy.a.mul(1.1)).mul(0.9)), mossed(climbing, mossy.a.mul(1.1)));
   const soilShare = breaks(smoothstep(0.35, 0.8, hold).mul(hollow.mul(0.62).oneMinus()), soil.a);
   const turfShare = breaks(swardShare(hold).mul(hollow.mul(0.85).oneMinus()), sward.a);
   // Up close the ground between the blades is thatch and shadow. Further off it stands for the blades themselves.
@@ -172,7 +177,7 @@ export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Gr
   const material = new THREE.MeshPhysicalNodeMaterial({ metalness: 0 });
   // Grottos are dark, with light only from the moss inside.
   const grotto = vertexColor().r;
-  const dry = ground.mul(mix(float(0.88), float(1), occlusion)).mul(float(1).sub(grotto.mul(0.8)));
+  const dry = ground.mul(mix(float(0.88), float(1), occlusion)).mul(float(1).sub(grotto.mul(mild ? 0.35 : 0.8)));
   material.aoNode = reached;
   const relief = texture(sod.normal, positionWorld.xz.div(2.7)), softRelief = texture(sod.normal, positionWorld.xz.div(3.1));
   const lying = (t: THREE.Node<'vec2'>) => vec3(t.x.mul(2).sub(1), 0, float(1).sub(t.y.mul(2)));
@@ -211,6 +216,8 @@ export function rockMaterial(bake: ReturnType<typeof texture<'vec4'>>, grain: Gr
   const seams = chips ? mix(joints, smoothstep(0.42, 0.14, chips.value.a), hand) : joints;
   const vein = seams.mul(clumps).mul(deep).toVar();
   const tips = pow(mossy.a, 2.6).mul(3.4).add(0.08);
-  material.emissiveNode = (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
+  // In a hollow that daylight reaches, whole cushions glimmer. Sparks on a wall as black as a cave's would look like a screen
+  const glimmer = smoothstep(0.55, 1, grotto).mul(smoothstep(0.3, 0.75, clumps)).mul(mossShare).mul(mossy.a.mul(0.7).add(0.3)).mul(0.05);
+  material.emissiveNode = mild ? (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(glimmer) : (color(swatch('biolum_turquoise')) as unknown as Vec3).mul(smoothstep(0.12, 0.7, vein).mul(tips.mul(0.22).add(afar.mul(0.22))).add(stone.mul(vein).mul(0.5)));
   return material;
 }

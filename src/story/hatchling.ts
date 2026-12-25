@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Dragon } from '../dragon/dragon';
 import type { Turns } from '../dragon/flight';
+import { foldWings } from '../dragon/fold';
 import { wrap } from '../physics/flightModel';
 
 /** What the hatchling is doing, each from 0 to 1. They mix, and ease in and out by themselves. */
@@ -193,7 +194,6 @@ export class Hatchling {
     const breath = Math.sin(time * 2.6), sleep = now.curl;
     const wag = Math.sin(time * 3.1) * (1 - sleep), shiver = Math.sin(time * 34) * now.shake;
     const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
-    const pair = (name: string, x: number, y: number, z: number) => { set(`${name}_L`, x, y, z); set(`${name}_R`, x, -y, -z); };
     set('root', 0, 0, shiver * 7);
     set('jaw', -3.5 + 26 * now.gape, 0, 0);
     // Looking up is a negative turn about x, as in FlyingBody
@@ -202,10 +202,7 @@ export class Hatchling {
     for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
     const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * Math.max(1 - this.grown, 0))));
     const fold = 1 - Math.max(open, now.mantle * (0.95 + 0.04 * Math.sin(time * 1.35) + 0.02 * Math.sin(time * 2.9))) * 0.8, raised = (1 - fold) / 0.8;
-    pair('wing_shoulder', 0, 58 * fold, 4 * fold + raised * 26 + shiver * 3);
-    pair('wing_elbow', 0, -118 * fold, -6 * fold);
-    pair('wing_wrist', 0, 140 * fold, -5 * fold);
-    for (let i = 1; i <= 5; i++) pair(`wing_finger_${i}`, 0, (3 - i) * 13 * fold, -1);
+    foldWings(turns, 'grown', fold, { shoulder: raised * 26 + shiver * 3 + breath * 0.7 }, Math.max(now.crouch * 0.6, sleep));
     // Opposite corners step together. Lying down folds everything
     const down = Math.max(now.crouch * 0.6, sleep);
     for (const [side, s] of [['L', 1], ['R', -1]] as const) {
@@ -221,7 +218,7 @@ export class Hatchling {
       set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
     }
     const drop = down * 0.65 * size - Math.sin((this.stride / step) * Math.PI * 2) ** 2 * 0.13 * size * this.gait;
-    this.dragon.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, this.grown, size, dt);
+    this.dragon.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, this.grown, size, dt, fold);
   }
 
   /**
@@ -232,7 +229,6 @@ export class Hatchling {
     const { now, at, turns, size, eyes, lids } = this, { sin, max, min } = Math;
     const sleep = now.curl, awake = 1 - sleep, shiver = sin(time * 34) * now.shake;
     const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
-    const pair = (name: string, x: number, y: number, z: number) => { set(`${name}_L`, x, y, z); set(`${name}_R`, x, -y, -z); };
     const breath = sin(time * (sleep > 0.5 ? 1.7 : 3.4));
     const a = (this.stride / (YOUNG_STEP * size)) * Math.PI * 2, walk = this.gait;
 
@@ -262,10 +258,7 @@ export class Hatchling {
 
     // Wings: folded closer when calm, thrown open when excited or in the air. It cannot fly, but it does not know that
     const open = min(max(now.flutter, up > 0 ? 1 : 0), 1), beat = sin(time * 19) * open, rest = 1 - open;
-    pair('wing_shoulder', 0, 10 * rest - 18 * open, -9 * rest - 8 * sleep + 15 * open + beat * 19 + shiver * 4 + breath * 0.8);
-    pair('wing_elbow', 0, 8 * rest - 18 * open, beat * 8 - 4 * rest);
-    pair('wing_wrist', 0, 5 * rest - 34 * open, beat * 8);
-    for (let i = 1; i <= 5; i++) pair(`wing_finger_${i}`, 0, (i - 3) * -4 * open + (i - 2) * 3 * rest, beat * 4);
+    foldWings(turns, 'young', rest, { shoulder: 15 * open - 8 * sleep + beat * 19 + shiver * 4 + breath * 0.8, beat: beat * 8, sweep: [-18 * open, -18 * open, -34 * open], spread: -4 * open });
 
     // Opposite corners step together
     const down = max(now.crouch * 0.55, sleep);
@@ -281,7 +274,7 @@ export class Hatchling {
     }
     const drop = max(now.crouch * 0.23, sleep * 0.56) * size + (0.09 - Math.abs(Math.cos(a)) * 0.05) * size * walk;
     const { young } = this;
-    young!.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, 0, size);
+    young!.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, 0, size, dt, rest);
 
     // A blink takes a sixth of a second, and sometimes a second one follows at once
     if (time > lids.at + 0.17 || time < lids.at - 9) lids.at = time + (Math.random() < 0.2 ? 0.12 : 1.4 + Math.random() * 3.6);

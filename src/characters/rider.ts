@@ -34,7 +34,7 @@ const fileOf = (kind: Worn, dragon: Dragon): string => (kind === 'saddle' ? SADD
 /** Distance in metres where the gear's simpler model takes over, and where it is too small to see. */
 const GEAR_LOD = [12, 220] as const;
 /** Beyond this many metres her loose hair is thinner than a pixel. */
-const LOOSE_UNTIL = 40;
+export const LOOSE_UNTIL = 40;
 
 const { clamp, degToRad } = THREE.MathUtils;
 const [a, b, c, target, axis] = Array.from({ length: 5 }, () => new THREE.Vector3());

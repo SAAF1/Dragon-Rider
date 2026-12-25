@@ -21,7 +21,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const flags = process.argv.filter((a) => a.startsWith('--')), gpu = flags.includes('--webgpu');
 const [name = 'kael', kind = 'moods', wanted] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 /** Height and depth of the eyes, metres. */
-const EYES = { kael: [1.567, 0.085], halvard: [1.69, 0.09], soren: [1.68, 0.09], astrid: [1.59, 0.09], villager_a: [1.68, 0.09], villager_b: [1.55, 0.09] }[name];
+const EYES = { kael: [1.567, 0.085], halvard: [1.69, 0.09], soren: [1.68, 0.09], astrid: [1.59, 0.09], villager_c: [1.55, 0.09], villager_d: [1.68, 0.09], villager_a: [1.68, 0.09], villager_b: [1.55, 0.09] }[name];
 const [y, z] = EYES;
 /** degrees round to the figure's left, metres away, and how many centimetres below the eyes the middle of the picture lies */
 const view = (turn, far = 1.5, below = 3.5, lens = 9.5, rise = 0) => {

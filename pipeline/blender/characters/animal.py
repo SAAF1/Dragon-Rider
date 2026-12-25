@@ -43,10 +43,58 @@ def chain(names, points, parent):
     return out
 
 
+def lynx_fur(p, n, colour, blurred):
+    """How long the hair grows, 0..1: none on the face, so that eyes, nose and mouth show, and none on the stone plates. The ruff on the cheeks is the longest."""
+    x, y, z = abs(p[:, 0]), p[:, 1], p[:, 2]
+    head = smooth(-0.44, -0.50, y) * smooth(0.55, 0.62, z)
+    ruff = smooth(-0.62, -0.53, y) * smooth(0.055, 0.10, x) * smooth(0.76, 0.70, z) * smooth(0.58, 0.63, z)
+    legs, paws = smooth(0.46, 0.34, z), smooth(0.12, 0.06, z)
+    under = smooth(-0.2, -0.8, n[:, 2]) * smooth(0.40, 0.46, z)
+    long = 0.50 + 0.30 * under
+    long = long * (1 - legs) + 0.20 * legs
+    long = long * (1 - paws) + 0.10 * paws
+    long = long * (1 - head) + head * np.maximum(0.0, ruff)
+    # The plates are grey, the coat is brown
+    warm = blurred(np.clip((colour[:, 0] - colour[:, 2]) / np.maximum(colour.max(1), 0.05), 0, 1), 6)
+    along = np.maximum(smooth(0.10, 0.05, x) * smooth(0.60, 0.68, z) * smooth(-0.42, -0.36, y), smooth(0.5, 0.56, y))  # back and tail
+    shoulder = smooth(0.06, 0.09, x) * smooth(-0.14, -0.20, y) * smooth(-0.46, -0.40, y)
+    plates = smooth(0.17, 0.10, warm) * np.maximum(along, shoulder)
+    return np.clip(long * (1 - plates), 0, 1)
+
+
+EYES = ((-0.017, 0.765), (0.101, 0.768))  # across and up on the sculpt, whose head is turned a little
+
+
+def lynx_markings(p, n, colour, noise):
+    """Dark spots in rows along the flanks and down the legs, a pale belly and brighter eyes. The insides of the legs, which no picture shows, came out white."""
+    grey = colour.mean(1, keepdims=True)
+    pale = smooth(0.12, 0.05, colour.max(1) - colour.min(1)) * smooth(0.30, 0.40, grey[:, 0]) * smooth(0.50, 0.42, p[:, 2]) * smooth(0.0, 0.1, p[:, 1])
+    colour = colour + pale[:, None] * (np.minimum(grey, 0.40) * [1.04, 0.95, 0.82] - colour)
+    # Spots: one near each corner of a skewed grid that lies on the side of the body, longer than high
+    side = np.c_[p[:, 1] * 0.9 + 0.35 * p[:, 2], p[:, 2]] / [0.062, 0.050]
+    cell = np.floor(side)
+    near = np.full(len(p), 9.0)
+    for step in np.ndindex(3, 3):
+        at = cell + step - 1
+        seed = np.sin(at @ [127.1, 311.7] + 40.0 * np.sign(p[:, 0])) * 43758.5453
+        seed = np.c_[seed % 1, (seed * 7.13) % 1, (seed * 3.77) % 1]
+        away = side - (at + 0.2 + 0.6 * seed[:, :2])
+        near = np.minimum(near, np.hypot(away[:, 0] * 0.8, away[:, 1]) / (0.20 + 0.13 * seed[:, 2]))
+    spot = smooth(1.15, 0.55, near + 0.35 * noise(p, 0.010, 3))
+    where = smooth(-0.40, -0.30, p[:, 1]) * smooth(0.10, 0.2, p[:, 2]) * smooth(0.95, 0.75, abs(n[:, 1])) * smooth(0.54, 0.48, p[:, 1]) * smooth(0.10, 0.17, (colour[:, 0] - colour[:, 2]) / np.maximum(colour[:, 0], 0.05))
+    colour = colour * (1 - (0.5 * spot * where)[:, None])
+    away = np.min([np.hypot(p[:, 0] - x, p[:, 2] - z) for x, z in EYES], 0)
+    ahead = smooth(-0.55, -0.58, p[:, 1]) * smooth(0.0, -0.2, n[:, 1])
+    gold = smooth(0.06, 0.12, colour[:, 1] - colour[:, 2])
+    iris = smooth(0.024, 0.019, away) * ahead
+    colour = colour * (1 + iris * gold * [[0.75], [0.75], [0.25]]).T
+    return np.clip(colour, 0, 1), smooth(0.019, 0.015, away) * ahead
+
+
 # Everything below is measured on the sculpt at a height of 1, facing -y, before it is scaled to `size`.
 LYNX = SimpleNamespace(
     size=1.39, turn=0.0, middle=-0.064, camera=Camera(43.4968, -0.2753, -0.3842, 3.7426, 2.5135, -0.0375, 0.5269),
-    budget=(12000, 4000, 1000),
+    budget=(14000, 6000, 1000),
     bones=mirrored({
         "root": ((0, 0.28, 0.64), (0, 0.18, 0.64), None),
         **chain(["spine1", "spine2", "chest", "neck1", "neck2", "head"], [(0, 0.28, 0.64), (0, 0.10, 0.64), (0, -0.08, 0.64), (0, -0.30, 0.65), (0, -0.40, 0.71), (0, -0.49, 0.755), (0, -0.66, 0.71)], "root"),
@@ -63,7 +111,7 @@ LYNX = SimpleNamespace(
     jaw=lambda p: smooth(0.004, -0.004, p[:, 2] - np.interp(p[:, 1], [-0.68, -0.63, -0.55], [0.682, 0.680, 0.688])) * smooth(-0.545, -0.575, p[:, 1]),
     face=lambda p: smooth(-0.42, -0.50, p[:, 1]),
     fine=lambda p: smooth(-0.42, -0.50, p[:, 1]), paws=0.4, closed=False,
-    clips=animal_clips.lynx, mouth=((0, -0.665, 0.675), "jaw"),
+    fur=lynx_fur, markings=lynx_markings, clips=animal_clips.lynx, mouth=((0, -0.665, 0.675), "jaw"),
 )
 RAM = SimpleNamespace(
     size=1.24, turn=-np.pi / 2, middle=0.0, camera=Camera(38.0866, 4.1109, 0.1673, 6.4615, 5.0189, -0.0435, 0.5125),
@@ -83,7 +131,7 @@ RAM = SimpleNamespace(
     jaw=lambda p: smooth(0.004, -0.004, p[:, 2] - np.interp(p[:, 1], [-0.60, -0.55, -0.47], [0.664, 0.664, 0.690])) * smooth(-0.475, -0.51, p[:, 1]) * smooth(0.07, 0.06, abs(p[:, 0])),
     face=lambda p: smooth(-0.40, -0.45, p[:, 1]),
     closed=True,  # its wool is hundreds of loose layers, which tear when simplified
-    clips=animal_clips.ram, mouth=((0, -0.575, 0.655), "jaw"),
+    fur=None, markings=None, clips=animal_clips.ram, mouth=((0, -0.575, 0.655), "jaw"),
 )
 ANIMALS = {"crag_lynx": LYNX, "crag_ram": RAM}
 
@@ -126,12 +174,17 @@ def model(name, a):
     calm = matched(base, photo, trust, p, np.zeros(len(p)))
     calm = calm * (1 + 0.14 * noise(p, 0.012, 3) + 0.10 * noise(p, 0.003, 2))[:, None]
     colour = calm * (1 - trust[:, None]) + photo * trust[:, None]
+    wet = np.zeros(len(p))
+    if "--study" in sys.argv:
+        np.savez(sculpt.CACHE / f"{name}_study.npz", p=p, n=canvas.n, colour=colour)
+    if a.markings:
+        colour, wet = a.markings(p, canvas.n, colour, noise)
     grey = colour @ (0.3, 0.59, 0.11)
     fine = grey - canvas_blur(canvas, grey, 5)
     depth = 0.0016 * np.clip(fine, -0.12, 0.12)
     bumps = sculpt.relief(rows(baked["NORMAL"]), canvas.normal_map(canvas.n - canvas.slope(depth))[canvas.mask])
     rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.6, 0.95) + 0.05 * noise(p, 0.01, 2)
-    orm = np.c_[np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1), np.clip(rough, 0.45, 1), np.zeros(len(p))]
+    orm = np.c_[np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1), np.clip(rough, 0.45, 1) * (1 - wet) + 0.08 * wet, a.fur(p, canvas.n, colour, lambda x, r: canvas_blur(canvas, x, r)) if a.fur else np.zeros(len(p))]
     folder = rigging.WORK
     maps = {"colour": save(folder / f"{name}_colour.png", canvas.spread(colour), limit=TEXTURE),
             "normal": save(folder / f"{name}_normal.png", canvas.spread(bumps), limit=TEXTURE),

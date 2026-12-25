@@ -72,7 +72,7 @@ export async function buildTerrain(): Promise<WorldPart> {
   const rocks = loaded.map(({ name, gltf, baked, dressing }) => {
     const bake = texture(baked, uv());
     if (!SHOWN.has(name)) waiting.push(async () => { bake.value = await loadTexture(`terrain_${name}`); });
-    const lods = new RockLods(gltf, name, layout[name], rockMaterial(bake, grain, sod), rockMaterial(bake, grain, sod, true));
+    const lods = new RockLods(gltf, name, layout[name], rockMaterial(bake, grain, sod, false, name === 'glade'), rockMaterial(bake, grain, sod, true, name === 'glade'));
     lods.name = name;
     plants.addHosts(dressing.plants, lods.instances);
     for (const at of layout[name]) for (const fall of dressing.falls) falls.push({ fall, at });

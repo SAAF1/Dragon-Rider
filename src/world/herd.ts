@@ -60,6 +60,11 @@ export interface Member {
   size: number;
   /** Multiplies the colour of the clothes. */
   tint: THREE.Color;
+  /** Multiplies the grey of hair and beard. Without it they keep the colour of the model. */
+  hair?: THREE.Color | undefined;
+  /** How dark the skin is, 0 as in the model to 1, and how stout the body, from -1 to 1. */
+  tone: number;
+  stout: number;
   play(clip: string, options?: { rate?: number; fade?: number; at?: number }): void;
   readonly clip: string;
   /** Seconds into the clip. */
@@ -72,6 +77,9 @@ class One implements Member {
   heading = 0;
   size = 1;
   tint = new THREE.Color(1, 1, 1);
+  hair?: THREE.Color | undefined;
+  tone = 0;
+  stout = 0;
   hidden = false;
   clip = '';
   seconds = 0;
@@ -126,8 +134,24 @@ function thinned(skin: THREE.SkinnedMesh, share: number): THREE.SkinnedMesh {
   return new THREE.SkinnedMesh(fewer, skin.material);
 }
 
+/** What sets one member off from the next, for the material. hair is negative where the model's own colour stays; head is 1 on the head. */
+export interface Own { tint: THREE.Node<'vec3'>; tone: THREE.Node<'float'>; hair: THREE.Node<'vec3'>; head: THREE.Node<'float'> }
+/** Metres by which the trunk grows in every direction for the stoutest. */
+const STOUT = 0.045;
+/** For every corner: how much of the weight it takes on, and how much it belongs to the head. */
+function partsOf({ geometry }: THREE.SkinnedMesh, bones: readonly string[]): THREE.BufferAttribute {
+  const index = geometry.attributes.skinIndex!, weight = geometry.attributes.skinWeight!, out = new Float32Array(index.count * 2);
+  const round = bones.map((name) => (/^(spine_01|spine_02|hips)/.test(name) ? 1 : /^spine/.test(name) ? 0.6 : /^(thigh|upper_arm|clavicle)/.test(name) ? 0.35 : /^neck/.test(name) ? 0.2 : 0));
+  for (let i = 0; i < index.count; i++) for (let k = 0; k < 4; k++) {
+    const bone = index.getComponent(i, k), share = weight.getComponent(i, k);
+    out[i * 2]! += share * round[bone]!;
+    if (/^(head|jaw|eye)/.test(bones[bone]!)) out[i * 2 + 1]! += share;
+  }
+  return new THREE.BufferAttribute(out, 2);
+}
+
 /** Posing every clip takes a moment, so herds of the same model share the outcome. */
-interface Posed { clips: Map<string, Clip>; points: Map<string, Float32Array>; map: THREE.DataTexture; skins: THREE.SkinnedMesh[] }
+interface Posed { clips: Map<string, Clip>; points: Map<string, Float32Array>; map: THREE.DataTexture; skins: THREE.SkinnedMesh[]; bones: readonly string[] }
 const POSED = new Map<string, Posed>();
 
 /** Pose a model's clips, which takes a while. Once done, its herds are quickly made. */
@@ -183,7 +207,7 @@ export function* posed(name: string, model: GLTF, extras: Record<string, Extra>,
   // Between the textured models and the one for afar, one with a fifth of the triangles: it shares the corners of the second
   const light = body.getObjectByName(`${name}_CROWD`);
   skins.splice(2, 0, light ? skinFor(skins[0]!, light) : thinned(skins[1]!, 0.22));
-  const made = { clips, points: marks, map, skins };
+  const made = { clips, points: marks, map, skins, bones: skeleton.bones.map((b) => b.name) };
   POSED.set(name, made);
   return made;
 }
@@ -202,20 +226,22 @@ export class Herd extends THREE.Group {
   private readonly place: THREE.InstancedBufferAttribute[] = [];
   private readonly pose: THREE.InstancedBufferAttribute[] = [];
   private readonly tints: THREE.InstancedBufferAttribute[] = [];
+  private readonly looks: THREE.InstancedBufferAttribute[] = [];
   /** Where a hand is, or any other point of the skeleton, in every row: for things that are carried. */
   private readonly points: ReadonlyMap<string, Float32Array>;
 
   /** switchAt: metres where simpler models take over. look turns the model's own material into the one to draw with, given the tint. */
   constructor(name: string, model: GLTF, private readonly most: number, private readonly options: {
     extras?: Record<string, Extra>; points?: readonly string[]; switchAt?: readonly number[]; until?: number;
-    look?: (source: THREE.MeshStandardMaterial, tint: THREE.Node<'vec3'>) => THREE.Material;
+    look?: (source: THREE.MeshStandardMaterial, own: Own) => THREE.Material;
   } = {}) {
     super();
-    const { clips, points, map, skins } = atOnce(posed(name, model, options.extras ?? {}, options.points ?? []));
+    const { clips, points, map, skins, bones } = atOnce(posed(name, model, options.extras ?? {}, options.points ?? []));
     this.clips = clips;
     this.points = points;
 
-    const place = attribute<'vec4'>('place', 'vec4'), pose = attribute<'vec4'>('pose', 'vec4'), tint = attribute<'vec3'>('tint', 'vec3') as unknown as THREE.Node<'vec3'>;
+    const place = attribute<'vec4'>('place', 'vec4'), pose = attribute<'vec4'>('pose', 'vec4'), tint = attribute<'vec4'>('tint', 'vec4'), looks = attribute<'vec4'>('looks', 'vec4'), part = attribute<'vec2'>('part', 'vec2');
+    const own: Own = { tint: tint.xyz as unknown as THREE.Node<'vec3'>, tone: tint.w as unknown as THREE.Node<'float'>, hair: looks.xyz as unknown as THREE.Node<'vec3'>, head: part.y as unknown as THREE.Node<'float'> };
     const moved = (scale: number) => Fn(() => {
       const index = attribute<'uvec4'>('skinIndex', 'uvec4'), weight = attribute<'vec4'>('skinWeight', 'vec4');
       const a = vec4(0).toVar(), b = vec4(0).toVar(), c = vec4(0).toVar();
@@ -229,7 +255,9 @@ export class Herd extends THREE.Group {
         }
       }
       const p = vec4(positionGeometry, 1), n = vec4(normalGeometry, 0), sin = place.w.sin(), cos = place.w.cos();
-      const bent = vec3(a.dot(p), b.dot(p), c.dot(p)).mul(pose.w).mul(scale), leaning = vec3(a.dot(n), b.dot(n), c.dot(n));
+      const leaning = vec3(a.dot(n), b.dot(n), c.dot(n)).toVar();
+      // Weight sits on the trunk, and a little of it on the limbs
+      const bent = vec3(a.dot(p), b.dot(p), c.dot(p)).add(leaning.normalize().mul(looks.w.mul(part.x).mul(STOUT))).mul(pose.w).mul(scale);
       const round = (v: THREE.Node<'vec3'>) => vec3(v.x.mul(cos).add(v.z.mul(sin)), v.y, v.z.mul(cos).sub(v.x.mul(sin)));
       (normalLocal as unknown as { assign(n: unknown): void }).assign(round(leaning as unknown as THREE.Node<'vec3'>).normalize());
       return round(bent as unknown as THREE.Node<'vec3'>).add(place.xyz);
@@ -239,15 +267,17 @@ export class Herd extends THREE.Group {
       
       geometry.index = skin.geometry.index;
       for (const [key, value] of Object.entries(skin.geometry.attributes)) geometry.setAttribute(key, value);
-      const own = (list: THREE.InstancedBufferAttribute[], key: string, size: number) => {
+      const mine = (list: THREE.InstancedBufferAttribute[], key: string, size: number) => {
         const values = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size);
         values.setUsage(THREE.DynamicDrawUsage);
         list.push(values);
         geometry.setAttribute(key, values);
       };
-      own(this.place, 'place', 4);
-      own(this.pose, 'pose', 4);
-      own(this.tints, 'tint', 3);
+      mine(this.place, 'place', 4);
+      mine(this.pose, 'pose', 4);
+      mine(this.tints, 'tint', 4);
+      mine(this.looks, 'looks', 4);
+      geometry.setAttribute('part', partsOf(skin, bones));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -260,7 +290,7 @@ export class Herd extends THREE.Group {
       const source = skin.material as THREE.MeshStandardMaterial;
       let material = known.get(source);
       if (!material) {
-        material = options.look?.(source, tint) ?? new THREE.MeshStandardNodeMaterial().copy(source as never);
+        material = options.look?.(source, own) ?? new THREE.MeshStandardNodeMaterial().copy(source as never);
         (material as THREE.MeshStandardNodeMaterial).positionNode = moved(1) as unknown as THREE.Node<'vec3'>;
         known.set(source, material);
       }
@@ -308,13 +338,14 @@ export class Herd extends THREE.Group {
         const k = count[level]!++;
         this.place[level]!.setXYZW(k, one.position.x, one.position.y, one.position.z, one.heading);
         this.pose[level]!.setXYZW(k, rows.x, rows.y, rows.z, rows.w);
-        this.tints[level]!.setXYZ(k, one.tint.r, one.tint.g, one.tint.b);
+        this.tints[level]!.setXYZW(k, one.tint.r, one.tint.g, one.tint.b, one.tone);
+        this.looks[level]!.setXYZW(k, one.hair?.r ?? -1, one.hair?.g ?? -1, one.hair?.b ?? -1, one.stout);
       }
     }
     [...this.levels, this.caster].forEach((mesh, i) => {
       (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count[i]!;
       mesh.visible = count[i]! > 0;
-      if (mesh.visible) this.place[i]!.needsUpdate = this.pose[i]!.needsUpdate = this.tints[i]!.needsUpdate = true;
+      if (mesh.visible) this.place[i]!.needsUpdate = this.pose[i]!.needsUpdate = this.tints[i]!.needsUpdate = this.looks[i]!.needsUpdate = true;
     });
   }
 }

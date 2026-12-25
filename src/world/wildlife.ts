@@ -143,7 +143,7 @@ function nodeMaterial(gltf: GLTF, name: string): THREE.MeshStandardNodeMaterial 
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Matrix for an animal that looks along its motion and banks into turns. */
-function facing(at: THREE.Vector3, ahead: THREE.Vector3, bank: number, scale: number): THREE.Matrix4 {
+export function facing(at: THREE.Vector3, ahead: THREE.Vector3, bank: number, scale: number): THREE.Matrix4 {
   const forward = ahead.clone().sub(at).normalize();
   const side = new THREE.Vector3().crossVectors(UP, forward).normalize();
   const up = new THREE.Vector3().crossVectors(forward, side);
@@ -234,7 +234,7 @@ export interface ClipNames {
 export type Layer<K extends keyof ClipNames> = readonly [clip: ClipNames[K], time: number, weight: number];
 
 export const COATS: Record<keyof ClipNames, Coat> = {
-  crag_lynx: { long: 0.034, lie: [0, -0.45, -1], tint: [1.5, 1.24, 0.98] },
+  crag_lynx: { long: 0.045, lie: [0, -0.45, -1], tint: [1.3, 1.22, 1.1], mapped: true },
   crag_ram: { long: 0.05, lie: [0, -1, -0.5], tint: [1.35, 1.2, 1.02] },
 };
 
@@ -482,11 +482,8 @@ function dragonFinder(from: THREE.Object3D): () => THREE.Vector3 | null {
   };
 }
 
-export async function buildWildlife(): Promise<WorldPart> {
-  const [ray, fish, lynx, ram] = await Promise.all(['glimmer_ray', 'silverfin', 'crag_lynx', 'crag_ram'].map(loadAsset)) as [GLTF, GLTF, GLTF, GLTF];
-  const object = new THREE.Group();
-  object.name = 'wildlife';
-
+/** So many Glimmer-Rays with beating wings, to be placed by whoever asks for them. */
+export function rayHerd(ray: GLTF, count: number): Herd {
   const raySkin = nodeMaterial(ray, 'glimmer_ray');
   // Thin fins let the sky through, but the body still hides what is behind it.
   raySkin.transparent = true;
@@ -494,7 +491,15 @@ export async function buildWildlife(): Promise<WorldPart> {
   const paint = texture(raySkin.map!);
   raySkin.emissiveNode = texture(raySkin.emissiveMap!).rgb.mul(raySkin.emissiveIntensity * 1.4)
     .add(paint.rgb.mul(paint.a.oneMinus()).mul(0.5));
-  const school = new Herd(ray, 'glimmer_ray', RAY_SCHOOL.count, [30, 170], wingbeat, raySkin);
+  return new Herd(ray, 'glimmer_ray', count, [30, 170], wingbeat, raySkin);
+}
+
+export async function buildWildlife(): Promise<WorldPart> {
+  const [ray, fish, lynx, ram] = await Promise.all(['glimmer_ray', 'silverfin', 'crag_lynx', 'crag_ram'].map(loadAsset)) as [GLTF, GLTF, GLTF, GLTF];
+  const object = new THREE.Group();
+  object.name = 'wildlife';
+
+  const school = rayHerd(ray, RAY_SCHOOL.count);
 
   const fishSkin = nodeMaterial(fish, 'silverfin');
   // There is no reflection map to mirror yet, so silver has to come mostly from its own paint.

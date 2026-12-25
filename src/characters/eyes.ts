@@ -44,6 +44,13 @@ export function humanEyeMaterial(source: THREE.MeshStandardMaterial): THREE.Mate
 export function lidShadeMaterial(source: THREE.Material): THREE.Material {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   material.name = source.name;
+  // The picture keeps in its alpha how much of the light is sun (surroundings.ts). The strip only dims that, like the light itself: were its own
+  // cover added, a shaded eye would count as sunlit wherever the strip lies, and get a black band with a hard edge
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   material.colorNode = vec3(0.012, 0.005, 0.004);
   material.opacityNode = uv().x.mul(uv().x.mul(0.5).add(0.5)).mul(0.66);
   return material;

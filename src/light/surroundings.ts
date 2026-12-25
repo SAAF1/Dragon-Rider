@@ -368,13 +368,13 @@ export class Surroundings {
 
   /**
    * What a film crew's white board would add to a face or a flank that lies in shade: enough to read it by, never more, in the colour of the light that is there.
-   * Only from the side of the eye, so the far edge still falls off into the dark. present: what already arrives.
+   * Only from the side of the eye, so the far edge still falls off into the dark. present: what already arrives. more: for things darker than cloth or skin.
    */
-  board(p: Vec3, n: Vec3, present: Vec3): Vec3 {
+  board(p: Vec3, n: Vec3, present: Vec3, more = 1): Vec3 {
     const here = max(dot(present, vec3(0.2126, 0.7152, 0.0722)), 1e-4).toVar();
     // Held a little above the eye, so that it models the face
     const facing = dot(n, normalize(normalize(cameraPosition.sub(p)).add(vec3(0, 0.55, 0)))).mul(0.6).add(0.4).max(0);
-    const enough = this.middle.mul(2 ** -BOARD * (Math.PI / 0.18)).mul(facing.mul(facing)).mul(this.openness(p).a.mul(0.6).add(0.4));
+    const enough = this.middle.mul(2 ** -BOARD * (Math.PI / 0.18) * more).mul(facing.mul(facing)).mul(this.openness(p).a.mul(0.6).add(0.4));
     const hue = mix(present.div(here), vec3(1), 0.35);
     return hue.mul(max(enough.sub(here), 0).mul(0.8)) as Vec3;
   }
@@ -449,7 +449,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
-      context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present));
+      context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present, (material.userData.board as number | undefined) ?? 1));
       context.reflectedLight.indirectSpecular.addAssign(surroundings.edge(positionWorld, normalWorld, present).mul((material.userData.edge as number | undefined) ?? 1));
     }
     // The sun has been counted by now. Alpha has no use on solid things, so it carries the sun's share of the picture to nearLight.ts.
