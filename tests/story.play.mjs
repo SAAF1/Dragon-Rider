@@ -726,6 +726,8 @@ async function play(leg) {
     // The crane and other thin timber are open shells whose insides cannot be told from their outsides, so a rare miss is let go
     check(worst.inside <= worst.looks * 0.01, `camera stays out of rock and timber but for ${worst.inside} of ${worst.looks} looks (closest ${worst.camera.toFixed(2)} m in ${worst.when})`);
     for (const w of waits) console.log(`wait    ${leg}: ${w}`);
+    const overfull = await page.evaluate(() => window.__OVERFULL__());
+    check(!overfull.length, overfull.length ? `has too many vertex buffers for WebGPU, which would draw nothing: ${overfull.join('; ')}` : 'keeps to the vertex buffers that WebGPU allows');
     check(worst.triangles < budgets.triangles && worst.drawCalls < budgets.drawCalls, `within budget: ${worst.triangles} triangles, ${worst.drawCalls} draw calls`);
     for (const { name, layers, triangles } of worst.cost ?? []) console.log(`        ${Math.round(triangles).toString().padStart(7)} layers ${layers} ${name}`);
   } catch (e) {

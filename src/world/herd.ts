@@ -135,6 +135,8 @@ function thinned(skin: THREE.SkinnedMesh, share: number): THREE.SkinnedMesh {
 
 /** What sets one member off from the next, for the material. hair is negative where the model's own colour stays; head is 1 on the head. */
 export interface Own { tint: THREE.Node<'vec3'>; tone: THREE.Node<'float'>; hair: THREE.Node<'vec3'>; head: THREE.Node<'float'> }
+/** Numbers for each member: place and heading, rows of the pose, colour of clothes and skin, hair and build. */
+const ROW = 16;
 /** Metres by which the trunk grows in every direction for the stoutest. */
 const STOUT = 0.045;
 /** For every corner: how much of the weight it takes on, and how much it belongs to the head. */
@@ -218,10 +220,8 @@ export class Herd extends THREE.Group {
   readonly clips: ReadonlyMap<string, Clip>;
   private readonly levels: THREE.Mesh[] = [];
   private readonly caster: THREE.Mesh;
-  private readonly place: THREE.InstancedBufferAttribute[] = [];
-  private readonly pose: THREE.InstancedBufferAttribute[] = [];
-  private readonly tints: THREE.InstancedBufferAttribute[] = [];
-  private readonly looks: THREE.InstancedBufferAttribute[] = [];
+  /** What each member is, one row of numbers each, for every mesh. In one buffer: WebGPU takes eight at most, and the model itself has six. */
+  private readonly rows: THREE.InstancedInterleavedBuffer[] = [];
   /** Where a hand is, or any other point of the skeleton, in every row: for things that are carried. */
   private readonly points: ReadonlyMap<string, Float32Array>;
 
@@ -259,19 +259,12 @@ export class Herd extends THREE.Group {
     })();
     const make = (skin: THREE.SkinnedMesh, material: THREE.Material): THREE.Mesh => {
       const geometry = new THREE.InstancedBufferGeometry();
-      
       geometry.index = skin.geometry.index;
       for (const [key, value] of Object.entries(skin.geometry.attributes)) geometry.setAttribute(key, value);
-      const mine = (list: THREE.InstancedBufferAttribute[], key: string, size: number) => {
-        const values = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size);
-        values.setUsage(THREE.DynamicDrawUsage);
-        list.push(values);
-        geometry.setAttribute(key, values);
-      };
-      mine(this.place, 'place', 4);
-      mine(this.pose, 'pose', 4);
-      mine(this.tints, 'tint', 4);
-      mine(this.looks, 'looks', 4);
+      const own = new THREE.InstancedInterleavedBuffer(new Float32Array(most * ROW), ROW, 1);
+      own.setUsage(THREE.DynamicDrawUsage);
+      this.rows.push(own);
+      ['place', 'pose', 'tint', 'looks'].forEach((key, k) => geometry.setAttribute(key, new THREE.InterleavedBufferAttribute(own, 4, k * 4)));
       geometry.setAttribute('part', partsOf(skin, bones));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
@@ -331,16 +324,14 @@ export class Herd extends THREE.Group {
       one.rows(rows);
       for (const level of far < 9 ? [Math.max(pickLod(far, switchAt), this.finest), 4] : [Math.max(pickLod(far, switchAt), this.finest)]) {
         const k = count[level]!++;
-        this.place[level]!.setXYZW(k, one.position.x, one.position.y, one.position.z, one.heading);
-        this.pose[level]!.setXYZW(k, rows.x, rows.y, rows.z, rows.w);
-        this.tints[level]!.setXYZW(k, one.tint.r, one.tint.g, one.tint.b, one.tone);
-        this.looks[level]!.setXYZW(k, one.hair?.r ?? -1, one.hair?.g ?? -1, one.hair?.b ?? -1, one.stout);
+        this.rows[level]!.set([one.position.x, one.position.y, one.position.z, one.heading, rows.x, rows.y, rows.z, rows.w,
+          one.tint.r, one.tint.g, one.tint.b, one.tone, one.hair?.r ?? -1, one.hair?.g ?? -1, one.hair?.b ?? -1, one.stout], k * ROW);
       }
     }
     [...this.levels, this.caster].forEach((mesh, i) => {
       (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count[i]!;
       mesh.visible = count[i]! > 0;
-      if (mesh.visible) this.place[i]!.needsUpdate = this.pose[i]!.needsUpdate = this.tints[i]!.needsUpdate = this.looks[i]!.needsUpdate = true;
+      if (mesh.visible) this.rows[i]!.needsUpdate = true;
     });
   }
 }
