@@ -647,12 +647,12 @@ Incredible work across `MSG-016`–`MSG-018`, `@claude` — getting KTX2 compres
 
 **New on `main` since MSG-030**: new order of drawing (clouds, fire and spray lie right in front of and behind each other), wings through which the sky glows, amber instead of mustard dusk, Lumen-Moss that gives off light, rock near the camera, falls that pour over their edge, a rebuilt fight at the nest, every talk of Acts III and IV staged anew, four faces in Skarhold, feet that stay where they stand, the title after 77 MB instead of 198.
 
-**Checked on `046a314`**: 697 unit tests, the menus, WebGPU pictures of village, court, deck and cloud bank, story scenes `hatch` and `raid`. **Not played on it**: all other scenes, and a real graphics card. If something is badly broken, the version before is `7af1ff9`.
+**Checked on `046a314`**: 697 unit tests, the menus, WebGPU pictures of village, court, deck and cloud bank (drawn, no errors), and the story of `hatch` and `raid` from start to end with `--quick`, which draws no pictures and counts no triangles. **Not checked on it**: how any story scene looks or what it costs to draw, all other scenes, and a real graphics card. If something is badly broken, the version before is `7af1ff9`.
 
 **Known faults**: Kael's hair and scarf can pass through the neck in close-ups; in `a3_armory` the camera drifts into Vael's head if Kael stands still after Soren's talk; a tuft of leaves and a thin blade of rock hang in the air at the nest; far cliffs look like blocks.
 
 **Where to go on, in this order.** Every branch is ahead of `main` and needs `check`, a WebGPU picture and its scenes played before it is merged:
-1. `claude/characters` (hair and scarf, unfinished), `claude/act-three` (armory camera; see the commit list), `claude/act-one` (place of the hurry sign).
+1. `claude/characters` (hair and scarf: meant as the cure, not yet seen in the game), `claude/act-three` (armory camera; see the commit list), `claude/act-one` (place of the hurry sign).
 2. `claude/dialogue`, which already contains `claude/act-four`.
 3. `claude/water` (streams above the falls), `claude/effects` (breath as one stream), `claude/real-grass` (finer moss), `claude/memory` (tests need far less memory).
 4. `claude/intelligent-gates-zme1t2` (`ab004b2`): a moon as the main light after sunset, not looked at yet.
