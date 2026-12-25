@@ -123,20 +123,21 @@ for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
   await page.context().close();
 }
 // Nothing lies over anything else, nothing leaves the picture, and there is one line to read
-const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'hurry', 'boss', 'lesson_talk', 'lesson_walk', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
-const looks = GAME.flatMap((state) => [[1280, 720], [1440, 900], [2560, 1440]].flatMap((size) => [1, 1.4].map((text) => [state, size, text]))), bad = [];
+const GAME = ['flight', 'flight_warn', 'flight_news', 'fight', 'fight_press', 'fight_low', 'story_goal', 'story_edge', 'story_speech', 'story_talk', 'story_pad', 'story_lynx', 'story_raid', 'story_card', 'hurry', 'hurry_walk', 'hurry_air', 'hurry_trial', 'hurry_fight', 'hurry_lynx', 'boss', 'lesson_talk', 'lesson_walk', 'watch_calm', 'watch_near', 'bout', 'trial_brief', 'trial_run', 'trial_first', 'trial_won', 'trial_lost', 'shop', 'shop_poor'];
+const looks = GAME.flatMap((state) => [[1280, 720], [1440, 900], [2560, 1440]].flatMap((size) => [1, 1.2, 1.4].map((text) => [state, size, text]))), bad = [];
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let look; (look = looks.shift());) {
     const page = await open(...look);
     await page.waitForTimeout(500);
     const found = await page.evaluate(() => {
-      const READ = '.mission, .speech, .prompt:not(.wordless, .skip), .notice span, .place span, .card, .brief', PANELS = `${READ}, .instruments, .vitals, .tally, .eye, .bout, .board, .outcome, .purse, .tag, .great, .skip`;
+      const READ = '.mission, .speech, .prompt:not(.wordless, .skip), .notice span, .place span, .card, .brief', PANELS = `${READ}, .instruments, .vitals, .tally, .eye, .bout, .board, .outcome, .purse, .tag, .great, .skip, .prompt.wordless`;
       const seen = (n) => { for (let up = n; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 0.1) return false; return !!n.textContent || !!n.children.length; };
       const boxes = [...document.querySelectorAll(PANELS)].filter(seen).map((n) => {
         // The words themselves, and not the empty width of their block
-        const range = document.createRange();
+        const range = document.createRange(), key = n.matches('.wordless') && n.querySelector('kbd');
         range.selectNodeContents(n);
-        const { left, top, right, bottom } = n.matches(READ) ? range.getBoundingClientRect() : n.getBoundingClientRect();
+        if (key) range.setEndAfter([...n.querySelectorAll('kbd')].at(-1));
+        const { left, top, right, bottom } = n.matches(`${READ}, .wordless`) ? range.getBoundingClientRect() : n.getBoundingClientRect();
         return { name: n.className || n.parentElement.className, read: n.matches(READ), left, top, right, bottom };
       }).filter((b) => b.right - b.left > 1);
       const wrong = [];
@@ -152,7 +153,7 @@ await Promise.all([0, 1, 2, 3].map(async () => {
     await page.context().close();
   }
 }));
-check(!bad.length, bad.length ? `panels:\n        ${bad.join('\n        ')}` : `in ${GAME.length} moments of the game, at three sizes and two text sizes, no panel covers another and there is one line to read`);
+check(!bad.length, bad.length ? `panels:\n        ${bad.join('\n        ')}` : `in ${GAME.length} moments of the game, at three sizes and three text sizes, no panel covers another and there is one line to read`);
 
 await browser.close();
 await server.close();

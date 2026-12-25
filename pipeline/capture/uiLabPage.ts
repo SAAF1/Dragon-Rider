@@ -39,6 +39,15 @@ function story(state: Partial<HudState>, before?: (hud: StoryHud) => void, secon
   for (let t = 0; t < seconds; t += 0.1) hud.update({ ...calm, ...state }, camera, 0.1);
   return () => hud.update({ ...calm, ...state }, camera, 0.1);
 }
+function hurried(state: Partial<HudState>): () => void {
+  const go = story(state, (hud) => { hud.say([speech]); hud.offerHurry(); }, 1);
+  const sign = document.querySelector('.skip')!, words = document.createElement('span');
+  words.textContent = 'Hold this down to let the scene run by.';
+  sign.classList.remove('wordless');
+  sign.querySelectorAll('span').forEach((old) => old.remove());
+  sign.append(words);
+  return go;
+}
 const flight = (more: Partial<FlightState>) => ({ position: { x: 0, y: 312, z: 1600 }, airspeed: 31, bank: 0, pitch: 0, effort: 0, tuck: 0, flare: 0, ...more }) as FlightState;
 const none = { stall: false, edge: false, crash: false, thermal: false, jet: false };
 function fly(notice: Partial<typeof none>, seconds: number, state: Partial<FlightState> = {}) {
@@ -88,7 +97,7 @@ const STATES: Record<string, () => void> = {
   story_goal: () => story({ marks: [goal], hint: { text: 'tutorial.glider_steer', keys: STEER_KEYS }, flying: { speed: 14, height: 268 } }, undefined, 7.5),
   story_edge: () => story({ marks: [{ at: at(1.6, 0.1, 90), kind: 'goal' }], hint: { text: 'tutorial.grapple', keys: FOOT_KEYS.tool } }, undefined, 7.5),
   story_shy: () => story({ marks: [{ at: at(-0.75, 0.82, 90), kind: 'goal' }] }),
-  story_speech: () => story({ quiet: true }, (hud) => hud.say([speech])),
+  story_speech: () => story({ quiet: true }, (hud) => hud.say([speech]), 0.9),
   story_talk: () => story({ hint: { text: 'tutorial.feed', keys: FOOT_KEYS.use } }, (hud) => hud.say([speech])),
   story_pad: () => { used('pad'); story({ marks: [goal], hint: { text: 'tutorial.dive', keys: [KEYS.tuck[0]] }, flying: { speed: 38, height: 268 } }, undefined, 7.5); },
   story_lynx: () => story({ marks: [{ at: at(-0.3, -0.1, 6), kind: 'danger' }], tally: { gone: 1, of: 3, jostles: 1, lives: 3, charge: 1 }, hint: { text: 'tutorial.torch', keys: FOOT_KEYS.tool } }, undefined, 7.5),
@@ -125,6 +134,17 @@ const STATES: Record<string, () => void> = {
   lesson_walk: () => { localStorage.removeItem('dragonsky.learnt'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
   lesson_look: () => { localStorage.setItem('dragonsky.learnt', 'walk'); story({ does: { walk: false, look: false }, marks: [goal] }, undefined, 0.6); },
   hurry: () => { story({ quiet: true }, (hud) => { hud.say([speech]); hud.offerHurry(); }); },
+  // The sign that a scene may run by, with everything that can be there at the same time, and with the longest words that it may get
+  hurry_walk: () => { hurried({ hint: { text: 'tutorial.feed', keys: FOOT_KEYS.use }, marks: [goal] }); },
+  hurry_air: () => { hurried({ marks: [goal], flying: { speed: 131, height: 1650 } }); },
+  hurry_trial: () => {
+    const go = hurried({ marks: [goal], flying: { speed: 131, height: 1650 } }), hud = new TrialHud(document.querySelector<HTMLElement>('.story')!);
+    hud.begin(58.4);
+    hud.run({ next: 3, time: 41.27, missed: 0, course: { gates: Array(8), times: [50, 65, 90] } } as unknown as Run);
+    go();
+  },
+  hurry_fight: () => { const along = hurried({ marks: [{ at: at(0.3, 0.3, 90), kind: 'danger' }], flying: { speed: 131, height: 330 } }); fight({ incoming: true }, 0.55, true, undefined, false, 0.4, along); },
+  hurry_lynx: () => { hurried({ tally: { gone: 1, of: 3, jostles: 1, lives: 3, charge: 1 } }); },
   boss: () => { story({ boss: { name: 'combat.boss_ignis_maw', left: 0.78 }, flying: { speed: 41, height: 1480 } }, undefined, 0.4); fight({ incoming: true }, 0.8, true, undefined, false); },
   mouse_sign: () => { story({ marks: [goal] }, undefined, 7.5); const sign = new MouseSign(document.body); for (let i = 0; i < 5; i++) sign.show(true, 0.5); },
   watch_calm: () => story({ watch: { near: false, seen: 0 } }, undefined, 7.5),

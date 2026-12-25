@@ -100,7 +100,7 @@ const SHOTS = {
     at(2, 0.6, 'kneel_game'), at(2, 2.5, 'egg_game'), at(2, 3, 'kneel_face_close', KAEL.kneeling), at(2, 3.2, 'kneel_side_close', () => [2.6, 1, 0.8, 0, 0.6, 0.6]),
   ],
   defend: [
-    at(0, 0.6, 'start_game'), at(1, 1.5, 'lynx_arrive_game', undefined, 3), at(1, 4, 'lynx_stalk_game'), at(1, 6, 'stand_close', KAEL.body), at(1, 9, 'jostle_game', undefined, 3), at(2, 1, 'fight_game'), at(2, 2, 'fight_wide_close', () => [5.5, 3.2, -4, 0, 0.5, 0.5]), at(3, 1, 'after_game'),
+    at(0, 0.8, 'lynx_arrive_game', undefined, 3), at(0, 2.6, 'rim_game'), at(0, 4.2, 'first_one_game'), at(1, 1.6, 'torch_game'), at(2, 1.5, 'lynx_stalk_game'), at(2, 6, 'stand_close', KAEL.body), at(2, 9, 'jostle_game', undefined, 3), at(3, 1, 'fight_game'), at(3, 2, 'fight_wide_close', () => [5.5, 3.2, -4, 0, 0.5, 0.5]), at(4, 1, 'after_game'),
   ],
   hatch: [
     at(0, 0.4, 'start_game'), at(0, 2.4, 'cave_game'), at(0, 2.6, 'cave_wide_close', () => [3, 2.4, -3, 0, 1, 3]), at(1, 1.5, 'crack_game', undefined, 2), at(2, 0.1, 'split_game', undefined, 3),
@@ -139,7 +139,7 @@ const prey = (mood) => (s) => s.fight?.pack.some((l) => l.mood === mood);
 const LEANER = [-1592.9, 283.4, 521.6];
 const MOTIONS = {
   nest: [film(1, 0.6, 'run_still', still(3.4, 0.8, 1.6, 0, 0.7, 1.6)), film(2, 0, 'kneel_game')],
-  defend: [film(1, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'swing_still', still(2.6, 1.2, 1.4, 0, 0.8, 0.4), 8, (s) => s.fight && s.fight.pack.some((l) => l.mood === 'stagger' || l.mood === 'flee'))],
+  defend: [film(2, 0, 'lunge_game', undefined, 8, prey('lunge')), film(undefined, 0, 'swing_still', still(2.6, 1.2, 1.4, 0, 0.8, 0.4), 8, (s) => s.fight && s.fight.pack.some((l) => l.mood === 'stagger' || l.mood === 'flee'))],
   hatch: [film(2, 1.5, 'tumble_game', undefined, 12), film(5, 0, 'throw_game'), film(6, 0.2, 'walk_game')],
   tithe: [film(0, 3, 'halvard_talks', world([-1601.4, 285, 521.6], [-1600.6, 284.8, 523.5])), film(1, 1, 'folk_near', dolly(LEANER, 8.2, 2.2), 12), film(3, 0.8, 'walk_still', still(3, 0.7, 1, 0, 0.7, 1))],
   growing: [film(0, 0, 'come_still', still(2.2, 1.1, 0.8, -0.3, 0.4, 3)), film(1, 0.25, 'pounce_game'), film(undefined, 0, 'new_body', chick(), 8, (s) => s.grown > 0.27), film(8, 2.1, 'grow_game', undefined, 12)],
@@ -150,7 +150,7 @@ const MOTIONS = {
 
 /** The one strip of a tour: step, seconds into it, or when something happens. */
 const STRIPS = {
-  hum: [1, 1], nest: [2, 0.1], defend: [1, 0, prey('lunge')], hatch: [5, 0], tithe: [3, 1], catch: [2, 0], growing: [1, 0.3], lanterns: [2, 1], flight: [2, 1.4], raid: [1, 5], horn: [1, 1.6],
+  hum: [1, 1], nest: [2, 0.1], defend: [2, 0, prey('lunge')], hatch: [5, 0], tithe: [3, 1], catch: [2, 0], growing: [1, 0.3], lanterns: [2, 1], flight: [2, 1.4], raid: [1, 5], horn: [1, 1.6],
   ascent: [1, 2.2], welcome: [1, 2.5], trial_rings: [2, 6], trial_dive: [3, 9], trial_thermal: [4, 8], trial_catch: [5, 0, (s) => s.leap === 'fall'], armory: [0, 2], spar: [2, 4], awakening: [3, 1],
 };
 /** Seconds of game without a picture after which one is taken. */
