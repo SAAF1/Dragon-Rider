@@ -107,7 +107,7 @@ def lynx(bones):
         turns = {"hips": rot_z(5 * jolt) @ rot_x(5 * jolt), "spine1": rot_x(2 * jolt), "spine2": rot_z(-5 * jolt) @ rot_x(-4 * jolt), "chest": rot_z(-11 * jolt) @ rot_y(8 * jolt) @ rot_x(-9 * jolt),
                  "neck1": rot_z(-19 * jolt) @ rot_x(-6 * jolt), "neck2": rot_z(-29 * jolt) @ rot_x(-4 * jolt), "head": rot_z(-40 * jolt + 5 * shake) @ rot_y(15 * jolt) @ rot_x(6 * jolt)}
         turns["jaw"] = turns["head"] @ rot_x(24 * jolt)
-        ears(turns, 50 * k((0, 0), (0.1, 1), (0.7, 0.9), (1, 0)), 12 * jolt)
+        ears(turns, 22 * k((0, 0), (0.1, 1), (0.7, 0.9), (1, 0)), 6 * jolt)
         tail(turns, lambda i: 12 * jolt - 3 * i * jolt, lambda i: (8 + 9 * i) * jolt)
         feet = {**STILL, "fore.L": (0.06 * paw, 0.17 * paw, 50 * paw, -10 * paw)}
         return a.pose(turns, (-0.03 * jolt, 0.11 * jolt, -0.09 * jolt), feet)

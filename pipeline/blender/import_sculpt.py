@@ -597,7 +597,7 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
         firm = deep > THIN[1]
         if wing:
             blend = lambda x: np.einsum("ij,ij->i", share, x[f[covering[on]]]).astype(np.float32)
-            bony, horny, lift, groove = wing.paint(spot, blend(deep), skin.Noise())
+            bony, horny, lift, groove = wing.paint(spot, blend(deep), skin.Noise(), None if wing.moved is None else np.einsum("ij,ijk->ik", share, wing.moved[f[covering[on]]]).astype(np.float32))
             third[on] = bony
             firm = wing.paint(v.astype(np.float32), deep, skin.Noise())[0] > 0.6
         soft, strut = v[~firm, :2], v[firm, :2]
@@ -608,7 +608,11 @@ def paint(baked, uv, v, f, n, deep, slot, folder, coat=None, wing=None):
         third[on] = np.maximum(third[on], 0.10 * fibre + 0.22 * vein)
         first, = skin.fill_gaps([first], on)
         smooth = np.dstack([ndimage.gaussian_filter(colour[..., k], 22) for k in range(3)])
-        shade = np.exp(-cKDTree(strut).query(spot[:, :2], workers=-1)[0] / (0.05 if wing else 0.10))[:, None] * (1 - third[on][:, None])
+        edge = strut
+        if wing:  # from the finger as painted, not from its few vertices, which would show as lumps
+            edge = spot[third[on] > 0.75][:, :2]
+            edge = edge[rng.choice(len(edge), min(len(edge), 80000), replace=False)]
+        shade = np.exp(-cKDTree(edge).query(spot[:, :2], workers=-1)[0] / (0.05 if wing else 0.10))[:, None] * (1 - third[on][:, None])
         under = skin.lin("#4a130c")
         colour[on] = skin.to_srgb(skin.mix(skin.mix(skin.to_lin(np.clip(0.75 * smooth + 0.25 * colour, 0, 1))[on], under, (0.62 * vein + 0.10 * fibre) * (1 - third[on])), under, (0.2 if wing else 0.4) * shade[:, 0]))
         grey = colour.mean(2)
@@ -785,9 +789,11 @@ def main(name, path):
         bpy.data.objects.remove(low)
         coat = None if slot else scaly(dragon, pv, pf, uv, hn[used], hh[used], size)
         fingers = WingBones(pv, pf, deep[used], proportioned()) if slot and WingBones else None
+        if fingers:
+            fingers.moved = np.where(pv[:, :1] == 0, pv, fingers.slender(pv, hv[np.intersect1d(used, parts[0][0])]))
         maps.append(paint(baked, uv, pv, pf, hn[used], deep[used], slot, folder, coat, fingers))
         if fingers:  # only now, because the sculpt that was baked still has the thick ones
-            pv = np.where(pv[:, :1] == 0, pv, fingers.slender(pv, hv[np.intersect1d(used, parts[0][0])]))
+            pv = fingers.moved
         mv, mf, mu, mn, mid = build.mirrored(pv, pf, uv, hn[used])
         for k, x in (("v", mv), ("f", mf + start), ("uv", mu), ("n", mn), ("w", np.r_[hw[used], hw[used][~mid][:, rig.mirror]]),
                      ("slot", np.full(len(mf), slot)), ("slot_v", np.full(len(mv), slot))):

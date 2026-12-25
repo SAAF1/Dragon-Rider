@@ -368,6 +368,13 @@ export class Dragon implements WorldPart {
     return out.set(0, 0, 1).applyQuaternion(facing);
   }
 
+  /** Where a bone begins in the resting dragon, with the build it has now, in its own measure before `size`. */
+  joint(name: string): THREE.Vector3 {
+    const { bone } = this.bones.get(name)!, out = bone.position.clone();
+    for (let up = bone.parent!; up !== this.object; up = up.parent!) out.multiply(up.scale).applyQuaternion(this.bones.get(up.name)?.rest ?? up.quaternion).add(up.position);
+    return out;
+  }
+
   /** Whether a move is under way. */
   get acting(): boolean {
     return !!this.body?.busy;
