@@ -8,7 +8,7 @@ import { Egg, loadFish, loadGlider } from '../../../src/story/figures';
 import { Hatchling, type Feelings } from '../../../src/story/hatchling';
 import { Rider } from '../../../src/characters/rider';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { loadAsset } from '../../../src/world/assets';
+import { FINE, loadAsset } from '../../../src/world/assets';
 import { look } from '../../../src/world/folk';
 import { Herd } from '../../../src/world/herd';
 import { MOODS, STORY_MOODS, type Mood } from '../../../src/light/moods';
@@ -129,6 +129,7 @@ window.drawViews = async (name, views, columns, width, height) => {
   document.body.replaceChildren(sheet);
 };
 
+if (new URLSearchParams(location.search).has('ultra')) FINE.reach = 2.6;
 window.drawRides = async (rides, columns, width, height, name = 'vael') => {
   const vael = await Dragon.load(name);
   const rider = name === 'crimson_drake' ? undefined : await (name === 'vael' ? Rider.load(vael) : Rider.load(vael, 'astrid', ['saddle']));

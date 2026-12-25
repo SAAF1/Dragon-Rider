@@ -91,7 +91,8 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const depth = thin.oneMinus().mul(1.15).add(clamp(patches.mul(0.5).add(0.6), 0.12, 1.7)).add(vein.mul(0.9)).add(valley.mul(1.6)).div(max(abs(dot(normalWorldGeometry, toCamera)), 0.38).add(0.12)).toVar();
   const through = behind.mul(0.55).add(towardsSun.mul(behind.add(0.15)).mul(0.9)).mul(LIGHT.sunShare(positionWorld));
   // Light that has been through the skin comes out redder, and the more so the darker the skin. Blood in the veins lets only deep red past
-  const dye = mix(texture(source.map!).rgb, texture(source.map!).bias(float(3)).rgb, 0.6);
+  // Light scatters on its way through, so the fibres of the skin blur, and only the veins stay sharp
+  const dye = mix(texture(source.map!).rgb, texture(source.map!).bias(float(4)).rgb, 0.88);
   const skin = min(dye.pow(vec3(0.8, 0.95, 1.1)).mul(vec3(1.5, 1.7, 1.5)), 1).mul(exp(depth.mul(vec3(-0.75, -1.7, -2.6)))).toVar();
   // Sky, cloud and fire on the far side shine through as well, softly
   const away = normalWorld.negate() as Vec3;
