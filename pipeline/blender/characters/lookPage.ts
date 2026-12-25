@@ -21,7 +21,7 @@ export interface View { clip?: string; time?: number; from: [number, number, num
 /** Kael on Vael: seconds of steady flight before the picture, or `course` to change the motion as it goes. from and at turn with Vael unless `still`. */
 export interface Ride { /** The makeshift harness instead of the saddle. */ harness?: boolean; motion?: Partial<FlightMotion>; pitch?: number; before?: Partial<FlightMotion>; after?: number; from: [number, number, number]; at?: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; still?: boolean; /** A move, and how many seconds after its start. */ act?: Act; since?: number; /** How grown it is. */ stage?: Stage; heat?: number; tired?: number; calm?: number; lids?: number; pupil?: number; /** from is this many metres from at, whatever the size of the dragon. */ metres?: number; /** Picture the model just as it was sculpted, turned by these. */ level?: number }
 /** The hatchling after some seconds of a feeling, walking if walk is set. from and at are metres from where it stands. */
-export interface Chick { /** 0 just hatched, 1 a scout, 2 a soarer. from and at count in lengths of its own size. */ age?: number; /** 0 is the finest model. */ level?: number; wants?: Partial<Feelings>; after?: number; walk?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
+export interface Chick { /** 0 just hatched, 1 a scout, 2 a soarer. from and at count in lengths of its own size. */ age?: number; /** 0 is the finest model. */ level?: number; wants?: Partial<Feelings>; after?: number; walk?: boolean; /** The camera does not go along, so that a planted foot stays in its place in the picture. */ still?: boolean; blink?: number; watch?: [number, number, number]; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS }
 /** A person's face some seconds into an expression. look, from and at are metres from the feet; shapes are laid on top. */
 export interface Portrait { name?: string; wants?: Partial<Omit<Expression, 'look' | 'line'>>; line?: [string, number, number]; look?: [number, number, number]; shapes?: Record<string, number>; clip?: string; from: [number, number, number]; at: [number, number, number]; lens?: number; light?: keyof typeof LIGHTS; level?: number }
 /** The egg, `after` seconds from its hatching. */
@@ -294,7 +294,7 @@ window.drawChick = async (views, columns, width, height) => {
   const target = new THREE.Vector3(), ahead = new THREE.PerspectiveCamera();
   ahead.lookAt(0, 0, -1);
   let lit = '';
-  for (const [i, { age = 0, level = 0, wants = {}, after = 2, walk = false, blink, watch, from, at, lens = 26, light = 'noon' }] of views.entries()) {
+  for (const [i, { age = 0, level = 0, wants = {}, after = 2, walk = false, still = false, blink, watch, from, at, lens = 26, light = 'noon' }] of views.entries()) {
     if (light !== lit) {
       const { aside, ...mood } = LIGHTS[light];
       atmosphere.apply('arches_golden', ahead, aside, mood);
@@ -308,7 +308,7 @@ window.drawChick = async (views, columns, width, height) => {
     if (blink !== undefined) young.blink(blink);
     chick.detail(level);
     young.object.updateMatrixWorld(true);
-    const here = new THREE.Vector3(PLACE.x, PLACE.y, chick.at.z);
+    const here = new THREE.Vector3(PLACE.x, PLACE.y, still ? PLACE.z : chick.at.z);
     target.set(...at).add(here);
     camera.position.set(...from).add(here);
     camera.up.set(0, 1, 0);

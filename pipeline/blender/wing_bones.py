@@ -59,6 +59,7 @@ class WingBones:
             self.lines.append(line)
         self.arm = resampled(np.array([bones["wing_shoulder_L"][0], bones["wing_elbow_L"][0], bones["wing_wrist_L"][0]], float), 60)
         self.wrist = wrist
+        self.moved = None  # where the vertices are once slender() has been at them
 
     def at(self, p):
         """For points: which finger is nearest, how far along it (0..1), distance from its middle, its old and new half width there, and how alone it is (0 halfway to the next)."""
@@ -97,11 +98,20 @@ class WingBones:
         out[:, 2] = line[:, 2] + (p[:, 2] - line[:, 2]) * (1 - thin * (1 - tall))
         return out
 
-    def paint(self, p, deep, noise):
-        """For texels of the wing, at their old places: (how bony 0..1, how horny 0..1, height in metres, plate edges 0..1)."""
+    def paint(self, p, deep, noise, now=None):
+        """For texels of the wing, at their old places: (how bony 0..1, how horny 0..1, height in metres, plate edges 0..1).
+        now: where they are since slender(). It moved each triangle in its own way, so an edge that is smooth at the old places comes out as a saw."""
         which, s, d, old, _, alone = self.at(p)
         root = smooth(0.03, 0.10, s)
         finger = smooth(1.10, 0.86, d / old) * np.maximum(alone, smooth(0.10, 0.02, s))
+        if now is not None:
+            _, s2, d2, old2, new2, alone2 = self.at(now)
+            # As slender() has it: the hand keeps its width, and further out the finger gets its new one
+            wide = old2 + (new2 - old2) * smooth(0.05, 0.20, s2) * alone2
+            finger = smooth(1.06, 0.90, d2 / wide) * np.maximum(alone2, smooth(0.10, 0.02, s2))
+            # The thickness is known at the corners of the triangles only, and shows them where it ends
+            few = np.random.default_rng(4).choice(len(p), min(len(p), 60000), replace=False)
+            deep = deep[few][cKDTree(p[few]).query(p, k=40, workers=-1)[1]].mean(1)
         to_arm = cKDTree(resampled(self.arm, 400)[:, :2]).query(p[:, :2], workers=-1)[0]
         hand = np.linalg.norm(p[:, :2] - self.wrist[:2], axis=1)
         arm = smooth(0.05, 0.10, deep) * np.maximum(smooth(0.62, 0.40, to_arm), smooth(0.55, 0.35, hand))

@@ -97,8 +97,9 @@ def fit_saddle(p, body):
     return out * (1 - share[:, None]) + hang * share[:, None]
 
 
-def make(name, sculpted, budgets, size, metal, glow=None, dye=(1, 1, 1)):
-    """Reduce, bake and give levels of detail. metal(colour) tells how metallic each texel is."""
+def make(name, sculpted, budgets, size, metal, glow=None, dye=(1, 1, 1), leather=None):
+    """Reduce, bake and give levels of detail. metal(colour) tells how metallic each texel is. leather: the colour (sRGB) of all that is not metal,
+    whose light and dark stay as sculpted, and pale(places): where the sculpt was brass and so far too light."""
     v, f = sculpt.lighter(sculpted, budgets[0])
     uv, n, baked = sculpt.surface(name, sculpted, v, f, lambda c: np.ones(len(c)), size, 0.01)
     canvas = Canvas(size, v, n, f, uv)
@@ -107,8 +108,19 @@ def make(name, sculpted, budgets, size, metal, glow=None, dye=(1, 1, 1)):
     noise = Noise(9)
     colour = colour * (1 + 0.12 * noise(canvas.p, 0.02, 3) + 0.08 * noise(canvas.p, 0.004, 2))[:, None]
     shiny = metal(colour, canvas.p)
+    if "--study" in sys.argv:
+        np.savez(sculpt.CACHE / f"{name}_study.npz", p=canvas.p, n=canvas.n, colour=colour, shiny=shiny, rough=rows(baked["ROUGHNESS"])[:, 1])
+    if leather is not None:
+        leather, pale = leather
+        light = colour @ (0.3, 0.59, 0.11) * (1 - 0.55 * pale(canvas.p))
+        light = np.clip(light / np.median(light[shiny < 0.2]), 0.35, 2.2) ** 0.8
+        worn = smooth(1.15, 1.7, light)[:, None]
+        hide = light[:, None] * leather * (1 + worn * [0.10, 0.04, 0.0])
+        colour = colour * shiny[:, None] + hide * (1 - shiny[:, None])
     colour = colour * (shiny[:, None] + (1 - shiny[:, None]) * dye)
     rough = np.clip(rows(baked["ROUGHNESS"])[:, 1], 0.4, 0.9) * (1 - 0.3 * shiny) + 0.08 * noise(canvas.p, 0.01, 2)
+    if leather is not None:  # oiled and dull, not polished: a sheen as on metal is what gave it away
+        rough = rough * shiny + (1 - shiny) * np.clip(0.74 - 0.10 * worn[:, 0] + 0.08 * noise(canvas.p, 0.01, 2), 0.6, 0.9)
     orm = np.c_[np.clip(rows(baked["AO"])[:, 0] * 1.1, 0, 1), np.clip(rough, 0.2, 1), 0.85 * shiny]
     folder = rigging.WORK
     maps = {"colour": save(folder / f"{name}_colour.png", canvas.spread(colour)), "normal": save(folder / f"{name}_normal.png", canvas.spread(rows(baked["NORMAL"]))),
@@ -146,7 +158,9 @@ def saddle(name="gear_saddle", beast="vael", up=0.0, dye=(1, 1, 1)):
     p, _ = build.arrays(o)
     p[:, 0] -= 0.03
     sculpt.move(o, fit_saddle(p, (v - [0, 0, up], f)) + [0, 0, up])
-    levels = make(name, o, (15000, 4000), 2048, warm_metal, dye=dye)
+    # The sculpt wears a sheet of brass on the breast. On the plates (3, 13) that is leather like the rest, and only buckles, stirrups and the grab rail are metal
+    breast = lambda q: smooth(-0.60, -0.64, q[:, 1]) * smooth(0.30, 0.26, abs(q[:, 0])) * smooth(1.40, 1.34, q[:, 2] - up)
+    levels = make(name, o, (15000, 4000), 2048, lambda c, q: warm_metal(c, q) * (1 - breast(q)), dye=dye, leather=(np.array([0.205, 0.150, 0.122]), breast))
     ship(name, levels, at["socket_saddle"], {"seat": np.add(SEAT, [0, 0, up]), "horn": (0, SEAT_Y + 0.02 - 0.29 * SCALE, 1.90 + up)})
 
 

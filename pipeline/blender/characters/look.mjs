@@ -73,6 +73,10 @@ if (kind === 'thing') { // something without a face: five sides and a low sun. w
     feel: [view(face, { wants: { gape: 1 } }), view(face, { blink: 1 }), view(face, { wants: { tilt: 1 } }), view(whole, { wants: { flutter: 1 }, after: 2.03 }), view(whole, { wants: { crouch: 1 } }), view(whole, { wants: { curl: 1 }, watch: undefined, after: 4 })],
     walk: [1.00, 1.08, 1.16, 1.24, 1.32, 1.40].map((after) => view([[2.2, 0.35, 0.05], [0, 0.2, 0]], { walk: true, after, watch: undefined })),
   };
+  // Film strips of the grown one from the side, the camera standing still: walking, turning towards something behind it, lying down and getting up
+  const strip = (from, step, more) => Array.from({ length: 12 }, (_, i) => view([[8.5, 1.5, 0.2], [0, 0.85, 0.2]], { age: 1, watch: undefined, still: true, light: 'hard', after: from + i * step, ...more }, 38));
+  Object.assign(SETS, { gait: strip(1.1, 0.13, { walk: true }), about: strip(0.1, 0.25, { watch: [-3, 1.5, -6] }), lie: strip(0.05, 0.16, { wants: { curl: 1 } }) });
+  if (['gait', 'about', 'lie'].includes(kind)) { columns = 4; [width, height] = [480, 270]; }
   views = SETS[kind];
 } else if (riding) {
   columns = 3;

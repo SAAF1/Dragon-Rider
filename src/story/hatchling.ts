@@ -2,15 +2,20 @@ import * as THREE from 'three/webgpu';
 import type { Dragon } from '../dragon/dragon';
 import type { Turns } from '../dragon/flight';
 import { foldWings } from '../dragon/fold';
+import { Footing, type Lying } from '../dragon/footing';
 import { wrap } from '../physics/flightModel';
 
 /** What the hatchling is doing, each from 0 to 1. They mix, and ease in and out by themselves. */
 export interface Feelings { /** Head on one side. */ tilt: number; /** Low on its belly. */ crouch: number; /** Rolled up to sleep. */ curl: number; shake: number; /** Mouth open. */ gape: number; /** Head thrown forward. */ peck: number; /** Wings half open. */ flutter: number; /** A grown one lets its head down, to be touched. */ bow: number }
 const CALM: Feelings = { tilt: 0, crouch: 0, curl: 0, shake: 0, gape: 0, peck: 0, flutter: 0, bow: 0 };
 /** Walking speed and the metres that all four feet cover in one round, for a scout. Smaller ones take shorter, quicker steps. */
-const PACE = 2.2, STEP = 2.6;
+const PACE = 2.0, STEP = 1.5;
 /** The newly hatched one has a body of its own, with shorter legs. Vael outgrows it at this age, which falls between two meals. */
-const YOUNG_UNTIL = 0.2, YOUNG_STEP = 1.5;
+const YOUNG_UNTIL = 0.2, YOUNG_STEP = 1.35;
+/** Its legs folded under it, in degrees from the hip down, and how far its body sinks for a scout. */
+const LYING: Lying = { front: [44, -86, 42], rear: [-40, 76, -48, 12], drop: 0.65 }, YOUNG_LYING: Lying = { front: [30, -62, 32], rear: [-22, 40, -22, 4], drop: 0.56 };
+/** Radians a second that a scout can turn on the spot. */
+const TURNING = 1.15;
 /** Scale of a hatchling, where a scout is 1: about 0.9 m from nose to tail, like a big cat. */
 const NEWBORN = 0.13;
 /** The same for a soarer, who is as grown as 2. */
@@ -40,7 +45,13 @@ export class Hatchling {
   private hop?: { from: THREE.Vector3; to: THREE.Vector3; t: number; long: number };
   private readonly now: Feelings = { ...CALM };
   private readonly turns: Turns = {};
+  private readonly footing = new Footing();
+  /** Whose legs, and at what age, the footing has measured. */
+  private measured = '';
+  private down = 0;
   private stride = 0;
+  /** Metres a second. */
+  private going = 0;
   private gait = 0;
   private lookY = 0;
   private lookX = 0;
@@ -77,6 +88,8 @@ export class Hatchling {
     Object.assign(this.wants, CALM);
     Object.assign(this.now, CALM);
     this.shown = true;
+    this.down = 0;
+    this.footing.reset();
   }
 
   get walking(): boolean {
@@ -144,10 +157,13 @@ export class Hatchling {
     const { now, wants, at, turns } = this;
     this.grown += (this.age - this.grown) * (1 - Math.exp(-1.3 * dt));
     if (Math.abs(this.age - this.grown) < 0.002) this.grown = this.age;
-    const { size, isYoung } = this, step = (isYoung ? YOUNG_STEP : STEP) * size, quick = PACE * Math.sqrt(size);
+    const { size, isYoung } = this, quick = PACE * Math.sqrt(size);
     let up = 0;
     const follow = (rate: number) => 1 - Math.exp(-rate * dt);
     for (const key of Object.keys(now) as (keyof Feelings)[]) now[key] += (wants[key] - now[key]) * follow(key === 'peck' || key === 'gape' || key === 'shake' ? 16 : 5);
+    // Tonnes take their time to lie down and to get up
+    const under = Math.max(now.crouch * (isYoung ? 0.55 : 0.6), now.curl), most = dt * 1.7 / Math.sqrt(size);
+    this.down += THREE.MathUtils.clamp(under - this.down, -most, most);
 
     let pace = 0;
     const face = this.hop?.to ?? this.goal ?? this.watch;
@@ -161,13 +177,20 @@ export class Hatchling {
       const dx = this.goal.x - at.x, dz = this.goal.z - at.z, left = Math.hypot(dx, dz);
       if (left < 0.04) this.goal = undefined;
       else {
-        pace = Math.min(quick, left / Math.max(dt, 1e-3));
+        // It gathers way and loses it again: the heavier, the longer that takes
+        const gather = quick * (isYoung ? 9 : 1.6);
+        this.going = Math.min(this.going + gather * dt, quick, Math.sqrt(2 * gather * left) + 0.06 * quick);
+        pace = Math.min(this.going, left / Math.max(dt, 1e-3));
         at.x += (dx / left) * pace * dt; at.z += (dz / left) * pace * dt;
       }
     }
+    if (!this.goal) this.going = 0;
     const off = face ? wrap(Math.atan2(face.x - at.x, face.z - at.z) - this.heading) : 0;
     // The body only turns when the neck cannot reach
-    if (this.goal || Math.abs(off) > 0.5) this.heading += off * follow(this.goal ? 5 : 2.4);
+    if (this.goal || Math.abs(off) > 0.5) {
+      const most = (TURNING / Math.sqrt(size)) * dt;
+      this.heading += THREE.MathUtils.clamp(off * follow(this.goal ? 5 : 2.4), -most, most);
+    }
     this.gait += ((pace > 0.05 ? 1 : 0) - this.gait) * follow(9);
     this.stride += pace * dt;
     const look = this.watch;
@@ -193,26 +216,11 @@ export class Hatchling {
     // Looking up is a negative turn about x, as in FlyingBody
     for (let i = 1; i <= 4; i++) set(`neck_0${i}`, -this.lookX * 0.13 - 7 + now.peck * 15 + now.bow * 15 + sleep * 15 + breath * 0.5, this.lookY * 0.16 + sleep * 27, shiver * 4 + now.tilt * 3);
     set('head', -this.lookX * 0.3 + 20 - now.peck * 12 - now.bow * 34, this.lookY * 0.34 + sleep * 18, now.tilt * 27 + shiver * 8);
-    for (let i = 1; i <= 8; i++) set(`tail_0${i}`, i < 3 ? 6 : -4, wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
+    for (let i = 1; i <= 8; i++) set(`tail_0${i}`, (i < 3 ? 6 : -4) + (i < 4 ? 2.6 * this.down : 0), wag * (4 + i) * (0.6 + this.gait * 0.5) - sleep * 21, 0);
     const open = Math.max(now.flutter, up > 0 ? 1 : 0) * (0.75 + 0.25 * Math.sin(time * (6 + 11 * Math.max(1 - this.grown, 0))));
     const fold = 1 - open * 0.8;
-    foldWings(turns, 'grown', fold, { shoulder: open * 26 + shiver * 3 + breath * 0.7 }, Math.max(now.crouch * 0.6, sleep));
-    // Opposite corners step together. Lying down folds everything
-    const down = Math.max(now.crouch * 0.6, sleep);
-    for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-      const a = (this.stride / step) * Math.PI * 2;
-      const front = Math.sin(a) * s * this.gait, rear = -front;
-      const liftF = Math.max(0, Math.cos(a) * s) * this.gait, liftR = Math.max(0, -Math.cos(a) * s) * this.gait;
-      set(`leg_front_${side}`, -front * 24 + down * 44, 0, 0);
-      set(`leg_front_lower_${side}`, -liftF * 42 - down * 86, 0, 0);
-      set(`leg_front_foot_${side}`, liftF * 30 + down * 42, 0, 0);
-      set(`leg_rear_${side}`, -rear * 22 - down * 40, 0, 0);
-      set(`leg_rear_lower_${side}`, liftR * 34 + down * 76, 0, 0);
-      set(`leg_rear_hock_${side}`, -liftR * 24 - down * 48, 0, 0);
-      set(`leg_rear_foot_${side}`, liftR * 10 + down * 12, 0, 0);
-    }
-    const drop = down * 0.65 * size - Math.sin((this.stride / step) * Math.PI * 2) ** 2 * 0.13 * size * this.gait;
-    this.dragon.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, this.grown, size, dt, fold);
+    foldWings(turns, 'grown', fold, { shoulder: open * 26 + shiver * 3 + breath * 0.7 }, this.down);
+    this.stand(this.dragon, LYING, STEP, up, dt, fold);
   }
 
   /**
@@ -220,7 +228,7 @@ export class Hatchling {
    * Its eyes get there first and the head follows; it blinks, and everything about it is a little too big and too quick.
    */
   private poseYoung(dt: number, time: number, up: number): void {
-    const { now, at, turns, size, eyes, lids } = this, { sin, max, min } = Math;
+    const { now, turns, size, eyes, lids } = this, { sin, max, min } = Math;
     const sleep = now.curl, awake = 1 - sleep, shiver = sin(time * 34) * now.shake;
     const set = (name: string, x: number, y: number, z: number) => { turns[name] = [x, y, z]; };
     const breath = sin(time * (sleep > 0.5 ? 1.7 : 3.4));
@@ -254,21 +262,8 @@ export class Hatchling {
     const open = min(max(now.flutter, up > 0 ? 1 : 0), 1), beat = sin(time * 19) * open, rest = 1 - open;
     foldWings(turns, 'young', rest, { shoulder: 15 * open - 8 * sleep + beat * 19 + shiver * 4 + breath * 0.8, beat: beat * 8, sweep: [-18 * open, -18 * open, -34 * open], spread: -4 * open });
 
-    // Opposite corners step together
-    const down = max(now.crouch * 0.55, sleep);
-    for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-      const front = sin(a) * s * walk, liftF = max(0, Math.cos(a) * s) * walk, liftR = max(0, -Math.cos(a) * s) * walk;
-      set(`leg_front_${side}`, -front * 21 + down * 30, 0, s * 4 * down);
-      set(`leg_front_lower_${side}`, -liftF * 34 - down * 62, 0, 0);
-      set(`leg_front_foot_${side}`, liftF * 40 + front * 10 + down * 32, 0, 0);
-      set(`leg_rear_${side}`, front * 20 - down * 22, 0, s * 5 * down);
-      set(`leg_rear_lower_${side}`, liftR * 26 + down * 40, 0, 0);
-      set(`leg_rear_hock_${side}`, -liftR * 30 - down * 22, 0, 0);
-      set(`leg_rear_foot_${side}`, liftR * 26 - front * 9 + down * 4, 0, 0);
-    }
-    const drop = max(now.crouch * 0.23, sleep * 0.56) * size + (0.09 - Math.abs(Math.cos(a)) * 0.05) * size * walk;
     const { young } = this;
-    young!.stand(spot.copy(at).setY(at.y - drop + up + this.sink), this.heading, turns, 0, size, dt, rest);
+    this.stand(young!, YOUNG_LYING, YOUNG_STEP, up, dt, rest);
 
     // A blink takes a sixth of a second, and sometimes a second one follows at once
     if (time > lids.at + 0.17 || time < lids.at - 9) lids.at = time + (Math.random() < 0.2 ? 0.12 : 1.4 + Math.random() * 3.6);
@@ -277,6 +272,22 @@ export class Hatchling {
     lids.shut += (min(heavy, 1) - lids.shut) * (1 - Math.exp(-9 * dt));
     young!.blink(max(blink, lids.shut));
   }
+
+  /** Put its feet on the ground, its weight on its feet, and the whole of it on stage. */
+  private stand(dragon: Dragon, lying: Lying, step: number, up: number, dt: number, fold: number): void {
+    const { at, heading, size, turns, footing, grown } = this, age = this.isYoung ? 0 : grown;
+    const now = `${dragon.name} ${age.toFixed(3)}`, place = () => dragon.stand(spot, heading, turns, age, size, dt, fold);
+    if (now !== this.measured) {
+      place(); // it takes on its build
+      footing.measure((name) => dragon.joint(name));
+      if (!this.measured.startsWith(`${dragon.name} `)) footing.reset();
+      this.measured = now;
+    }
+    footing.update(dt, { x: at.x, z: at.z, heading, size, step: step * size, down: this.down, air: up > 0 }, lying, turns);
+    const { left, drop, pitch, roll } = footing.body, root = turns.root!;
+    root[0] += pitch;
+    root[2] += roll;
+    spot.set(at.x + left * Math.cos(heading), at.y - drop + up + this.sink, at.z - left * Math.sin(heading));
+    place();
+  }
 }
-
-
