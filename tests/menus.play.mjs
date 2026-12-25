@@ -63,9 +63,12 @@ const seen = (page) => page.evaluate(() => {
   await press('ArrowLeft', 'ArrowLeft');
   check(Math.abs(before - (await volume()) - 0.1) < 1e-6, `left turns the music down: ${before} to ${await volume()}`);
   const rows = [];
-  for (const way of ['ArrowDown', 'ArrowUp']) for (let i = 0; i < 7; i++) { await press(way); rows.push(await page.evaluate(() => document.activeElement.closest('.settings :is(.row, .choices)') ? [...document.querySelectorAll('.settings :is(.row, section > div > .choices)')].indexOf(document.activeElement.closest('.settings :is(.row, section > div > .choices)')) : -1)); }
-  check(rows.join() === '2,3,4,5,6,7,8,7,6,5,4,3,2,1', `up and down leave no row out: ${rows}`);
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  const last = await page.evaluate(() => document.querySelectorAll('.settings :is(.row, section > div > .choices)').length - 1);
+  for (const way of ['ArrowDown', 'ArrowUp']) for (let i = 0; i < last - 1; i++) { await press(way); rows.push(await page.evaluate(() => document.activeElement.closest('.settings :is(.row, .choices)') ? [...document.querySelectorAll('.settings :is(.row, section > div > .choices)')].indexOf(document.activeElement.closest('.settings :is(.row, section > div > .choices)')) : -1)); }
+  const down = Array.from({ length: last - 1 }, (_, i) => i + 2);
+  check(rows.join() === [...down, ...down.map((i) => i - 1).reverse()].join(), `up and down leave no row out: ${rows}`);
+  for (let i = 0; i < last && await focus(page) !== ui.controls.title; i++) await press('ArrowDown');
+  await press('Enter');
   check(await heading(page) === ui.controls.title, 'and on to the controls');
   await page.focus('[data-name="air.beat"]');
   await press('Enter', 'KeyX');
@@ -111,6 +114,28 @@ for (const state of ['settings', 'controls', 'credits', 'armory', 'journal']) {
   }
   check(first && !lost, `${state}: the focus stays in sight, from ${first} to ${last} in ${steps} steps`);
   await page.context().close();
+}
+{
+  // A control without a name is worse than none
+  const nameless = [];
+  let counted = 0;
+  for (const state of ['title', 'title_new', 'title_free', 'ask', 'settings', 'controls', 'controls_pad', 'credits', 'pause', 'stable', 'armory', 'armory_locked', 'journal']) {
+    const page = await open(state);
+    const found = await page.evaluate(() => {
+      const shown = (n) => n.checkVisibility({ visibilityProperty: true }), text = (n) => (n?.innerText ?? '').trim(), wrong = [];
+      const all = [...document.querySelectorAll('.row, button, input, [role="radiogroup"], h2, h3')].filter(shown);
+      for (const n of all) {
+        // Rows and headings have to be read. A button may be a picture if it says its name to those who cannot see it
+        const name = n.matches('.row') ? text(n.querySelector('.what') ?? n) : n.matches('h2, h3') ? text(n) : n.matches('button') ? text(n) || (n.querySelector('svg, img') && n.getAttribute('aria-label')) : n.getAttribute('aria-label') || text(n.closest('label'));
+        if (!name || /GEMINI_COPY|undefined|^\[/.test(name)) wrong.push(`${n.tagName.toLowerCase()}.${n.className} "${name ?? ''}"`);
+      }
+      return { wrong, count: all.length };
+    });
+    counted += found.count;
+    nameless.push(...found.wrong.map((w) => `${state}: ${w}`));
+    await page.context().close();
+  }
+  check(counted > 100 && !nameless.length, `${counted} rows, buttons and headings of the menus all have a name${nameless.map((n) => `\n        ${n}`).join('')}`);
 }
 {
   const page = await open('steady'), session = await page.context().newCDPSession(page);

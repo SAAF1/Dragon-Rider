@@ -28,9 +28,9 @@ const VOLUMES: [keyof Volumes, CopyKey, IconName][] = [
   ['music', 'ui.settings.volume_music', 'horn'], ['effects', 'ui.settings.volume_creatures', 'wing'], ['ambience', 'ui.settings.volume_effects', 'wind'],
 ];
 
-/** One setting: what it is on the left, what it can be on the right. */
+/** One setting: what it is on the left, what it can be on the right. A setting whose name is not written yet is left out: nobody could tell what it does. */
 function row(key: CopyKey, control: HTMLElement, sign?: IconName): HTMLElement {
-  return el('div', 'row', undefined, el('span', 'what', undefined, ...(sign ? [html(icon(sign))] : []), ...(written(key) ? [el('span', '', key)] : [])), control);
+  return el('div', 'row', undefined, el('span', 'what', undefined, ...(sign ? [html(icon(sign))] : []), el('span', '', key)), control);
 }
 
 function choices<T extends string | number>(name: string, key: CopyKey, all: readonly T[], now: T, face: (value: T) => Node, pick: (value: T) => void, spoken?: (value: T) => string): HTMLElement {
@@ -57,7 +57,7 @@ function toggle(key: CopyKey, now: boolean, pick: (on: boolean) => void): HTMLEl
 }
 
 function slider(key: CopyKey, now: number, pick: (value: number) => void, { least, most, step }: { least: number; most: number; step: number } = { least: 0, most: 1, step: 0.05 }): HTMLElement {
-  const input = named(el('input'), written(key) ? key : 'ui.settings.heading_audio'), fill = el('i');
+  const input = named(el('input'), key), fill = el('i');
   Object.assign(input, { type: 'range', min: String(least), max: String(most), step: String(step) });
   input.value = String(now);
   const show = () => { fill.style.transform = `scaleX(${(Number(input.value) - least) / (most - least)})`; };
@@ -75,7 +75,7 @@ export function openSettings(root: HTMLElement, settings: Settings, onChange: (s
       const group = (heading: CopyKey, ...rows: HTMLElement[]) => el('section', '', undefined, el('h3', '', heading), el('div', '', undefined, ...rows));
       body.replaceChildren(
         group('ui.settings.heading_graphics', quality),
-        group('ui.settings.heading_audio', ...VOLUMES.map(([bus, key, sign]) => row(key, slider(key, settings.volumes[bus], (value) => change({ volumes: { ...settings.volumes, [bus]: value } })), sign))),
+        group('ui.settings.heading_audio', ...VOLUMES.filter(([, key]) => written(key)).map(([bus, key, sign]) => row(key, slider(key, settings.volumes[bus], (value) => change({ volumes: { ...settings.volumes, [bus]: value } })), sign))),
         group('ui.settings.heading_flight',
           row(MOUSE_KEY(), slider(MOUSE_KEY(), settings.sensitivity, (sensitivity) => change({ sensitivity }), SENSITIVITY), 'mouse'),
           row('ui.settings.invert_pitch', toggle('ui.settings.invert_pitch', settings.invertPitch, (on) => change({ invertPitch: on }))),
