@@ -395,6 +395,12 @@ export class Surroundings {
     return mix(present.div(here), sky.div(bright), 0.75).mul(max(enough.sub(here.mul(0.045)), 0)).mul(pow(max(dot(n, toEye), 0).oneMinus(), 3)).mul(shape) as Vec3;
   }
 
+  /** 1 if one can look from p along a way into the open, 0 if a cliff stands there. It need not be close: a mirror only asks what is right beside it. */
+  clear(p: Vec3, way: Vec3): Float {
+    const at = (cells: number) => smoothstep(0.03, 0.3, this.openness(p.add(way.mul(this.gridCell).mul(cells)) as Vec3).a);
+    return mix(float(1), at(1.6).mul(at(3.4)).mul(at(6.5)), this.known) as Float;
+  }
+
   /** What a glossy surface at p mirrors from a direction. */
   mirror(p: Vec3, way: Vec3, roughness: Float): Vec3 {
     return Fn(() => {

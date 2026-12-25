@@ -90,7 +90,8 @@ export function membraneMaterial(source: THREE.MeshStandardMaterial, storm: { va
   const away = normalWorld.negate() as Vec3;
   const all = LIGHT.fill(positionWorld, away).add(fireOn(positionWorld, away)).mul(0.3);
   // Most of it goes on the way it came, so a wing before a bright cloud glows, and before a dark cliff it does not. Thin skin lets a third of the red pass
-  const ahead = LIGHT.mirror(positionWorld, toCamera.negate() as Vec3, float(0.5)).mul(2);
+  const on = toCamera.negate() as Vec3;
+  const ahead = LIGHT.mirror(positionWorld, on, float(0.5)).mul(2).mul(LIGHT.clear(positionWorld, on).mul(0.85).add(0.15));
   const soft = all.add(ahead);
   // Lightning runs along the veins, out from the shoulder, in pulses that never repeat
   const charge = uniform(0).onRenderUpdate(() => storm.value), beatOf = uniform(0).onRenderUpdate(() => air.time);
