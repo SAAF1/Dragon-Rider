@@ -503,7 +503,7 @@ async function play({ veil, renderer, scene, camera, atmosphere, parts, picture,
       clear: flight.clearance(flight.state.position), triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
     };
     // For pipeline/capture/direct.mjs, which sets things up by hand
-    window.__GAME__ = () => ({ crown, skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
+    window.__GAME__ = () => ({ renderer, crown, skirmish, flight, stage, story, clouds, atmosphere, vael, camera });
     // For tests/story.play.mjs
     window.__STORY__ = () => story && stage && { ...story.report(), paused: !!game?.pause, clock, ...counted };
   }

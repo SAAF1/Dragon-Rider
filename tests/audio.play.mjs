@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from './mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: { leg: { type: 'string' } } });
@@ -114,6 +115,7 @@ const fly = async (page) => {
 async function run(leg) {
   const context = await browser.newContext({ viewport: { width: 192, height: 108 } });
   const page = await context.newPage();
+  await pretendMouse(page);
   const files = [];
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));

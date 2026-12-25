@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from '../../tests/mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args, positionals } = parseArgs({ allowPositionals: true, options: { dist: { type: 'string', default: 'dist' }, out: { type: 'string', default: 'renders/direct' }, size: { type: 'string', default: '960x540' }, quality: { type: 'string', default: 'balanced' }, renderer: { type: 'string', default: 'webgl' } } });
@@ -28,6 +29,7 @@ const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview
 const WEBGPU = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(args.renderer === 'webgpu' ? WEBGPU : [])] });
 const page = await browser.newPage({ viewport: SMALL });
+await pretendMouse(page);
 let failed = false;
 page.on('console', (m) => { if (m.text().startsWith('near')) console.log(m.text()); if (m.type() === 'error') { failed = true; console.error(m.text()); } });
 page.on('pageerror', (e) => { failed = true; console.error(String(e)); });

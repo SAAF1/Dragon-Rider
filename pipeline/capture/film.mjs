@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from '../../tests/mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({
@@ -78,6 +79,7 @@ const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const small = { width: 128, height: 72 };
 const page = await browser.newPage({ viewport: small });
+await pretendMouse(page);
 let failed = false;
 page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(m.text()); } });
 page.on('pageerror', (e) => { failed = true; console.error(e); });

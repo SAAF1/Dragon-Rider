@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from '../../../tests/mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const flag = (name, plain) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? plain : process.argv.splice(i, 2)[1]; };
@@ -25,6 +26,7 @@ mkdirSync(`${ROOT}renders/moments`, { recursive: true });
 for (const scene of new Set(moments.map((m) => m.scene))) {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 128, height: 72 } });
+  await pretendMouse(page);
   page.on('pageerror', (e) => console.error(String(e)));
   await page.addInitScript((s) => { localStorage.setItem('dragonsky.settings', JSON.stringify({ quality: 'performance' })); localStorage.setItem('dragonsky.story', JSON.stringify({ scene: s })); }, scene);
   await page.goto(`${server.resolvedUrls.local[0]}?film&probe=0&renderer=webgl`);

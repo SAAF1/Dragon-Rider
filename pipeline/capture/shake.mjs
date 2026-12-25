@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { towards } from '../../tests/story.play.mjs';
+import { pretendMouse } from '../../tests/mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({ options: Object.fromEntries(Object.entries({ scene: 'a1_hatch', jump: '', fps: '60', seconds: '8', keys: '', pictures: '0', at: '2', on: '0', dist: 'dist', out: 'renders/shake', width: '640', look: 'pictures', feet: '', track: '', quality: 'performance' }).map(([k, d]) => [k, { type: 'string', default: d }])) });
@@ -22,6 +23,7 @@ mkdirSync(out, { recursive: true });
 const server = await preview({ root: ROOT, build: { outDir: args.dist }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const small = { width: 128, height: 72 }, page = await browser.newPage({ viewport: small });
+await pretendMouse(page);
 page.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 page.on('pageerror', (e) => console.error(e));
 await page.addInitScript(([scene, quality]) => {

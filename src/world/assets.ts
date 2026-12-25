@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { inTurn } from '../core/turns';
 import { ktx2Loader } from '../rendering/ktx2';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -13,7 +14,8 @@ export const hasAsset = (name: string): boolean => `/assets/processed/${name}.gl
 const loaded = new Map<string, Promise<GLTF>>();
 
 async function fetchModel(url: string): Promise<GLTF> {
-  const gltf = await loader.setKTX2Loader(await ktx2Loader()).loadAsync(url);
+  loader.setKTX2Loader(await ktx2Loader());
+  const gltf = await inTurn(url, () => loader.loadAsync(url));
   // The parser keeps the whole file and every part that it cut out of it
   Reflect.deleteProperty(gltf, 'parser');
   return gltf;

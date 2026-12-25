@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { audio } from '../audio';
+import { retire } from '../rendering/hold';
 import { crystals, iceMaterial, type Beacon } from '../world/crown';
 import type { Stage } from './stage';
 import type { Cue } from '../dragon/puppet';
@@ -162,7 +163,6 @@ export class Spire {
   }
 
   dispose(): void {
-    this.object.removeFromParent();
-    this.shape.dispose();
+    retire(this.object);
   }
 }

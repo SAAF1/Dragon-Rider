@@ -11,6 +11,7 @@ import { Gaze } from './gaze';
 import { FoliageMaterial } from './foliageMaterial';
 import type { RockInstance } from './terrainRocks';
 import { TREE_CARD, treePicture, type TreeKind } from './terrainSprigs';
+import { OFTEN } from '../rendering/hold';
 
 /** Card, x, y, z, height, turn in degrees, brightness. Written by scatter.py, already shuffled. */
 export type PlantRow = [number, number, number, number, number, number, number];
@@ -169,7 +170,7 @@ export class PlantCards extends THREE.Group {
       geometry.setAttribute('root', new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
       geometry.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2));
       const mesh = new THREE.InstancedMesh(geometry, m, count);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(OFTEN);
       mesh.frustumCulled = false;
       this.add(mesh);
       return mesh;

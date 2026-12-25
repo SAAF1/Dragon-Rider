@@ -6,6 +6,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HERO_LAYER } from '../rendering/atmosphere';
 import { pickLod } from './assets';
+import { OFTEN } from '../rendering/hold';
 
 /** Pictures of the skeleton per second of a clip. Between two of them the graphics chip blends. */
 const RATE = 20;
@@ -264,7 +265,7 @@ export class Herd extends THREE.Group {
       for (const [key, value] of Object.entries(skin.geometry.attributes)) geometry.setAttribute(key, value);
       const mine = (list: THREE.InstancedBufferAttribute[], key: string, size: number) => {
         const values = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size);
-        values.setUsage(THREE.DynamicDrawUsage);
+        values.setUsage(OFTEN);
         list.push(values);
         geometry.setAttribute(key, values);
       };

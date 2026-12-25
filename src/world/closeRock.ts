@@ -5,6 +5,7 @@ import { ROCK, type Quality, type RockDetail } from '../core/settings';
 import { FILM, THRIFT } from './thrift';
 import { Gaze, turnedAway, type Facing } from './gaze';
 import { hollowRound, type RockInstance, type RockLods } from './terrainRocks';
+import { OFTEN } from '../rendering/hold';
 
 /** Metres of cliff that one repeat of the scan covers up close, and metres between its deepest crack and its highest block. */
 export const CLOSE_TILE = 17;
@@ -205,7 +206,7 @@ export class CloseRock extends THREE.Group {
     for (const cell of this.shown) cell.start = cell.level = -1;
     this.shown.clear();
     this.space = new Space(detail.room);
-    this.buffer = new THREE.InterleavedBuffer(new Float32Array(detail.room * STRIDE), STRIDE).setUsage(THREE.DynamicDrawUsage);
+    this.buffer = new THREE.InterleavedBuffer(new Float32Array(detail.room * STRIDE), STRIDE).setUsage(OFTEN);
     for (const formation of this.formations) {
       formation.cells.clear();
       formation.changed = true;
@@ -619,7 +620,8 @@ function join(formation: Formation): void {
   let total = 0;
   for (const cell of formation.cells) total += cell.seen ? cell.faces!.length : 0;
   if (total > formation.index.count) {
-    formation.geometry.setIndex(formation.index = new THREE.BufferAttribute(new Uint32Array(Math.ceil(total * 1.6)), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute);
+    formation.index.dispose();
+    formation.geometry.setIndex(formation.index = new THREE.BufferAttribute(new Uint32Array(Math.ceil(total * 1.6)), 1).setUsage(OFTEN) as THREE.BufferAttribute);
   }
   let at = 0;
   for (const cell of formation.cells) {

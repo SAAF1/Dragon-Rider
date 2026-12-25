@@ -13,10 +13,12 @@ import { preview } from 'vite';
 import { budgetFor } from '../pipeline/capture/budget.mjs';
 import { follow } from './pilot.mjs';
 import { missing } from './heard.mjs';
+import { memoryOf } from './memory.mjs';
+import { pretendMouse } from './mouse.mjs';
 import { record } from './record.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' } }, strict: false });
+const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/story' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' }, /** The player's graphics setting. Cinematic is the dearest. */ quality: { type: 'string', default: 'performance' }, /** No pictures and no counting of triangles: only whether the story goes on, and what is heard. */ quick: { type: 'boolean' }, /** A folder: play at the speed of the clock and record what is heard, for pipeline/audio/check_mix.py. */ record: { type: 'string' }, /** Write what the page holds on to into <out>/<leg>.memory.jsonl, a look every few seconds. */ memory: { type: 'boolean' }, /** With --memory: remember who made each thing on the card, so many calls deep. */ traced: { type: 'string', default: '0' } }, strict: false });
 const out = join(ROOT, args.out);
 mkdirSync(out, { recursive: true });
 const copy = JSON.parse(readFileSync(join(ROOT, 'content/copy.json'), 'utf8'));
@@ -604,8 +606,10 @@ const problems = [];
 async function play(leg) {
   const context = await browser.newContext({ viewport: SMALL });
   const page = await context.newPage();
+  await pretendMouse(page);
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
+  const memory = args.memory && await memoryOf(browser, page, { traced: Number(args.traced) }), unwatch = memory && memory.watch(join(out, `${leg}.memory.jsonl`));
   const worst = { camera: 9, triangles: 0, drawCalls: 0, looks: 0, inside: 0 };
   const read = () => page.evaluate(() => window.__STORY__?.());
   const check = (ok, what) => {
@@ -732,12 +736,13 @@ async function play(leg) {
     console.log(`FAILED  ${leg}: ${e}`);
     problems.push(`${leg}: ${e}`);
   }
+  await unwatch?.();
   await context.close();
 }
 
 // Two at a time
 const waiting = args.leg ? args.leg.split(',') : Object.keys(LEGS);
-await Promise.all([0, 1].map(async () => { for (let leg; (leg = waiting.shift());) await play(leg); }));
+await Promise.all((args.memory ? [0] : [0, 1]).map(async () => { for (let leg; (leg = waiting.shift());) await play(leg); }));
 await browser.close();
 await server.close();
 console.log(problems.length ? `\nstory test failed:\n${problems.join('\n')}` : '\nstory test passed');

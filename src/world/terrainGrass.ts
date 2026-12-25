@@ -12,6 +12,7 @@ import { THRIFT } from './thrift';
 import { type Grain } from './terrainMaterials';
 import { scatter, SPOT, type Cell, type Footprint, type Lift } from './terrainMeadow';
 import { inVertex, sodDrift, sodHold, swardShare, turfHue } from './terrainSod';
+import { OFTEN } from '../rendering/hold';
 
 /**
  * One ring of grass, made of strips that carry half a dozen blades each. Close rings have fine short strips, far rings a
@@ -112,7 +113,7 @@ export class Grass extends THREE.Group {
       const geometry = clump(ring, 400 + i);
       const spots = new Float32Array(Math.ceil(GRASS_LIMIT / clumpTriangles[i]!) * SPOT);
       const buffer = new THREE.InstancedInterleavedBuffer(spots, SPOT, 1);
-      buffer.setUsage(THREE.DynamicDrawUsage);
+      buffer.setUsage(OFTEN);
       geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
       geometry.setAttribute('lie', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
       geometry.instanceCount = 0;

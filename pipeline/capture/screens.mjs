@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from '../../tests/mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const { values: args } = parseArgs({ options: { only: { type: 'string' }, size: { type: 'string', default: '1280x720' }, dist: { type: 'string', default: 'dist' }, out: { type: 'string', default: 'renders/screens' }, bare: { type: 'boolean', default: false } } });
@@ -48,6 +49,7 @@ const waiting = args.only ? args.only.split(',') : Object.keys(SCREENS);
 await Promise.all([0, 1].map(async () => {
   for (let name; (name = waiting.shift());) {
     const { save, go } = SCREENS[name], page = await (await browser.newContext({ viewport: { width: 192, height: 108 } })).newPage();
+    await pretendMouse(page);
     page.on('console', (m) => m.type() === 'error' && (failed = true, console.error(name, m.text())));
     page.on('pageerror', (e) => { failed = true; console.error(name, String(e)); });
     try {

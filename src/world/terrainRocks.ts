@@ -3,6 +3,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { pickLod, type Placement } from './assets';
 import { facingOf, Gaze, turnedAway, type Facing } from './gaze';
+import { OFTEN } from '../rendering/hold';
 
 /** Distances where each lower level starts, as multiples of the formation's own radius. */
 const SWITCH_AT = [1.0, 2.7, 8];
@@ -46,6 +47,8 @@ export class RockLods extends THREE.Group {
   private readonly patches: Patch[][] = [];
   /** Fine levels, one mesh for each rock that is that near. */
   private readonly soles = new Map<RockInstance, Sole>();
+  /** Such meshes that no rock needs just now, by level. */
+  private readonly spare: Sole[][] = Array.from({ length: FINE }, () => []);
   private readonly gaze = new Gaze();
   private assigned = '';
 
@@ -111,25 +114,17 @@ export class RockLods extends THREE.Group {
   /** Draw a near rock at a fine level, or not at all (-1), without the patches that lie outside the picture or face away. */
   private look(rock: RockInstance, level: number): void {
     let sole = this.soles.get(rock);
-    if (level < 0) {
-      if (sole) sole.mesh.visible = false;
-      return;
+    if (sole && sole.level !== level) {
+      sole.mesh.visible = false;
+      this.spare[sole.level]!.push(sole);
+      this.soles.delete(rock);
+      sole = undefined;
     }
-    const whole = this.drawn[level]!, from = whole.geometry.getIndex()!;
-    if (sole?.level !== level) {
-      sole?.mesh.removeFromParent();
-      sole?.mesh.geometry.dispose();
-      const geometry = new THREE.BufferGeometry(), index = new THREE.BufferAttribute(new Uint32Array(from.count), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
-      for (const [name, a] of Object.entries(whole.geometry.attributes)) if (name !== 'turn') geometry.setAttribute(name, a as THREE.BufferAttribute);
-      geometry.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(this.instances.length * 3), 3));
-      geometry.setIndex(index);
-      // As many places as the others have, so that it shares their shader
-      const mesh = new THREE.InstancedMesh(geometry, whole.material, this.instances.length);
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      fill(mesh, [rock]);
-      this.soles.set(rock, sole = { mesh, index, level });
-      this.add(mesh);
+    if (level < 0) return;
+    const from = this.drawn[level]!.geometry.getIndex()!;
+    if (!sole) {
+      this.soles.set(rock, sole = this.spare[level]!.pop() ?? this.alone(level));
+      fill(sole.mesh, [rock]);
     }
     // Facing is worked out in the rock's own space, where stretching has not bent the normals yet
     const scale = rock.matrix.getMaxScaleOnAxis(), eye = local.copy(this.gaze.eye).applyMatrix4(inverse.copy(rock.matrix).invert());
@@ -144,6 +139,21 @@ export class RockLods extends THREE.Group {
     sole.index.needsUpdate = true;
     sole.mesh.geometry.setDrawRange(0, used);
     sole.mesh.visible = used > 0;
+  }
+
+  /** A mesh for one rock at a level, with a list of triangles of its own on the corners that all share. It is used again and again: see spare. */
+  private alone(level: number): Sole {
+    const whole = this.drawn[level]!, index = new THREE.BufferAttribute(new Uint32Array(whole.geometry.getIndex()!.count), 1).setUsage(OFTEN) as THREE.BufferAttribute;
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(whole.geometry.attributes)) if (name !== 'turn') geometry.setAttribute(name, a as THREE.BufferAttribute);
+    geometry.setAttribute('turn', new THREE.InstancedBufferAttribute(new Float32Array(this.instances.length * 3), 3));
+    geometry.setIndex(index);
+    // As many places as the others have, so that it shares their shader
+    const mesh = new THREE.InstancedMesh(geometry, whole.material, this.instances.length);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    this.add(mesh);
+    return { mesh, index, level };
   }
 
   /** World-space corners and triangles of a level of one rock, drawn in a little. For RockShadows. */
@@ -220,7 +230,7 @@ export class RockShadows extends THREE.Mesh {
       at += chunk.length;
     }
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(most), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute);
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(most), 1).setUsage(OFTEN) as THREE.BufferAttribute);
     super(geometry, new THREE.MeshBasicNodeMaterial());
     this.name = 'rock_shadows';
     this.runs = runs;

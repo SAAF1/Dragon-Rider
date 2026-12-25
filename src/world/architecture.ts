@@ -13,6 +13,7 @@ import { HERO_LAYER, SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from './assets';
 import { LAMPS } from './lamps';
 import { RockLods } from './terrainRocks';
+import { OFTEN } from '../rendering/hold';
 
 /** The building kits: timber and stone for what is seen from the air, near, court and props for what people stand next to. Each is one file with one set of textures, shared by every piece in it. */
 type KitName = 'arch_timber' | 'arch_stone' | 'arch_near' | 'arch_house' | 'arch_court' | 'arch_props';
@@ -348,7 +349,7 @@ export class Buildings extends THREE.Group {
       for (let k = 0; k < attributes.position!.count; k++) lamp.toArray(lamps, corner++ * 4);
     });
     geometry.setAttribute('lamp', new THREE.BufferAttribute(lamps, 4));
-    const index = new THREE.BufferAttribute(new Uint32Array(all.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+    const index = new THREE.BufferAttribute(new Uint32Array(all.length), 1).setUsage(OFTEN) as THREE.BufferAttribute;
     geometry.setIndex(index);
     const mesh = new THREE.Mesh(geometry, kit.material);
     mesh.name = 'far';

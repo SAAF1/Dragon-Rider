@@ -14,6 +14,7 @@ import { PlantCards } from './terrainPlants';
 import { Instinct, type Act, type Habits } from './instinct';
 import { rng } from './noise';
 import { ZONES } from './zones';
+import { OFTEN } from '../rendering/hold';
 
 /**
  * Wild animals. Every pose follows from the time argument and the dragon's place, so captures repeat exactly.
@@ -87,7 +88,7 @@ export class Herd extends THREE.Group {
       const geometry = new THREE.InstancedBufferGeometry();
       geometry.setIndex(base.index);
       for (const key of ['position', 'normal', 'uv']) geometry.setAttribute(key, base.getAttribute(key));
-      const data = new THREE.InstancedInterleavedBuffer(new Float32Array(size * 16), 16, 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
+      const data = new THREE.InstancedInterleavedBuffer(new Float32Array(size * 16), 16, 1).setUsage(OFTEN) as THREE.InstancedInterleavedBuffer;
       ['axisX', 'axisY', 'axisZ', 'place'].forEach((key, i) => geometry.setAttribute(key, new THREE.InterleavedBufferAttribute(data, 4, i * 4)));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${name}_herd_${level}`;

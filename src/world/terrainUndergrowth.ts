@@ -15,6 +15,7 @@ import { FINE } from './assets';
 import { THRIFT } from './thrift';
 import { MOSS, type Sod } from './terrainSod';
 import { fernShape, flowerShape, HEAD, heatherShape, litterShape, lumpShape, relicShape, rootShape, shrubShape, TREE_KINDS, TREE_SEED, treeShape, type TreeKind, vineShape } from './terrainSprigs';
+import { OFTEN } from '../rendering/hold';
 
 /** Trees closer than this have every branch. */
 const TREE_DETAIL = 42;
@@ -40,7 +41,7 @@ class Stand {
     if (shape.index) geometry.setIndex(shape.index);
     this.values = new Float32Array(most * PLANT);
     this.buffer = new THREE.InstancedInterleavedBuffer(this.values, PLANT, 1);
-    this.buffer.setUsage(THREE.DynamicDrawUsage);
+    this.buffer.setUsage(OFTEN);
     geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(this.buffer, 4, 0));
     geometry.setAttribute('look', new THREE.InterleavedBufferAttribute(this.buffer, 4, 4));
     this.mesh = new THREE.Mesh(geometry, material);

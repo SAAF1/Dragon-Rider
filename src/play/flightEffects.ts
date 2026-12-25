@@ -13,6 +13,7 @@ import { underFall } from '../world/terrainWater';
 import { aloft, overSolid, softly } from '../rendering/behind';
 import { tornWater, vapour } from '../rendering/froth';
 import { WAKE } from '../rendering/wake';
+import { OFTEN } from '../rendering/hold';
 
 const DROPS = 420;
 const DROP_LIFE = 1.7;
@@ -177,8 +178,8 @@ export class FlightEffects {
 
   private makeRibbon(): THREE.Object3D {
     const corners = TRAIL * 2 * this.trails.length;
-    this.ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    this.ribbon.setAttribute('look', new THREE.BufferAttribute(new Float32Array(corners * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    this.ribbon.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners * 3), 3).setUsage(OFTEN));
+    this.ribbon.setAttribute('look', new THREE.BufferAttribute(new Float32Array(corners * 2), 2).setUsage(OFTEN));
     const index: number[] = [];
     for (let t = 0; t < this.trails.length; t++) {
       for (let i = 0; i < TRAIL - 1; i++) {

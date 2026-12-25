@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { FINE } from '../world/assets';
+import { OFTEN } from '../rendering/hold';
 
 /**
  * Loose hair and the end of a scarf in the wind. A few chains of points are carried by the air that flows past; ribbons are drawn along them.
@@ -114,7 +115,7 @@ export class Windblown {
       spread: new THREE.Vector3(chance(i + 7) - 0.5, chance(i + 19) - 0.5, chance(i + 31) - 0.5).multiplyScalar(0.07), wide: 0.6 + 0.8 * chance(i + 43), roll: Math.PI * chance(i + 71),
     }));
     const geometry = new THREE.BufferGeometry(), count = loose.ribbons * POINTS * 2, index: number[] = [];
-    for (const name of ['position', 'normal']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    for (const name of ['position', 'normal']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(OFTEN));
     for (let r = 0; r < loose.ribbons; r++) for (let i = 0; i < POINTS - 1; i++) {
       const a = (r * POINTS + i) * 2;
       index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);

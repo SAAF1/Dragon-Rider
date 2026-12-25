@@ -3,6 +3,7 @@ import { attribute, max, mx_noise_float, pow, smoothstep, uniform, vec3 } from '
 import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
 import type { Arcs } from './arcs';
+import { OFTEN } from '../rendering/hold';
 
 type Float = THREE.Node<'float'>;
 const STEPS = 40;
@@ -19,7 +20,7 @@ export class TempestBeam {
   private readonly power = uniform(0);
   private readonly head = uniform(0);
   private readonly tail = uniform(0);
-  private readonly place = new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  private readonly place = new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 2 * 3), 3).setUsage(OFTEN);
   private readonly look: THREE.BufferAttribute;
   /** How many times as thick as in a fight. */
   wide = 1;
@@ -30,7 +31,7 @@ export class TempestBeam {
   constructor(private readonly arcs: Arcs) {
     const shape = new THREE.BufferGeometry(), index: number[] = [], look = new Float32Array((STEPS + 1) * 2 * 3);
     for (let i = 0; i < STEPS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    this.look = new THREE.BufferAttribute(look, 3).setUsage(THREE.DynamicDrawUsage);
+    this.look = new THREE.BufferAttribute(look, 3).setUsage(OFTEN);
     shape.setAttribute('position', this.place);
     shape.setAttribute('look', this.look);
     shape.setIndex(index);

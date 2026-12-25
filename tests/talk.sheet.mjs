@@ -20,6 +20,7 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { preview } from 'vite';
 import { follow } from './pilot.mjs';
+import { pretendMouse } from './mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: {
@@ -54,6 +55,7 @@ writeFileSync(join(out, `${scene}.json`), JSON.stringify(shots.map(({ file, ...f
 async function work(mine) {
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 128, height: 72 } });
+await pretendMouse(page);
 page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(m.text()); } });
 page.on('pageerror', (e) => { failed = true; console.error(e); });
 // The software renderer falls behind without a word and hoards what it still has to draw. Wait for it on every frame

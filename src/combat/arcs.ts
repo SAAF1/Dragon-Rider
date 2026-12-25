@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, max, pow, smoothstep, vec3 } from 'three/tsl';
 import { shines } from '../rendering/behind';
 import type { Vec3 } from '../physics/flightModel';
+import { OFTEN } from '../rendering/hold';
 
 type Float = THREE.Node<'float'>;
 /** Most pieces of lightning drawn at once, over all arcs. */
@@ -32,9 +33,9 @@ const off = () => Math.random() - 0.5;
 export class Arcs {
   readonly object: THREE.Mesh;
   private readonly arcs: Arc[] = [];
-  private readonly place = new THREE.BufferAttribute(new Float32Array(PIECES * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  private readonly place = new THREE.BufferAttribute(new Float32Array(PIECES * 4 * 3), 3).setUsage(OFTEN);
   /** Across the thread -1..1, brightness, and heat: 0 violet, 1 blue-white. */
-  private readonly look = new THREE.BufferAttribute(new Float32Array(PIECES * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  private readonly look = new THREE.BufferAttribute(new Float32Array(PIECES * 4 * 3), 3).setUsage(OFTEN);
 
   constructor() {
     const shape = new THREE.BufferGeometry(), index: number[] = [];

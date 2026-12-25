@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { pretendMouse } from './mouse.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values: args } = parseArgs({ options: { out: { type: 'string', default: 'renders/flight' }, leg: { type: 'string' }, dist: { type: 'string', default: 'dist' } } });
@@ -126,6 +127,7 @@ async function fly(leg) {
   // Pages in one window hide each other, and a hidden page pauses the game
   const context = await browser.newContext({ viewport: SMALL });
   const page = await context.newPage();
+  await pretendMouse(page);
   page.on('console', (m) => m.type() === 'error' && problems.push(`${leg}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${leg}: ${e}`));
   const worst = { body: 5, camera: 5, sea: 99, triangles: 0, drawCalls: 0, frames: 0 };
