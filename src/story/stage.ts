@@ -428,8 +428,10 @@ export class Stage {
     vael.build = gear.length ? 'tier_2_soarer' : 'tier_1_scout';
     this.chick.hide();
     this.hero.away = true;
+    this.mounted = false;
     this.skimmed = 0;
-    // The camera starts right behind them
+    // The camera starts right behind them, unless a film shot is on: that would flash up the other view for one picture
+    const eye = camera.position.clone(), facing = camera.quaternion.clone();
     camera.position.copy(at).add(new THREE.Vector3(-Math.sin(heading) * 14, 4, -Math.cos(heading) * 14));
     camera.lookAt(at);
     this.ride = new FlightSession(camera, vael, rider, this.solids, effects, this.calm, { at, heading, jets, thermals, tuning: tuned(gear), gale });
@@ -437,6 +439,7 @@ export class Stage {
     if (vault) this.ride.leap = this.leap;
     this.columns.show(thermals, gale ? [] : jets);
     this.hero.position.copy(at);
+    if (this.director.showing) { camera.position.copy(eye); camera.quaternion.copy(facing); }
   }
 
   /** Out of the saddle in mid-air: Vael stays aloft, and somebody else flies them from here on. */
@@ -461,6 +464,16 @@ export class Stage {
     this.hero.put(at, heading);
     this.hero.away = this.mounted = true;
     this.chick.put(at, heading, age);
+  }
+
+  /** Kael climbs onto Vael, who stands where it stood. */
+  mount(): void {
+    this.hero.put(this.chick.at, this.chick.heading);
+    this.hero.away = this.mounted = true;
+    // Kael comes and goes with the saddle, so it is there even before the armory, as in the air
+    this.parts.rider?.wear({ saddle: true, fin: this.winnings.gear.includes('fin'), winch: this.winnings.gear.includes('winch') });
+    if (this.parts.rider) this.parts.rider.seated = true;
+    audio.play('hook_catch', this.chick.at, { speed: 0.7, gain: 0.6 });
   }
 
   private dismount(): void {

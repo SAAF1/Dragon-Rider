@@ -455,8 +455,19 @@ const LEGS = {
     check(s.step === 2, 'walks up to Soren and Astrid');
     await watch(2, undefined, go);
     await picture('welcome_astrid');
+    s = await watch(40, (n) => n.step === 4, go);
+    check(s.step === 4, 'lays a hand on Vael');
     s = await watch(75, (n) => n.scene !== 'a3_welcome', go);
     check(s.scene === 'a3_trials', `hears them out and goes on to ${s.scene}`);
+  },
+  async trials_open({ hold, watch, check, picture }) {
+    let s = await watch(20, (n) => n.step === 1);
+    // Whoever is not ready is not hurried
+    s = await watch(8, (n) => n.step === 2);
+    check(s.step === 1, 'waits until the player is ready');
+    await picture('trials_ready');
+    s = await watch(20, (n) => n.step === 2, (n) => hold(...follow(n)));
+    check(s.step === 2, 'springs off the court and goes on to the first course');
   },
   ...Object.fromEntries([['rings', 2, 95], ['dive', 3, 70], ['thermal', 4, 140], ['catch', 5, 60]].map(([id, step, seconds]) => [`trial_${id}`, async ({ page, hold, watch, check, picture }) => {
     await watch(3, (n) => n.phase === 'playing');
@@ -476,8 +487,8 @@ const LEGS = {
   async armory({ page, hold, watch, check, picture }) {
     const go = (n) => hold(...follow(n));
     let s = await watch(20, (n) => n.step === 1, go);
-    s = await watch(12, (n) => n.filmed, go);
-    await watch(1.6);
+    s = await watch(14, (n) => n.filmed, go);
+    await watch(1);
     await picture('armory_saddle');
     const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
     check(saved.gear?.join() === 'saddle', `buys ${saved.gear}`);
@@ -515,8 +526,8 @@ const LEGS = {
     s = await watch(25, (n) => n.step === 5, go);
     check(s.step === 5 && s.failures === 1, 'breaks the ice with Tempest-Fire');
     await hold();
-    s = await watch(50, (n) => n.scene === 'a4_maelstrom');
-    check(s.scene === 'a4_maelstrom', 'Soren says the name, and the act ends');
+    s = await watch(50, (n) => n.scene !== 'a3_awakening');
+    check(s.scene === 'a4_maelstrom', `Soren says the name, and the story goes on to ${s.scene}`);
     await watch(20, () => false);
     const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('dragonsky.story')));
     check(saved.scene === 'a4_maelstrom', `saves ${saved.scene}`);
@@ -593,7 +604,7 @@ const STORM = { maelstrom: 1, beacon1: 1, beacon2: 1, beacon3: 1, apex: 1, ignis
 /** What has been won before a leg begins. */
 const WON = { medals: { rings: 3, dive: 3, thermal: 2 }, gear: ['saddle', 'fin'] };
 const HAS = { armory: { medals: { rings: 2 } }, spar: WON, awakening: WON };
-const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', hurry: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
+const FROM = { maelstrom: 'a4_maelstrom', beacon1: 'a4_beacon_1', beacon2: 'a4_beacon_2', beacon3: 'a4_beacon_3', apex: 'a4_apex', ignis: 'a4_ignis', dawn: 'a4_dawn', open_sky: 'a4_open_sky', hum: undefined, nest: 'a1_nest', defend: 'a1_defend', hatch: 'a1_hatch', tithe: 'a2_tithe', catch: 'a2_first_catch', growing: 'a2_growing', hurry: 'a2_growing', lanterns: 'a2_lanterns', flight: 'a2_first_flight', raid: 'a2_raid', horn: 'a2_horn', ascent: 'a3_ascent', welcome: 'a3_welcome', trials_open: 'a3_trials', trial_rings: 'a3_trials', trial_dive: 'a3_trials', trial_thermal: 'a3_trials', trial_catch: 'a3_trials', armory: 'a3_armory', spar: 'a3_spar', awakening: 'a3_awakening' };
 
 // pipeline/critic/story_sheet.mjs plays the same legs, with cameras of its own
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

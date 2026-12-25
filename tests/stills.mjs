@@ -40,11 +40,17 @@ await page.waitForTimeout(600); // buildings are placed on the first drawn frame
 await pace(0, 1e9);
 await page.evaluate((text) => [...document.querySelectorAll('button')].find((b) => b.textContent === text).click(), copy.ui.title_screen.cta_continue);
 await page.waitForFunction(() => window.__STORY__?.(), null, { timeout: 120_000, polling: 200 });
-/** Draw some frames of the frozen world, and wait for each. */
+/**
+ * Draw some frames of the frozen world, and wait for each before the next is asked for: while the software renderer builds its shaders, frames that
+ * nobody waits for pile up, and with them gigabytes.
+ */
 const draw = (n) => page.evaluate(async (count) => {
   const gl = document.querySelector('canvas').getContext('webgl2');
   for (let i = 0; i < count; i++) {
+    window.__PACE__.turns = 1;
     await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    window.__PACE__.turns = 1e9;
     if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 }, n);
@@ -68,7 +74,7 @@ for (const moment of args.at.split(',').map(Number)) {
   await pace(0, 1);
   await draw(Number(args.frames));
   await pace(0, 1e9);
-  await page.screenshot({ path: join(out, `${args.scene}_${moment}.png`), timeout: 60_000 });
+  await page.screenshot({ path: join(out, `${args.scene}_${moment}.png`), timeout: 240_000 });
   await page.setViewportSize({ width: 128, height: 72 });
   const drawn = await page.evaluate(() => window.__STORY__());
   console.log(`${moment} s: ${s.scene} step ${s.step} ${s.phase}, at ${Object.values(s.at).map((v) => v.toFixed(0))}${s.flight ? `, ${s.flight.speed.toFixed(0)} m/s` : ''}${s.failures ? `, ${s.failures} failures` : ''}, ${drawn.triangles} triangles, ${drawn.drawCalls} draws`);
