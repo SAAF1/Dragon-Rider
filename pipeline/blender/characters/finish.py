@@ -13,7 +13,7 @@ FPS = 30
 
 
 def key_clip(rig, name, seconds, solve, moving):
-    """solve(t in seconds) returns ({bone: turn in model space}, offset of the `moving` bone)."""
+    """solve(t in seconds) returns ({bone: turn in model space}, offset of the `moving` bone). ("move", bone) in the turns slides that bone on its parent."""
     bpy.context.scene.render.fps = FPS
     rig.animation_data_create()
     action = bpy.data.actions.new(name)
@@ -22,6 +22,7 @@ def key_clip(rig, name, seconds, solve, moving):
     rest = {b.name: np.array(b.matrix_local.to_3x3()) for b in rig.data.bones}
     frames = round(seconds * FPS)
     last = {}
+    sliding = {k[1] for frame in range(frames + 1) for k in solve(seconds * frame / frames)[0] if isinstance(k, tuple)}
     for frame in range(frames + 1):
         turns, offset = solve(seconds * frame / frames)
         for b in rig.data.bones:
@@ -35,6 +36,9 @@ def key_clip(rig, name, seconds, solve, moving):
             bone.keyframe_insert("rotation_quaternion", frame=frame)
             if b.name == moving:
                 bone.location = Vector((rest[b.name].T @ np.asarray(offset, float)).tolist())
+                bone.keyframe_insert("location", frame=frame)
+            elif b.name in sliding:
+                bone.location = Vector((rest[b.name].T @ np.asarray(turns.get(("move", b.name), (0, 0, 0)), float)).tolist())
                 bone.keyframe_insert("location", frame=frame)
     rigging.rest_pose(rig)
     return action

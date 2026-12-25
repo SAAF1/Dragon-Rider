@@ -20,7 +20,7 @@ export const SCORE: Readonly<Record<string, (w: Stage) => Cue | undefined>> = {
   a1_hum: () => ({ mood: 'calm_flight' }),
   a1_nest: () => ({ mood: 'grotto', level: 0.8 }),
   // The growl in the dark comes first, then the fight; and when the last lynx is gone, only the hum of the egg
-  a1_defend: (w) => (!w.fight ? { mood: 'tension', level: 0.55 } : w.fight.repelled < w.fight.pack.length ? { mood: 'fight', fade: 1 } : { mood: null, fade: 4 }),
+  a1_defend: (w) => (!w.fight || w.fight.patient ? { mood: 'tension', level: 0.55 } : w.fight.repelled < w.fight.pack.length ? { mood: 'fight', fade: 1 } : { mood: null, fade: 4 }),
   a1_hatch: (w) => (w.egg.heat.value > 0.02 ? { mood: null, fade: 1.5 } : { mood: 'grotto', level: w.chick.shown ? 0.9 : 0.6 }),
   a2_tithe: () => ({ mood: 'village_night', level: 1.2 }),
   a2_first_catch: () => ({ mood: 'calm_flight' }),

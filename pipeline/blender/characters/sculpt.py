@@ -6,6 +6,7 @@ from pathlib import Path
 import bpy
 import bmesh  # only exists once bpy is loaded
 import numpy as np
+from scipy import ndimage
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -290,7 +291,7 @@ def far_model(name, volume, target, points, colours):
     return obj
 
 
-def bake(sculpt, low, size, reach=0.012):
+def bake(sculpt, low, size, reach=0.012, near=0.5):
     """The sculpt's colour, roughness, surface detail and hollows on the light model: images with the top row first."""
     scene = bpy.context.scene
     scene.render.engine, scene.cycles.device = "CYCLES", "CPU"
@@ -308,7 +309,7 @@ def bake(sculpt, low, size, reach=0.012):
     low.select_set(True)
     bpy.context.view_layer.objects.active = low
     scene.world = scene.world or bpy.data.worlds.new("world")
-    scene.world.light_settings.distance = 0.5
+    scene.world.light_settings.distance = near
     out = {}
     for kind, samples, extra in (("DIFFUSE", 4, {"pass_filter": {"COLOR"}}), ("ROUGHNESS", 4, {}), ("NORMAL", 8, {}), ("AO", 24, {})):
         scene.cycles.samples = samples
@@ -325,17 +326,65 @@ def bake(sculpt, low, size, reach=0.012):
     return out
 
 
-def surface(name, sculpted, v, f, share, size, reach=0.012):
+def mended(obj, x, z, cell=0.004):
+    """Close a hole that the generator left, seen from ahead between x and z: a patch that lies a little under its rim, bent like what is round it."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    v, f = build.arrays(obj)
+    tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
+    xs, zs = np.arange(*x, cell), np.arange(*z, cell)
+    depth, inside, seen = np.zeros((len(xs), len(zs))), np.zeros((len(xs), len(zs)), bool), np.zeros((len(xs), len(zs)), int)
+    for i, a in enumerate(xs):
+        for j, b in enumerate(zs):
+            hit, normal, seen[i, j], _ = tree.ray_cast(Vector((a, -2, b)), Vector((0, 1, 0)))
+            depth[i, j], inside[i, j] = hit.y, normal.y > 0.05
+    label, count = ndimage.label(inside)
+    inside = label == 1 + np.argmax(np.bincount(label.ravel())[1:])
+    rim = ndimage.binary_dilation(inside, iterations=3) & ~inside
+    # The rim is the deepest cloth around, not the straps that lie on it
+    sheet = np.where(inside, np.quantile(depth[rim], 0.8), depth)
+    sheet[rim] = np.maximum(depth[rim], np.quantile(depth[rim], 0.4))
+    for _ in range(400):
+        sheet[inside] = ndimage.uniform_filter(sheet, 3)[inside]
+    sheet = np.where(inside, sheet + 0.002, sheet + 0.004)
+    cells = inside | rim
+    index = np.full(cells.shape, -1)
+    index[cells] = np.arange(cells.sum())
+    i, j = np.nonzero(cells)
+    points = np.c_[xs[i], sheet[cells], zs[j]]
+    quads = np.stack([index[:-1, :-1], index[1:, :-1], index[1:, 1:], index[:-1, 1:]], -1).reshape(-1, 4)
+    quads = quads[(quads >= 0).all(1)]
+    # Its leather is that of one spot on the rim
+    spot = obj.data.polygons[int(np.median(seen[rim]))]
+    old = obj.data.uv_layers.active
+    at = np.mean([old.data[k].uv for k in spot.loop_indices], 0) if old else (0, 0)
+    patch = build.new_object("patch", points, np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]))
+    for slot in obj.data.materials:
+        patch.data.materials.append(slot)
+    layer = patch.data.uv_layers.new(name=old.name if old else "UVMap")
+    for loop in layer.data:
+        loop.uv = at
+    for face in patch.data.polygons:
+        face.material_index, face.use_smooth = spot.material_index, True
+    print(f"{obj.name}: a hole of {inside.sum() * cell * cell * 1e4:.0f} square centimetres mended")
+    return joined([obj, patch])
+
+
+# Metres from which things darken each other on people. Any further, and the shade between a hanging arm and the body stays when the arm is lifted
+LIMBS_APART = 0.06
+
+
+def surface(name, sculpted, v, f, share, size, reach=0.012, near=0.5):
     """UVs, normals and the baked maps of a light model. Kept in .cache until its shape or its share of the texture changes."""
     n = normals(v, f)
-    mark = hashlib.sha1(v.tobytes() + f.tobytes() + np.asarray(share(v[f].mean(1)), float).tobytes()).hexdigest()[:12]
+    mark = hashlib.sha1(v.tobytes() + f.tobytes() + np.asarray(share(v[f].mean(1)), float).tobytes() + (b"" if near == 0.5 else str(near).encode())).hexdigest()[:12]
     kept = CACHE / f"{name}_{mark}.npz"
     if kept.exists():
         baked = dict(np.load(kept))
         return baked.pop("uv"), n, baked
     uv = unwrap(v, f, share)
     low = rigging.make_mesh(f"{name}_bake", v, f, uv, n)
-    baked = bake(sculpted, low, size, reach)
+    baked = bake(sculpted, low, size, reach, near)
     bpy.data.objects.remove(low)
     for old in CACHE.glob(f"{name}_????????????.npz"):
         old.unlink()

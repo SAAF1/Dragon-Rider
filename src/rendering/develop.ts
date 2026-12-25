@@ -164,7 +164,11 @@ export class Develop {
     const pure = shared.div(max(grey, 1e-4)).mul(tone).toVar();
     const kept = mix(pure, vec3(tone), smoothstep(0.7, 1.5, max(max(pure.x, pure.y), pure.z)));
     const print = mix(layers, kept, 0.4).toVar(), shade = dot(print, LUMA).toVar();
-    return max(mix(vec3(shade), print, float(1.27).sub(smoothstep(0.45, 1, shade).mul(0.2))), 0) as Vec3;
+    const rich = max(mix(vec3(shade), print, float(1.27).sub(smoothstep(0.45, 1, shade).mul(0.2))), 0).toVar();
+    // Dark yellow looks like mustard on a screen. The dyes of a film lean it towards amber. Grass, which is as green as it is red, and skin, which is not
+    // as yellow, stay as they are, and so does bright gold
+    const most = max(rich.x, 1e-4), yellow = smoothstep(0.25, 0.5, min(rich.x, rich.y).sub(rich.z).div(most)).mul(smoothstep(0.12, 0.36, rich.x.sub(rich.y).div(most)));
+    return rich.mul(mix(vec3(1), vec3(1.05, 0.78, 1), yellow.mul(smoothstep(0.36, 0.08, shade)))) as Vec3;
   }
 
   private print(whole: THREE.TextureNode): THREE.Node {

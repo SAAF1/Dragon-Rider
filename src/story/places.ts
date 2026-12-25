@@ -56,8 +56,21 @@ export const ARCHES = [
   { at: new THREE.Vector3(900, 1040, -220), heading: 0.06 + Math.PI, radius: 58 },
   { at: new THREE.Vector3(670, 1165, -900), heading: -0.35 + Math.PI, radius: 48 },
 ] as const;
-/** A river of fast air from the sea arch up to the great one, so that the long climb is a rush. */
-export const UPSTREAM: Jet = { from: [-1090, 170, 590], to: [760, 1010, -160], radius: 170, speed: 95 };
+/**
+ * The way up from the sea arch to the great one. Straight across, there is a wall of rock 80 m past the sea arch and the great arch's own isle at the
+ * end, so it goes round by the open sea and comes in from the front. 60 m on either side of it are free.
+ */
+export const CLIMB = [ARCHES[0].at, new THREE.Vector3(-960, 190, 675), new THREE.Vector3(800, 980, 200), ARCHES[1].at] as const;
+/** The point of a way to make for next: the end of the last leg whose start lies behind, or is as good as reached. */
+export function onward(way: readonly THREE.Vector3[], p: THREE.Vector3): THREE.Vector3 {
+  for (let i = way.length - 1; i > 1; i--) {
+    const from = way[i - 1]!, before = way[i - 2]!, leg = from.clone().sub(before);
+    if (p.clone().sub(from).dot(leg.normalize()) > -60) return way[i]!;
+  }
+  return way[1]!;
+}
+/** A river of fast air along the long part of it, so that the climb is a rush. */
+export const UPSTREAM: Jet = { from: CLIMB[1].toArray(), to: CLIMB[2].toArray(), radius: 170, speed: 95 };
 /** Over the water in front of the fishers' deck, where the raid is fought, and the two decks that the drakes dive on. */
 export const RAID_MIDDLE = new THREE.Vector3(-1400, 340, 850);
 export const RAID_DECKS = [new THREE.Vector3(-1596.5, 283.4, 524.5), new THREE.Vector3(-1610, 283.4, 517)];

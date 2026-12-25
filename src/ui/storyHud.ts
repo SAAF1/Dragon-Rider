@@ -41,6 +41,8 @@ const NOTICE_FOR = 3.2;
 const MISSION_FOR = 6;
 /** News that could not be told for this long is old. */
 const STALE = 8;
+/** How long a key that is needed at once holds up the talk, in seconds. */
+const TEACH_FOR = 3.6;
 const DANGERS: ReadonlySet<CopyKey> = new Set<CopyKey>(['combat.incoming', 'hud.stall_warning', 'hud.pull_up_warning', 'hud.downdraft_warning', 'hud.spotted', 'hud.stealth_alert']);
 
 /** A place to go, or something that is about to strike. */
@@ -109,6 +111,9 @@ export class StoryHud {
   /** Which key lets a scene run by, for those who only watch: the key and a double arrow, with words once they are written. */
   private readonly skip = new Prompt('skip');
   private skipLeft = 0;
+  /** Seconds for which the present key has been explained ahead of all talk. */
+  private taught = 0;
+  private teaches?: CopyKey | undefined;
   /** The title of the act kept the last lines waiting, so they are still to be heard. */
   private held = false;
   private readonly field = el('div', 'marks');
@@ -253,6 +258,13 @@ export class StoryHud {
     if (titled) this.cardLeft -= dt;
     this.cardFade.set(titled && this.cardLeft > 0);
 
+    // A key that is needed right now comes before the next line, though never into the middle of one
+    const need = state.hint?.first ? state.hint.text : undefined;
+    if (need !== this.teaches) this.taught = 0;
+    this.teaches = need;
+    const teaching = floor.ask('teach', !!need && this.taught < TEACH_FOR && !covered && !quiet && !this.talk.line && this.cardLeft <= 0);
+    if (teaching) this.taught += dt;
+
     // Nobody begins to speak before the title of the act has gone: shots and gestures follow the speaker. The floor stays theirs between two lines
     const heard = floor.ask('speech', this.cardLeft <= 0 && this.talk.speaking);
     if (heard && curtain < 0.7) this.talk.update(dt, state.wait);
@@ -293,7 +305,7 @@ export class StoryHud {
     if (teach) this.lesson.show(teach === 'walk' ? 'ui.controls.move' : 'ui.controls.look', teach === 'walk' ? STEER_KEYS : ['MouseMove'], 'foot');
     else this.lesson.show();
     this.lesson.tick(dt, floor.ask('lesson', this.lesson.wanted), floor.talking);
-    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted), floor.talking && !this.lesson.wanted);
+    this.prompt.tick(dt, floor.ask('prompt', this.prompt.wanted) || teaching, floor.talking && !this.lesson.wanted);
     this.skipLeft -= dt;
     this.skip.tick(dt, this.skipLeft > 0 && written('hud.hurry'), this.skipLeft > 0);
     floor.settle(dt);

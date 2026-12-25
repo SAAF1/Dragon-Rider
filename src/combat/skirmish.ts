@@ -24,7 +24,6 @@ import type { Rider } from '../characters/rider';
 
 /** Grown wild drakes are half as big again as Vael. */
 export const DRAKE = 1.55;
-const SCORCHED = new THREE.Color(1.6, 0.55, 0.12);
 /** Beyond this nobody can make out a dragon. */
 const SEEN = 1600;
 const push = new THREE.Vector3(), facing = new THREE.Quaternion(), turned = new THREE.Quaternion(), angles = new THREE.Euler(), mouth = new THREE.Vector3(), spot = new THREE.Vector3(), cloud = new THREE.Vector3();
@@ -259,22 +258,10 @@ export class Skirmish implements WorldPart {
   }
 
   private readonly sounds = new FightSounds();
-  /** What flame does to the air it goes through: soot where it burns out, and light on the jaws it comes from. */
-  private scorch(f: Fighter, { x, y, z }: Vec3, dt: number): void {
-    const { mouth: from, aim } = f, spread = () => (Math.random() - 0.5) * 9;
-    // Tongues that roll along the jet and give it its shape
-    this.owed = Math.min(this.owed + dt * 62, 8);
-    for (; this.owed >= 1; this.owed--) {
-      const pace = 92 + Math.random() * 34, before = Math.random() * dt;
-      EFFECTS.pool.flame({ x: from.x - x * before, y: from.y - y * before, z: from.z - z * before }, { height: 4.6 + Math.random() * 3, wide: 1.25, light: 0.62, pace: 34, life: 0.75 + Math.random() * 0.45, lean: aim, going: { x: x + aim.x * pace + spread(), y: y + aim.y * pace + spread(), z: z + aim.z * pace + spread() }, drag: 1.35 }, undefined, before);
-    }
-    if (Math.random() < dt * 16) {
-      const pace = 62 + Math.random() * 40, far = 7 + Math.random() * 9;
-      EFFECTS.pool.puff({ x: from.x + aim.x * far, y: from.y + aim.y * far + 0.8, z: from.z + aim.z * far }, { x: x + aim.x * pace, y: y + aim.y * pace + 3, z: z + aim.z * pace }, { size: 1.4, grow: 4, life: 1.8 + Math.random(), rise: 3.5, white: 0.08, cover: 0.5, drag: 1.7, carried: 0.8, under: SCORCHED });
-    }
+  /** What flame does to what is near its mouth: light on the jaws that it comes from, and air that shakes. */
+  private scorch({ mouth: from, aim }: Fighter): void {
     this.hot.push({ x: from.x, y: from.y, z: from.z, aim: { ...aim } });
   }
-  private owed = 0;
   private hot: (Vec3 & { aim: Vec3 })[] = [];
 
   /** Once per picture. */
@@ -422,7 +409,7 @@ export class Skirmish implements WorldPart {
         continue;
       }
       flames.jet(f, f.mouth, f.aim, carried(f), dt, f.plume ? 2.1 : 1, f === me ? 40 : Math.hypot(f.mouth.x - me.mouth.x, f.mouth.y - me.mouth.y, f.mouth.z - me.mouth.z) - 16);
-      this.scorch(f, carried(f), dt);
+      this.scorch(f);
       if (f === me) session!.act('blow');
     }
     // Fire gathers in the throat of whoever is about to breathe
