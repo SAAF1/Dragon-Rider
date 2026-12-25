@@ -7,7 +7,7 @@ import { HERO_LAYER } from '../rendering/atmosphere';
 import { loadAsset, pickLod } from '../world/assets';
 import type { WorldPart } from '../world';
 import { Figure } from './figure';
-import { HAIR, SCARF, Windblown } from './windblown';
+import { Frame, HAIR, SCARF, Windblown } from './windblown';
 
 /**
  * Kael in the saddle on Vael, with the gear.
@@ -105,8 +105,8 @@ export class Rider implements WorldPart {
   private readonly look = new Spring(8, 0.9);
   private readonly nod = new Spring(8, 0.9);
   private readonly wisps: Windblown[];
-  /** Head and shoulders, which hair and scarf cannot enter. */
-  private readonly solid = [new THREE.Sphere(undefined, 0.105), new THREE.Sphere(undefined, 0.15)];
+  /** What hair and scarf cannot enter. */
+  private readonly frame: Frame;
   private readonly air = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
   private buffet = 0;
@@ -159,6 +159,7 @@ export class Rider implements WorldPart {
     const bone = (name: string) => this.bones.get(name)!;
     // The loose strands and the scarf's end are Kael's
     this.wisps = kael.object.name.startsWith('kael') ? [new Windblown(kael.object, bone('head'), HAIR), new Windblown(kael.object, bone('neck'), SCARF)] : [];
+    this.frame = new Frame(kael.object);
     kael.mix({ ride: 1 });
     kael.step(0);
     this.seat.updateWorldMatrix(true, true);
@@ -290,7 +291,7 @@ export class Rider implements WorldPart {
   }
 
   private blow(at: FlightAttitude, motion: FlightMotion, dt: number): void {
-    const { air, was, solid } = this;
+    const { air, was } = this;
     air.set(was.x - at.x, was.y - at.y, was.z - at.z).divideScalar(dt);
     was.set(at.x, at.y, at.z);
     // Standing still while flying, or put somewhere else at once: go by the speed that the flight model gives
@@ -300,9 +301,9 @@ export class Rider implements WorldPart {
     // Vael's neck and her own body shield her from some of it, and the wings throw gusts back at her
     air.multiplyScalar(0.7);
     air.y += Math.sin(motion.beat * Math.PI * 2) * 3 * motion.effort;
-    this.bones.get('head')!.getWorldPosition(solid[0]!.center).y += 0.09;
-    this.bones.get('spine_03')!.getWorldPosition(solid[1]!.center);
-    for (const part of this.wisps) part.update(dt, air, solid);
+    if (!this.wisps.length) return;
+    const bars = this.frame.update();
+    for (const part of this.wisps) part.update(dt, air, bars);
   }
 
   /** A blow, as given to Dragon.hit: she is thrown the other way from Vael. */

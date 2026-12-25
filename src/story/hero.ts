@@ -355,7 +355,7 @@ export class Hero {
     // Down among houses and rock there is less wind than aloft
     const { wind } = AIR;
     if (this.flight) this.breeze.set(-this.flight.state.air.x, -this.flight.state.air.y, -this.flight.state.air.z);
-    else this.breeze.set(wind.value.x * 0.4 - walker.velocity.x, -walker.velocity.y, wind.value.y * 0.4 - walker.velocity.z);
+    else this.breeze.set(wind.value.x * 0.2 - walker.velocity.x, -walker.velocity.y, wind.value.y * 0.2 - walker.velocity.z);
     if (body.parent?.visible) figure.settle(act, this.breeze, dt);
     // Backed into a corner, the camera would look at the inside of Kael's jacket
     body.visible = this.mode === 'glide' || this.view.position.distanceTo(end.copy(this.position).setY(this.position.y + 1.4)) > 0.95;
