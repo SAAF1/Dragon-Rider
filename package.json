@@ -22,6 +22,7 @@
     "talk": "node tests/talk.sheet.mjs",
     "hear": "node tests/audio.play.mjs",
     "menus": "node tests/menus.play.mjs",
+    "memory": "node tests/memory.play.mjs",
     "critic": "node pipeline/critic/run_critic.mjs",
     "critic:asset": "node pipeline/critic/run_asset_critic.mjs",
     "verify": "bash pipeline/verify_and_judge.sh"
