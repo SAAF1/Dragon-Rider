@@ -61,7 +61,7 @@ const sheet = (w: Stage, right: number, ahead: number) => {
 const mouth = (w: Stage) => w.parts.vael.socket('socket_breath_origin')!.getWorldPosition(v(0, 0, 0));
 
 const inStorm = (w: Stage) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   w.takeWing(START, TOWARDS);

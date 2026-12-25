@@ -3,6 +3,7 @@ import {
   attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorld, positionGeometry, positionLocal, positionWorld, pow, sin, smoothstep, step,
   texture, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
+import { WILDNESS } from './terrainGrass';
 import { AIR } from '../light/worldField';
 import { SHADOW_ONLY_LAYER } from '../rendering/atmosphere';
 import { SUN } from '../rendering/sun';
@@ -137,7 +138,7 @@ export class PlantCards extends THREE.Group {
     const sway = vec3(blown.x, strength.mul(-0.12), blown.y).add(swing).add(tremble).mul(free.mul(free));
 
     const material = new FoliageMaterial({ side: THREE.DoubleSide, roughness: 0.85 });
-    const real = root.w.greaterThan(0).select(smoothstep(root.w.mul(1 - HANDOVER), root.w, length(root.xyz.sub(cameraPosition))), float(1));
+    const real = root.w.greaterThan(0).select(smoothstep(root.w.mul(WILDNESS).mul(1 - HANDOVER), root.w.mul(WILDNESS), length(root.xyz.sub(cameraPosition))), float(1));
     material.positionNode = root.xyz.add(positionLocal.add(sway).sub(root.xyz).mul(real));
     // Darker at the root, where the crown shades itself, and on the side away from the sun. The picture is flat, so the
     // side comes from where a point stands in its crown, and lumps in the crown from noise that stands still in the world.
@@ -216,7 +217,7 @@ export class PlantCards extends THREE.Group {
 
   /** Every plant shown within reach of the camera that has a real shape to swap to: the row, its place and its distance. */
   eachNear(camera: THREE.Vector3, visit: (row: PlantRow, x: number, y: number, z: number, distance: number, turn: number) => void): void {
-    const reach = REAL_WITHIN.tree;
+    const reach = REAL_WITHIN.tree * WILDNESS.value;
     for (const host of this.hosts) {
       const { rock, rows, shown } = host;
       if (!shown || rock.centre.distanceTo(camera) > rock.radius + reach) continue;
@@ -253,6 +254,8 @@ export class PlantCards extends THREE.Group {
     return deep;
   }
 
+  private wildness = 1;
+
   /** Call after the rocks have been updated: it uses their distance and visibility. */
   update(camera: THREE.Camera, time: number): void {
     this.time.value = time;
@@ -261,7 +264,9 @@ export class PlantCards extends THREE.Group {
     const fresh = key !== this.assigned;
     if (fresh) this.spread(shares);
     this.assigned = key;
-    if (this.gaze.moved(camera) || fresh) this.pick();
+    const other = this.wildness !== WILDNESS.value;
+    this.wildness = WILDNESS.value;
+    if (this.gaze.moved(camera) || fresh || other) this.pick();
   }
 
   /** Choose which plants of every rock are shown. */
@@ -293,7 +298,7 @@ export class PlantCards extends THREE.Group {
     for (let i = 0; i < this.shown; i++) {
       const wide = matrices[i * 16 + 5]!;
       centre.set(root[i * 4]!, root[i * 4 + 1]! + wide / 2, root[i * 4 + 2]!);
-      const hidden = root[i * 4 + 3]! * (1 - HANDOVER) - 3;
+      const hidden = root[i * 4 + 3]! * WILDNESS.value * (1 - HANDOVER) - 3;
       if (Math.hypot(root[i * 4]! - eye.x, root[i * 4 + 1]! - eye.y, root[i * 4 + 2]! - eye.z) < hidden || !this.gaze.sees(centre, wide)) continue;
       for (let k = 0; k < 16; k++) to.instanceMatrix.array[used * 16 + k] = matrices[i * 16 + k]!;
       for (const c of copy) for (let k = 0; k < c.size; k++) c.to[used * c.size + k] = c.from[i * c.size + k]!;

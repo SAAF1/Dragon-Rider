@@ -238,7 +238,8 @@ def arch_sea(rng):
     rows += _cluster(rng, (152, 8), 5, 50, 21, 300, STACK, drop=(0.1, 0.8))
     path = _curve([(-172, 0, 262), (-90, 0, 318), (0, 2, 338), (90, 6, 326), (170, 8, 268)], 8)
     rows += _arch(path, (66, 46, 38, 42, 58), (70, 42, 31, 38, 66))
-    return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3)
+    # No creeper hangs down into the open sky beside the nest
+    return Shape(np.array(rows), 303, 26000, floor=-8, columnar=0.3, clear=((78, -42, 8, 30),))
 
 
 def glade(rng):
@@ -272,7 +273,7 @@ def glade(rng):
     rows += [flat((0, -10), 0, (44, 92), 0.10), flat((-34, 84), -1, (13, 30), 0.12), flat((-46, 116), -2, (13, 30), 0.12), flat((-62, 158), -3, (34, 60), 0.16),
              flat((20, 62), -10, (12, 34), 0.3)]
     return Shape(np.array(rows), 401, 42000, columnar=0.12, slabs=2.0, texture=2048, size=0.1, damp=1.0, falls=(((36, 112, 62), -100, 17, 58),),
-                 clear=((0, 2, 34, 0), (0, -6, 80, 0.62), (-32, 66, 18, 0.2), (-44, 106, 20, 0.2), (-62, 156, 38, 0.4), (20, 62, 30, 0)))
+                 clear=((0, 2, 34, 0), (0, -6, 80, 0.62), (-32, 66, 18, 0.2), (-44, 106, 20, 0.2), (-62, 156, 38, 0.4), (20, 62, 30, 0), (22, -89, 5, 1.3)))
 
 
 def ledge(rng):

@@ -4,13 +4,15 @@ import { Buildings } from './architecture';
 import type { WorldPart } from './index';
 import { closeRise, CloseRock } from './closeRock';
 import { courtPrints } from './academy';
-import { gladePrints } from './glade';
+import { gladePrints, GROVES } from './glade';
 import { Grass, grassReach } from './terrainGrass';
 import { cliffHeights, grainTextures } from './terrainMaterials';
 import { meadowCells, type Cell, type Footprint, type Lift } from './terrainMeadow';
 import { PlantCards } from './terrainPlants';
 import { Undergrowth } from './terrainUndergrowth';
 import { loadTexture } from '../rendering/ktx2';
+import { LUMEN } from '../light/lumen';
+import { LIGHT } from '../light/surroundings';
 import { AIR } from '../light/worldField';
 import { sodTextures } from './terrainSod';
 import { RockLods, type RockInstance } from './terrainRocks';
@@ -65,10 +67,13 @@ export async function buildMeadows(): Promise<WorldPart> {
     return closeRise(heights, x, y, z, nx * flat, up, nz * flat, relief, prints);
   };
   const air = stillAir();
+  LUMEN.grow(GROVES);
 
   return {
     object,
-    update(camera) {
+    update(camera, time) {
+      const { r, g, b } = LIGHT.sunlight.value;
+      LUMEN.update(camera.position, time, 0.2126 * r + 0.7152 * g + 0.0722 * b);
       windAt(camera.position, air);
       AIR.local.set(air.wind.x, air.wind.z).multiplyScalar(0.6);
 

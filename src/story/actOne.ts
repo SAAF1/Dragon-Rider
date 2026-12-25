@@ -35,7 +35,7 @@ const local = (w: Stage) => LEDGE.local(w.hero.position);
 const OUT = LEDGE.turn;
 
 function onLedge(w: Stage, at: THREE.Vector3, heading: number): void {
-  w.clear('world');
+  w.clear();
   w.putEgg(nest);
   w.hero.put(at, heading);
   w.hero.camera.wary = true;
@@ -44,7 +44,7 @@ function onLedge(w: Stage, at: THREE.Vector3, heading: number): void {
 const a1_hum: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a1_hum', next: 'a1_nest',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.putEgg(nest);
     w.dressDeck();
     w.gather({ who: 'villager_a', at: DECK.folk[0]!, facing: DECK.wheel, clip: 'haul' });
@@ -228,7 +228,7 @@ let offering = false;
 const a1_hatch: Scene<Stage> = {
   place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a1_hatch', next: 'a2_tithe',
   begin(w) {
-    w.clear('grotto');
+    w.clear();
     w.putEgg(cradle);
     w.hero.put(g(0.8, 0, 6), TO_WATER + 0.1);
     w.set(STORY_MOODS.hatching, CLEFT, 'grotto');

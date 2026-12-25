@@ -24,7 +24,7 @@ const RISE: Jet = { from: [START.x, START.y - 110, START.z + 200], to: [TOP.x, T
 const CLIMB: Hint = { text: 'tutorial.climb', keys: [KEYS.up[0]] };
 
 const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   w.takeWing(at, heading, [RISE]);

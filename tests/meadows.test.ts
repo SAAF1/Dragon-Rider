@@ -6,6 +6,7 @@ import { clumpTriangles, GRASS_LIMIT } from '../src/world/terrainGrass';
 import { meadowCells, scatter, SPOT } from '../src/world/terrainMeadow';
 import { plantKind } from '../src/world/terrainPlants';
 import type { RockInstance } from '../src/world/terrainRocks';
+import { strew } from '../src/world/terrainUndergrowth';
 import { fernShape, flowerShape, heatherShape, litterShape, lumpShape, relicShape, rootShape, shrubShape, SPRIG, treeShape, vineShape } from '../src/world/terrainSprigs';
 
 /** Two level triangles and one cliff: 40 m square, 50 m up. */
@@ -82,4 +83,11 @@ it('grows more and further with every step up in quality', () => {
   const steps = QUALITIES.map((q) => GRASS[q]);
   for (let i = 1; i < steps.length; i++) for (const k of ['triangles', 'reach', 'density'] as const) expect(steps[i]![k]).toBeGreaterThan(steps[i - 1]![k]);
   expect(GRASS_LIMIT).toBe(GRASS.ultra.triangles);
+});
+
+it('lets no fallen leaves lie on the side of a stone', () => {
+  const at = (slope: number) => [0, 0, 0, 0.5, slope, 0, Math.sqrt(1 - slope * slope), 1];
+  const deep = () => 1;
+  expect(strew(new Float32Array(at(0.2)), deep)).toHaveLength(8);
+  expect(strew(new Float32Array(at(0.69)), deep)).toHaveLength(0);
 });

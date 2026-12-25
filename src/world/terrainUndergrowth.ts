@@ -7,7 +7,8 @@ import { SUN } from '../rendering/sun';
 import { FoliageMaterial } from './foliageMaterial';
 import { fbm, noise3, rng } from './noise';
 import { AIR } from '../light/worldField';
-import { gust } from './terrainGrass';
+import { GRASS } from '../core/settings';
+import { gust, WILDNESS } from './terrainGrass';
 import { triplanar, type Grain } from './terrainMaterials';
 import { lee, scatter, SPOT, type Cell, type Footprint, type Lift } from './terrainMeadow';
 import { bentAt, HANDOVER, placeSeed, PlantCards, plantKind, REAL_WITHIN, SLUNG, stature, treeKind } from './terrainPlants';
@@ -22,8 +23,12 @@ const TREE_DETAIL = 42;
 const LITTER = 40, LITTER_KIND = 15;
 /** Creepers and roots are drawn over the edge of damp ground closer than this. */
 const OVERHANG = 45, HUNG_KIND = 16, RELIC_KIND = 17;
+/** Leaves and other flat things slide off anything steeper than this, the sine of 30 degrees. On the side of a stone they would stick out into the air. */
+const LIES = 0.5;
 /** Numbers per plant: x, y, z, size, turn, seed, tone, glow. */
 const PLANT = 8;
+/** A stand has room for this many times its plants, for the setting on which they grow furthest. */
+const ROOM = Math.max(...Object.values(GRASS).map((g) => g.wild)) ** 2;
 
 type Vec3 = THREE.Node<'vec3'>;
 
@@ -33,12 +38,13 @@ class Stand {
   private readonly values: Float32Array;
   private readonly buffer: THREE.InstancedInterleavedBuffer;
   private used = 0;
+  private room = 0;
 
   constructor(shape: THREE.BufferGeometry, material: THREE.Material, private readonly most: number) {
     const geometry = new THREE.InstancedBufferGeometry();
     for (const [name, a] of Object.entries(shape.attributes)) geometry.setAttribute(name, a as THREE.BufferAttribute);
     if (shape.index) geometry.setIndex(shape.index);
-    this.values = new Float32Array(most * PLANT);
+    this.values = new Float32Array(Math.ceil(most * ROOM) * PLANT);
     this.buffer = new THREE.InstancedInterleavedBuffer(this.values, PLANT, 1);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(this.buffer, 4, 0));
@@ -50,11 +56,12 @@ class Stand {
 
   start(): void {
     this.used = 0;
+    this.room = Math.floor(this.most * WILDNESS.value ** 2);
   }
 
   /** False when there is no more room. */
   add(x: number, y: number, z: number, size: number, turn: number, seed: number, tone: number, glow: number): boolean {
-    if (this.used >= this.most) return false;
+    if (this.used >= this.room) return false;
     const at = this.used++ * PLANT, { values } = this;
     values[at] = x;
     values[at + 1] = y;
@@ -227,7 +234,7 @@ export class Undergrowth extends THREE.Group {
       const [card, , , , high, , bright] = row, tall = high * stature(row);
       const kind = plantKind(card);
       if (card % 100 === SLUNG) return;
-      const until = REAL_WITHIN[kind];
+      const until = REAL_WITHIN[kind] * WILDNESS.value;
       if (distance >= until || !frustum.intersectsSphere(sphere.set(sphere.center.set(x, y + tall / 2, z), tall * 0.8))) return;
       const size = tall * (1 - THREE.MathUtils.smoothstep(distance, until * (1 - HANDOVER), until));
       const seed = placeSeed(x, z), glow = card >= 100 ? 1 : 0;
@@ -242,7 +249,7 @@ export class Undergrowth extends THREE.Group {
       } });
     });
 
-    const thrift = 0.3 + 0.7 * THRIFT.share;
+    const thrift = (0.3 + 0.7 * THRIFT.share) * WILDNESS.value, litter = LITTER * WILDNESS.value, overhang = OVERHANG * WILDNESS.value;
     WILD.forEach(({ stand, perMetre, damp, reach: most, sink, where }, i) => {
       const reach = most * thrift, kind = 8 + i, target = this.low[stand];
       for (const { cell, distance } of cells) {
@@ -259,27 +266,28 @@ export class Undergrowth extends THREE.Group {
     // When there are too many, the furthest go without. These come after what grows round the camera, which may need the same room.
     near.sort((a, b) => a.distance - b.distance).forEach((n) => n.put());
     for (const { cell, distance } of cells) {
-      if (distance > LITTER) break;
+      if (distance > litter) break;
       const patches = cell.scattered[LITTER_KIND] ??= strew(scatter(cell, LITTER_KIND, 0.42, blocked(cell), undefined, lift), shade);
       for (let k = 0; k < patches.length; k += PLANT) {
         const far = Math.hypot(patches[k]! - camera.x, patches[k + 1]! - camera.y, patches[k + 2]! - camera.z);
-        const size = patches[k + 3]! * (1 - THREE.MathUtils.smoothstep(far, LITTER * 0.7, LITTER));
+        const size = patches[k + 3]! * (1 - THREE.MathUtils.smoothstep(far, litter * 0.7, litter));
         if (size > 0.05) this.litter.add(patches[k]!, patches[k + 1]!, patches[k + 2]!, size, patches[k + 4]!, patches[k + 5]!, patches[k + 6]!, patches[k + 7]!);
       }
     }
     // The ground of the nest is the only one that is damp and yet not soaked
     for (const { cell, distance } of cells) {
-      if (distance > OVERHANG) break;
+      if (distance > overhang) break;
       if (cell.damp < 0.3 || cell.damp > 0.8) continue;
       const left = cell.scattered[RELIC_KIND] ??= scatter(cell, RELIC_KIND, 0.035, blocked(cell), undefined, lift);
       for (let k = 0; k < left.length; k += SPOT) {
+        if (Math.hypot(left[k + 4]!, left[k + 5]!) > LIES) continue;
         const seed = left[k + 3]! % 1;
         this.relics.add(left[k]!, left[k + 1]!, left[k + 2]!, 1.1 + seed * 0.9, seed * 391, seed, left[k + 4]!, left[k + 5]!);
       }
     }
     // Creepers and roots hang over the edge of damp ground
     for (const { cell, distance } of cells) {
-      if (distance > OVERHANG) break;
+      if (distance > overhang) break;
       if (cell.damp < 0.2 || !cell.brinks.length) continue;
       const hung = cell.scattered[HUNG_KIND] ??= drape(cell);
       for (let k = 0; k < hung.length; k += PLANT) {
@@ -308,10 +316,11 @@ function drape({ brinks, centre, seed }: Cell): Float32Array {
 }
 
 /** Fallen leaves, where there are trees above to drop them. They end with the slope of the ground. */
-function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => number): Float32Array {
+export function strew(spots: Float32Array, shade: (x: number, y: number, z: number) => number): Float32Array {
   const out: number[] = [];
   for (let i = 0; i < spots.length; i += SPOT) {
     const [x, y, z, w] = [spots[i]!, spots[i + 1]!, spots[i + 2]!, spots[i + 3]!], seed = w % 1, deep = shade(x, y, z);
+    if (Math.hypot(spots[i + 4]!, spots[i + 5]!) > LIES) continue;
     // In the open only a few leaves have blown together here and there
     const size = deep > 0.12 + seed * 0.3 ? 1.1 + seed * 1.3 : (seed * 13.3) % 1 < 0.3 ? 0.35 + seed * 0.4 : 0;
     if (size) out.push(x, y, z, size, seed * 391, seed, spots[i + 4]!, spots[i + 5]!);

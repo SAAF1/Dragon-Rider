@@ -56,7 +56,7 @@ export function trial(id: TrialId, say: { start?: readonly CopyKey[]; gate?: rea
 
   const line = (w: Stage) => {
     const from = beside(v(start.x, start.y, start.z), start.heading, 0, 14, -RUN_UP), going = { x: Math.sin(start.heading) * 30, y: -1.5, z: Math.cos(start.heading) * 30 };
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(from, start.heading, [], { vault: id === 'catch', ...(course.thermals && { thermals: course.thermals }) });

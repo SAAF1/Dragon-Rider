@@ -24,12 +24,14 @@ export const PACE: Record<Quality, { heavy: number; light: number }> = {
 /**
  * Grass and moss blades. triangles: most in view at once. reach: how far out they grow, where 1 is 190 m for the broadest.
  * density: clumps on a square metre, where 1 is 13 of grass and 150 of moss. Everything in view shares the picture's TRIANGLES.
+ * stalks: clumps of tall grass gone to seed on a square metre, where the meadow is left alone. wild: how much further off than made flowers, ferns,
+ * heather, stones and fallen leaves grow, and trees and bushes keep their real shape.
  */
-export const GRASS: Record<Quality, { triangles: number; reach: number; density: number }> = {
-  performance: { triangles: 30_000, reach: 0.75, density: 0.75 },
-  balanced: { triangles: 50_000, reach: 1, density: 1 },
-  cinematic: { triangles: 62_000, reach: 1.25, density: 1.2 },
-  ultra: { triangles: 420_000, reach: 2, density: 1.8 },
+export const GRASS: Record<Quality, { triangles: number; reach: number; density: number; stalks: number; wild: number }> = {
+  performance: { triangles: 30_000, reach: 0.75, density: 0.75, stalks: 0, wild: 1 },
+  balanced: { triangles: 50_000, reach: 1, density: 1, stalks: 0, wild: 1 },
+  cinematic: { triangles: 62_000, reach: 1.25, density: 1.2, stalks: 0, wild: 1 },
+  ultra: { triangles: 1_000_000, reach: 2, density: 2.2, stalks: 2.8, wild: 2.4 },
 };
 
 /** How finely rock near the camera is rebuilt, see world/closeRock.ts. */

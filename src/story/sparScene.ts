@@ -42,7 +42,7 @@ export function rider(s: FlightState, face: () => THREE.Vector3, side: 1 | -1, f
 
 /** Vael and Astrid on her Cinder-Blood, wing to wing. */
 const pair = (w: Stage, at = START) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   const p = v(at.x, at.y, at.z);

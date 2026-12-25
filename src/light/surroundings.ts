@@ -4,6 +4,7 @@ import {
 } from 'three/tsl';
 import { fireOn } from './fires';
 import { KEY } from './key';
+import { LUMEN } from './lumen';
 import { shared } from './shared';
 import { arriving, directions, noGlow, shine, type Glow } from './harmonics';
 import type { Grid } from './openness';
@@ -397,8 +398,12 @@ export class Surroundings {
 
   /** 1 if one can look from p along a way into the open, 0 if a cliff stands there. It need not be close: a mirror only asks what is right beside it. */
   clear(p: Vec3, way: Vec3): Float {
-    const at = (cells: number) => smoothstep(0.03, 0.3, this.openness(p.add(way.mul(this.gridCell).mul(cells)) as Vec3).a);
-    return mix(float(1), at(1.6).mul(at(3.4)).mul(at(6.5)), this.known) as Float;
+    // On the near side of a wall, and inside one that is not thick, the open world lies back where one came from
+    const at = (cells: number) => {
+      const map = this.openness(p.add(way.mul(this.gridCell).mul(cells)) as Vec3);
+      return smoothstep(0.1, 0.65, map.a.add(dot(map.rgb.mul(255).sub(128).div(127), way).mul(0.9)));
+    };
+    return mix(float(1), at(1.3).mul(at(2.4)).mul(at(4.5)), this.known) as Float;
   }
 
   /** What a glossy surface at p mirrors from a direction. */
@@ -453,6 +458,7 @@ class SkyLightNode extends THREE.AnalyticLightNode<SkyLight> {
     const { surroundings } = this.light as unknown as SkyLight, { context, material } = builder as unknown as Builder;
     context.irradiance.addAssign(surroundings.fill(positionWorld, normalWorld));
     context.irradiance.addAssign(fireOn(positionWorld, normalWorld, mix(float(1), KEY.shade, KEY.on.mul(KEY.fire)) as Float));
+    context.irradiance.addAssign(LUMEN.light(positionWorld as Vec3, normalWorld as Vec3));
     if (material.userData.hero) {
       const present = vec3(context.irradiance).toVar();
       context.irradiance.addAssign(surroundings.board(positionWorld, normalWorld, present, (material.userData.board as number | undefined) ?? 1));

@@ -34,7 +34,7 @@ const lift = (w: Stage, dt: number) => {
 
 /** Clear the stage for the storm, with the first so many beacons lit. */
 function enterStorm(w: Stage, lit: number, tune: 'fight' | 'last_fight' | 'calm_flight' = 'fight'): StormStage {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   w.ledge.object.visible = false;
@@ -52,7 +52,7 @@ function enterStorm(w: Stage, lit: number, tune: 'fight' | 'last_fight' | 'calm_
 }
 const begin = (w: Stage) => {
   // Until the cast is here there is nothing to set up but the dark
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.hero.put(new THREE.Vector3(-1601, 283.4, 518.6), 0);
   w.hero.still = 'idle';

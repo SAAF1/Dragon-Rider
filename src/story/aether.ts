@@ -32,7 +32,7 @@ export const kaelFace = (w: Stage): Face => ({ face: w.hero.figure.object.getObj
 export const vaelFace = (w: Stage): Face => ({ face: w.parts.vael.object.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()), heading: w.chick.heading });
 
 export const onCourt = (w: Stage) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   // Three people whose faces fill the picture leave less for scales

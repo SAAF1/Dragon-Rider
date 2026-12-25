@@ -33,7 +33,7 @@ const CROWD = [new THREE.Vector3(-1602.9, 283.4, 521.2), new THREE.Vector3(-1598
 const a2_tithe: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_tithe', next: 'a2_first_catch',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.dressDeck();
     w.blowUp([]);
@@ -72,7 +72,7 @@ const a2_tithe: Scene<Stage> = {
 const a2_first_catch: Scene<Stage> = {
   place: 'hud.altitude_cloudsea', objective: 'story.objectives.a2_first_catch', next: 'a2_growing',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.timber = true;
     w.blowUp(ANOTHER_TRY);
@@ -258,7 +258,7 @@ const side = hero.heading + 2.2, far = 1.7 + chick.size * 5, eye = chick.at.clon
 const a2_growing: Scene<Stage> = {
   place: 'ui.roost.sanctuary_title', objective: 'story.objectives.a2_growing', next: 'a2_lanterns',
   begin(w) {
-    w.clear('grotto');
+    w.clear();
     w.egg.visible = false;
     w.hero.put(MEALS[0]!.kael, facing(MEALS[0]!.kael, MEALS[0]!.vael));
     w.chick.put(MEALS[0]!.vael, facing(MEALS[0]!.vael, MEALS[0]!.kael), AGES[0]);
@@ -336,7 +336,7 @@ const a2_growing: Scene<Stage> = {
 const a2_lanterns: Scene<Stage> = {
   place: 'hud.altitude_cloudsea', objective: 'story.objectives.a2_lanterns', next: 'a2_first_flight',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.timber = true;
     w.blowUp(WAY_HOME, false);
@@ -367,7 +367,7 @@ const a2_lanterns: Scene<Stage> = {
     {
       // Home, past the lanterns. Whoever is caught begins again out here, with the ray
       from(w) {
-        w.clear('world');
+        w.clear();
         w.egg.visible = false;
         w.blowUp(WAY_HOME, false);
         w.rays.begin(RAY_WATERS);
@@ -394,7 +394,7 @@ const a2_lanterns: Scene<Stage> = {
 /** Through an arch: close to its middle, from whichever side. */
 const through = (n: 0 | 1 | 2) => (w: Stage) => w.near(ARCHES[n].at, ARCHES[n].radius * 1.05);
 const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.glow = undefined;
   w.takeWing(at, heading, [UPSTREAM]);
@@ -407,7 +407,7 @@ const aloft = (w: Stage, at: THREE.Vector3, heading: number) => {
 const a2_first_flight: Scene<Stage> = {
   place: 'hud.altitude_arches', objective: 'story.objectives.a2_first_flight', next: 'a2_raid',
   begin(w) {
-    w.clear('grotto');
+    w.clear();
     w.egg.visible = false;
     w.hero.put(g(2.2, 0, 5.8), TO_WATER + 0.3);
     w.chick.put(g(-0.6, 0.03, -1.2), GROTTO.turn + 0.25, 1);
@@ -500,7 +500,7 @@ const PARRY: Hint = { text: 'tutorial.gust', keys: KEYS.gust };
 const a2_raid: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_raid', next: 'a2_horn',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(PORCH.at(0, 8, 16), 0.42, [CHASM]);
@@ -550,7 +550,7 @@ const ELDER = new THREE.Vector3(-1603.2, 283.4, 520), HERO_STANDS = new THREE.Ve
 const SCARS = [[-1606.8, 283.6, 517.2], [-1595.2, 283.6, 526.2], [-1608.4, 284.4, 525.4]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
 const onDeck = (w: Stage) => {
-  w.clear('world');
+  w.clear();
   w.egg.visible = false;
   w.timber = true;
   w.crowded();
@@ -567,7 +567,7 @@ const onDeck = (w: Stage) => {
 const a2_horn: Scene<Stage> = {
   place: 'hud.altitude_skarhold', objective: 'story.objectives.a2_horn', next: 'a3_ascent',
   begin(w) {
-    w.clear('world');
+    w.clear();
     w.egg.visible = false;
     w.glow = undefined;
     w.takeWing(new THREE.Vector3(-1470, 330, 770), DECK.heading + Math.PI);
